@@ -2,6 +2,7 @@ import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonbit-community/rui",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",

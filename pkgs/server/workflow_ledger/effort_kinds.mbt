@@ -40,7 +40,7 @@ pub fn EffortKinds::EffortKinds(
 /// no name.
 pub fn EffortKind::name_to_resolve(self : EffortKind) -> String? {
   match self {
-    Epic | Sprint | Spree | FeaturePush | Campaign => None
+    Epic | Sprint | Spree | FeaturePush | Campaign | Workstream => None
     Declared(kind) => Some(kind.iri())
     Unknown(kind) => if kind.is_text() { Some(kind.text()) } else { None }
   }
@@ -54,7 +54,7 @@ fn EffortKinds::accept(
   self : EffortKinds,
   given : EffortKind,
 ) -> Result[EffortKind, LedgerLinkRejection] {
-  if given is (Epic | Sprint | Spree | FeaturePush | Campaign) {
+  if given is (Epic | Sprint | Spree | FeaturePush | Campaign | Workstream) {
     return Ok(given)
   }
   let mut reason = self.unavailable.map(text => {
@@ -81,6 +81,7 @@ fn EffortKinds::accept(
 fn EffortKinds::accepted_names(self : EffortKinds) -> ReadOnlyArray[String] {
   let names = @app.WireEffortKind::builtins()
     .iter()
+    .filter(kind => !(kind is FeaturePush))
     .map(kind => kind.label())
     .collect()
   names.append(self.declared.iter().take(max_named_effort_kinds).collect())
@@ -116,6 +117,46 @@ fn EffortKinds::names_registered(
 }
 
 ///|
+/// Whether an earlier record names this effort with this kind: the
+/// registration, a link or an outcome.
+fn LedgerLinkState::has_effort_of_kind(
+  self : LedgerLinkState,
+  effort_id : EffortId,
+  kind : EffortKind,
+) -> Bool {
+  let names_it = (entity : LedgerEntityRef) => {
+    entity is Effort(effort_id=known, kind=known_kind, ..) &&
+    known == effort_id &&
+    known_kind == kind
+  }
+  self.efforts.iter().any(effort => names_it(effort.entity_ref())) ||
+  self.links
+  .iter()
+  .any(link => names_it(link.from_ref) || names_it(link.to_ref)) ||
+  self.observations
+  .iter()
+  .any(record => {
+    record.observation is OutcomeAssessed(subject~, ..) && names_it(subject)
+  })
+}
+
+///|
+/// The kind of an effort with no registration. A feature push of an earlier
+/// version stays in use, and the ledger accepts no new one (design LED-4).
+fn LedgerLinkState::accept_kind(
+  self : LedgerLinkState,
+  effort_id : EffortId,
+  given : EffortKind,
+  kinds : EffortKinds,
+) -> Result[EffortKind, LedgerLinkRejection] {
+  match kinds.accept(given) {
+    Ok(FeaturePush) if !self.has_effort_of_kind(effort_id, FeaturePush) =>
+      Err(NoNewFeaturePush(effort_id~, accepted=kinds.accepted_names()))
+    answer => answer
+  }
+}
+
+///|
 /// The reference that a new record stores. A registered effort has the kind of
 /// its registration. Another effort needs an accepted kind.
 fn LedgerLinkState::with_known_kind(
@@ -133,7 +174,10 @@ fn LedgerLinkState::with_known_kind(
       } else {
         Err(EffortKindMismatch(effort_id~, registered=effort.kind, given~))
       }
-    None => kinds.accept(given).map(kind => Effort(project~, effort_id~, kind~))
+    None =>
+      self
+      .accept_kind(effort_id, given, kinds)
+      .map(kind => Effort(project~, effort_id~, kind~))
   }
 }
 
@@ -156,7 +200,7 @@ fn LedgerLinkState::with_known_kinds(
             return Err(EffortAlreadyExists(effort_id~))
           }
         None =>
-          match kinds.accept(kind) {
+          match self.accept_kind(effort_id, kind, kinds) {
             Ok(kind) => kind
             Err(rejection) => return Err(rejection)
           }

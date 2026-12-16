@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-knowledge/planning",
   "moonrockz/mission-control-server/workflow_ledger",
   "moonrockz/mission-control-server/runs",
   "moonrockz/eventing",

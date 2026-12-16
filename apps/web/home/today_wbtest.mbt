@@ -636,6 +636,7 @@ test "Today shows the active perspective, connected work, focused card, outages,
         revision: Some("rev-42"),
         updated_at: Some("2026-12-12T10:00:00Z"),
         read_only: true,
+        github_node: None,
         linked_sources: [
           {
             source_kind: JiraFixture,
@@ -697,6 +698,7 @@ test "Today shows the active perspective, connected work, focused card, outages,
   let merged : @app.WorkItem = {
     ..work_report.items[0],
     url: Some(url),
+    github_node: None,
     linked_sources: [
       { source_kind: JiraFixture, external_id: "DEMO-42", url: None, },
       { source_kind: GitHub, external_id: "#42", url: Some(url), },

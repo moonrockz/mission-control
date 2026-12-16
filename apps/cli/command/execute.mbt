@@ -58,6 +58,10 @@ pub async fn execute_with_provider(
         exit: ExitCode::success(),
       }
     ConfigShow(format) => config_show(host, format)
+    ConfigClaude(r) =>
+      config_claude(host, r) catch {
+        e => usage_failure(command, e)
+      }
     Validate(r) => kb_validate(host, r)
     RulesList(r) => rules_list(host, r)
     RulesShow(name, r) => rules_show(host, name, r)
@@ -165,6 +169,10 @@ pub async fn execute_with_provider(
       }
     ProductPurge(r) =>
       product_purge(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    PlanningList(r) =>
+      planning_list(host, r) catch {
         e => usage_failure(command, e)
       }
     WorkflowList(project, r) =>

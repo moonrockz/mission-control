@@ -8,17 +8,25 @@ import {
 }
 
 // Values
-pub async fn probe_claude(ClaudeProviderConfig, Map[String, String], @common.HostPlatform, setup_dir? : @core.WorkingDir) -> @common.ProviderAvailability
+pub async fn probe_claude(ClaudeProviderConfig, Map[String, String], @common.HostPlatform, setup_dir? : @core.WorkingDir, require_bare? : Bool) -> @common.ProviderAvailability
 
 // Errors
 
 // Types and methods
+pub(all) enum ClaudeAssistError {
+  Authentication
+  Network
+  Quota
+  Billing
+  Unknown
+}
+
 pub struct ClaudeCliProvider {
   // private fields
 }
 pub fn ClaudeCliProvider::ClaudeCliProvider(availability~ : @common.ProviderAvailability, config~ : ClaudeProviderConfig, env_vars~ : Map[String, String], platform~ : @common.HostPlatform) -> Self raise @common.ProviderLaunchError
 pub fn ClaudeCliProvider::executable(Self) -> @common.AbsoluteExecutable
-pub async fn ClaudeCliProvider::run_turn_with_cancel(Self, @core.TurnRequest, (@core.AgentStreamItem) -> Unit, cancel_signal? : async () -> Unit, on_spawn? : (Int32) -> () -> Unit) -> @core.TurnOutcome
+pub async fn ClaudeCliProvider::run_turn_with_cancel(Self, @core.TurnRequest, (@core.AgentStreamItem) -> Unit, cancel_signal? : async () -> Unit, on_spawn? : (Int32) -> () -> Unit, on_assist_error? : (ClaudeAssistError) -> Unit) -> @core.TurnOutcome
 pub fn ClaudeCliProvider::version(Self) -> String
 pub impl @core.AgentProvider for ClaudeCliProvider
 

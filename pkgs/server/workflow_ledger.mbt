@@ -1197,6 +1197,11 @@ fn domain_entity_ref(
         source=@workflow_ledger.SourceAuthorityId(source.to_string()),
         source_ref=domain_source_ref(source_ref),
       )
+    Milestone(project~, milestone_id~) =>
+      Milestone(
+        project~,
+        milestone_id=@workflow_ledger.MilestoneId(milestone_id.to_string()),
+      )
   }
 }
 
@@ -1330,15 +1335,14 @@ fn domain_provenance(
 
 ///|
 /// Reads what the dictionary of the main folder of the project says about the
-/// kinds of effort of the command. A command with only built-in kinds needs no
-/// dictionary. When the dictionary is not available, a command for a registered
-/// effort still has an effect.
+/// kinds of effort with these names. A command with only built-in kinds has no
+/// name to resolve. When the dictionary is not available, a command for a
+/// registered effort still has an effect.
 async fn App::read_effort_kinds(
   self : App,
   project : @app.ProjectId,
-  command : @workflow_ledger.LedgerLinkCommand,
+  names : ReadOnlyArray[String],
 ) -> @workflow_ledger.EffortKinds noraise {
-  let names = command.effort_kind_names()
   if names.is_empty() {
     return @workflow_ledger.EffortKinds()
   }
@@ -1368,6 +1372,44 @@ async fn App::read_effort_kinds(
 }
 
 ///|
+/// Reads the milestone documents of the main folder of the project. The profile
+/// `planning` has no effect on this answer.
+async fn App::read_milestone_documents(
+  self : App,
+  project : @app.ProjectId,
+) -> @workflow_ledger.MilestoneDocuments noraise {
+  let workspace = match self.resolve_ledger_workspace(project, None) {
+    Ok(main) => main.ws_ref
+    Err(reason) => return @workflow_ledger.MilestoneDocuments(unread=reason)
+  }
+  let found = self.analysis_executor().list_planning_documents(workspace) catch {
+      Refusal(reason) =>
+        return @workflow_ledger.MilestoneDocuments(unread=reason)
+    }
+  let milestones : Array[@workflow_ledger.MilestoneDocument] = []
+  for milestone in found.milestones {
+    if milestone.id is Some(id) {
+      milestones.push({
+        // The document and the ledger have the same rule for an identifier.
+        id: @workflow_ledger.MilestoneId(id.to_string()) catch {
+          _ => continue
+        },
+        name: milestone.document.name,
+        archived: milestone.archived,
+      })
+    }
+  }
+  @workflow_ledger.MilestoneDocuments(
+    documents=ReadOnlyArray::from_array(milestones),
+    unread?=if found.problems.is_empty() {
+      None
+    } else {
+      Some(found.problems.iter().join(" "))
+    },
+  )
+}
+
+///|
 async fn App::apply_ledger_link_command(
   self : App,
   project : @app.ProjectId,
@@ -1382,18 +1424,70 @@ async fn App::apply_ledger_link_command(
   }
   // The analysis can take some time, so it ends before the ledger takes the
   // lock. The decision in the lock compares the answers with the registration.
-  let kinds = self.read_effort_kinds(project, cmd)
-  let outcome : Ref[@app.LedgerLinksReply] = Ref(
-    Refused(code=StorageFailure, reason="uninitialized"),
+  let kinds = self.read_effort_kinds(project, cmd.effort_kind_names())
+  let milestones = if cmd.milestone() is Some(_) {
+    self.read_milestone_documents(project)
+  } else {
+    @workflow_ledger.MilestoneDocuments()
+  }
+  let updated = match
+    self.commit_ledger_links(project, kinds~, milestones~, _ => Ok([cmd])) {
+    Ok(updated) => updated
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let view = @workflow_ledger.link_state_to_wire_view(
+    updated,
+    verified_at=(self.now)(),
+  ) catch {
+    err => return Refused(code=StorageFailure, reason=err.message())
+  }
+  Ready(view~)
+}
+
+///|
+/// Why the ledger has no new record.
+type LedgerRefusal = (@app.WireLedgerRefusalCode, String)
+
+///|
+/// Records the events of all the commands, or no event. `commands` gets the
+/// links as they are under the lock of the project. The answer is the state
+/// after the change.
+async fn App::commit_ledger_links(
+  self : App,
+  project : @app.ProjectId,
+  kinds~ : @workflow_ledger.EffortKinds,
+  milestones~ : @workflow_ledger.MilestoneDocuments,
+  commands : (@workflow_ledger.LedgerLinkState) -> Result[
+    ReadOnlyArray[@workflow_ledger.LedgerLinkCommand],
+    LedgerRefusal,
+  ],
+) -> Result[@workflow_ledger.LedgerLinkState, LedgerRefusal] noraise {
+  let outcome : Ref[Result[@workflow_ledger.LedgerLinkState, LedgerRefusal]] = Ref(
+    Err((StorageFailure, "uninitialized")),
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
     self.workflow_ledger.store.val.with_project_lock(project, () => {
       let current = self.workflow_ledger.load_links_state(project)
-      match @workflow_ledger.decide_links(current, cmd, kinds~) {
+      let commands = match commands(current) {
+        Ok(commands) => commands
+        Err(refusal) => {
+          outcome.val = Err(refusal)
+          return
+        }
+      }
+      match
+        @workflow_ledger.decide_all_links(
+          current,
+          commands,
+          kinds~,
+          milestones~,
+        ) {
         Err(rejection) =>
-          outcome.val = Refused(
-            code=@workflow_ledger.link_rejection_to_wire_code(rejection),
-            reason=rejection.message(),
+          outcome.val = Err(
+            (
+              @workflow_ledger.link_rejection_to_wire_code(rejection),
+              rejection.message(),
+            ),
           )
         Ok(new_events) => {
           if !new_events.is_empty() {
@@ -1402,17 +1496,13 @@ async fn App::apply_ledger_link_command(
               project, expected, new_events,
             )
           }
-          let updated = self.workflow_ledger.load_links_state(project)
-          let view = @workflow_ledger.link_state_to_wire_view(
-            updated,
-            verified_at=(self.now)(),
-          ) catch {
-            err => {
-              outcome.val = Refused(code=StorageFailure, reason=err.message())
-              return
-            }
+          // The records are saved now. A second read could fail, and the person
+          // would then repeat a change that is in the ledger.
+          let mut state = current
+          for event in new_events {
+            state = state.apply_event(state.last_sequence() + 1L, event)
           }
-          outcome.val = Ready(view~)
+          outcome.val = Ok(state)
         }
       }
     })
@@ -1422,13 +1512,13 @@ async fn App::apply_ledger_link_command(
   }
   match lock_res {
     Ok(_) => outcome.val
-    Err(err) => Refused(code=StorageFailure, reason=err.message())
+    Err(err) => Err((StorageFailure, err.message()))
   }
 }
 
 ///|
-/// `register_ledger_effort`: registers an epic, sprint, spree, feature push,
-/// campaign, or an effort of a kind that the project declares in the project's
+/// `register_ledger_effort`: registers an epic, sprint, spree, campaign,
+/// workstream, or an effort of a kind that the project declares in the project's
 /// single owning link stream (`g_links`).
 async fn App::register_ledger_effort(
   self : App,

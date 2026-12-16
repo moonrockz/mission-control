@@ -154,6 +154,85 @@ fn TestApp::record_call(
           })
       }
     }
+    ReadPlanning(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("list_planning"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(
+                Roadmap(
+                  PlanningListed(
+                    request.workspace.workspace,
+                    request.scope,
+                    call,
+                    Ok(v),
+                  ),
+                ),
+              )
+            },
+            msg => {
+              send(
+                Roadmap(
+                  PlanningListed(
+                    request.workspace.workspace,
+                    request.scope,
+                    call,
+                    Err(msg),
+                  ),
+                ),
+              )
+            },
+          )
+        },
+        failure: msg => {
+          send(
+            Roadmap(
+              PlanningListed(
+                request.workspace.workspace,
+                request.scope,
+                call,
+                Err(msg),
+              ),
+            ),
+          )
+        },
+      })
+    ReadMilestoneWork(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("read_milestone_work"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(Roadmap(WorkListed(call, Ok(v)))), msg => {
+            send(Roadmap(WorkListed(call, Err(msg))))
+          })
+        },
+        failure: msg => send(Roadmap(WorkListed(call, Err(msg)))),
+      })
+    ChangeMilestoneWork(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("change_milestone_work"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(Roadmap(LinksChanged(call, Ok(v)))), msg => {
+            send(Roadmap(LinksChanged(call, Err(msg))))
+          })
+        },
+        failure: msg => send(Roadmap(LinksChanged(call, Err(msg)))),
+      })
+    RecordMilestoneResult(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("record_milestone_result"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(Roadmap(ResultRecorded(call, Ok(v)))), msg => {
+            send(Roadmap(ResultRecorded(call, Err(msg))))
+          })
+        },
+        failure: msg => send(Roadmap(ResultRecorded(call, Err(msg)))),
+      })
     ReadInfo =>
       self.calls.push({
         route: @app.wire_name("app_info"),
@@ -216,6 +295,33 @@ fn TestApp::record_call(
           ),
         ),
       )
+    ClaudeSettingsCall(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("claude_preferences"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ClaudePreference(Reply(epoch, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(ClaudePreference(Reply(epoch, Err(msg)))),
+      })
+    PlanIssue(_, { action: List, .. }) => ()
+    PlanIssue(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("issue_plan"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(IssuePlan(Reply(epoch, req.target, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(IssuePlan(Reply(epoch, req.target, Err(msg)))),
+      })
     AssistSetup(epoch, req) =>
       self.calls.push({
         route: @app.wire_name("setup_assist"),

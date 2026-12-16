@@ -11,6 +11,7 @@ import {
   "moonrockz/mission-control-knowledge",
   "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/planning",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/mission-control-knowledge/scoring",
@@ -79,7 +80,7 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
-pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex) -> @packs.PolicyLayer
+pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex, planning? : @planning.PlanningWorkspace) -> @packs.PolicyLayer
 
 pub fn build_workspace_decision_report(@app.WorkspaceId, @app.WorkspaceSdlc, @app.WorkspaceIntent, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Bool, @app.DryDecisionSummary?, ReadOnlyArray[String], Int64) -> @app.WorkspaceDecisionReport
 
@@ -457,6 +458,8 @@ pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
 
+pub fn issue_section(String, String) -> String
+
 pub fn join_bundle_and_doc_rel(String, String) -> Result[AuthoringRelPath, String]
 
 pub let jsonl_attributes_line : String
@@ -474,6 +477,8 @@ pub let legacy_folder_limit : Int32
 pub fn lines_to_append(String, ArrayView[String]) -> Array[String]
 
 pub fn link_personal_identity(@app.SetupData, @app.SetupAction, @app.GitHubIdentity) -> @app.SetupData raise SetupError
+
+pub fn link_work_context(@app.PlanningMilestone, ArrayView[@app.PlanningRoadmap], @app.MilestoneWork) -> LinkWorkContext
 
 pub fn linux_data_folder(Map[String, String]) -> FolderPath raise BaseFolderError
 
@@ -494,6 +499,8 @@ pub fn load_declared_types(FolderPath, DomainWorkspaceSources, cache? : ClassFil
 pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
+
+pub fn load_root_planning_workspace(FolderPath, HostEnv, types~ : @types.TypeIndex, run_dir~ : (FolderPath) -> @okf.StoreDir?, in_run? : (FolderPath) -> Bool) -> Inquiry[@planning.PlanningWorkspace]
 
 pub fn load_root_types(FolderPath, HostEnv) -> Inquiry[@types.TypeIndex]
 
@@ -539,6 +546,8 @@ pub let max_kb_file_bytes : Int32
 
 pub let max_kb_files_per_bundle : Int32
 
+pub let max_link_reason_chars : Int32
+
 pub let max_pool_size : Int32
 
 pub let max_product_authoring_file_bytes : Int32
@@ -560,6 +569,8 @@ pub fn merge_local_concept_turtle(String, pref_label~ : String, definition~ : St
 pub fn merge_problem_to_wire(@packs.MergeProblem) -> @app.WireRulePlanProblem
 
 pub let merged_pull_request_limit : Int32
+
+pub fn milestone_of_resource(String) -> @app.WireMilestoneId?
 
 pub let min_frame_byte_limit : Int32
 
@@ -701,6 +712,8 @@ pub fn raw_byte_fingerprint(Bytes) -> String
 
 pub fn read_audit_files(ReadOnlyArray[AuditFile]) -> Inquiry[AuditDocuments]
 
+pub fn read_link_answer(String, milestone_id~ : @app.WireMilestoneId, listed~ : ArrayView[@app.LinkCandidate]) -> (String, @app.LinkSuggestions)
+
 pub fn read_workspace_layered_config_files(FolderPath) -> Inquiry[Array[(String, String)]]
 
 pub fn ready_gate_required_kinds(WorkspaceWorkflow) -> Array[@workflows.ArtifactKind]
@@ -752,6 +765,8 @@ pub fn review_file(AuthoringRelPath, @okf.Link) -> Result[ReviewFile, ReviewLink
 pub fn review_snapshot_id(AuthoringRelPath, Bytes, ArrayView[@app.ReviewFile]) -> String
 
 pub let reviews_history_schema_version : Int32
+
+pub fn revise_issue_sections(String, purpose~ : String, scope~ : String) -> String
 
 pub fn root_config_file_of(@packs.KbSettings, ReadOnlyArray[@packs.SettingProblem], (String, String)?) -> String
 
@@ -894,6 +909,8 @@ pub fn workspace_relative_path(String, FolderPath) -> String?
 pub fn workspace_role_to_wire(@intent.SyncWorkspaceRole) -> @app.WireSyncWorkspaceRole
 
 pub let workspace_root_label : String
+
+pub fn workspace_run_dir(FolderPath, FolderPath) -> @okf.StoreDir?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -1629,6 +1646,7 @@ pub(all) enum AuthoringAction {
   AuthorRegoRule
   ResolveFindings
   AssistForm
+  LinkWork
 }
 pub fn AuthoringAction::as_id(Self) -> String
 pub fn AuthoringAction::descriptor(Self) -> @app.AgentActionDescriptorDto
@@ -2851,6 +2869,16 @@ pub(all) enum LinkEffect {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct LinkWorkContext {
+  system_context : String
+  listed : ReadOnlyArray[@app.LinkCandidate]
+  omitted : Int32
+}
+pub fn LinkWorkContext::equal(Self, Self) -> Bool
+pub fn LinkWorkContext::not_equal(Self, Self) -> Bool
+pub fn LinkWorkContext::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 type Links
 pub fn Links::empty() -> Self
 pub fn Links::equal(Self, Self) -> Bool
@@ -2901,6 +2929,8 @@ pub(all) struct LoadedWorkspaceProducts {
   problems : ReadOnlyArray[String]
   types : @types.TypeIndex
 }
+pub fn LoadedWorkspaceProducts::planning_documents(Self) -> PlanningDocuments
+pub fn LoadedWorkspaceProducts::planning_workspace(Self, run_dir~ : (FolderPath) -> @okf.StoreDir?, in_run? : (FolderPath) -> Bool) -> @planning.PlanningWorkspace
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LocalDictionaryFile {
@@ -3004,6 +3034,24 @@ type MetadataDerivers
 pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
 pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> Inquiry[(@app.ProjectTitle, @app.ProjectCaption?)]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneRecord {
+  document : @app.PlanningDocument
+  id : @planning.PlanningId?
+  archived : Bool
+  target : String?
+  conditions : ReadOnlyArray[String]
+  workstream : @app.PlanningLink?
+  products : ReadOnlyArray[@app.PlanningLink]
+}
+pub fn MilestoneRecord::equal(Self, Self) -> Bool
+pub fn MilestoneRecord::is_target_passed(Self, String) -> Bool
+pub fn MilestoneRecord::not_equal(Self, Self) -> Bool
+pub fn MilestoneRecord::to_json(Self) -> @json.Json
+pub fn MilestoneRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneRecord
+pub impl @json.ToJson for MilestoneRecord
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MountConfigDiagnostic {
@@ -3282,6 +3330,23 @@ pub fn PlanFile::equal(Self, Self) -> Bool
 pub fn PlanFile::not_equal(Self, Self) -> Bool
 pub fn PlanFile::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningDocuments {
+  roadmaps : ReadOnlyArray[@app.PlanningRoadmap]
+  milestones : ReadOnlyArray[MilestoneRecord]
+  workstreams : ReadOnlyArray[WorkstreamRecord]
+  subtypes : ReadOnlyArray[@app.PlanningSubtype]
+  problems : ReadOnlyArray[String]
+}
+pub fn PlanningDocuments::equal(Self, Self) -> Bool
+pub fn PlanningDocuments::not_equal(Self, Self) -> Bool
+pub fn PlanningDocuments::same_milestones(Self, MilestoneRecord) -> ReadOnlyArray[String]
+pub fn PlanningDocuments::same_workstreams(Self, WorkstreamRecord) -> ReadOnlyArray[String]
+pub fn PlanningDocuments::to_json(Self) -> @json.Json
+pub fn PlanningDocuments::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningDocuments
+pub impl @json.ToJson for PlanningDocuments
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Platform {
   Windows
@@ -3508,6 +3573,7 @@ pub(all) struct RawWorkItem {
   url : String?
   assignee : String?
   assignee_github : String?
+  github_node : String?
   assigned_to_actor : Bool
   unassigned_visible : Bool
   activity : String?
@@ -4354,6 +4420,7 @@ pub(all) enum WorkerOp {
   PreviewProductDraft
   ListWorkspaceProblems
   ResolveEffortKinds
+  ListPlanningDocuments
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool
 pub fn WorkerOp::hash(Self) -> Int32
@@ -4668,6 +4735,19 @@ pub fn WorkspaceWorkflowLedgerRetentionConfig::equal(Self, Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::is_configured(Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::not_equal(Self, Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkstreamRecord {
+  document : @app.PlanningDocument
+  id : @planning.PlanningId?
+  archived : Bool
+}
+pub fn WorkstreamRecord::equal(Self, Self) -> Bool
+pub fn WorkstreamRecord::not_equal(Self, Self) -> Bool
+pub fn WorkstreamRecord::to_json(Self) -> @json.Json
+pub fn WorkstreamRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkstreamRecord
+pub impl @json.ToJson for WorkstreamRecord
 
 // Type aliases
 pub using @workers {type CallId}

@@ -11,8 +11,108 @@ You can save it in Mission Control, then decide whether it warrants a product
 change. GitHub stays read-only throughout this walkthrough.
 
 Start in a [registered checkout](project-commands.md) with one workspace.
-For the first two commands, sign in to GitHub CLI with read access to the
-repository. Replace the example URL with an issue you can read.
+Sign in to GitHub CLI with read access to the repository. Replace the
+example URL with an issue you can read. If you already have a proposal,
+start with `work plan`. To start in the knowledge base instead,
+[inspect and save the report](#inspect-and-save-the-report).
+
+## Start with an OpenSpec proposal
+
+In **Today** or **Plan**, choose **Track issue**, check the workspace
+and paste the GitHub URL. Choose **Inspect issue**, then **Track & continue**
+for a proposal. You can also start in the terminal.
+
+```shell
+mission-control work plan https://github.com/example/calendar/issues/42
+```
+
+Check the workspace, issue title and source. Choose **Track only** to
+save the observation privately or **Track and continue** to plan the work.
+Use the number beside a choice or type its name. At a confirmation,
+type `yes` to proceed. Enter declines.
+
+![Plan showing an editable OpenSpec proposal for the Calendar issue before creating the change](/assets/screenshots/issue-planning.png)
+
+1. Choose **New change** and enter a slug such as `fix-reminders`. Edit
+   **Why**, **What changes**, examples and questions. If the proposal
+   exists, choose **Link existing** and select it from the workspace instead.
+2. Check the file preview and confirm. Linking keeps the original files.
+   If the destination is occupied, inspect it before choosing another slug.
+3. Choose **Import to Knowledge** and a writable bundle. Compare **Purpose**
+   and **Scope** with the proposal. Enter a producer reference such as
+   `pm:maya`. Preview and confirm the linked Draft.
+4. Record the Draft revision for review. In Plan, choose **Preview handoff
+   review**, then **Request handoff review**. After review, choose **Preview
+   Ready status** and **Mark Ready**. In the terminal, choose **Request
+   handoff review**, then **Mark reviewed Draft Ready** after review.
+5. Record the new revision. In Plan choose **Review Ready revision**, then
+   **Request handoff review**. In the terminal, choose **Request handoff
+   review** again. Review the Ready revision before continuing.
+6. Enter the review reference and required check names separated by commas.
+   In Plan, choose **Preview handoff**, check the revision and checks, then
+   **Confirm handoff**. In the terminal, start with **Hand off the reviewed
+   revision**. This uses the linked change. Continue at
+   [Verify the merged change](#verify-the-merged-change).
+
+## Recover an interrupted change
+
+If creation stops partway through, choose **Retry proposal** and **Preview
+retry** in Plan or **Retry interrupted proposal** in the terminal.
+Enter the same content and review the preview again.
+
+If the proposal changes, choose **Compare versions**. Check exclusions
+before accepting a wider scope. Enter defers the decision.
+**Reconcile** lets you edit the new Draft and review it again.
+If the source changes while you edit in the terminal, choose **Refresh comparison**.
+Compare your unsaved text with the current source before keeping it.
+
+## Ask for help with one decision
+
+You can complete every step manually. When you choose assistance, check
+the listed sources. Leave the optional excerpt out for a title-only proposal
+request. Keep private details out of temporary text.
+
+| Choice | What happens |
+| --- | --- |
+| **Find related work** | Compare the selected proposal before deciding whether to link it. |
+| **Draft with AI** | Keep, edit or omit each suggestion. Answer a scope question to see its effect or leave it open. |
+| **Check scope** | Compare suggested Purpose and Scope with the proposal before import. |
+| **Explain changes** | Inspect a disagreement before deciding whether to reconcile. |
+| **What needs me?** | Check the next action against the underlying records. |
+| **Explain checks** | Identify missing evidence. Only the recorded results establish verification. |
+
+Configure Claude Code separately in the same Mission Control instance.
+
+```shell
+mission-control config claude
+```
+
+Review [your account default and any assistance override](assist-setup.md#choose-your-claude-code-connection).
+Setup and issue planning share a connection. To change just these two
+activities, choose **Use a different connection for assistance**. Type
+`save` to confirm or press Enter to cancel. If the connection is
+unavailable, continue manually or reopen configuration in a second terminal.
+
+For a [guided handoff](assist-setup.md#review-a-guided-handoff), type `yes` to reveal the request.
+Review the request, run it yourself in Claude Code and paste only the
+one-line JSON response. If the sources or permissions changed, reopen
+assistance. Check the evidence, select the edits you want and review the
+unsaved draft. Saving still needs a separate confirmation.
+
+## Return to a saved issue
+
+```shell
+mission-control work plan
+mission-control work plan WORK_ID
+```
+
+The first command lists configured GitHub issue assignments and saved
+issues in your workspace. The second opens one work item directly.
+Choose **Follow privately on Today** to see it under Following.
+An assignment takes precedence. **Stop following** keeps the links and
+any assignment. Tracking by itself leaves Today unchanged.
+
+![A privately followed Calendar issue selected in Today with its linked Knowledge Draft](/assets/screenshots/issue-today.png)
 
 ## Inspect and save the report
 
@@ -153,3 +253,8 @@ mission-control work show "$item"
 
 A different checkout or a dirty tree can leave verification unknown while
 the recorded merge remains visible. GitHub closure alone never proves delivery.
+
+## Next steps
+
+See [Today](home.md) for personal assignments and [Intent sync](intent-sync.md)
+for comparing proposals with product documents.

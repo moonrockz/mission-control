@@ -59,6 +59,7 @@ fn draft_plan(
   ws : ResolvedWorkspace,
   record : Tracked,
   input : @app.PromoteItem,
+  scope? : String,
 ) -> Result[Reservation[@app.WorkSource], String] {
   let title = match input.title {
     Some(t) => t
@@ -108,6 +109,8 @@ fn draft_plan(
     rationale: input.rationale,
   }
   let quoted = Json::string(title.to_string()).stringify()
+  let purpose = input.rationale.to_string() +
+    scope.map(text => "\n\n## Scope\n\n" + text).unwrap_or("")
   let source_text = match record.source {
     Actions(a) => "<\{a.url}>\n\nCommit \{a.head_sha}"
     _ => "<\{record.source.url()}>"
@@ -122,7 +125,7 @@ fn draft_plan(
     $|
     $|## Purpose
     $|
-    $|\{input.rationale.to_string()}
+    $|\{purpose}
     $|
     $|## Source
     $|
@@ -178,6 +181,14 @@ async fn App::ensure_discovery(
   } else {
     existing
   }
+  check_reserved_discovery(req, reply)
+}
+
+///|
+fn check_reserved_discovery(
+  req : @app.RecordLedgerDiscoveryRequest,
+  reply : @app.LedgerDiscoveryReply,
+) -> Result[Unit, String] {
   match reply {
     Ready(detail~) if detail.title == req.title &&
       detail.producer == req.producer &&
@@ -203,6 +214,11 @@ async fn App::promote_work(
     let record = match self.lookup_work(ws.ws_ref, input.item) {
       Ok(item) => item
       Err(reason) => return Refused(reason)
+    }
+    if self.has_issue_reservation(ws.ws_ref, input.item) {
+      return Refused(
+        "Open the linked issue plan to continue without creating a second copy.",
+      )
     }
     let plan = match record.promotion {
       Some(saved) if saved.input == input => {
@@ -278,14 +294,7 @@ async fn App::promote_work(
       ])
     }
     if record.promotion is None {
-      let reserved = self.update_work(record.target, input.item, fn(current) {
-        guard current is Some(latest) &&
-          latest.promotion is None &&
-          latest.source == record.source else {
-          return Err("Work changed. Preview the promotion again.")
-        }
-        Ok({ ..latest, promotion: Some(plan), })
-      })
+      let reserved = self.reserve_promotion(record, plan)
       if reserved is Refused(_) {
         return reserved
       }
@@ -311,22 +320,47 @@ async fn App::promote_work(
         "Discovery recorded. Check the changed Draft before retrying.",
       )
     }
-    self.update_work(record.target, input.item, fn(current) {
-      guard current is Some(latest) &&
-        latest.promotion is Some(saved) &&
-        saved.view.digest == view.digest else {
-        return Err("Draft written. Check the promotion reservation.")
-      }
-      Ok({
-        ..latest,
-        promotion: Some({ ..saved, view: { ..view, complete: true, }, }),
-      })
-    })
+    self.complete_promotion(record, view)
   })
   match result {
     Ok(reply) => reply
     Err(reason) => Refused(reason)
   }
+}
+
+///|
+async fn App::reserve_promotion(
+  self : App,
+  record : Tracked,
+  plan : Reservation[@app.WorkSource],
+) -> @app.WorkReply noraise {
+  self.update_work(record.target, record.id, fn(current) {
+    guard current is Some(latest) &&
+      latest.promotion is None &&
+      latest.source == record.source else {
+      return Err("Work changed. Preview the promotion again.")
+    }
+    Ok({ ..latest, promotion: Some(plan), })
+  })
+}
+
+///|
+async fn App::complete_promotion(
+  self : App,
+  record : Tracked,
+  view : @app.PromotionView,
+) -> @app.WorkReply noraise {
+  self.update_work(record.target, record.id, fn(current) {
+    guard current is Some(latest) &&
+      latest.promotion is Some(saved) &&
+      saved.view.digest == view.digest else {
+      return Err("Draft written. Check the promotion reservation.")
+    }
+    Ok({
+      ..latest,
+      promotion: Some({ ..saved, view: { ..view, complete: true, }, }),
+    })
+  })
 }
 
 ///|

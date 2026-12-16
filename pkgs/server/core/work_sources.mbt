@@ -28,6 +28,7 @@ pub(all) struct RawWorkItem {
   url : String?
   assignee : String?
   assignee_github : String?
+  github_node : String?
   assigned_to_actor : Bool
   unassigned_visible : Bool
   activity : String?
@@ -156,7 +157,7 @@ pub fn JiraFixtureWorkSource::JiraFixtureWorkSource() -> JiraFixtureWorkSource {
 }
 
 ///|
-let gh_work_issue_fields : String = "number,title,url,state,updatedAt,labels,body,assignees"
+let gh_work_issue_fields : String = "id,number,title,url,state,updatedAt,labels,assignees"
 
 ///|
 let gh_work_pr_fields : String = "number,title,url,state,updatedAt,headRefOid,headRefName,isDraft,labels,body"
@@ -322,6 +323,7 @@ pub fn parse_gh_assigned_issues(
       url,
       assignee: Some(login),
       assignee_github: Some(login),
+      github_node: json_opt_str(obj, "id"),
       assigned_to_actor: true,
       unassigned_visible: false,
       activity: Some("issue-assignment"),
@@ -375,6 +377,7 @@ pub fn parse_gh_assigned_prs(
       url,
       assignee: Some(login),
       assignee_github: Some(login),
+      github_node: None,
       assigned_to_actor: true,
       unassigned_visible: false,
       activity: Some("pull-request-review"),
@@ -521,6 +524,7 @@ pub fn parse_jira_fixture_items(
       url: json_opt_str(obj, "url"),
       assignee: json_opt_str(obj, "assignee"),
       assignee_github: json_opt_str(obj, "assignee_github"),
+      github_node: None,
       assigned_to_actor: json_opt_bool(obj, "assigned_to_actor"),
       unassigned_visible: json_opt_bool(obj, "unassigned_visible"),
       activity: json_opt_str(obj, "activity"),
@@ -861,6 +865,7 @@ fn combine_entries(a : MergedEntry, b : MergedEntry) -> MergedEntry {
     revision: first_some(primary.revision, secondary.revision),
     updated_at: pick_fresher_timestamp(primary.updated_at, secondary.updated_at),
     read_only: primary.read_only && secondary.read_only,
+    github_node: first_some(primary.github_node, secondary.github_node),
     linked_sources: merge_source_links(
       primary.linked_sources,
       secondary.linked_sources,
@@ -979,6 +984,7 @@ pub fn fold_workspace_work(
             revision: raw.revision,
             updated_at: raw.updated_at,
             read_only,
+            github_node: raw.github_node,
             linked_sources: [
               {
                 source_kind: raw.source_kind,

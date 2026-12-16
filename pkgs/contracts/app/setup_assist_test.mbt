@@ -23,6 +23,9 @@ fn moonbase_offer() -> @app.SetupAssistOffer raise {
   }
   {
     stamp: "revision",
+    guided: false,
+    usage: Some(ApiKey),
+    host: "Linux",
     providers: ["claude"],
     readme: [0],
     picks: ["product-0", "owner-0", "product-0", "invented"],
@@ -268,5 +271,32 @@ test "setup disclosure and the provider agree at the candidate limit" {
     s.expect(view.candidates.length()).to_equal(256)
     s.expect(view.candidates).to_equal(offer.candidates(selected))
     s.expect(view.sources).to_equal(offer.sources())
+  })
+}
+
+///|
+test "setup manual disclosure never qualifies the API or accepts stale or unselected advice" {
+  let offer = { ..moonbase_offer(), providers: [], }
+  let selection = offer.initial_selection()
+  let stale = { ..selection, stamp: "older", }
+  let sensitive = { ..selection, work: "token=secret", }
+  let packet = selection.manual_disclosure(offer)
+  @expect.expect_all(s => {
+    s.expect(selection.problem(offer) is Some(_)).to_be_true()
+    s.expect(offer.review(selection).is_empty()).to_be_true()
+    s.expect(packet.problem is None).to_be_true()
+    s
+    .expect(packet.candidates.map(c => c.id))
+    .to_equal(["product-0", "owner-0"])
+    s.expect(offer.manual_review(selection).length()).to_equal(2)
+    s
+    .expect(offer.manual_review(selection.toggle("product-0")).is_empty())
+    .to_be_true()
+    for rejected in [stale, sensitive] {
+      s
+      .expect(rejected.manual_disclosure(offer).problem is Some(_))
+      .to_be_true()
+      s.expect(offer.manual_review(rejected).is_empty()).to_be_true()
+    }
   })
 }

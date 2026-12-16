@@ -44,6 +44,7 @@ fn sample_work_item(
     revision: Some("rev-1"),
     updated_at,
     read_only,
+    github_node: None,
     linked_sources: [{ source_kind, external_id, url, }],
     product_path,
     capability_path,

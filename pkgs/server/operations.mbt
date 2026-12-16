@@ -492,6 +492,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_projects, (app, _) => app.list_projects()),
   on(@app.guided_setup, App::public_setup),
   on(@app.setup_assist, App::setup_assist),
+  on(@app.issue_plan, App::issue_plan),
+  on(@app.claude_preferences, App::claude_preferences),
   on(@app.add_project, App::add_project),
   on(@app.open_project, App::open_project),
   on(@app.remove_project, App::remove_project),
@@ -526,6 +528,12 @@ let operations : ReadOnlyArray[Operation] = [
     _ => @core.priority_for_op(ListProducts),
     App::list_products,
   ),
+  on(@app.list_planning, (app, req) => app.list_planning(req)),
+  on(@app.read_milestone_work, (app, req) => app.read_milestone_work(req)),
+  on(@app.change_milestone_work, (app, req) => app.change_milestone_work(req)),
+  on(@app.record_milestone_result, (app, req) => {
+    app.record_milestone_result(req)
+  }),
   on_analysis(
     @app.preview_product_draft,
     PreviewProductDraft,

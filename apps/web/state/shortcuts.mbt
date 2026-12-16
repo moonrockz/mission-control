@@ -206,6 +206,9 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(DiagramOverlayClosed)
         } else if diag_maximized {
           Some(DiagnosticsClosed)
+        } else if self.settings is Open(ClaudeCode) &&
+          self.claude.editor is Some(_) {
+          Some(ClaudePreference(Cancel))
         } else if self.settings is Open(_) {
           Some(CloseSettings)
         } else if self.focus_mode is Reading(_) &&
@@ -221,6 +224,8 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.issues.plan is Some(plan) && !(plan.assist is Closed) {
+          Some(IssuePlan(EndAssist))
         } else if self.strip is Home &&
           self.home_view is Today &&
           self.setup.screen is Some(_) &&

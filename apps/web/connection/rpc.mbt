@@ -54,6 +54,28 @@ pub fn start_server_call(
         info => send(@state.InfoRead(info)),
         failed,
       )
+    ClaudeSettingsCall(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.claude_preferences,
+        request,
+        reply => send(@state.ClaudePreference(Reply(epoch, Ok(reply)))),
+        error => {
+          send(@state.ClaudePreference(Reply(epoch, Err(failure_text(error)))))
+        },
+      )
+    PlanIssue(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.issue_plan,
+        request,
+        reply => send(@state.IssuePlan(Reply(epoch, request.target, Ok(reply)))),
+        error => {
+          send(
+            @state.IssuePlan(
+              Reply(epoch, request.target, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
     GovernanceCall(epoch, rpc) =>
       match rpc {
         ListAttestations(req) =>
@@ -398,6 +420,53 @@ pub fn start_server_call(
         reply => send(@state.ProductsListed(ws_ref.workspace, reply)),
         error => {
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
+    ReadPlanning(call, request) => {
+      let received = (reply : Result[@app.WorkspacePlanning, String]) => {
+        send(
+          @state.Roadmap(
+            PlanningListed(
+              request.workspace.workspace,
+              request.scope,
+              call,
+              reply,
+            ),
+          ),
+        )
+      }
+      client.invoke_with_callbacks(
+        @app.list_planning,
+        request,
+        reply => received(Ok(reply)),
+        error => received(Err(failure_text(error))),
+      )
+    }
+    ReadMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.read_milestone_work,
+        request,
+        reply => send(@state.Roadmap(WorkListed(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(WorkListed(call, Err(failure_text(error)))))
+        },
+      )
+    ChangeMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.change_milestone_work,
+        request,
+        reply => send(@state.Roadmap(LinksChanged(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(LinksChanged(call, Err(failure_text(error)))))
+        },
+      )
+    RecordMilestoneResult(call, request) =>
+      client.invoke_with_callbacks(
+        @app.record_milestone_result,
+        request,
+        reply => send(@state.Roadmap(ResultRecorded(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(ResultRecorded(call, Err(failure_text(error)))))
         },
       )
     ReadWorkspaceWork(ws_ref, seq) =>

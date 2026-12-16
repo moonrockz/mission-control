@@ -74,7 +74,7 @@ async fn init_bare_and_two_clones(
 
 ///|
 async test "private outside-Git JSONL attestation store scrubs PrivatePath and publishes across two clones" {
-  with_limited_folder("mc-attest-pub-", async fn(tmp) {
+  with_folder("mc-attest-pub-", async fn(tmp) {
     let platform = test_platform()
     let instance_dir = @core.FolderPath(
       below(tmp, "private-instance"),
@@ -183,7 +183,7 @@ async test "private outside-Git JSONL attestation store scrubs PrivatePath and p
 
 ///|
 async test "unsupported journal adapter refuses attestation publication with AdapterUnavailable and zero writes" {
-  with_limited_folder("mc-attest-unavail-", async fn(tmp) {
+  with_folder("mc-attest-unavail-", async fn(tmp) {
     let platform = test_platform()
     let store = JsonlAttestationStore(
       @core.FolderPath(below(tmp, "private-inst"), platform),
@@ -292,7 +292,7 @@ async fn make_instance_app(
 
 ///|
 async test "two-instance flag kill switch overrides instance A already-published enable" {
-  with_limited_folder("mc-flags-two-inst-", async fn(tmp) {
+  with_folder("mc-flags-two-inst-", async fn(tmp) {
     let platform = test_platform()
     let (clone_a, clone_b) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
@@ -580,7 +580,7 @@ async test "two-instance flag kill switch overrides instance A already-published
 
 ///|
 async test "server read path verifies CiRunJobRef attestations online and unlocks release/flag projections" {
-  with_limited_folder("mc-ci-readpath-", async fn(tmp) {
+  with_folder("mc-ci-readpath-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
     let (kc, _, ke) = @process.collect_output("ssh-keygen", [
@@ -874,7 +874,7 @@ test "evaluate_state_store_replay dispatches wf/ to workflow replay policy and r
 
 ///|
 async test "local JSONL stores serialize concurrent flag, attestation, and release writes without losing events" {
-  with_limited_folder("mc-jsonl-lock-", async fn(tmp) {
+  with_folder("mc-jsonl-lock-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
     let (kc, _, ke) = @process.collect_output("ssh-keygen", [
@@ -1161,18 +1161,22 @@ test "quota admission measures exact base64-encoded journal stream and manifest/
 }
 
 ///|
-async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance quota across two clones before pushing" {
+/// The data and the limit are 1% of the real ones. The full size has 25 MiB in
+/// each clone and needs minutes of one processor. The test above checks the
+/// real limit.
+async test "NativeEventingGitJournal::sync rechecks the merged non-governance quota across two clones before pushing" {
   with_folder("mc-server-sync-quota-", async fn(tmp) {
     let (repo_a, repo_b) = init_bare_and_two_clones(tmp)
     let bare = below(tmp, "origin.git")
     let branch = @workflow_ledger.JournalBranchName("__mission-control__")
-    let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal()
+    let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal(
+      non_governance_max_bytes=@state_store.non_governance_max_bytes / 100,
+    )
 
-    // Seed exact 25.0 MiB of non-governance workflow streams on `__mission-control__`
-    // (five `wf/pad-<i>` streams, 4 x 983,040 B events each -> 5.0 MiB encoded each,
-    // staying below both the 1 MiB per-event limit and the 4 MiB per-batch limit).
+    // Seed 90% of the limit with workflow streams on `__mission-control__`
+    // (five `wf/pad-<i>` streams, 4 x 9,830 B events each).
     let empty_hist = @journal.History::from_committed([])
-    let wf_chunk = Bytes::make(983_040, b'w')
+    let wf_chunk = Bytes::make(9_830, b'w')
     for idx in 0..<5 {
       let sid = @eventing.StreamId("wf/pad-\{idx}")
       let evs : Array[@journal.Event] = []
@@ -1200,7 +1204,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       assert_true(synced.outcome is Confirmed)
     }
 
-    // Clone B syncs the same ~25.6 MiB baseline.
+    // Clone B syncs the same baseline.
     let init_b = journal.sync(
       repo_dir=repo_b,
       branch~,
@@ -1209,9 +1213,9 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     )
     assert_true(init_b.outcome is Confirmed)
 
-    // Both clones independently queue disjoint ~2.0 MiB `wf/` streams against
-    // the ~25.6 MiB baseline (each passes local 28.0 MiB quota: ~27.6 MiB <= 28.0 MiB).
-    let add_chunk = Bytes::make(524_288, b'z') // 3 x 512 KiB raw -> ~2.0 MiB base64
+    // Both clones independently queue disjoint `wf/` streams of 7% of the limit
+    // against the baseline, so each one passes the limit alone.
+    let add_chunk = Bytes::make(5_242, b'z')
     let sid_a = @eventing.StreamId("wf/p_11111111/d/disjoint-a")
     let sid_b = @eventing.StreamId("wf/p_22222222/d/disjoint-b")
     let evs_a : Array[@journal.Event] = []
@@ -1235,7 +1239,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     ignore(journal.append(repo_dir=repo_a, branch~, batch=batch_a))
     ignore(journal.append(repo_dir=repo_b, branch~, batch=batch_b))
 
-    // Clone A syncs first -> succeeds (~27.5 MiB <= 28.0 MiB).
+    // Clone A syncs first -> succeeds.
     let sync_a = journal.sync(
       repo_dir=repo_a,
       branch~,
@@ -1247,7 +1251,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       "rev-parse", "refs/heads/__mission-control__",
     ])
 
-    // Clone B syncs -> merged history is ~29.0 MiB > 28.0 MiB non-governance cap!
+    // Clone B syncs -> the merged history is larger than the non-governance cap!
     // MUST fail closed with JournalLimitExceeded BEFORE pushing, leaving origin untouched!
     let sync_b_res : Result[JournalSyncSnapshot, JournalAdapterError] = Ok(
       journal.sync(
@@ -1269,7 +1273,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
 
 ///|
 async test "SSH-signed attestation from trusted signer who lost GitHub admin permission fails closed on verify, flags, and revocation" {
-  with_limited_folder("mc-former-admin-", async fn(tmp) {
+  with_folder("mc-former-admin-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let admin_key = below(tmp, "admin_ed25519")
     let former_key = below(tmp, "former_ed25519")
@@ -1454,6 +1458,197 @@ async test "SSH-signed attestation from trusted signer who lost GitHub admin per
         unavail_verify.status
         is Rejected(code="SignatureVerificationFailed", ..),
       )
+    })
+  })
+}
+
+///|
+async test "a revoked approval changes no flag and gives no release, also among unrelated attestations" {
+  with_folder("mc-revoked-", async fn(tmp) {
+    let (clone, _) = init_bare_and_two_clones(tmp)
+    let key_path = below(tmp, "owner_ed25519")
+    let (code, _, err) = @process.collect_output("ssh-keygen", [
+      "-t", "ed25519", "-N", "", "-C", "owner@test", "-f", key_path,
+    ])
+    assert_eq(code, 0, msg=err.text())
+    let pub_key = @fs.read_file(key_path + ".pub").text().trim().to_owned()
+    @fs.mkdir(below(clone.to_string(), ".config"))
+    @fs.write_file(
+      below(clone.to_string(), ".config/mission-control-signers"),
+      "github:damian namespaces=\"\{@app.attestation_ssh_namespace}\" \{pub_key}\n",
+    )
+    @fs.write_file(
+      below(clone.to_string(), "mission-control.toml"),
+      "[state_store]\nenabled = true\n",
+    )
+    run_git(clone.to_string(), [
+      "add", ".config/mission-control-signers", "mission-control.toml",
+    ])
+    run_git(clone.to_string(), ["commit", "-m", "init state_store"])
+    run_git(clone.to_string(), ["push", "origin", "main"])
+    let fixed_now = @app.UnixMillis(1_780_272_000_000L)
+    @async.with_task_group(async fn(group) {
+      let (app, project) = make_instance_app(
+        group,
+        below(tmp, "inst-revoked"),
+        clone,
+        "inst-revoked",
+        now=() => fixed_now,
+      )
+      let sha = @app.WireGitCommitId("a".repeat(40))
+      let digest = @app.WireSha256Digest("sha256:" + "c".repeat(64))
+      let version = @contracts.Version::Version("0.20.0")
+      let flag_key = @app.WireFlagKey("desktop.revoked")
+      let rule : @app.WireFlagRule = Disabled(
+        reason=@app.WireAttestationText("stop"),
+      )
+      let record = async fn(
+        id : String,
+        target : @app.WireAttestationTarget,
+        scope : @app.WireAttestationScope,
+      ) {
+        ignore(
+          app.call(
+            @app.attest_record.name(),
+            @app.WireAttestRecordRequest::{
+              project,
+              id: @app.WireAttestationId(id),
+              actor: @app.WireActorIdentity("github:damian"),
+              authority_role: RepoAdmin,
+              target,
+              scope,
+              disposition: Approved,
+              policy_context: Pre1_0,
+              rationale: @app.WireAttestationRationale("approval \{id}"),
+              evidence_refs: [],
+              expires_at_ms: None,
+              sign_key_path: Some(key_path),
+            }.to_json(),
+          ),
+        )
+      }
+      let revoke = async fn(id : String) {
+        ignore(
+          app.call(
+            @app.attest_revoke.name(),
+            @app.WireAttestRevokeRequest::{
+              project,
+              id: @app.WireAttestationId("revoke-\{id}"),
+              replaces: @app.WireAttestationId(id),
+              actor: @app.WireActorIdentity("github:damian"),
+              authority_role: RepoAdmin,
+              rationale: @app.WireAttestationRationale("taken back"),
+              sign_key_path: Some(key_path),
+            }.to_json(),
+          ),
+        )
+      }
+      // `None` when the server accepts the change, else its reason.
+      let disable = async fn(id : String) -> String? {
+        ignore(
+          app.call(
+            @app.flag_disable.name(),
+            @app.WireFlagDisableRequest::{
+              project,
+              key: flag_key,
+              reason: @app.WireAttestationText("stop"),
+              attestation_id: Some(@app.WireAttestationId(id)),
+            }.to_json(),
+          ),
+        ) catch {
+          err => return Some(@debug.to_string(err))
+        }
+        None
+      }
+      let flags = async fn() -> Int32 {
+        let reply : @app.WireFlagListReply = @json.from_json(
+          app.call(
+            @app.flag_list.name(),
+            @app.WireFlagListRequest::{ project, }.to_json(),
+          ),
+        )
+        reply.flags.length()
+      }
+      let releases = async fn() -> ReadOnlyArray[@app.WireReleaseVersionStatus] {
+        app.release_status({ project, version: None, }).releases
+      }
+      let flag_scope : @app.WireAttestationScope = FeatureFlag(
+        flag_key~,
+        rule_digest=Some(@app.wire_flag_rule_digest(flag_key, rule)),
+      )
+      let commit : @app.WireAttestationTarget = Commit(
+        commit_sha=sha,
+        version=None,
+      )
+      record("gate", commit, Gate(gate=Release))
+      record("flag-old", commit, flag_scope)
+      record("flag-new", commit, flag_scope)
+      revoke("flag-old")
+      guard disable("flag-old") is Some(reason) else {
+        fail("a revoked approval changed the flag")
+      }
+      assert_true(reason.contains("UnauthorizedFlagChange"), msg=reason)
+      assert_eq(flags(), 0)
+      assert_eq(disable("flag-new"), None)
+      assert_eq(flags(), 1)
+
+      let target : @app.WireAttestationTarget = Release(
+        version~,
+        commit_sha=sha,
+        artifact_digest=digest,
+      )
+      record("publish", target, ChannelPublish(channel=Preview))
+      let published : @app.WireReleaseVersionStatus = app.release_verify_post_release({
+          project,
+          event: ChannelReleasePublished(
+            version~,
+            channel=Preview,
+            commit_sha=sha,
+            artifact_digest=digest,
+            attestation_id=@app.WireAttestationId("publish"),
+            mooncakes_published=false,
+            published_at_ms=fixed_now,
+          ),
+        },
+      )
+      // The reply after a write is the same as a new read of the ledger.
+      assert_eq(releases(), [published])
+      // The proofs of a release read do not change what the flags say.
+      assert_eq(flags(), 1)
+      revoke("publish")
+      assert_eq(releases(), [])
+      revoke("flag-new")
+      assert_eq(flags(), 0)
+    })
+  })
+}
+
+///|
+async test "a reader without the lock always sees each saved attestation" {
+  with_folder("mc-att-read-", async fn(tmp) {
+    let store = JsonlAttestationStore(
+      @core.FolderPath(below(tmp, "attestations"), test_platform()),
+    )
+    let project = @app.ProjectId("urn:mc:proj:attest-11223344")
+    let make = (id : String) => {
+      make_signed_test_attestation(id, 1000L, "one of many", [])
+    }
+    store.append(project, make("att-0"))
+    let saved = Ref(1)
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        for i in 1..<60 {
+          store.append(project, make("att-\{i}"))
+          saved.val += 1
+        }
+      })
+      group.spawn_bg(async fn() {
+        while saved.val < 60 {
+          let before = saved.val
+          let seen = store.read_all(project).length()
+          assert_true(seen >= before, msg="\{seen} of \{before}")
+        }
+      })
     })
   })
 }

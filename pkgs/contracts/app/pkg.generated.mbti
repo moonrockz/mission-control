@@ -72,11 +72,17 @@ pub let canonical_workspace_bundle_dir : String
 
 pub let change_intake : @proton_contract.Command[ChangeIntake, IntakeReply]
 
+pub let change_milestone_work : @proton_contract.Command[ChangeMilestoneWorkRequest, ChangeMilestoneWorkReply]
+
 pub let change_mixed_work : @proton_contract.Command[ChangeIntake, WorkReply]
 
 pub let change_work : @proton_contract.Command[ChangeIntake, WorkReply]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
+
+pub fn claude_diagnostics(String, ClaudeSurface, ClaudeStage, ClaudeReason) -> String
+
+pub let claude_preferences : @proton_contract.Command[ClaudePreferenceAction, ClaudePreferences]
 
 pub let compact_ledger_detail : @proton_contract.Command[CompactLedgerDetailRequest, LedgerCompactionReply]
 
@@ -186,6 +192,14 @@ pub fn is_valid_semver(String) -> Bool
 
 pub fn is_work_reference(String) -> Bool
 
+pub fn issue_handoff(IssuePlanReply, IssueDecision, String) -> String raise HandoffError
+
+pub let issue_plan : @proton_contract.Command[IssuePlanRequest, IssuePlanReply]
+
+pub fn issue_return(IssuePlanReply, IssueDecision, String, String) -> IssuePlanReply raise HandoffError
+
+pub fn issue_suggestions(IssueDecision, ReadOnlyArray[IssueExcerpt], @json.Json) -> ReadOnlyArray[IssueSuggestion] raise HandoffError
+
 pub fn json_text_exceeds_depth(String, Int32) -> Bool
 
 pub let link_work_project : @proton_contract.Command[LinkWorkProject, WorkProjectsReply]
@@ -203,6 +217,8 @@ pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, Wor
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_ledger_discoveries : @proton_contract.Command[ProjectId, ListLedgerDiscoveriesReply]
+
+pub let list_planning : @proton_contract.Command[ListPlanningRequest, WorkspacePlanning]
 
 pub let list_process_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ProcessActivity]
 
@@ -245,6 +261,8 @@ pub let manage_ledger_retention_hold : @proton_contract.Command[ManageLedgerRete
 pub let materialize_intent : @proton_contract.Command[MaterializeIntentRequest, MaterializeIntentReply]
 
 pub let max_diagnostic_name_chars : Int32
+
+pub let max_milestone_work_changes : Int32
 
 pub let max_problem_message_bytes : Int32
 
@@ -328,6 +346,8 @@ pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, A
 
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
 
+pub let read_milestone_work : @proton_contract.Command[ReadMilestoneWorkRequest, MilestoneWorkReply]
+
 pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
 
 pub let read_review_files : @proton_contract.Command[ReadReviewFiles, ReviewFiles]
@@ -357,6 +377,8 @@ pub let record_ledger_handoff : @proton_contract.Command[RecordLedgerHandoffRequ
 pub let record_ledger_observation : @proton_contract.Command[RecordLedgerObservationRequest, LedgerLinksReply]
 
 pub let record_ledger_revision : @proton_contract.Command[RecordLedgerRevisionRequest, LedgerDiscoveryReply]
+
+pub let record_milestone_result : @proton_contract.Command[RecordMilestoneResultRequest, RecordMilestoneResultReply]
 
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
@@ -392,6 +414,8 @@ pub fn review_setup_advice(SetupReport, ReadOnlyArray[SetupAdvice]) -> Result[Re
 
 pub let run_healths : ReadOnlyArray[RunHealth]
 
+pub fn safe_assist_failure(String) -> String?
+
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
 
 pub let save_product_resource : @proton_contract.Command[SaveProductResourceRequest, ProductMutationReply]
@@ -410,11 +434,15 @@ pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceCom
 
 pub let setup_assist : @proton_contract.Command[SetupAssistRequest, SetupAssistOffer]
 
+pub fn setup_handoff(SetupAssistOffer, SetupAssistSelection, String) -> String raise HandoffError
+
 pub fn setup_personas() -> Array[(String, String)]
 
 pub fn setup_product_draft(String, String?, String, String, String?) -> CreateProductDraft
 
 pub fn setup_provider_label(String) -> String
+
+pub fn setup_return(SetupAssistOffer, SetupAssistSelection, String, String) -> SetupAssistOffer raise HandoffError
 
 pub let show_ledger_archive_detail : @proton_contract.Command[ShowLedgerArchiveDetailRequest, LedgerArchiveDetailReply]
 
@@ -433,6 +461,8 @@ pub let show_workflow : @proton_contract.Command[ShowWorkflowRequest, WorkflowDe
 pub let simulate_trigger : @proton_contract.Command[TriggerSimulation, TriggerEvaluation]
 
 pub fn slugify_product_title(String, fallback~ : String) -> String
+
+pub fn split_link_answer(String) -> (String, ReadOnlyArray[String])
 
 pub let start_agent_session : @proton_contract.Command[StartAgentSessionRequest, StartAgentSessionReply]
 
@@ -597,6 +627,16 @@ pub(all) suberror DiagnosticNameError {
 pub fn DiagnosticNameError::equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::not_equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror HandoffError {
+  InvalidSelection
+  TooLarge
+  InvalidResponse
+  WrongStamp
+  UnknownReference
+  ConflictingSuggestions
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InstanceNameError {
@@ -953,6 +993,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidMilestoneId(text~ : String, reason~ : String)
   InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
@@ -2257,6 +2298,37 @@ pub fn ChangeIntake::not_equal(Self, Self) -> Bool
 pub fn ChangeIntake::to_json(Self) -> @json.Json
 pub fn ChangeIntake::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeMilestoneWorkReply {
+  Changed(MilestoneWorkChange)
+  Refused(String)
+}
+pub fn ChangeMilestoneWorkReply::equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeMilestoneWorkReply::not_equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkReply::to_json(Self) -> @json.Json
+pub fn ChangeMilestoneWorkReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChangeMilestoneWorkReply
+pub impl @json.ToJson for ChangeMilestoneWorkReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChangeMilestoneWorkRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+  add : ReadOnlyArray[WireLedgerEntityRef]
+  remove : ReadOnlyArray[WireLinkId]
+  new_campaign : WireDiscoveryTitle?
+  rationale : WireRationale
+}
+pub fn ChangeMilestoneWorkRequest::equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeMilestoneWorkRequest::not_equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkRequest::size(Self) -> Int32
+pub fn ChangeMilestoneWorkRequest::to_json(Self) -> @json.Json
+pub fn ChangeMilestoneWorkRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChangeMilestoneWorkRequest
+pub impl @json.ToJson for ChangeMilestoneWorkRequest
+
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
 pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
@@ -2434,6 +2506,69 @@ pub fn ChosenFolder::not_equal(Self, Self) -> Bool
 pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeMethod {
+  ApiKey
+  Subscription
+  ExistingConnection
+}
+pub impl @json.FromJson for ClaudeMethod
+pub impl @json.ToJson for ClaudeMethod
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudePreferenceAction {
+  ReadPreferences
+  CheckAccount
+  CheckMethod(ClaudeMethod)
+  SaveMethod(ClaudeMethod, String)
+  ClearMethod(String)
+  SaveDefault(ClaudeMethod, String)
+  ResetDefault(String)
+}
+pub impl @json.FromJson for ClaudePreferenceAction
+pub impl @json.ToJson for ClaudePreferenceAction
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ClaudePreferences {
+  usage : ClaudeMethod?
+  account_default : ClaudeMethod?
+  override_method : ClaudeMethod?
+  account_profile_id : String?
+  assist_profile_id : String?
+  host : String
+  revision : String
+  notice : String
+  available : Bool
+  guided : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeReason {
+  Unavailable
+  Refused
+  Cancelled
+  TimedOut
+  InvalidResponse
+  Other
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeStage {
+  Configuration
+  AgentFirstTurn
+  AgentFollowup
+  AssistSetup
+  IssueAssistance
+  GuidedHandoff
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeSurface {
+  Terminal
+  Web
+  Desktop
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type CommentId
@@ -3391,6 +3526,7 @@ pub(all) enum EffortKindAncestor {
   Spree
   FeaturePush
   Campaign
+  Workstream
 }
 pub fn EffortKindAncestor::all() -> ReadOnlyArray[Self]
 pub fn EffortKindAncestor::name(Self) -> String
@@ -3991,6 +4127,124 @@ pub impl @json.FromJson for IntentSyncStatusRequest
 pub impl @json.ToJson for IntentSyncStatusRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueContext {
+  decision : IssueDecision
+  candidate : String
+  excerpt : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssueDecision {
+  Related
+  Draft
+  Scope
+  ExplainChanges
+  NextAction
+  ExplainChecks
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssueEdit {
+  CreateProposal(IssueProposal)
+  Link(String)
+  Import(IssueImport)
+  Reconcile(IssueImport)
+  Review(String)
+  MarkReady(String)
+  Handoff(IssueHandoff)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueExcerpt {
+  reference : String
+  text : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueHandoff {
+  revision : Int32
+  producer : String
+  evidence : String
+  checks : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueImport {
+  comparison : String
+  bundle : String
+  purpose : String
+  scope : String
+  producer : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssuePlanAction {
+  List
+  Inspect(String)
+  Track(String, String)
+  Open(WorkItemRef)
+  Follow(WorkItemRef, Bool)
+  Preview(WorkItemRef, IssueEdit)
+  Confirm(WorkItemRef, IssueEdit, String)
+  Sources(WorkItemRef, IssueContext)
+  Suggest(WorkItemRef, IssueContext, String)
+  Recheck(WorkItemRef, IssueContext, String)
+  Cancel(String)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct IssuePlanReply {
+  guided : Bool
+  usage : ClaudeMethod?
+  host : String
+  rows : ReadOnlyArray[IssuePlanRow]
+  candidates : ReadOnlyArray[String]
+  bundles : ReadOnlyArray[String]
+  preview : String?
+  stamp : String
+  sources : ReadOnlyArray[IssueExcerpt]
+  suggestions : ReadOnlyArray[IssueSuggestion]
+  notice : String?
+}
+pub impl @json.FromJson for IssuePlanReply
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssuePlanRequest {
+  target : WorkspaceRef
+  action : IssuePlanAction
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssuePlanRow {
+  work : WorkView
+  pending : Bool
+  reviewed : Bool
+  comparison : String
+  followed : Bool
+  slug : String?
+  proposal : String?
+  purpose : String
+  scope : String
+  product : String?
+  drift : Bool
+  tasks_done : Int32
+  tasks_total : Int32
+  pull_request : String?
+  ready : Bool
+  handed_off : Bool
+  notice : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueProposal {
+  slug : String
+  why : String
+  changes : String
+  examples : String
+  questions : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct IssueSnapshot {
   url : String
   node_id : String
@@ -4002,6 +4256,13 @@ pub fn IssueSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn IssueSnapshot::not_equal(Self, Self) -> Bool
 pub fn IssueSnapshot::to_json(Self) -> @json.Json
 pub fn IssueSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueSuggestion {
+  field : String
+  text : String
+  evidence : String
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ItemDecisionReplay {
@@ -4120,6 +4381,22 @@ pub(all) enum LedgerDiscoveryReply {
 pub fn LedgerDiscoveryReply::to_json(Self) -> @json.Json
 pub impl @json.FromJson for LedgerDiscoveryReply
 pub impl @json.ToJson for LedgerDiscoveryReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerFault {
+  Damaged
+  NewerVersion
+  NotAvailable
+}
+pub fn LedgerFault::all() -> ReadOnlyArray[Self]
+pub fn LedgerFault::equal(Self, Self) -> Bool
+pub fn LedgerFault::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LedgerFault::label(Self) -> String
+pub fn LedgerFault::not_equal(Self, Self) -> Bool
+pub fn LedgerFault::to_json(Self) -> @json.Json
+pub fn LedgerFault::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LedgerFault
+pub impl @json.ToJson for LedgerFault
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerHandoffsReportReply {
@@ -4247,6 +4524,25 @@ pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LinkCandidate {
+  entity : WireLedgerEntityRef
+  title : String?
+  source : String?
+  url : String?
+  links : ReadOnlyArray[WireLinkId]
+  other_milestones : ReadOnlyArray[WireMilestoneId]
+}
+pub fn LinkCandidate::equal(Self, Self) -> Bool
+pub fn LinkCandidate::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkCandidate::is_linked(Self) -> Bool
+pub fn LinkCandidate::label(Self) -> String
+pub fn LinkCandidate::not_equal(Self, Self) -> Bool
+pub fn LinkCandidate::to_json(Self) -> @json.Json
+pub fn LinkCandidate::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkCandidate
+pub impl @json.ToJson for LinkCandidate
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LinkProvenance {
   Declared
   Discovered
@@ -4259,6 +4555,35 @@ pub fn LinkProvenance::to_repr(Self) -> @debug.Repr
 pub fn LinkProvenance::wire_name(Self) -> String
 pub impl @json.FromJson for LinkProvenance
 pub impl @json.ToJson for LinkProvenance
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkSuggestion {
+  work : LinkCandidate
+  reason : String
+  sources : ReadOnlyArray[String]
+}
+pub fn LinkSuggestion::equal(Self, Self) -> Bool
+pub fn LinkSuggestion::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkSuggestion::not_equal(Self, Self) -> Bool
+pub fn LinkSuggestion::to_json(Self) -> @json.Json
+pub fn LinkSuggestion::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkSuggestion
+pub impl @json.ToJson for LinkSuggestion
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkSuggestions {
+  milestone_id : WireMilestoneId
+  suggestions : ReadOnlyArray[LinkSuggestion]
+  removed : Int32
+  unreadable : Bool
+}
+pub fn LinkSuggestions::equal(Self, Self) -> Bool
+pub fn LinkSuggestions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkSuggestions::not_equal(Self, Self) -> Bool
+pub fn LinkSuggestions::to_json(Self) -> @json.Json
+pub fn LinkSuggestions::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkSuggestions
+pub impl @json.ToJson for LinkSuggestions
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct LinkWorkProject {
@@ -4323,6 +4648,19 @@ pub(all) enum ListLedgerDiscoveriesReply {
 pub fn ListLedgerDiscoveriesReply::to_json(Self) -> @json.Json
 pub impl @json.FromJson for ListLedgerDiscoveriesReply
 pub impl @json.ToJson for ListLedgerDiscoveriesReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListPlanningRequest {
+  workspace : WorkspaceRef
+  scope : WireReportScope
+}
+pub fn ListPlanningRequest::equal(Self, Self) -> Bool
+pub fn ListPlanningRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListPlanningRequest::not_equal(Self, Self) -> Bool
+pub fn ListPlanningRequest::to_json(Self) -> @json.Json
+pub fn ListPlanningRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListPlanningRequest
+pub impl @json.ToJson for ListPlanningRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ListRunAuditRequest {
@@ -4681,6 +5019,64 @@ pub fn Merge::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Merge
 pub impl @json.ToJson for Merge
 
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneStatus {
+  Open
+  Overdue
+  Reached
+  Unknown
+}
+pub fn MilestoneStatus::all() -> ReadOnlyArray[Self]
+pub fn MilestoneStatus::equal(Self, Self) -> Bool
+pub fn MilestoneStatus::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneStatus::label(Self) -> String
+pub fn MilestoneStatus::not_equal(Self, Self) -> Bool
+pub fn MilestoneStatus::to_json(Self) -> @json.Json
+pub fn MilestoneStatus::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneStatus
+pub impl @json.ToJson for MilestoneStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneWork {
+  milestone_id : WireMilestoneId
+  recorded_as : String
+  candidates : ReadOnlyArray[LinkCandidate]
+  missing : ReadOnlyArray[String]
+}
+pub fn MilestoneWork::equal(Self, Self) -> Bool
+pub fn MilestoneWork::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWork::not_equal(Self, Self) -> Bool
+pub fn MilestoneWork::to_json(Self) -> @json.Json
+pub fn MilestoneWork::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWork
+pub impl @json.ToJson for MilestoneWork
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneWorkChange {
+  added : ReadOnlyArray[WireLinkId]
+  removed : ReadOnlyArray[WireLedgerEntityRef]
+}
+pub fn MilestoneWorkChange::equal(Self, Self) -> Bool
+pub fn MilestoneWorkChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWorkChange::not_equal(Self, Self) -> Bool
+pub fn MilestoneWorkChange::to_json(Self) -> @json.Json
+pub fn MilestoneWorkChange::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWorkChange
+pub impl @json.ToJson for MilestoneWorkChange
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneWorkReply {
+  Ready(MilestoneWork)
+  Unavailable(String)
+}
+pub fn MilestoneWorkReply::equal(Self, Self) -> Bool
+pub fn MilestoneWorkReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWorkReply::not_equal(Self, Self) -> Bool
+pub fn MilestoneWorkReply::to_json(Self) -> @json.Json
+pub fn MilestoneWorkReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWorkReply
+pub impl @json.ToJson for MilestoneWorkReply
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type MountKind
 pub fn MountKind::MountKind(String) -> Self raise MountKindError
@@ -5014,6 +5410,238 @@ pub fn PlanIntentReconcileRequest::to_json(Self) -> @json.Json
 pub fn PlanIntentReconcileRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PlanIntentReconcileRequest
 pub impl @json.ToJson for PlanIntentReconcileRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningDocument {
+  title : String
+  name : String
+  bundle_label : String
+  document_path : String
+  owner : String?
+  declared_type : DeclaredType?
+}
+pub fn PlanningDocument::equal(Self, Self) -> Bool
+pub fn PlanningDocument::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningDocument::not_equal(Self, Self) -> Bool
+pub fn PlanningDocument::to_json(Self) -> @json.Json
+pub fn PlanningDocument::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningDocument
+pub impl @json.ToJson for PlanningDocument
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningEffort {
+  id : WireEffortId
+  kind : WireEffortKind
+  title : String?
+}
+pub fn PlanningEffort::equal(Self, Self) -> Bool
+pub fn PlanningEffort::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningEffort::not_equal(Self, Self) -> Bool
+pub fn PlanningEffort::to_json(Self) -> @json.Json
+pub fn PlanningEffort::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningEffort
+pub impl @json.ToJson for PlanningEffort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningEntry {
+  milestone : PlanningLink
+  confidence : String?
+}
+pub fn PlanningEntry::equal(Self, Self) -> Bool
+pub fn PlanningEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningEntry::not_equal(Self, Self) -> Bool
+pub fn PlanningEntry::to_json(Self) -> @json.Json
+pub fn PlanningEntry::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningEntry
+pub impl @json.ToJson for PlanningEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningLedger {
+  Read(missing~ : ReadOnlyArray[String], shared_has_records~ : Bool)
+  Unread(fault~ : LedgerFault, reason~ : String)
+}
+pub fn PlanningLedger::equal(Self, Self) -> Bool
+pub fn PlanningLedger::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningLedger::not_equal(Self, Self) -> Bool
+pub fn PlanningLedger::to_json(Self) -> @json.Json
+pub fn PlanningLedger::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningLedger
+pub impl @json.ToJson for PlanningLedger
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningLink {
+  path : String
+  target : PlanningTarget?
+}
+pub fn PlanningLink::equal(Self, Self) -> Bool
+pub fn PlanningLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningLink::label(Self) -> String
+pub fn PlanningLink::not_equal(Self, Self) -> Bool
+pub fn PlanningLink::to_json(Self) -> @json.Json
+pub fn PlanningLink::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningLink
+pub impl @json.ToJson for PlanningLink
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningMilestone {
+  document : PlanningDocument
+  id : String?
+  target : String?
+  conditions : ReadOnlyArray[String]
+  workstream : PlanningLink?
+  products : ReadOnlyArray[PlanningLink]
+  roadmaps : ReadOnlyArray[String]
+  status : MilestoneStatus
+  outcome : PlanningOutcome?
+  work : PlanningWork
+}
+pub fn PlanningMilestone::equal(Self, Self) -> Bool
+pub fn PlanningMilestone::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningMilestone::not_equal(Self, Self) -> Bool
+pub fn PlanningMilestone::to_json(Self) -> @json.Json
+pub fn PlanningMilestone::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningMilestone
+pub impl @json.ToJson for PlanningMilestone
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningOutcome {
+  status : WireGoalOutcomeStatus
+  producer : String
+  recorded_at : UnixMillis
+  summary : String
+}
+pub fn PlanningOutcome::equal(Self, Self) -> Bool
+pub fn PlanningOutcome::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningOutcome::not_equal(Self, Self) -> Bool
+pub fn PlanningOutcome::to_json(Self) -> @json.Json
+pub fn PlanningOutcome::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningOutcome
+pub impl @json.ToJson for PlanningOutcome
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningReport {
+  workspace : WorkspaceRef
+  scope : WireReportScope
+  today : String
+  ledger : PlanningLedger
+  roadmaps : ReadOnlyArray[PlanningRoadmap]
+  milestones : ReadOnlyArray[PlanningMilestone]
+  workstreams : ReadOnlyArray[PlanningWorkstream]
+  subtypes : ReadOnlyArray[PlanningSubtype]
+  problems : ReadOnlyArray[String]
+}
+pub fn PlanningReport::equal(Self, Self) -> Bool
+pub fn PlanningReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningReport::milestone_of(Self, PlanningLink) -> PlanningMilestone?
+pub fn PlanningReport::not_equal(Self, Self) -> Bool
+pub fn PlanningReport::to_json(Self) -> @json.Json
+pub fn PlanningReport::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningReport
+pub impl @json.ToJson for PlanningReport
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningRoadmap {
+  document : PlanningDocument
+  entries : ReadOnlyArray[PlanningEntry]
+}
+pub fn PlanningRoadmap::equal(Self, Self) -> Bool
+pub fn PlanningRoadmap::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningRoadmap::not_equal(Self, Self) -> Bool
+pub fn PlanningRoadmap::to_json(Self) -> @json.Json
+pub fn PlanningRoadmap::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningRoadmap
+pub impl @json.ToJson for PlanningRoadmap
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningSubtype {
+  declared : DeclaredType
+  builtin : PlanningType
+}
+pub fn PlanningSubtype::equal(Self, Self) -> Bool
+pub fn PlanningSubtype::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningSubtype::not_equal(Self, Self) -> Bool
+pub fn PlanningSubtype::to_json(Self) -> @json.Json
+pub fn PlanningSubtype::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningSubtype
+pub impl @json.ToJson for PlanningSubtype
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningTarget {
+  title : String
+  name : String
+  bundle_label : String
+  document_path : String
+  archived : Bool
+}
+pub fn PlanningTarget::equal(Self, Self) -> Bool
+pub fn PlanningTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningTarget::not_equal(Self, Self) -> Bool
+pub fn PlanningTarget::to_json(Self) -> @json.Json
+pub fn PlanningTarget::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningTarget
+pub impl @json.ToJson for PlanningTarget
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningType {
+  Roadmap
+  Milestone
+  Workstream
+}
+pub fn PlanningType::all() -> ReadOnlyArray[Self]
+pub fn PlanningType::equal(Self, Self) -> Bool
+pub fn PlanningType::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningType::label(Self) -> String
+pub fn PlanningType::not_equal(Self, Self) -> Bool
+pub fn PlanningType::to_json(Self) -> @json.Json
+pub fn PlanningType::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningType
+pub impl @json.ToJson for PlanningType
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningWork {
+  Counted(PlanningWorkCounts)
+  Unknown(String)
+}
+pub fn PlanningWork::equal(Self, Self) -> Bool
+pub fn PlanningWork::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningWork::not_equal(Self, Self) -> Bool
+pub fn PlanningWork::to_json(Self) -> @json.Json
+pub fn PlanningWork::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningWork
+pub impl @json.ToJson for PlanningWork
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningWorkCounts {
+  efforts : ReadOnlyArray[PlanningEffort]
+  work_items : Int32
+  pull_requests : Int32
+  merged_pull_requests : Int32
+}
+pub fn PlanningWorkCounts::equal(Self, Self) -> Bool
+pub fn PlanningWorkCounts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningWorkCounts::is_empty(Self) -> Bool
+pub fn PlanningWorkCounts::not_equal(Self, Self) -> Bool
+pub fn PlanningWorkCounts::to_json(Self) -> @json.Json
+pub fn PlanningWorkCounts::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningWorkCounts
+pub impl @json.ToJson for PlanningWorkCounts
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningWorkstream {
+  title : String
+  id : String?
+  document : PlanningDocument?
+  kind : WireEffortKind?
+  work : PlanningWork
+}
+pub fn PlanningWorkstream::declared_type(Self) -> DeclaredType?
+pub fn PlanningWorkstream::equal(Self, Self) -> Bool
+pub fn PlanningWorkstream::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningWorkstream::not_equal(Self, Self) -> Bool
+pub fn PlanningWorkstream::to_json(Self) -> @json.Json
+pub fn PlanningWorkstream::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningWorkstream
+pub impl @json.ToJson for PlanningWorkstream
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PolicyApplicabilitySummary {
@@ -6229,6 +6857,19 @@ pub fn ReadDocumentText::not_equal(Self, Self) -> Bool
 pub fn ReadDocumentText::to_json(Self) -> @json.Json
 pub fn ReadDocumentText::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadMilestoneWorkRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+}
+pub fn ReadMilestoneWorkRequest::equal(Self, Self) -> Bool
+pub fn ReadMilestoneWorkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadMilestoneWorkRequest::not_equal(Self, Self) -> Bool
+pub fn ReadMilestoneWorkRequest::to_json(Self) -> @json.Json
+pub fn ReadMilestoneWorkRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReadMilestoneWorkRequest
+pub impl @json.ToJson for ReadMilestoneWorkRequest
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReadResourceView {
   workspace : WorkspaceRef
@@ -6370,6 +7011,34 @@ pub(all) struct RecordLedgerRevisionRequest {
 pub fn RecordLedgerRevisionRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for RecordLedgerRevisionRequest
 pub impl @json.ToJson for RecordLedgerRevisionRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordMilestoneResultReply {
+  Recorded(PlanningOutcome)
+  Refused(String)
+}
+pub fn RecordMilestoneResultReply::equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RecordMilestoneResultReply::not_equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultReply::to_json(Self) -> @json.Json
+pub fn RecordMilestoneResultReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RecordMilestoneResultReply
+pub impl @json.ToJson for RecordMilestoneResultReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordMilestoneResultRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+  status : WireGoalOutcomeStatus
+  summary : WireRationale
+}
+pub fn RecordMilestoneResultRequest::equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RecordMilestoneResultRequest::not_equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultRequest::to_json(Self) -> @json.Json
+pub fn RecordMilestoneResultRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RecordMilestoneResultRequest
+pub impl @json.ToJson for RecordMilestoneResultRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordRunStepRequest {
@@ -7392,6 +8061,9 @@ pub(all) struct SetupAssistCandidate {
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SetupAssistOffer {
+  guided : Bool
+  usage : ClaudeMethod?
+  host : String
   report : SetupReport
   stamp : String
   providers : ReadOnlyArray[String]
@@ -7402,6 +8074,7 @@ pub(all) struct SetupAssistOffer {
 pub fn SetupAssistOffer::can_create(Self) -> Bool
 pub fn SetupAssistOffer::candidates(Self, SetupAssistSelection) -> Array[SetupAssistCandidate]
 pub fn SetupAssistOffer::initial_selection(Self) -> SetupAssistSelection
+pub fn SetupAssistOffer::manual_review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::sources(Self) -> Array[SetupAssistSource]
 pub impl @json.FromJson for SetupAssistOffer
@@ -7422,6 +8095,7 @@ pub(all) struct SetupAssistSelection {
   title : String
 }
 pub fn SetupAssistSelection::disclosure(Self, SetupAssistOffer) -> SetupDisclosure
+pub fn SetupAssistSelection::manual_disclosure(Self, SetupAssistOffer) -> SetupDisclosure
 pub fn SetupAssistSelection::problem(Self, SetupAssistOffer) -> String?
 pub fn SetupAssistSelection::toggle(Self, String) -> Self
 pub impl @json.FromJson for SetupAssistSelection
@@ -9933,6 +10607,7 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Workstream
   Declared(DeclaredEffortKind)
   Unknown(UnknownEffortKind)
 }
@@ -11105,6 +11780,7 @@ pub(all) enum WireLedgerEntityRef {
   PullRequest(project~ : ProjectId, forge~ : WireForgeHost, repository~ : WireRepositorySlug, number~ : WirePullRequestNumber)
   Release(project~ : ProjectId, forge~ : WireForgeHost, repository~ : WireRepositorySlug, tag~ : WireReleaseTag)
   Artifact(project~ : ProjectId, source~ : WireSourceAuthorityId, source_ref~ : WireSourceRef)
+  Milestone(project~ : ProjectId, milestone_id~ : WireMilestoneId)
 }
 pub fn WireLedgerEntityRef::display(Self) -> String
 pub fn WireLedgerEntityRef::project(Self) -> ProjectId
@@ -11337,6 +12013,16 @@ pub fn WireLowestEntry::to_json(Self) -> @json.Json
 pub fn WireLowestEntry::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireLowestEntry
 pub impl @json.ToJson for WireLowestEntry
+
+#derive(Eq, Hash, @debug.Debug)
+type WireMilestoneId
+pub fn WireMilestoneId::WireMilestoneId(String) -> Self raise WorkflowLedgerWireError
+pub fn WireMilestoneId::to_json(Self) -> @json.Json
+pub fn WireMilestoneId::to_string(Self) -> String
+pub impl Compare for WireMilestoneId
+pub impl Show for WireMilestoneId
+pub impl @json.FromJson for WireMilestoneId
+pub impl @json.ToJson for WireMilestoneId
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireModelAuditSummary {
@@ -13961,6 +14647,7 @@ pub(all) struct WorkItem {
   revision : String?
   updated_at : String?
   read_only : Bool
+  github_node : String?
   linked_sources : ReadOnlyArray[WorkItemSourceLink]
   product_path : String?
   capability_path : String?
@@ -14406,6 +15093,19 @@ pub fn WorkspaceName::to_string(Self) -> String
 pub impl Show for WorkspaceName
 pub impl @json.FromJson for WorkspaceName
 pub impl @json.ToJson for WorkspaceName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspacePlanning {
+  Available(PlanningReport)
+  Unavailable(String)
+}
+pub fn WorkspacePlanning::equal(Self, Self) -> Bool
+pub fn WorkspacePlanning::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkspacePlanning::not_equal(Self, Self) -> Bool
+pub fn WorkspacePlanning::to_json(Self) -> @json.Json
+pub fn WorkspacePlanning::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkspacePlanning
+pub impl @json.ToJson for WorkspacePlanning
 
 #derive(Eq, @debug.Debug)
 pub struct WorkspaceProblems {

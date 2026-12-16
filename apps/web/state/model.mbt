@@ -691,12 +691,16 @@ pub struct Model {
   automation : AutomationState
   improvements : Workbench
   feedback_return : FeedbackReturn?
-  /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
+  /// Top-level browse mode in the `Products` strip view (`Catalog`, `Capabilities` or `Roadmap`).
   products_mode : ProductsMode
+  /// The `Roadmap` view of `Products`.
+  roadmap : RoadmapState
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
   /// Active Today role perspective on Home (default `Engineer`).
   setup : Setup
+  issues : IssueDesk
+  claude : ClaudeSettings
   home_persona : HomePersona
   /// Active Home sub-view (`Today` or `MyReviews`).
   home_view : HomeView
@@ -978,10 +982,13 @@ pub fn Model::Model(
     improvements: Workbench::initial(),
     feedback_return: None,
     products_mode: Catalog,
+    roadmap: RoadmapState::initial(),
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
     home_persona: Engineer,
     home_view: Today,
+    issues: IssueDesk::initial(),
+    claude: ClaudeSettings::initial(),
     work_loads: [],
     work_epochs: [],
     reviews_loads: [],
@@ -1491,6 +1498,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     scorecards: self.scorecards.clear_in_flight(),
     rule_plans: self.rule_plans.clear_in_flight(),
     agents: self.agents.on_transport_dropped(),
+    roadmap: self.roadmap.on_connection_lost(),
     decision: self.decision.clear_in_flight(),
   }
 }
@@ -2233,6 +2241,8 @@ pub(all) enum Msg {
   TodayProjectChosen(@app.ProjectId?)
   /// Select a row in the action list.
   TodayActionChosen(TodayKey)
+  IssuePlan(IssueEvent)
+  ClaudePreference(ClaudeEvent)
   /// Reveal the run table from the Today summary.
   TodayRunsRequested
   /// User navigated from a focused Today work item to a linked product or component in Products.
@@ -2293,6 +2303,8 @@ pub(all) enum Msg {
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   /// Moves the Products mode tab via keyboard and focuses the target tab.
   ProductsModeTabMoved(ProductsMode)
+  /// A message of the `Roadmap` view of `Products`.
+  Roadmap(RoadmapMsg)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
   /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
@@ -2736,6 +2748,8 @@ pub(all) enum ServerCall {
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   AssistSetup(Int32, @app.SetupAssistRequest)
+  PlanIssue(Int32, @app.IssuePlanRequest)
+  ClaudeSettingsCall(Int32, @app.ClaudePreferenceAction)
   GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
@@ -2748,6 +2762,11 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  /// Reads the roadmaps and the milestones. The number names the request.
+  ReadPlanning(Int32, @app.ListPlanningRequest)
+  ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
+  ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
+  RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
   /// Reads connected personal work sources for a workspace, guarded by a per-project sequence.
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   /// Reads routed review requests and notices for a workspace, guarded by a per-project sequence.
@@ -2854,8 +2873,10 @@ pub(all) enum FocusTarget {
   HomeSubTab(HomeView)
   /// A selectable review request card in `Home / My reviews`.
   ReviewItem(ReviewRef)
-  /// A Products browse mode tab button (`Catalog` / `Capabilities`).
+  /// A Products browse mode tab button (`Catalog` / `Capabilities` / `Roadmap`).
   ProductsModeTab(ProductsMode)
+  /// The control that opens the links of the open milestone in `Roadmap`.
+  MilestoneLinkButton
 }
 
 ///|
@@ -2891,6 +2912,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
     HomeSubTab(view) => "mc-home-tab-\{view.key()}"
     ReviewItem(request_id) => review_item_dom_id(request_id)
     ProductsModeTab(mode) => mode.tab_id()
+    MilestoneLinkButton => roadmap_link_button_id
   }
 }
 
@@ -3278,6 +3300,18 @@ fn Model::ensure_sources(
     )
     next = loaded
     effects.append(calls)
+  }
+  if active && self.strip is Products && self.products_mode is Roadmap {
+    let load = self.roadmap.load_of(workspace_id, self.roadmap.scope)
+    if (refresh && !(load is Loading)) || load is Idle {
+      let (loaded, calls) = next.ensure_planning(
+        project_id,
+        workspace_id,
+        force=refresh,
+      )
+      next = loaded
+      effects.append(calls)
+    }
   }
   if self.diagnostics.shows_problems() &&
     (
@@ -4217,7 +4251,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     SetHomePersona(home_persona) => {
       // Keep even an implicit first selection when the new perspective reorders the list.
-      let selection = self.today().selected_action.map(a => a.key())
+      let selection = self.today().selection()
       let moved = if self.strip is Home {
         { ..self, home_persona, settings: Closed, sidebar_hover: None, }
       } else {
@@ -4298,11 +4332,17 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
             SelectedCapability(_, _) => LandscapeGraph
             other => other
           }
+        // The selection of the catalog stays for the way back.
+        Roadmap => moved.products_selection
       }
       moved = { ..moved, products_selection: next_sel, }
       let (moved, prod_fx) = match moved.active_workspace_ref() {
         Some({ project, workspace, }) =>
-          moved.ensure_products(project, workspace)
+          if mode is Roadmap {
+            moved.ensure_planning(project, workspace, force=true)
+          } else {
+            moved.ensure_products(project, workspace)
+          }
         None => (moved, [])
       }
       (moved, prod_fx)
@@ -4728,6 +4768,7 @@ fn settings_tab_label(tab : SettingsTab) -> String {
     Dictionary => "Data Dictionary"
     Reading => "Reading"
     Perspectives => "Perspectives"
+    ClaudeCode => "Claude Code"
   }
 }
 
@@ -5681,6 +5722,14 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let (next, effects) = next.sync_issue_plan(model, msg, effects)
+  let next = if model.settings is Closed &&
+    next.settings is Open(_) &&
+    model.setup.panel.visible() {
+    { ..next, setup: { ..next.setup, panel: next.setup.panel.restart(), }, }
+  } else {
+    next
+  }
   let next = if model.setup.panel.visible() &&
     (
       !(next.strip is Home && next.home_view is Today) ||
@@ -7566,7 +7615,10 @@ fn step_alone(
         live_inspector: LiveInspectorClosed,
         ui_config_save: UiConfigSaveIdle,
       }
-      if tab == Mounts {
+      if tab is ClaudeCode {
+        let (next, fx) = base.claude_event(Read)
+        (next, [FocusSettingsBack, ..fx])
+      } else if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
       } else if tab == Attestations {
@@ -7591,7 +7643,9 @@ fn step_alone(
         ui_config_save: UiConfigSaveIdle,
         config_file_save: ConfigFileSaveIdle,
       }
-      if tab == Mounts {
+      if tab is ClaudeCode {
+        base.claude_event(Read)
+      } else if tab == Mounts {
         base.ensure_active_sources(force=true)
       } else if tab == Attestations {
         base.ensure_governance_attestations()
@@ -7603,8 +7657,9 @@ fn step_alone(
         (base, [])
       }
     }
+    ClaudePreference(event) => model.claude_event(event)
     CloseSettings =>
-      ({ ..model, settings: Closed, brand_error: None, }, [KeepFocus])
+      { ..model, settings: Closed, brand_error: None, }.resume_after_settings()
     AppearanceCycled => {
       let appearance = model.appearance.next()
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
@@ -8067,6 +8122,7 @@ fn step_alone(
         model,
         [FocusElementId("mc-today-flight"), ShowElement("mc-today-flight")],
       )
+    IssuePlan(event) => model.step_issue(event)
     TodayActionChosen(key) => {
       let fx : Array[Effect] = if model.window is Small {
         [Focus(TodayDetail), ShowElement(FocusTarget::TodayDetail.id())]
@@ -8703,7 +8759,7 @@ fn step_alone(
         LandscapeGraph
         | SelectedProduct(_, _)
         | SelectedStandaloneComponent(_, _) => Catalog
-        _ => model.products_mode
+        _ => model.products_mode.for_catalog()
       }
       (
         {
@@ -8746,6 +8802,7 @@ fn step_alone(
         None => (model, [])
       }
     ProductsAction(action) => step_products_msg(model, action)
+    Roadmap(action) => step_roadmap(model, action)
     ProductPreviewReplied(ws_id, seq, preview) =>
       step_product_preview_replied(model, ws_id, seq, preview)
     ProductPreviewFailed(ws_id, seq, reason) =>
@@ -10142,7 +10199,7 @@ fn step_alone(
             [],
           )
         }
-        AuthorDocument | ResolveFindings => {
+        AuthorDocument | ResolveFindings | LinkWork => {
           let next_target : @app.AgentActionTargetDto? = if keep_target {
             model.agents.composer.target
           } else {

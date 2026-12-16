@@ -179,9 +179,10 @@ test "the help lists each noun and each command without a noun" {
   }
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
-    "product", "workflow", "intent", "work", "ledger", "dictionary", "agent", "tool",
-    "decision", "attest", "release", "flag", "improve", "web", "token", "desktop",
-    "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help", "version",
+    "product", "planning", "workflow", "intent", "work", "ledger", "dictionary",
+    "agent", "tool", "decision", "attest", "release", "flag", "improve", "web", "token",
+    "desktop", "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help",
+    "version",
   ])
 }
 
@@ -336,6 +337,7 @@ test "nouns list their commands in help order" {
     Noun::Approval,
     Noun::Action,
     Noun::Product,
+    Noun::Planning,
     Noun::Workflow,
     Noun::Intent,
     Noun::Work,
@@ -355,7 +357,7 @@ test "nouns list their commands in help order" {
     Kb(Rules(Check)),
     Kb(Rules(Test)),
   ])
-  assert_eq(Noun::Config.commands(), [Config(Show)])
+  assert_eq(Noun::Config.commands(), [Config(Show), Config(Claude)])
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))
@@ -367,7 +369,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.18.0")
+  inspect(version(), content="0.19.0")
 }
 
 ///|
@@ -658,6 +660,19 @@ test "product is a noun with eight verbs" {
   assert_eq(rest.iter().collect(), ["billing"])
   assert_eq(refusal("product"), Some(MissingVerb(Product)))
   assert_eq(refusal("product nope"), Some(UnknownCommand("product nope")))
+}
+
+///|
+test "planning is a noun with one verb" {
+  let (command, rest) = Command::parse(["planning", "list", "billing"])
+  assert_eq(command, Planning(List))
+  assert_eq(rest.iter().collect(), ["billing"])
+  assert_eq(Noun::Planning.commands(), [command])
+  assert_eq(command.noun(), Some(Noun::Planning))
+  inspect(command.path_text(), content="planning list")
+  inspect(command.proton_id(), content="mission-control.planning.list")
+  assert_eq(refusal("planning"), Some(MissingVerb(Planning)))
+  assert_eq(refusal("planning nope"), Some(UnknownCommand("planning nope")))
 }
 
 ///|

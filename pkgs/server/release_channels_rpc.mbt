@@ -116,7 +116,8 @@ async fn JsonlReleaseLedgerStore::append_unlocked(
   }
   let line = @state_store.wire_release_ledger_event(ev).to_json().stringify() +
     "\n"
-  @fs.write_file(path, prev + line) catch {
+  // A reader does not take this lock, so it must never see half of the file.
+  write_private(path, prev + line) catch {
     err =>
       raise Refusal("release ledger write failed: \{@debug.to_string(err)}")
   }
@@ -183,17 +184,114 @@ pub fn decode_release_events_from_journal_history(
 }
 
 ///|
-/// Loads local + published `release/ledger` events and folds them with
-/// read-path attestation verification (`SEC-1`, P1-1).
-async fn App::load_release_projection(
+/// The attestations whose proofs a load verifies. Each proof starts a process,
+/// and an attestation without a proof counts as rejected (`SEC-1`).
+priv enum ProofsToVerify {
+  /// Every attestation, for a reader that also decides about feature flags.
+  EveryProof
+  /// Only those that a release decision can use. `also` names one more, so that
+  /// a refusal gives the real status of the attestation in the request.
+  ReleaseProofs(also~ : @state_store.AttestationId?)
+}
+
+///|
+/// Keeps the attestations that `is_subject` selects and the revocations of
+/// them. A revocation applies also when its own scope is different.
+fn attestations_with_revocations(
+  atts : ReadOnlyArray[@state_store.Attestation],
+  is_subject : (@state_store.Attestation) -> Bool,
+) -> ReadOnlyArray[@state_store.Attestation] {
+  let subjects : Map[@state_store.AttestationId, Unit] = Map([])
+  for att in atts {
+    if is_subject(att) {
+      subjects[att.id()] = ()
+    }
+  }
+  ReadOnlyArray::from_array(
+    atts
+    .iter()
+    .filter(att => {
+      subjects.contains(att.id()) ||
+      (
+        att.body().disposition() is Revoked(replaces~) &&
+        subjects.contains(replaces)
+      )
+    })
+    .collect(),
+  )
+}
+
+///|
+fn ProofsToVerify::select(
+  self : ProofsToVerify,
+  atts : ReadOnlyArray[@state_store.Attestation],
+) -> ReadOnlyArray[@state_store.Attestation] {
+  match self {
+    EveryProof => atts
+    ReleaseProofs(also~) =>
+      attestations_with_revocations(atts, att => {
+        att.body().scope()
+        is (ChannelPublish(..) | ChannelPromotion(..) | SmokePlatform(..)) ||
+        also == Some(att.id())
+      })
+  }
+}
+
+///|
+/// The release events of a project and the verified proofs to fold them.
+priv struct ReleaseLedgerLoad {
+  events : ReadOnlyArray[@state_store.ReleaseLedgerEvent]
+  atts : ReadOnlyArray[@state_store.Attestation]
+  proofs : Map[
+    @state_store.AttestationId,
+    @state_store.AttestationRejectionReason?,
+  ]
+  ci_timestamps : Map[@state_store.AttestationId, Int64]
+  warnings : ReadOnlyArray[String]
+}
+
+///|
+/// The verdict for one attestation. One without a proof is rejected.
+fn ReleaseLedgerLoad::proof_of(
+  self : ReleaseLedgerLoad,
+  att : @state_store.Attestation,
+) -> @state_store.AttestationRejectionReason? {
+  self.proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+}
+
+///|
+/// Folds the events with the proofs of this load. It starts no process.
+fn ReleaseLedgerLoad::project(
+  self : ReleaseLedgerLoad,
+  now_ms~ : Int64,
+) -> @state_store.ReleaseLedgerProjection {
+  @state_store.fold_release_ledger(
+    self.events,
+    self.atts,
+    now_ms~,
+    verify_proof=att => self.proof_of(att),
+    evidence_timestamp_ms=att => self.ci_timestamps.get(att.id()),
+  )
+}
+
+///|
+/// The load after the project saved one more event. Use it only while the lock
+/// of the project is held.
+fn ReleaseLedgerLoad::with_event(
+  self : ReleaseLedgerLoad,
+  event : @state_store.ReleaseLedgerEvent,
+) -> ReleaseLedgerLoad {
+  { ..self, events: ReadOnlyArray::from_array([..self.events, event]), }
+}
+
+///|
+/// Loads the local and the published `release/ledger` events, and verifies the
+/// proofs that `verify` selects (`SEC-1`, P1-1).
+async fn App::load_release_ledger(
   self : App,
   project : @app.ProjectId,
-) -> (
-  @state_store.ReleaseLedgerProjection,
-  ReadOnlyArray[@state_store.Attestation],
-  Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?],
-  ReadOnlyArray[String],
-) raise Refusal {
+  verify~ : ProofsToVerify,
+) -> ReleaseLedgerLoad raise Refusal {
   let events : Array[@state_store.ReleaseLedgerEvent] = []
   let warnings : Array[String] = []
   match self.resolve_ledger_workspace(project, None) {
@@ -237,22 +335,33 @@ async fn App::load_release_projection(
     warnings.push(w)
   }
   let (proofs, ci_timestamps) = self.verify_attestation_proofs_with_timestamps(
-    project, atts,
+    project,
+    verify.select(atts),
   )
-  let now_ms = (self.now)().to_int64()
-  let proj = @state_store.fold_release_ledger(
-    ReadOnlyArray::from_array(events),
+  {
+    events: ReadOnlyArray::from_array(events),
     atts,
-    now_ms~,
-    verify_proof=att => {
-      proofs.get(att.id()).unwrap_or(missing_proof_rejection())
-    },
-    evidence_timestamp_ms=att => ci_timestamps.get(att.id()),
-  )
+    proofs,
+    ci_timestamps,
+    warnings: ReadOnlyArray::from_array(warnings),
+  }
+}
+
+///|
+/// Loads and folds the `release/ledger` events. The warnings are those of the
+/// load and then those of the fold.
+async fn App::load_release_projection(
+  self : App,
+  project : @app.ProjectId,
+  verify~ : ProofsToVerify,
+) -> (ReleaseLedgerLoad, @state_store.ReleaseLedgerProjection, Array[String]) raise Refusal {
+  let load = self.load_release_ledger(project, verify~)
+  let proj = load.project(now_ms=(self.now)().to_int64())
+  let warnings = load.warnings.iter().collect()
   for w in proj.ignored_warnings {
     warnings.push(w)
   }
-  (proj, atts, proofs, ReadOnlyArray::from_array(warnings))
+  (load, proj, warnings)
 }
 
 ///|
@@ -261,7 +370,10 @@ async fn App::release_status(
   req : @app.WireReleaseStatusRequest,
 ) -> @app.WireReleaseStatusReply raise Refusal {
   self.require_attestation_project(req.project)
-  let (proj, _, _, warnings) = self.load_release_projection(req.project)
+  let (_, proj, warnings) = self.load_release_projection(
+    req.project,
+    verify=ReleaseProofs(also=None),
+  )
   let queried = req.version.unwrap_or(self.version)
   let (effective_channel, effective_grade) = @state_store.resolve_effective_channel(
     proj,
@@ -281,7 +393,7 @@ async fn App::release_status(
     effective_channel,
     effective_grade,
     releases: ReadOnlyArray::from_array(releases),
-    warnings,
+    warnings: ReadOnlyArray::from_array(warnings),
   }
 }
 
@@ -325,18 +437,19 @@ async fn App::release_promote(
   }
   let store = self.release_ledger_store()
   store.with_project_lock(req.project, () => {
-    let (proj, atts, proofs, _) = self.load_release_projection(req.project)
+    let (load, proj, _) = self.load_release_projection(
+      req.project,
+      verify=ReleaseProofs(also=Some(att_id)),
+    )
     let now_ms = (self.now)().to_int64()
     let eligible = @state_store.evaluate_promotion_eligibility(
       proj,
-      atts,
+      load.atts,
       version=req.version,
       to_channel=req.to_channel,
       attestation_id=att_id,
       now_ms~,
-      verify_proof=att => {
-        proofs.get(att.id()).unwrap_or(missing_proof_rejection())
-      },
+      verify_proof=att => load.proof_of(att),
     )
     let current = match eligible {
       Ok(rel) => rel
@@ -352,7 +465,10 @@ async fn App::release_promote(
       promoted_at_ms=now_ms,
     )
     store.append_unlocked(req.project, promo_ev)
-    let (updated_proj, _, _, _) = self.load_release_projection(req.project)
+    // The lock is held, so the load has each event that came before this one.
+    let updated_proj = load
+      .with_event(promo_ev)
+      .project(now_ms=(self.now)().to_int64())
     match updated_proj.versions.get(req.version) {
       Some(rel) => rel.to_wire()
       None => raise Refusal("promoted release not found after append")
@@ -371,6 +487,10 @@ async fn App::release_verify_post_release(
   }
   let store = self.release_ledger_store()
   store.with_project_lock(req.project, () => {
+    let (load, before_proj, _) = self.load_release_projection(
+      req.project,
+      verify=ReleaseProofs(also=None),
+    )
     let version = match dom_ev {
       ChannelReleasePublished(
         version~,
@@ -380,19 +500,16 @@ async fn App::release_verify_post_release(
         attestation_id~,
         ..
       ) => {
-        let (_, atts, proofs, _) = self.load_release_projection(req.project)
         let now_ms = (self.now)().to_int64()
         let ok = @state_store.verify_channel_publish_event(
-          atts,
+          load.atts,
           attestation_id~,
           version~,
           channel~,
           commit_sha~,
           artifact_digest~,
           now_ms~,
-          verify_proof=att => {
-            proofs.get(att.id()).unwrap_or(missing_proof_rejection())
-          },
+          verify_proof=att => load.proof_of(att),
         )
         if !ok {
           raise Refusal(
@@ -404,7 +521,6 @@ async fn App::release_verify_post_release(
       PostReleaseVerificationRecorded(version~, ..) => {
         // Validate release existence BEFORE appending so refused calls never
         // persist orphan verification events (P2-7).
-        let (before_proj, _, _, _) = self.load_release_projection(req.project)
         guard before_proj.versions.get(version) is Some(_) else {
           raise Refusal(
             "release \{version.to_string()} not found in release/ledger",
@@ -416,7 +532,10 @@ async fn App::release_verify_post_release(
         raise Refusal("use release_promote to record a ReleasePromoted event")
     }
     store.append_unlocked(req.project, dom_ev)
-    let (updated_proj, _, _, _) = self.load_release_projection(req.project)
+    // The lock is held, so the load has each event that came before this one.
+    let updated_proj = load
+      .with_event(dom_ev)
+      .project(now_ms=(self.now)().to_int64())
     match updated_proj.versions.get(version) {
       Some(rel) => rel.to_wire()
       None =>

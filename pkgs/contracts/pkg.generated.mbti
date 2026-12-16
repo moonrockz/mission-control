@@ -121,6 +121,7 @@ pub(all) enum Command {
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Planning(PlanningCommand)
   Intent(IntentCommand)
   Work(WorkCommand)
   Ledger(LedgerCommand)
@@ -157,6 +158,7 @@ pub fn Command::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 pub fn ConfigCommand::equal(Self, Self) -> Bool
 pub fn ConfigCommand::not_equal(Self, Self) -> Bool
@@ -313,6 +315,7 @@ pub(all) enum Noun {
   Approval
   Action
   Product
+  Planning
   Workflow
   Intent
   Work
@@ -337,6 +340,14 @@ pub fn Noun::not_equal(Self, Self) -> Bool
 pub fn Noun::path(Self) -> Array[String]
 pub fn Noun::path_text(Self) -> String
 pub fn Noun::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningCommand {
+  List
+}
+pub fn PlanningCommand::equal(Self, Self) -> Bool
+pub fn PlanningCommand::not_equal(Self, Self) -> Bool
+pub fn PlanningCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductCommand {
@@ -471,6 +482,7 @@ pub impl @json.ToJson for Version
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkCommand {
+  Plan
   ProjectInspect
   ProjectLink
   ProjectList

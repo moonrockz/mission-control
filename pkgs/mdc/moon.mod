@@ -1,6 +1,6 @@
 name = "moonrockz/mdc"
 
-version = "0.18.0"
+version = "0.19.0"
 
 import {
   "moonbit-community/cmark@0.4.17",

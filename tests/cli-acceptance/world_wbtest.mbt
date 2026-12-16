@@ -201,6 +201,7 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// In-memory launcher backed by the scenario's files and folders so `workspace
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
+  issue_fixture : IssueFixture?
   setup_fixture : SetupFixture?
   device_io : DeviceIO?
   github_session : @command.GitHubSession?
@@ -419,6 +420,11 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   let (proj, set, root) = acceptance_project()
   let ws = set.default_workspace()
   match (name, request) {
+    ("issue_plan", _) if self.issue_fixture is Some(f) => f.call(request)
+    ("list_workspace_work", _) if self.issue_fixture is Some(f) =>
+      f.assignments(ws.id)
+    ("claude_preferences", _) if self.issue_fixture is Some(f) =>
+      f.preferences_call(request)
     ("guided_setup" | "setup_assist", _) if self.setup_fixture is Some(f) =>
       f.call(name, request)
     ("guided_setup", _) if self.github_session is Some(_) => {
@@ -697,6 +703,7 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(
 /// program, which keeps each module that it gets.
 fn host_of(
   inputs : Inputs,
+  issue_fixture? : IssueFixture,
   setup_fixture? : SetupFixture,
   device_io? : DeviceIO,
   github_session? : @command.GitHubSession,
@@ -761,6 +768,7 @@ fn host_of(
     read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
+      issue_fixture,
       setup_fixture,
       device_io,
       github_session,

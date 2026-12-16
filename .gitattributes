@@ -37,3 +37,10 @@ standards/** -text
 # The installer verifies each entire package against a fixed SHA-256.
 tests/tools-bundle-acceptance/fixtures/rules.* -text
 tests/tools-bundle-acceptance/fixtures/*.tgz -text
+
+# Keep the approved issue journey and its handoff byte exact through archive.
+openspec/changes/**/issue-to-today-assisted.html -text
+openspec/changes/**/issue-to-today-assisted.md.txt -text
+openspec/changes/**/assist-usage-method.html -text
+openspec/changes/**/claude-connection-settings.html -text
+openspec/changes/**/claude-provider-connections.html -text

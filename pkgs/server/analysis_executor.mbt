@@ -13,8 +13,9 @@ priv enum AnalysisRead {
 
 ///|
 /// Boundary trait separating hub RPC handlers from the workspace-scaling
-/// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` is no RPC:
-/// the workflow ledger calls it before a decision.
+/// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` and
+/// `list_planning_documents` are no RPC: the workflow ledger calls them before a
+/// decision.
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
   async fn list_workspace_dictionary(Self, @app.WorkspaceRef) -> @app.WorkspaceDictionary raise Refusal
@@ -30,6 +31,7 @@ priv trait AnalysisExecutor {
   ) raise Refusal
   async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
   async fn resolve_effort_kinds(Self, @core.ResolveEffortKindsRequest) -> @core.ResolvedEffortKinds raise Refusal
+  async fn list_planning_documents(Self, @app.WorkspaceRef) -> @core.PlanningDocuments raise Refusal
 }
 
 ///|
@@ -570,6 +572,33 @@ async fn exec_list_products(
 }
 
 ///|
+/// Runs `list_planning_documents` with the bundles and the mounts that the
+/// product catalog also uses.
+async fn exec_list_planning_documents(
+  rt : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+) -> @core.PlanningDocuments noraise {
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
+    rt.machine,
+  )
+  let (loaded, _) = rt.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
+  )
+  loaded.planning_documents()
+}
+
+///|
 /// Runs `preview_product_draft` against a resolved workspace root inside the
 /// analysis boundary (`Interactive` priority) without writing any file.
 async fn exec_preview_product_draft(
@@ -671,6 +700,36 @@ pub async fn derive_dictionary(
       diagnostics: [],
     }),
     machine,
+  )
+}
+
+///|
+/// The bundles and mounts in which the planning rules look, when a rule plan of
+/// the workspace uses the profile `planning`.
+async fn AnalysisRuntime::planning_workspace(
+  self : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+  loaded : LoadedWorkspaceRulePlans,
+  mounts : @core.MountConfigResult,
+) -> @planning.PlanningWorkspace? noraise {
+  guard loaded.uses_planning() else { return None }
+  let (products, _) = self.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=self.source_adapters,
+    providers=self.mount_providers,
+    mounts=mounts.mounts,
+    problems=mounts.source_problems(),
+    plan=mounts.plan,
+    generation=self.generation,
+    force_rehash=self.force_rehash,
+    machine=self.machine,
+  )
+  Some(
+    products.planning_workspace(run_dir=folder => {
+      @core.workspace_run_dir(ws_root, folder)
+    }),
   )
 }
 
@@ -815,9 +874,18 @@ async fn exec_evaluate_all_scorecards(
   )
   let dict = loaded_dict.dictionary
   let types = loaded_dict.types
+  let planning = rt.planning_workspace(
+    workspace, ws_root, loaded_base, mount_cfg,
+  )
   let dict_digest = if can_cache_scorecards {
+    let planning_text = match planning {
+      Some(found) => found.canonical_text(types~)
+      None => ""
+    }
     @core.raw_byte_fingerprint(
-      @utf8.encode("\{dict.to_json().stringify()}\n\{types.canonical_text()}"),
+      @utf8.encode(
+        "\{dict.to_json().stringify()}\n\{types.canonical_text()}\n\{planning_text}",
+      ),
     )
   } else {
     ""
@@ -880,7 +948,7 @@ async fn exec_evaluate_all_scorecards(
     let t_score = (rt.cache.now)().to_int64()
     let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
     let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-    let loaded = loaded_base.with_dictionary(dictionary, types~)
+    let loaded = loaded_base.with_dictionary(dictionary, types~, planning?)
     let stray_docs : Array[(String, String)] = match extra_stray {
       Some(pair) => [pair]
       None => []
@@ -1155,7 +1223,27 @@ async fn exec_read_rule_plan(
   let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
+  // The page shows the findings of the scorecards, so the planning rules look in
+  // the same mounts.
+  let mount_cfg = answer(
+    @core.load_workspace_mounts(
+      Some(request.workspace.workspace),
+      Some(ws_root),
+      rt.host_env,
+    ),
+    rt.machine,
+  )
+  let planning = rt.planning_workspace(
+    request.workspace.workspace,
+    ws_root,
+    loaded_base,
+    mount_cfg,
+  )
+  let loaded = loaded_base.with_dictionary(
+    dictionary,
+    types=loaded_dict.types,
+    planning?,
+  )
   let stray_docs : Array[(String, String)] = if !loaded.has_okf_bundle() ||
     loaded.all_skip_dirs.contains("") {
     []
@@ -1491,6 +1579,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn resolve_effort_kinds
 }
 
 ///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_planning_documents(
+  self,
+  target,
+) {
+  let ws_root = self.app.resolve_workspace_root(target)
+  let rt = self.app.in_process_analysis_runtime(target.workspace)
+  exec_list_planning_documents(rt, target.workspace, ws_root)
+}
+
+///|
 /// Worker-pool implementation of `AnalysisExecutor`: resolves hub-owned
 /// workspace root, startup `HostEnv`, `ProjectExtensions`, limits, and mutation
 /// generation, sends the call over `WorkerPool`, and decodes the wire reply
@@ -1739,6 +1837,20 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn resolve_effort_kinds(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn list_planning_documents(
+  self,
+  target,
+) {
+  let json = self.dispatch_raw(
+    target,
+    ListPlanningDocuments,
+    @core.priority_for_op(ListPlanningDocuments),
+    target.to_json(),
+  )
+  decode_worker_ok(json)
+}
+
+///|
 /// Dispatches one decoded `WorkerCallRequest` inside a worker process using
 /// the worker's long-lived `AnalysisCache` (`in_process_yield = false`).
 async fn dispatch_worker_call(
@@ -1832,6 +1944,11 @@ async fn dispatch_worker_call(
           req.payload,
         )
         let res = exec_resolve_effort_kinds(rt, ws_root, request)
+        Ok(ToJson::to_json(res))
+      }
+      ListPlanningDocuments => {
+        let target : @app.WorkspaceRef = @json.from_json(req.payload)
+        let res = exec_list_planning_documents(rt, target.workspace, ws_root)
         Ok(ToJson::to_json(res))
       }
     }

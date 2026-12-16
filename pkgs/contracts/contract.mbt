@@ -17,6 +17,7 @@ pub(all) enum Command {
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Planning(PlanningCommand)
   Intent(IntentCommand)
   Work(WorkCommand)
   Ledger(LedgerCommand)
@@ -81,6 +82,7 @@ pub(all) enum ProfilesCommand {
 #derive(Eq, Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 
 ///|
@@ -173,6 +175,20 @@ pub(all) enum ProductCommand {
 }
 
 ///|
+/// A verb of the `planning` noun, which shows the milestones, workstreams and
+/// roadmaps of a project.
+#derive(Eq, Debug)
+pub(all) enum PlanningCommand {
+  List
+}
+
+///|
+pub extend PlanningCommand with Eq::{not_equal, equal}
+
+///|
+pub extend PlanningCommand with @debug.Debug::{to_repr}
+
+///|
 /// A verb of the `workflow` noun, which lists, shows, validates, and inspects
 /// effective merged workflows of a project.
 #derive(Eq, Debug)
@@ -197,6 +213,7 @@ pub(all) enum IntentCommand {
 ///|
 #derive(Eq, Debug)
 pub(all) enum WorkCommand {
+  Plan
   ProjectInspect
   ProjectLink
   ProjectList
@@ -397,6 +414,7 @@ pub(all) enum Noun {
   Approval
   Action
   Product
+  Planning
   Workflow
   Intent
   Work
@@ -437,6 +455,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Config(Claude),
   Project(Add),
   Project(Remove),
   Project(List),
@@ -482,6 +501,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Product(Bin),
   Product(Trash),
   Product(Purge),
+  Planning(List),
   Workflow(List),
   Workflow(Show),
   Workflow(Validate),
@@ -490,6 +510,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Intent(Adopt),
   Intent(Materialize),
   Intent(Reconcile),
+  Work(Plan),
   Work(Inspect),
   Work(Track),
   Work(List),
@@ -598,6 +619,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Approval,
   Action,
   Product,
+  Planning,
   Workflow,
   Intent,
   Work,
@@ -689,6 +711,7 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Config)
         Some("show") => (Config(Show), args[2:])
+        Some("claude") => (Config(Claude), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("project") =>
@@ -771,6 +794,12 @@ pub fn Command::parse(
         Some("purge") => (Product(Purge), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("planning") =>
+      match verb(1) {
+        None => raise MissingVerb(Planning)
+        Some("list") => (Planning(List), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("workflow") =>
       match verb(1) {
         None => raise MissingVerb(Workflow)
@@ -800,6 +829,7 @@ pub fn Command::parse(
             Some("list") => (Work(ProjectList), args[3:])
             Some(_) => raise unknown(3)
           }
+        Some("plan") => (Work(Plan), args[2:])
         Some("inspect") => (Work(Inspect), args[2:])
         Some("track") => (Work(Track), args[2:])
         Some("list") => (Work(List), args[2:])
@@ -1058,6 +1088,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Config(Claude) => ["config", "claude"]
     Project(verb) =>
       [
         "project",
@@ -1145,6 +1176,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Purge => "purge"
         },
       ]
+    Planning(List) => ["planning", "list"]
     Workflow(verb) =>
       [
         "workflow",
@@ -1205,6 +1237,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Work(ProjectInspect) => ["work", "project", "inspect"]
     Work(ProjectLink) => ["work", "project", "link"]
     Work(ProjectList) => ["work", "project", "list"]
+    Work(Plan) => ["work", "plan"]
     Work(Inspect) => ["work", "inspect"]
     Work(Track) => ["work", "track"]
     Work(List) => ["work", "list"]
@@ -1383,6 +1416,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Action(_) => Some(Action)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Planning(_) => Some(Planning)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
     Ledger(Publish(_)) => Some(LedgerPublish)
@@ -1423,6 +1457,8 @@ pub fn Command::description(self : Command) -> String {
     Kb(Rules(Test)) => "Run the test cases of rule packs"
     Kb(Profiles(List)) => "List the built-in profiles"
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
+    Config(Claude) =>
+      "Check or change Claude Code Preferences for this instance"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
     Project(Add) => "Add a folder to the project list"
@@ -1482,6 +1518,8 @@ pub fn Command::description(self : Command) -> String {
     Product(Trash) => "List entries in the local product recycle bin"
     Product(Purge) =>
       "Permanently delete one or all entries from the local product recycle bin"
+    Planning(List) =>
+      "List the roadmaps, milestones and workstreams of a project with their work"
     Workflow(List) => "List available workflow packs of a project"
     Workflow(Show) =>
       "Show the metadata, stages, steps, roles, and transitions of one workflow pack"
@@ -1500,6 +1538,8 @@ pub fn Command::description(self : Command) -> String {
       "Preview visible GitHub Projects for a tracked issue"
     Work(ProjectLink) => "Save or refresh one confirmed GitHub Project link"
     Work(ProjectList) => "List saved GitHub Project observations offline"
+    Work(Plan) =>
+      "Plan a GitHub issue interactively, review a proposal or follow it in Today"
     Work(Inspect) =>
       "Preview a GitHub issue, Discussion or failed Actions attempt"
     Work(Track) => "Track a confirmed GitHub source in this workspace"
@@ -1520,7 +1560,7 @@ pub fn Command::description(self : Command) -> String {
     Ledger(List) =>
       "List workflow ledger discoveries for a project with source freshness"
     Ledger(Effort) =>
-      "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind)"
+      "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind)"
     Ledger(Link) =>
       "Add a typed relationship link between two project-qualified ledger entities"
     Ledger(Unlink) =>
@@ -1659,6 +1699,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Action => ["action"]
     Run => ["run"]
     Product => ["product"]
+    Planning => ["planning"]
     Workflow => ["workflow"]
     Intent => ["intent"]
     WorkProject => ["work", "project"]
@@ -1701,6 +1742,7 @@ pub fn Noun::description(self : Noun) -> String {
     Run => "List and manage runs and live workflow runs of a project"
     Product =>
       "List, author, archive, and manage products, suites, and components"
+    Planning => "Show the milestones, workstreams and roadmaps of a project"
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
@@ -1830,7 +1872,7 @@ pub impl @json.FromJson for Version with fn from_json(json, path) {
 ///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
-let current_version : String = "0.18.0"
+let current_version : String = "0.19.0"
 
 ///|
 /// The version of this module. It matches the workspace version.

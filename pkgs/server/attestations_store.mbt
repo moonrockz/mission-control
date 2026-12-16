@@ -258,7 +258,8 @@ async fn JsonlAttestationStore::append_unlocked(
   } else {
     ""
   }
-  @fs.write_file(path, prev + line) catch {
+  // A reader does not take this lock, so it must never see half of the file.
+  write_private(path, prev + line) catch {
     err => raise StorageIoFailed(detail=@debug.to_string(err))
   }
 }
@@ -895,6 +896,7 @@ pub fn check_merged_sync_quota(
   archive_bytes~ : Int32 = 0,
   largest_archive_bytes~ : Int32 = 0,
   archive_ids~ : ReadOnlyArray[String] = [],
+  non_governance_max_bytes~ : Int32 = @state_store.non_governance_max_bytes,
 ) -> Result[@state_store.StateStoreUsage, String] {
   if additions.is_empty() {
     return Ok(
@@ -954,9 +956,9 @@ pub fn check_merged_sync_quota(
     )
   }
   if has_non_gov_addition &&
-    usage.non_governance_bytes() > @state_store.non_governance_max_bytes {
+    usage.non_governance_bytes() > non_governance_max_bytes {
     return Err(
-      "merged non-governance size (\{usage.non_governance_bytes()} bytes) exceeds 28 MiB cap (4 MiB reserved for governance)",
+      "merged non-governance size (\{usage.non_governance_bytes()} bytes) exceeds the cap of \{non_governance_max_bytes} bytes (4 MiB reserved for governance)",
     )
   }
   Ok(usage)

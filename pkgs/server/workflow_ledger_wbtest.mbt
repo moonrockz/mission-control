@@ -616,7 +616,7 @@ async test "group 2 ledger links RPCs enforce distinct counts, cross-project bou
     let eff_specs : Array[(String, @app.WireEffortKind, String)] = [
       ("epic-search", Epic, "Offline Search Epic"),
       ("sprint-14", Sprint, "Sprint 14"),
-      ("push-q3", FeaturePush, "Q3 Feature Push"),
+      ("push-q3", Workstream, "Q3 Feature Push"),
       ("camp-offline", Campaign, "Offline Search Campaign"),
     ]
     for spec in eff_specs {
@@ -653,7 +653,7 @@ async test "group 2 ledger links RPCs enforce distinct counts, cross-project bou
     let push_ref = @app.WireLedgerEntityRef::Effort(
       project=proj_a,
       effort_id=@app.WireEffortId("push-q3"),
-      effort_kind=FeaturePush,
+      effort_kind=Workstream,
     )
     let run1_ref = @app.WireLedgerEntityRef::LiveRun(
       project=proj_a,
@@ -1001,5 +1001,79 @@ async test "the private ledger reads the kinds of a later version and refuses a 
       fail("the damaged record was read")
     }
     assert_true(reason.contains("iri"))
+  })
+}
+
+///|
+/// The server keeps the store open. A file that becomes damaged under it has a
+/// precise error, and a good file is readable again without a restart.
+async test "an open ledger names a record that became damaged, and reads the file after a repair" {
+  with_server(async fn(place, _running) {
+    let root = below(place.folder, "ledger-changed-file")
+    @fs.mkdir(root, recursive=true, allow_exist=true)
+    let ledger_dir = @core.FolderPath(
+      below(root, "private-ledger"),
+      test_platform(),
+    )
+    let project = @app.ProjectId("urn:mc:proj:changed-11223344")
+    let ts = @app.UnixMillis(1_765_700_000_000L)
+    let store : &WorkflowLedgerStore = JsonlWorkflowLedgerStore(
+      ledger_dir~,
+      workspace_roots=() => [],
+      now=() => ts,
+    )
+    let names : ReadOnlyArray[String] = ["E1", "E2", "E3"]
+    let events : ReadOnlyArray[@workflow_ledger.LedgerLinkEvent] = names.map(name => {
+      EffortRegistered(
+        fact_id=@workflow_ledger.FactId("f-\{name}"),
+        project~,
+        effort_id=@workflow_ledger.EffortId(name),
+        kind=@workflow_ledger.EffortKind::of_wire(Epic),
+        title=@workflow_ledger.DiscoveryTitle("Title \{name}"),
+        provenance=@workflow_ledger.ObservationProvenance(
+          producer=@workflow_ledger.ProducerRef("pm:alex"),
+          source=@workflow_ledger.SourceAuthorityId("mission-control"),
+          source_revision=@workflow_ledger.SourceRevision("rev-1"),
+          observed_at=ts,
+          effective_at=None,
+          rationale=@workflow_ledger.Rationale("A record of the test"),
+        ),
+      )
+    })
+    let _ = store.append_links(project, NoStream, events)
+    let streams_dir = ledger_dir
+      .child("projects")
+      .child(@workflow_ledger.project_store_dir_name(project))
+      .child("streams")
+    guard @fs.readdir(streams_dir.to_string()) is [name] else {
+      fail("not one file")
+    }
+    let file = streams_dir.child(name).to_string()
+    let good = @fs.read_file(file).text()
+    let lines = good.split("\n").map(line => line.to_owned()).collect()
+    let cut = lines.mapi((index, line) => {
+      if index == 1 {
+        line.split(",").take(2).collect().join(",")
+      } else {
+        line
+      }
+    })
+    @fs.write_file(file, cut.join("\n"), create_mode=CreateOrTruncate)
+    let read : Result[
+      ReadOnlyArray[@workflow_ledger.StoredLinkEvent],
+      WorkflowLedgerStoreError,
+    ] = Ok(store.read_links_stream(project)) catch { err => Err(err) }
+    guard read is Err(LedgerCorruptFile(reason~, ..) as err) else {
+      fail("the damaged file was read")
+    }
+    assert_true(reason.contains("line 2"))
+    assert_true(err.for_person().0 is Damaged)
+
+    @fs.write_file(file, good, create_mode=CreateOrTruncate)
+    assert_eq(
+      store.read_links_stream(project).map(item => item.event()),
+      events,
+    )
+    store.close()
   })
 }

@@ -449,6 +449,19 @@ pub fn Request::parse(
       }
     }
     Config(Show) => ConfigShow(no_paths(args))
+    Config(Claude) => {
+      let reader : Reader = { args, i: 0, }
+      let mut instance = None
+      while reader.next() is Some((arg, inline)) {
+        match arg {
+          "--instance" if instance is None =>
+            instance = Some(parse_instance(arg, reader.value(arg, inline)))
+          _ if arg.has_prefix("-") => raise UnknownOption(arg)
+          _ => raise UnexpectedArgument(arg)
+        }
+      }
+      ConfigClaude({ instance, format: Text, })
+    }
     Project(Add) => parse_project_add(args)
     Project(Remove) => parse_project_remove(args)
     Project(List) => ProjectList(parse_instance_only(args))
@@ -484,6 +497,7 @@ pub fn Request::parse(
     Product(Bin) => parse_product_bin(args)
     Product(Trash) => parse_product_trash(args)
     Product(Purge) => parse_product_purge(args)
+    Planning(List) => parse_planning_list(args)
     Workflow(List) => parse_workflow_list(args)
     Workflow(Show) => parse_workflow_show(args)
     Workflow(Validate) => parse_workflow_validate(args)
