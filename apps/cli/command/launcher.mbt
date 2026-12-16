@@ -202,9 +202,19 @@ pub(open) trait Launcher {
 pub extend ServerInfo with Eq::{not_equal, equal}
 
 ///|
+/// A key pressed during approval, or the next poll when no key was pressed.
+#derive(Eq, Debug)
+pub(all) enum DevicePromptAction {
+  Cancel
+  Poll
+  Copy
+  CopyAndOpen
+}
+
+///|
 /// Private setup channel. Only the shell handles protected token input.
 pub(all) struct GitHubSession {
-  prompt : (String, Int32) -> Bool
+  prompt : (@app.GitHubUserCode, Int32) -> DevicePromptAction
   send : async (@app.GitHubIntent) -> @app.GitHubAnswer raise LaunchFailure
 }
 

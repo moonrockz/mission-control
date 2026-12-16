@@ -68,6 +68,14 @@ int mc_read_github_token(unsigned char *out, int capacity) {
   return result;
 }
 
+/* 0 cancel, 1 poll, 2 copy, 3 copy and open. */
+static int device_key(unsigned int key) {
+  if (key == 3 || key == 27 || key == 'Q' || key == 'q') return 0;
+  if (key == 'C' || key == 'c') return 2;
+  if (key == 'O' || key == 'o') return 3;
+  return 1;
+}
+
 /* Display only on the initiating console. Never write a code to a transcript.
  * Return control to the server for polling at least once every two seconds. */
 int mc_github_prompt(const unsigned char *code, int length, int remaining) {
@@ -94,7 +102,7 @@ int mc_github_prompt(const unsigned char *code, int length, int remaining) {
   int keep = 1;
 #ifdef _WIN32
   ULONGLONG end = GetTickCount64() + wait;
-  while (keep) {
+  while (keep == 1) {
     ULONGLONG now = GetTickCount64();
     if (now >= end) break;
     DWORD ready = WaitForSingleObject(input, (DWORD)(end - now));
@@ -105,7 +113,7 @@ int mc_github_prompt(const unsigned char *code, int length, int remaining) {
       keep = 0;
     } else if (record.EventType == KEY_EVENT && record.Event.KeyEvent.bKeyDown) {
       WCHAR key = record.Event.KeyEvent.uChar.UnicodeChar;
-      if (key == 3 || key == 27 || key == 'Q' || key == 'q') keep = 0;
+      keep = device_key(key);
     }
   }
   if (!SetConsoleMode(input, mode)) keep = 0;
@@ -114,8 +122,8 @@ int mc_github_prompt(const unsigned char *code, int length, int remaining) {
   int ready = poll(&fd, 1, wait);
   if (ready != 0) {
     unsigned char key;
-    if (ready < 0 || !(fd.revents & POLLIN) || read(0, &key, 1) != 1 ||
-        key == 3 || key == 27 || key == 'q' || key == 'Q') keep = 0;
+    if (ready < 0 || !(fd.revents & POLLIN) || read(0, &key, 1) != 1) keep = 0;
+    else keep = device_key(key);
   }
   int restored;
   do { restored = tcsetattr(0, TCSANOW, &mode); } while (restored && errno == EINTR);

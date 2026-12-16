@@ -6496,6 +6496,146 @@ test("Account retries protected token entry and distinguishes a link from a fail
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
 });
 
+test("Account returns from device approval to review and ignores an abandoned login", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const operations = [];
+  const person = { kind: "Individual", name: "Sam Lee" };
+  let attempt = 0;
+  let release;
+  const late = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        attempt++;
+        return route.fulfill({ json: { handle: String(attempt).repeat(43) } });
+      case "verify":
+        expect(body.method).toBe("device");
+        return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+          remaining_ms: 60000, verification_uri: "https://github.com/login/device" } });
+      case "poll": {
+        const current = attempt;
+        if (current === 1) return route.fulfill({ status: 403 });
+        if (current === 2) await late;
+        return route.fulfill({ json: { state: "select", account: null, directory: [],
+          identity: { id: String(current), login: current === 4 ? "sample" : "other" }, can_remember: true } });
+      }
+      case "cancel":
+        return route.fulfill({ status: 204 });
+      case "select":
+        expect(body.remember).toBe(false);
+        expect(body.person).toMatchObject(person);
+        return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+          remember: false, disconnect: false, link: { identity: { id: "4", login: "sample" }, person } } });
+      case "confirm":
+        return route.fulfill({ json: { state: "saved", storage: "temporary", cleanup_pending: false } });
+      default:
+        throw new Error("Unexpected device operation");
+    }
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await press("Approve on GitHub");
+  await expect(setup.getByRole("alert")).toContainText("new code");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await press("Approve on GitHub");
+  await expect.poll(() => operations.filter(op => op === "poll").length).toBe(2);
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  release();
+  await expect(setup).toContainText("@other · ID 3");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await expect(setup).toContainText("switch accounts");
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("@sample · ID 4");
+  await setup.getByRole("button", { name: /Create my directory record/ }).press("Enter");
+  await setup.getByLabel("Name", { exact: true }).fill(person.name);
+  await press("Review link");
+  await expect(setup).toContainText(person.name);
+  expect(operations).not.toContain("confirm");
+  await press("Create my Individual and link GitHub");
+  await expect(setup).toContainText("Identity linked.");
+  expect(operations.filter(op => op === "confirm")).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("DEMO-TEST");
+});
+
+test("Account copies only the pending user code and opens only the fixed device page", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.addInitScript(() => {
+    const io = window.deviceTest = { writes: [], visits: [], mode: "ok" };
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: value => {
+        io.writes.push(value);
+        if (io.mode === "deny") return Promise.reject(new Error("Denied"));
+        if (io.mode === "wait") return new Promise(resolve => { io.finish = resolve; });
+        return Promise.resolve();
+      },
+    } });
+    window.open = (...args) => { io.visits.push(args); return null; };
+  });
+  let polls = 0;
+  await page.route("**/api/account/github", route => {
+    const { operation } = route.request().postDataJSON();
+    if (operation === "start") return route.fulfill({ json: { handle: "v".repeat(43) } });
+    if (operation === "cancel") return route.fulfill({ status: 204 });
+    if (operation === "poll") polls++;
+    return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+      remaining_ms: 60000, verification_uri: "https://github.com/login/device" } });
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  const status = setup.locator("#mc-github-copy-status");
+  const both = "Copy code and open GitHub";
+  const visits = () => page.evaluate(() => window.deviceTest.visits);
+  const writes = () => page.evaluate(() => window.deviceTest.writes);
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("Clipboard history");
+  expect(await writes()).toEqual([]);
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await press("Copy code");
+  await expect(status).toHaveText("Copied.");
+  expect(await writes()).toEqual(["DEMO-TEST"]);
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "deny"; });
+  await press(both);
+  await expect(status).toContainText("Enter the code manually");
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "wait"; });
+  await press(both);
+  await expect(status).toContainText("Copying");
+  const before = polls;
+  await expect.poll(() => polls).toBeGreaterThan(before);
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toContainText("Copied.");
+  const target = [["https://github.com/login/device", "_blank", "noopener,noreferrer"]];
+  expect(await visits()).toEqual(target);
+  await press(both);
+  await expect(status).toContainText("Copying");
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toHaveText("");
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(4).fill("DEMO-TEST"));
+  await press(both);
+  await expect(status).toContainText("Copying");
+  // Resolve the write after Cancel but before the browser repaints the panel.
+  await setup.getByRole("button", { name: "Cancel", exact: true }).evaluate(button => {
+    button.click();
+    window.deviceTest.finish();
+  });
+  await expect(status).toHaveCount(0);
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(5).fill("DEMO-TEST"));
+});
+
 test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine, browserName }) => {
   const marker = "synthetic-input-only-125";
   const operations = [];
@@ -6531,9 +6671,26 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
   await press("Approve on GitHub");
   await expect(setup).toContainText("DEMO-TEST");
-  await expect(setup.getByRole("group", { name: /Open .*DEMO-TEST/ })).toBeFocused();
-  // macOS WebKit uses Option-Tab to include buttons in keyboard navigation.
-  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  // macOS WebKit uses Option-Tab to include links and buttons.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const approval = setup.getByRole("group", { name: /Open .*DEMO-TEST/ });
+  await expect(approval).toBeFocused();
+  await expect(approval).toHaveAccessibleDescription(
+    /Clipboard history may keep a copy of this code\. Return here to review your GitHub login and ID/,
+  );
+  await expect(setup).toContainText("Moonrockz Mission Control");
+  await expect(setup).toContainText("Return here to review your GitHub login and ID");
+  const device = setup.getByRole("link", { name: "github.com/login/device" });
+  await expect(device).toHaveAttribute("href", "https://github.com/login/device");
+  await expect(device).toHaveAttribute("target", "_blank");
+  await expect(device).toHaveAttribute("rel", "noopener noreferrer");
+  await page.keyboard.press(tab);
+  await expect(device).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(setup.getByRole("button", { name: "Copy code and open GitHub", exact: true })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(setup.getByRole("button", { name: "Copy code", exact: true })).toBeFocused();
+  await page.keyboard.press(tab);
   await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => operations.includes("cancel")).toBe(true);

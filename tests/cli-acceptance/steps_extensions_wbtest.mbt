@@ -267,6 +267,7 @@ async fn run_load(inputs : LoadInputs) -> LoadOutcome {
   let written : Array[String] = []
   let launcher = AcceptanceLauncher::{
     setup_fixture: None,
+    device_io: None,
     github_session: None,
     linked_account: None,
     files: Map([]),

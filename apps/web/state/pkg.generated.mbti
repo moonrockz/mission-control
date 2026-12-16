@@ -1851,6 +1851,7 @@ pub(all) enum Effect {
   StoreBrand(BrandConfig)
   PickBrandImage
   CopyText(String, String)
+  CopyGitHubCode(GitHubCopy)
   EndConnection
   ReadSourceSelection(String)
   ShowSourceMark(String, String)
@@ -2114,6 +2115,12 @@ pub fn GateTab::label(Self) -> String
 pub fn GateTab::move_tab(Self, String) -> Self?
 pub fn GateTab::not_equal(Self, Self) -> Bool
 pub fn GateTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubCopy {
+  CopyOnly
+  CopyAndOpen
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubPanel {
@@ -4922,6 +4929,7 @@ pub(all) enum SetupEvent {
   Assist(SetupAssistEvent)
   GitHub(@app.GitHubIntent)
   GitHubReply(Int32, @app.GitHubAnswer?)
+  CopyUserCode(GitHubCopy)
   ShowToken
   RepositoryRead(ReadEvent)
   Remember(Bool)

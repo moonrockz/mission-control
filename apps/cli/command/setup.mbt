@@ -761,14 +761,57 @@ async fn SetupSession::run_review(
     reply = send(Reuse(saved[i].id))
   }
   if reply is Pending(_, _) {
-    write("Open https://github.com/login/device. Press Q to cancel.")
+    write(
+      "Enter the code at https://github.com/login/device. Press Q to cancel.",
+    )
+    write(
+      "Press C to copy the code or O to copy and open GitHub. Clipboard history may keep a copy.",
+    )
+    write(
+      "Check your GitHub login and approve only the request you started for Moonrockz Mission Control.",
+    )
+    write(
+      if action is PrepareReads(_) {
+        "Return to this terminal to review the repository and lists before checking access."
+      } else {
+        "Return to this terminal to review your login and ID. Nothing is linked until you confirm here."
+      },
+    )
   }
   for ;; {
     guard reply is Pending(code, ms) else { break }
-    if !(session.prompt)(code.display(), ms) {
-      return None
+    let key = (session.prompt)(code, ms)
+    match key {
+      Cancel => {
+        write("Device approval cancelled. Choose My profile to start again.")
+        return None
+      }
+      Poll => reply = send(Poll)
+      Copy | CopyAndOpen => {
+        let copied = self.host.launcher.copy_to_clipboard(code.display())
+          is Copied
+        write(
+          if copied {
+            "Copied."
+          } else {
+            "Could not copy. Enter the code manually on GitHub."
+          },
+        )
+        // A clipboard helper can outlive the approval.
+        reply = send(Poll)
+        if copied &&
+          key is CopyAndOpen &&
+          reply is Pending(current, _) &&
+          current == code {
+          if !(self.host.launcher.open_browser(
+              "https://github.com/login/device",
+            )
+            is Opened) {
+            write("Open https://github.com/login/device in your browser.")
+          }
+        }
+      }
     }
-    reply = send(Poll)
   }
   if action is PrepareReads(plan) {
     guard reply is ReadReview(user, selected) &&
@@ -800,7 +843,7 @@ async fn SetupSession::run_review(
         " · ID " +
         verified.identity.id,
       )
-      if action is Token {
+      if action is (Token | Device) {
         write(
           "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
         )

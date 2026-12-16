@@ -202,6 +202,7 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
   setup_fixture : SetupFixture?
+  device_io : DeviceIO?
   github_session : @command.GitHubSession?
   linked_account : @app.PersonalAccount?
   files : Map[String, String]
@@ -665,7 +666,11 @@ impl @command.Launcher for AcceptanceLauncher with fn serve(
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn open_browser(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn open_browser(self, url) {
+  if self.device_io is Some(io) {
+    io.opened.push(url)
+    return io.browser
+  }
   NotOpened("this suite has no browser")
 }
 
@@ -675,7 +680,14 @@ impl @command.Launcher for AcceptanceLauncher with fn code(_, _, _) {
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(
+  self,
+  text,
+) {
+  if self.device_io is Some(io) {
+    io.writes.push(text)
+    return io.clipboard
+  }
   Skipped("this suite has no clipboard")
 }
 
@@ -686,6 +698,7 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 fn host_of(
   inputs : Inputs,
   setup_fixture? : SetupFixture,
+  device_io? : DeviceIO,
   github_session? : @command.GitHubSession,
   linked_account? : @app.PersonalAccount,
 ) -> (@command.Host, CountingStore, CountingHost) {
@@ -749,6 +762,7 @@ fn host_of(
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
       setup_fixture,
+      device_io,
       github_session,
       linked_account,
       files: file_map,
