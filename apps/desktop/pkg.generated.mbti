@@ -22,6 +22,8 @@ pub fn bundle_contents(@core.FolderPath, @core.Platform) -> @core.FolderPath?
 
 pub fn bundle_helper(@core.FolderPath, ArrayView[String]) -> @core.FolderPath?
 
+pub fn github_device_page(String, user_gesture~ : Bool) -> String?
+
 pub fn installed_instance(String) -> @app.InstanceName raise @app.InstanceNameError
 
 pub let installed_instance_file : String

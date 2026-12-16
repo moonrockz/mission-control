@@ -63,12 +63,22 @@ pub fn PeopleSection::label(self : PeopleSection) -> String {
 }
 
 ///|
+/// The user's choice while GitHub approval is pending.
+#derive(Eq, Debug)
+pub(all) enum GitHubCopy {
+  CopyOnly
+  CopyAndOpen
+}
+
+///|
 /// A change to the draft stays local until Save.
 #derive(Eq, Debug)
 pub(all) enum SetupEvent {
   GitHub(@app.GitHubIntent)
   GitHubReply(Int32, @app.GitHubAnswer?)
+  CopyUserCode(GitHubCopy)
   ShowToken
+  RepositoryRead(ReadEvent)
   Remember(Bool)
   Browse(PeopleSection)
   Resume
@@ -108,6 +118,8 @@ pub(all) enum SetupPhase {
 #derive(Eq, Debug)
 pub(all) struct SetupDraft {
   github : GitHubPanel
+  reading : GitHubReadDraft?
+  source_read : (@app.WireRepositorySlug, @app.GitHubList)?
   remember : Bool
   role : HomePersona
   path : String
@@ -336,6 +348,8 @@ fn Setup::initial() -> Setup {
     report: None,
     draft: {
       github: Methods,
+      reading: None,
+      source_read: None,
       remember: false,
       role: Engineer,
       path: "",
@@ -496,6 +510,13 @@ fn Model::setup_event(
     return (self, [])
   }
   match event {
+    CopyUserCode(choice) => {
+      guard s.screen is Some(Profile) && s.draft.github is Approval(_, _) else {
+        return (self, [])
+      }
+      (self, [CopyGitHubCode(choice)])
+    }
+    RepositoryRead(event) => self.read_event(event)
     GitHub(intent) => self.github_call(intent)
     GitHubReply(epoch, reply) => self.github_reply(epoch, reply)
     ShowToken => {
@@ -759,7 +780,9 @@ fn Model::setup_event(
         [
           Focus(
             LiveItemTrigger(
-              if s.account_view {
+              if s.draft.source_read is Some(_) {
+                FocusTarget::TodayDetail.id()
+              } else if s.account_view {
                 account_item_id
               } else {
                 "mc-open-setup"

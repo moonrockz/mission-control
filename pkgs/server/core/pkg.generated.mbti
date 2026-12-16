@@ -362,6 +362,10 @@ pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
 
+pub fn github_list_outcome(@app.WireRepositorySlug, @app.GitHubList, Int32, String) -> @app.GitHubReadOutcome
+
+pub fn github_query(@app.WireRepositorySlug, @app.GitHubList) -> @json.Json
+
 pub fn github_rest_user(String) -> @app.GitHubIdentity raise SetupError
 
 pub fn github_user(String) -> @app.GitHubIdentity raise SetupError

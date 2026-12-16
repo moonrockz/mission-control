@@ -3016,6 +3016,8 @@ pub(all) enum Effect {
   PickBrandImage
   /// Copies text to the clipboard and updates feedback on the given button element ID.
   CopyText(String, String)
+  /// Copy only the current GitHub prompt. No code travels in this effect.
+  CopyGitHubCode(GitHubCopy)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
   /// Reads the selection of the browser in the Source view whose body has
@@ -5721,6 +5723,8 @@ pub fn step(
     let draft = {
       ..next.setup.draft,
       github: Methods,
+      reading: None,
+      source_read: None,
       remember: false,
       phase: Start,
     }

@@ -94,7 +94,8 @@ async fn Site::github_request(
     }
     ("verify", Opened)
     | ("disconnect", Opened)
-    | ("poll", WaitingForDevice(_, _)) => {
+    | ("prepare_reads", Opened)
+    | ("poll", WaitingForDevice(_, _, _)) => {
       guard attempts.in_flight < github_attempt_limit else {
         return Reply(Unavailable)
       }
@@ -113,6 +114,23 @@ async fn Site::github_request(
         attempts.discard(client, attempt)
       }
       reply
+    }
+    ("check_reads", ReadReview(review)) => {
+      guard json is Object(fields) && fields.length() == 1 else {
+        return Reply(BadInput)
+      }
+      guard attempts.in_flight < github_attempt_limit else {
+        return Reply(Unavailable)
+      }
+      attempts.in_flight += 1
+      attempt.phase = Checking
+      defer {
+        attempts.in_flight -= 1
+        attempts.discard(client, attempt)
+      }
+      self.app.check_github_reads(review, transport, attempt.deadline, current) catch {
+        _ => Reply(Refused)
+      }
     }
     ("select", Selecting(identity, setup, proof, available)) => {
       let choice : @core.GitHubCredentialChoice = match json {
@@ -224,7 +242,7 @@ async fn App::open_github_review(
   current : () -> Bool,
 ) -> Reply {
   let setup = match prior {
-    WaitingForDevice(_, setup) => setup
+    WaitingForDevice(_, setup, _) => setup
     Opened => read_stored_setup(self.folder.file("setup.json"))
     _ => return Reply(BadInput)
   }
@@ -249,20 +267,60 @@ async fn App::open_github_review(
     )
     return attempt.status((transport.now)())
   }
+  let plan = match prior {
+    WaitingForDevice(_, _, target) => target
+    _ if operation == "prepare_reads" => {
+      guard json is { "plan": target, .. } else { return Reply(BadInput) }
+      let p = @app.GitHubReadPlan::parse(target)
+      guard json is Object(fields) &&
+        fields.length() == (if p.credential is Pat { 3 } else { 2 }) else {
+        return Reply(BadInput)
+      }
+      guard setup.data.account is Some(owner) &&
+        owner.identities.iter().any(i => i.id == p.subject.to_string()) else {
+        return Reply(Refused)
+      }
+      Some(p)
+    }
+    _ => None
+  }
+  let verification : Json = match plan {
+    None => json
+    Some(p) =>
+      match p.credential {
+        Pat => {
+          guard json is { "token": String(token), .. } else {
+            return Reply(BadInput)
+          }
+          { "method": "pat", "token": Json::string(token) }
+        }
+        Device => { "method": "device" }
+        Saved =>
+          { "method": "saved", "id": Json::string(p.subject.to_string()) }
+      }
+  }
   let proof : GitHubProof = match prior {
-    WaitingForDevice(grant, _) => {
+    WaitingForDevice(grant, _, _) => {
+      if plan is Some(target) &&
+        !self.github_read_current(setup, target, None, current) {
+        return Reply(Refused)
+      }
       let result = transport.poll(grant, attempt.deadline)
       guard current() else { return Reply(Forbidden) }
+      if plan is Some(target) &&
+        !self.github_read_current(setup, target, None, current) {
+        return Reply(Refused)
+      }
       match result {
         Waiting(next) => {
-          attempt.phase = WaitingForDevice(next, setup)
+          attempt.phase = WaitingForDevice(next, setup, plan)
           return attempt.status((transport.now)())
         }
         Approved(token) => DeviceApproval(token)
       }
     }
     Opened =>
-      match json {
+      match verification {
         { "method": "gh", .. } => Cli
         { "method": "saved", "id": String(id), .. } => {
           guard setup.account_id is Some(account) &&
@@ -283,7 +341,7 @@ async fn App::open_github_review(
             grant.prompt().expires_at.to_millis(),
             attempt.opened + 900_000L,
           )
-          attempt.phase = WaitingForDevice(grant, setup)
+          attempt.phase = WaitingForDevice(grant, setup, plan)
           return attempt.status((transport.now)())
         }
         _ => return Reply(Unavailable)
@@ -299,13 +357,30 @@ async fn App::open_github_review(
   guard current() else { return Reply(Forbidden) }
   // The verification may have used most of the grant lifetime. Give the
   // user a fresh, bounded review window. Polls never extend that window.
-  let available = token is Some(_) && self.github_vault.available()
+  let available = plan is None &&
+    token is Some(_) &&
+    self.github_vault.available()
   guard current() else { return Reply(Forbidden) }
   let now = (transport.now)()
   guard now <= 9223372036854775807L - 300_000L else { return Reply(Refused) }
   attempt.opened = now
   attempt.deadline = now + 300_000L
-  attempt.phase = Selecting(identity, setup, proof, available)
+  if plan is Some(target) {
+    guard identity.id == target.subject.to_string() &&
+      token is Some(value) &&
+      self.github_read_current(setup, target, Some(proof), current) else {
+      return Reply(Refused)
+    }
+    attempt.phase = ReadReview({
+      identity,
+      setup,
+      proof,
+      plan: target,
+      fingerprint: @runs.sha256_hex(@utf8.encode(value.expose())),
+    })
+  } else {
+    attempt.phase = Selecting(identity, setup, proof, available)
+  }
   attempt.status(now)
 }
 

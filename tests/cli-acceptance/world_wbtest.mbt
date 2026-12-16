@@ -201,7 +201,9 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// In-memory launcher backed by the scenario's files and folders so `workspace
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
+  device_io : DeviceIO?
   github_session : @command.GitHubSession?
+  linked_account : @app.PersonalAccount?
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
@@ -418,7 +420,11 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   match (name, request) {
     ("guided_setup", _) if self.github_session is Some(_) => {
       let report : @app.SetupReport = {
-        data: { ..@app.SetupData::empty(), persona: Some("engineer"), },
+        data: {
+          ..@app.SetupData::empty(),
+          persona: Some("engineer"),
+          account: self.linked_account,
+        },
         first_use: false,
         verified: None,
         creation: None,
@@ -657,7 +663,11 @@ impl @command.Launcher for AcceptanceLauncher with fn serve(
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn open_browser(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn open_browser(self, url) {
+  if self.device_io is Some(io) {
+    io.opened.push(url)
+    return io.browser
+  }
   NotOpened("this suite has no browser")
 }
 
@@ -667,7 +677,14 @@ impl @command.Launcher for AcceptanceLauncher with fn code(_, _, _) {
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(
+  self,
+  text,
+) {
+  if self.device_io is Some(io) {
+    io.writes.push(text)
+    return io.clipboard
+  }
   Skipped("this suite has no clipboard")
 }
 
@@ -677,7 +694,9 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 /// program, which keeps each module that it gets.
 fn host_of(
   inputs : Inputs,
+  device_io? : DeviceIO,
   github_session? : @command.GitHubSession,
+  linked_account? : @app.PersonalAccount,
 ) -> (@command.Host, CountingStore, CountingHost) {
   let machine = inputs.machine
   let store = @memory.MemoryStore()
@@ -738,7 +757,9 @@ fn host_of(
     read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
+      device_io,
       github_session,
+      linked_account,
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),

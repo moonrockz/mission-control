@@ -3,6 +3,8 @@
 /// belongs in an intent, a setup report or a generic command invocation.
 #derive(Eq, Debug)
 pub(all) enum GitHubIntent {
+  PrepareReads(GitHubReadPlan)
+  CheckReads
   Storage
   Cleanup
   Device
@@ -21,6 +23,9 @@ pub(all) enum GitHubIntent {
 /// Encode the operation fields for the private Account HTTP protocol. The transport adds protected input separately.
 pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
   match self {
+    PrepareReads(plan) =>
+      { "operation": "prepare_reads", "plan": ToJson::to_json(plan) }
+    CheckReads => { "operation": "check_reads" }
     Storage => { "operation": "storage" }
     Cleanup => { "operation": "retry_cleanup" }
     Device => { "operation": "verify", "method": "device" }
@@ -146,6 +151,8 @@ pub fn GitHubUserCode::display(self : GitHubUserCode) -> String {
 /// One private Account response. Pending carries the remaining lifetime in milliseconds.
 #derive(Eq, Debug)
 pub(all) enum GitHubAnswer {
+  ReadReview(GitHubIdentity, GitHubReadPlan)
+  ReadResult(GitHubReadReport)
   Storage(GitHubStorage)
   Pending(GitHubUserCode, Int32)
   Select(GitHubSelection)
@@ -158,6 +165,10 @@ pub(all) enum GitHubAnswer {
 /// Decode the private Account endpoint response without exposing raw provider data.
 pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
   match json {
+    { "state": "read_review", "identity": identity, "plan": plan, .. } =>
+      ReadReview(@json.from_json(identity), GitHubReadPlan::parse(plan))
+    { "state": "read_result", "report": report, .. } =>
+      ReadResult(@json.from_json(report))
     {
       "storage_available": available,
       "saved_ids": saved,

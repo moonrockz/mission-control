@@ -24,7 +24,16 @@ fn workbench_projects() -> (@state.Model, @app.ProjectId, @app.ProjectId) {
   let (connected, _) = @state.step(initial, ConnectionChanged(Connected))
   let (listed, _) = @state.step(
     connected,
-    ProjectsListed([p, { ..p, id: other, name: "second", path: "/second", }]),
+    ProjectsListed([
+      p,
+      {
+        ..p,
+        id: other,
+        title: try! @app.ProjectTitle("second"),
+        name: "second",
+        path: "/second",
+      },
+    ]),
   )
 
   (listed, project, other)
@@ -357,6 +366,12 @@ test "law: a report keeps the source separate and cannot be submitted twice or r
         Improvements(CaptureEdit("text", "Observed " + seed.s.to_string())),
       )
       let (moved, _) = @state.step(edited, Improvements(CaptureProject(other)))
+      guard moved.dialog is FeedbackDialog(draft) else {
+        fail("Expected an editable feedback draft")
+      }
+      @expect.expect(draft.value("context")).to_equal(
+        "checks · Process · Improvements",
+      )
       let (back, _) = @state.step(moved, CloseDialog)
       @expect.expect(back.strip).to_equal(opened.strip)
       @expect.expect(back.improvements).to_equal(read.improvements)

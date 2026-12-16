@@ -529,6 +529,13 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
       actions.push(Disconnect(id.id))
     }
   }
+  let linked : Array[@app.GitHubIdentity] = []
+  if self.report.data.account is Some(a) {
+    for id in a.identities {
+      choices.push("Check a repository for @" + id.login + " · ID " + id.id)
+      linked.push(id)
+    }
+  }
   let index = self.choose("My profile", choices).unwrap_or(3)
   if index == 3 {
     if self.report.data.account is None {
@@ -536,7 +543,13 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
     }
     return
   }
-  self.review_github(actions[index]) catch {
+  try {
+    if index >= actions.length() {
+      self.repository_reads(linked[index - actions.length()])
+    } else {
+      self.review_github(actions[index])
+    }
+  } catch {
     Refused(reason) => {
       (self.host.write)(
         Stdout(reason + " Reopen My profile to retry or continue locally."),
@@ -561,10 +574,71 @@ async fn SetupSession::review_github(
     Ok(Some(message)) => {
       (self.host.write)(Stdout(message))
       self.save(Status)
+      if action is (Device | Token | Cli | Storage) &&
+        self.report.data.account is Some(owner) &&
+        !owner.identities.is_empty() {
+        (self.host.write)(
+          Stdout(
+            "To check a repository, choose My profile and select Check a repository for your linked login.",
+          ),
+        )
+      }
     }
     Ok(None) => ()
     Err(err) => raise err
   }
+}
+
+///|
+async fn SetupSession::repository_reads(
+  self : SetupSession,
+  user : @app.GitHubIdentity,
+) -> Unit raise LaunchFailure {
+  let known = self.report.github_repositories()
+  let repository = if known.is_empty() {
+    self.ask("GitHub repository (owner/name or Enter to skip)")
+  } else {
+    guard self.choose(
+        "GitHub repository",
+        [..known.map(r => r.to_string()), "Enter owner/name"],
+      )
+      is Some(i) else {
+      return
+    }
+    if i == known.length() {
+      self.ask("GitHub repository (owner/name)")
+    } else {
+      known[i].to_string()
+    }
+  }
+  guard !repository.is_empty() else { return }
+  let lists = []
+  for list in @app.GitHubList::all() {
+    if self.ask("Include " + list.label() + "? [y/N]").to_lower() == "y" {
+      lists.push(list)
+    }
+  }
+  guard !lists.is_empty() else { return }
+  guard self.choose("Verify @" + user.login, [
+      "Personal access token (hidden)", "Approve on GitHub", "Use saved credential if available",
+    ])
+    is Some(i) else {
+    return
+  }
+  let credential : @app.GitHubReadMethod = match i {
+    0 => Pat
+    1 => Device
+    _ => Saved
+  }
+  let plan = @app.GitHubReadPlan(
+    user.id,
+    repository,
+    ReadOnlyArray::from_array(lists),
+    credential,
+  ) catch {
+    _ => raise Refused("Use owner/name and choose at least one list.")
+  }
+  self.review_github(PrepareReads(plan))
 }
 
 ///|
@@ -577,6 +651,9 @@ async fn SetupSession::run_review(
   let send = session.send
   let write = async fn(text : String) noraise {
     (self.host.write)(Stdout(text))
+  }
+  if action is PrepareReads(plan) && plan.credential is Pat {
+    write("Enter a fresh token for this check only. It will not be saved.")
   }
   if action is Token {
     write(
@@ -622,14 +699,79 @@ async fn SetupSession::run_review(
     reply = send(Reuse(saved[i].id))
   }
   if reply is Pending(_, _) {
-    write("Open https://github.com/login/device. Press Q to cancel.")
+    write(
+      "Enter the code at https://github.com/login/device. Press Q to cancel.",
+    )
+    write(
+      "Press C to copy the code or O to copy and open GitHub. Clipboard history may keep a copy.",
+    )
+    write(
+      "Check your GitHub login and approve only the request you started for Moonrockz Mission Control.",
+    )
+    write(
+      if action is PrepareReads(_) {
+        "Return to this terminal to review the repository and lists before checking access."
+      } else {
+        "Return to this terminal to review your login and ID. Nothing is linked until you confirm here."
+      },
+    )
   }
   for ;; {
     guard reply is Pending(code, ms) else { break }
-    if !(session.prompt)(code.display(), ms) {
+    let key = (session.prompt)(code, ms)
+    match key {
+      Cancel => {
+        write("Device approval cancelled. Choose My profile to start again.")
+        return None
+      }
+      Poll => reply = send(Poll)
+      Copy | CopyAndOpen => {
+        let copied = self.host.launcher.copy_to_clipboard(code.display())
+          is Copied
+        write(
+          if copied {
+            "Copied."
+          } else {
+            "Could not copy. Enter the code manually on GitHub."
+          },
+        )
+        // A clipboard helper can outlive the approval.
+        reply = send(Poll)
+        if copied &&
+          key is CopyAndOpen &&
+          reply is Pending(current, _) &&
+          current == code {
+          if !(self.host.launcher.open_browser(
+              "https://github.com/login/device",
+            )
+            is Opened) {
+            write("Open https://github.com/login/device in your browser.")
+          }
+        }
+      }
+    }
+  }
+  if action is PrepareReads(plan) {
+    guard reply is ReadReview(user, selected) &&
+      plan == selected &&
+      user.id == plan.subject.to_string() else {
+      raise Refused("Verify the linked GitHub identity again.")
+    }
+    write("@" + user.login + " · ID " + user.id + " · " + plan.summary())
+    write("Checks list access only. No content is imported or saved.")
+    guard self.ask("Check selected reads? [y/N]").to_lower() == "y" else {
       return None
     }
-    reply = send(Poll)
+    guard send(CheckReads) is ReadResult(report) &&
+      report.matches(plan) &&
+      report.identity == user else {
+      raise Refused("Review repository access again.")
+    }
+    let lines = [report.heading()]
+    for list in @app.GitHubList::all() {
+      lines.push(list.label() + " · " + report.result(list).label())
+    }
+    return Some(lines.join("\n"))
   }
   for ;; {
     if reply is Select(verified) {
@@ -639,7 +781,7 @@ async fn SetupSession::run_review(
         " · ID " +
         verified.identity.id,
       )
-      if action is Token {
+      if action is (Token | Device) {
         write(
           "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
         )

@@ -1824,6 +1824,10 @@ let _embed_page_css : String =
   #|.mc-setup label { display:block;margin-top:13px;font-size:13px;font-weight:600 }
   #|.mc-setup input, .mc-setup .section select { display:block;background:var(--paper);font-weight:400;width:100%;padding:8px 10px;margin-top:5px;border:1px solid var(--sub);border-radius:5px }
   #|.mc-setup .flow { line-height:1.4;padding:10px 0;flex-wrap:wrap;font-size:13px;border-bottom:1px solid var(--line) }
+  #|.mc-setup #mc-read-lists { display:block;margin-top:16px;font-size:13px }
+  #|.mc-setup label.mc-read-choice { display:inline-flex;align-items:center;gap:7px;margin:0 8px 0 0;min-height:32px;cursor:pointer }
+  #|.mc-setup .mc-read-choice input { margin:0;padding:0;width:16px;height:16px;accent-color:var(--key) }
+  #|.mc-setup .mc-profile-section { overflow-wrap:anywhere }
   #|.mc-setup .flow:last-child { border:0 }
   #|.mc-setup .flow svg { color:var(--key) }
   #|.mc-setup .compact { font-size:12px }

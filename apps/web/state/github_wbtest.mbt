@@ -17,6 +17,12 @@ test "Account cancellation ignores pending approvals and never forwards a token 
   )
   assert_true(poll[0] is Call(GitHub(_, Poll)))
   assert_true(poll[1] is Focus(LiveItemTrigger("mc-github-approval")))
+  for choice in [GitHubCopy::CopyOnly, CopyAndOpen] {
+    let (unchanged, copy) = step(live, SetupChanged(CopyUserCode(choice)))
+    assert_eq(copy.length(), 1)
+    assert_true(copy[0] is CopyGitHubCode(action) && action == choice)
+    assert_eq(unchanged.setup.epoch, live.setup.epoch)
+  }
   let (_, again) = step(
     live,
     SetupChanged(GitHubReply(live.setup.epoch, Some(pending))),
@@ -25,6 +31,8 @@ test "Account cancellation ignores pending approvals and never forwards a token 
   assert_true(again[0] is Call(GitHub(_, Poll)))
   let (cancelled, effects) = step(live, SetupChanged(GitHub(Cancel)))
   assert_true(effects[0] is Call(GitHub(_, Cancel)))
+  let (_, stale) = step(cancelled, SetupChanged(CopyUserCode(CopyAndOpen)))
+  assert_true(stale.is_empty())
   let (late, ignored) = step(
     cancelled,
     SetupChanged(GitHubReply(live.setup.epoch, Some(pending))),

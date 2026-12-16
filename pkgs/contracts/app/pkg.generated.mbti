@@ -120,6 +120,10 @@ pub let forget_workspace : @proton_contract.Command[ForgetWorkspace, WorkspaceMu
 
 pub let get_ui_config : @proton_contract.Command[UiConfigRequest, WorkspaceUiConfig]
 
+pub fn github_catalog_repositories(ReadOnlyArray[String]) -> ReadOnlyArray[WireRepositorySlug]
+
+pub fn github_work_repository(String) -> (WireRepositorySlug, GitHubList)?
+
 pub let guided_setup : @proton_contract.Command[SetupRequest, SetupReport]
 
 pub let idle_after_millis : Int64
@@ -3481,6 +3485,8 @@ pub impl @json.ToJson for GitHubAdapter
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubAnswer {
+  ReadReview(GitHubIdentity, GitHubReadPlan)
+  ReadResult(GitHubReadReport)
   Storage(GitHubStorage)
   Pending(GitHubUserCode, Int32)
   Select(GitHubSelection)
@@ -3509,6 +3515,8 @@ pub(all) struct GitHubIdentity {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubIntent {
+  PrepareReads(GitHubReadPlan)
+  CheckReads
   Storage
   Cleanup
   Device
@@ -3523,6 +3531,59 @@ pub(all) enum GitHubIntent {
   Cancel
 }
 pub fn GitHubIntent::body(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum GitHubList {
+  Issues
+  Discussions
+  PullRequests
+}
+pub fn GitHubList::all() -> ReadOnlyArray[Self]
+pub fn GitHubList::label(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum GitHubReadMethod {
+  Pat
+  Device
+  Saved
+}
+pub fn GitHubReadMethod::label(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum GitHubReadOutcome {
+  Readable
+  PublicRead
+  Disabled
+  Unconfirmed
+  Unavailable
+  Omitted
+}
+pub fn GitHubReadOutcome::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct GitHubReadPlan {
+  subject : GitHubUserId
+  repository : WireRepositorySlug
+  lists : ReadOnlyArray[GitHubList]
+  credential : GitHubReadMethod
+}
+pub fn GitHubReadPlan::GitHubReadPlan(String, String, ReadOnlyArray[GitHubList], GitHubReadMethod) -> Self raise
+pub fn GitHubReadPlan::parse(@json.Json) -> Self raise
+pub fn GitHubReadPlan::summary(Self) -> String
+pub impl @json.ToJson for GitHubReadPlan
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GitHubReadReport {
+  identity : GitHubIdentity
+  repository : WireRepositorySlug
+  checked : UnixMillis
+  issues : GitHubReadOutcome
+  discussions : GitHubReadOutcome
+  pulls : GitHubReadOutcome
+}
+pub fn GitHubReadReport::heading(Self) -> String
+pub fn GitHubReadReport::matches(Self, GitHubReadPlan) -> Bool
+pub fn GitHubReadReport::result(Self, GitHubList) -> GitHubReadOutcome
 
 #derive(Eq)
 pub struct GitHubReviewHandle {
@@ -5964,6 +6025,7 @@ pub(all) struct ProductOverview {
   description : String
   owner : String?
   components : ReadOnlyArray[String]
+  github_repositories : ReadOnlyArray[WireRepositorySlug]
 }
 pub impl @json.FromJson for ProductOverview
 
@@ -7728,6 +7790,7 @@ pub(all) struct SetupReport {
   notice : String?
 }
 pub fn SetupReport::choices(Self) -> Array[SetupProduct]
+pub fn SetupReport::github_repositories(Self) -> Array[WireRepositorySlug]
 pub fn SetupReport::links(Self) -> ReadOnlyArray[ProductLink]
 pub fn SetupReport::overview(Self, SetupProduct) -> ProductOverview?
 pub impl @json.FromJson for SetupReport

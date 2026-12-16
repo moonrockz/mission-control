@@ -52,32 +52,42 @@ when you are ready.
 
 ## Connect your own Account
 
-Your **Account** shows your own directory record, linked identities, teams
-and default persona for this personal instance. An **Individual** is a person
-in Config DB. Adding a colleague creates only that directory record.
+Your **Account** shows your directory record, linked identities, teams
+and default persona. Adding a colleague creates only an **Individual** in Config DB.
 
-1. Open **Account** at the bottom of the strip. Choose **My profile and identities**.
-2. Choose how to verify your GitHub identity.
+1. Open **Account → My profile and identities** at the bottom of the strip.
+2. Choose a verification method.
    - **Enter a personal access token** opens a hidden field. Paste your own
      token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
      a fine-grained token needs no extra permissions. Leave repository access off.
-   - **Approve on GitHub** gives you a code. Open [github.com/login/device](https://github.com/login/device),
-     enter the code and approve the request you started. Return to the same window.
+   - **Approve on GitHub** gives you a [one-time user code](#approve-on-github).
 3. Check the GitHub login and numeric ID. Choose **Create my directory record**
    or select your own Individual. Check the identifier and memberships if names match.
    If the GitHub account is wrong, select **Cancel** and verify again.
-4. Leave **Use once** selected for temporary verification. To reuse a credential,
-   choose **Save in this computer’s secure store** when available.
+4. Choose **Use once** or, when available, **Save in this computer’s secure store**.
 5. Select **Review link**. Check the instance, Individual and storage choice.
-   Choose **Back** to change your selection. Saving defaults to **Use once** again.
-   When you confirm, Mission Control checks the GitHub ID again. If it changed,
-   start a new review.
+   **Back** resets storage to **Use once**. Confirmation rechecks the GitHub ID.
+   If it changed, start a new review.
 
 Reopen **Account** to see the linked login and numeric ID even after **Use once**.
 **Saved credentials** tells you separately whether a credential is available.
 Linking alone gives no project permissions and checks no repositories.
 
 ![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
+
+### Approve on GitHub
+
+Choose **Copy code and open GitHub**, or **Copy code** if GitHub is open.
+Clipboard history may retain the code. You can also type it at
+[github.com/login/device](https://github.com/login/device).
+Check your login and **Moonrockz Mission Control** before approving.
+Return here to confirm. After denial or expiry, choose **Approve on GitHub** again.
+
+![Account waiting for GitHub approval with a sample code and instructions to return for review](/assets/screenshots/account-device.png)
+
+App owners can skip **Generate a private key**.
+[Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)
+needs no private key or GitHub CLI.
 
 ### Other ways to verify
 
@@ -97,6 +107,34 @@ Select **My teams** to review memberships. A team can own a product without
 making you its direct owner. Membership, ownership, identity links and
 persona choices grant no permissions. A display profile changes the initials
 in the strip.
+
+### Check a repository
+
+To follow a product decision, you may need issues and discussions only.
+In **Account** → **My profile and identities**, choose **Check a repository**
+beside the linked login. In a native terminal, run `mission-control setup`,
+choose **My profile**, then choose the check for that login.
+
+1. Pick a repository from the current product catalog or enter `owner/name`.
+   Select **Issues**, **Discussions**, **Pull requests** or any combination.
+2. Enter a fresh token, approve on GitHub or reuse a saved credential.
+   Check the verified login, numeric ID, repository and list names.
+3. Choose **Check selected reads**. Each [GitHub list query](https://docs.github.com/en/graphql/reference/repos)
+   requests at most one ID and discards it. No work is imported.
+
+![Sam selects Issues and Discussions for org/demo and leaves Pull requests unchecked](/assets/screenshots/account-reads.png)
+
+| Result | What it tells you |
+| --- | --- |
+| Readable | The list responded, even if empty. Public access says nothing about private access or an individual item. |
+| Disabled | Ask the repository administrator about the feature. |
+| Access unconfirmed | Check the repository name and credential permissions. |
+| Could not check | Try later if GitHub is unavailable or throttling requests. |
+| Not checked | You left this list out. |
+
+From a GitHub source in **Focused work**, choose **Check repository access**
+to start with that repository. **Return to work** restores your selection.
+Use **Review and retry** to change the selection and verify again.
 
 ### Check the GitHub app
 

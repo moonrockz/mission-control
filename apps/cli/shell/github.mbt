@@ -48,15 +48,26 @@ extern "C" fn console_prompt(
 
 ///|
 #cfg(target="native")
-fn device_prompt(code : String, remaining : Int32) -> Bool {
-  let bytes = @utf8.encode(code)
-  console_prompt(bytes, bytes.length(), remaining) == 1
+fn device_prompt(
+  code : @app.GitHubUserCode,
+  remaining : Int32,
+) -> @command.DevicePromptAction {
+  let bytes = @utf8.encode(code.display())
+  match console_prompt(bytes, bytes.length(), remaining) {
+    1 => Poll
+    2 => Copy
+    3 => CopyAndOpen
+    _ => Cancel
+  }
 }
 
 ///|
 #cfg(target="wasm")
-fn device_prompt(_code : String, _remaining : Int32) -> Bool {
-  false
+fn device_prompt(
+  _code : @app.GitHubUserCode,
+  _remaining : Int32,
+) -> @command.DevicePromptAction {
+  Cancel
 }
 
 ///|
@@ -68,12 +79,14 @@ impl @command.Launcher for MachineLauncher with fn github(self, info) {
   {
     prompt: device_prompt,
     send: async fn(action) raise @command.LaunchFailure {
-      guard !(action is (Device | Token)) || interactive_account() else {
+      guard !(action
+        is (Device | Token | PrepareReads({ credential: Pat | Device, .. }))) ||
+        interactive_account() else {
         raise Refused(
           "Use the native CLI in an interactive terminal or open Account in your browser.",
         )
       }
-      let token = if action is Token {
+      let token = if action is (Token | PrepareReads({ credential: Pat, .. })) {
         guard protected_input() is Some(value) else {
           raise Refused("Protected input cancelled or unavailable.")
         }

@@ -19,6 +19,57 @@ pub fn FeedbackDraft::value(self : FeedbackDraft, key : String) -> String {
 }
 
 ///|
+fn Model::feedback_context(self : Model) -> String {
+  let place = []
+  let project = if self.strip is Process && self.process_view is Improvements {
+    self.improvements.project
+  } else {
+    self.open_id()
+  }
+  if project.bind(id => self.find(id)) is Some(p) {
+    place.push(p.title.to_string())
+  }
+  let workspace = self.active_workspace_value()
+  if project == self.open_id() &&
+    workspace is Some(ws) &&
+    !place.contains(ws.name.to_string()) {
+    place.push(ws.name.to_string())
+  }
+  place.push(
+    if self.shows_perspective() {
+      self.perspective.label()
+    } else {
+      self.strip.label()
+    },
+  )
+  if self.strip is Process {
+    match self.process_view {
+      Automation => place.push("Automation")
+      Improvements => place.push("Improvements")
+      Workflow => {
+        place.push("Workflow")
+        if self.open_project() is Some(_) &&
+          workspace is Some({ folder: Present, .. }) &&
+          self.active_live_sdlc() is Some(reply) {
+          let workflow = reply.effective_workflow
+          place.push(workflow.title)
+          if self.inspected_stage() is Some(id) &&
+            workflow.stage(id) is Some(stage) {
+            place.push(stage.label)
+          }
+        }
+      }
+    }
+  } else if self.strip is (Intent | Delivery) &&
+    self.active_live_intent() is Some(intent) &&
+    self.selected_live_intent_item(intent) is Some(item) {
+    place.push(item.slug)
+    place.push(item.stage)
+  }
+  place.join(" · ")
+}
+
+///|
 fn Model::feedback_draft(self : Model) -> FeedbackDraft {
   let projects = self.projects.unwrap_or([])
   let project = match
@@ -35,26 +86,6 @@ fn Model::feedback_draft(self : Model) -> FeedbackDraft {
         None
       }
   }
-  let place = []
-  if self.open_project() is Some(p) {
-    place.push(p.title.to_string())
-  }
-  if self.active_workspace_value() is Some(ws) {
-    place.push(ws.name.to_string())
-  }
-  place.push(
-    if self.shows_perspective() {
-      self.perspective.label()
-    } else {
-      self.strip.label()
-    },
-  )
-  if self.strip is (Intent | Delivery) &&
-    self.active_live_intent() is Some(intent) &&
-    self.selected_live_intent_item(intent) is Some(item) {
-    place.push(item.slug)
-    place.push(item.stage)
-  }
   let target = if self.strip == Products &&
     self.selected_product() is Some(prod) {
     "product:" + prod.document_path
@@ -65,7 +96,7 @@ fn Model::feedback_draft(self : Model) -> FeedbackDraft {
     "general"
   }
   let fields : Array[@app.ImprovementField] = [
-    { name: "context", value: place.join(" · "), },
+    { name: "context", value: self.feedback_context(), },
     { name: "target", value: target, },
     {
       name: "environment",
