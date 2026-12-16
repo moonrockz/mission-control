@@ -213,6 +213,16 @@ test "the conditions are the top items of their section" {
 }
 
 ///|
+test "an item below a condition can have a tab before it" {
+  let doc = first_document(
+    "---\ntype: Milestone\n---\n\n## Conditions\n\n- The first\n\t- has a detail\n\tand more.\n- The second.\n",
+  )
+  assert_eq(@planning.Milestone::of_document(doc).conditions, [
+    "The first has a detail and more.", "The second.",
+  ])
+}
+
+///|
 test "a roadmap keeps the order and each word for the confidence" {
   let doc = first_document(
     (

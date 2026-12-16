@@ -1493,7 +1493,13 @@ async fn App::commit_ledger_links(
               project, expected, new_events,
             )
           }
-          outcome.val = Ok(self.workflow_ledger.load_links_state(project))
+          // The records are saved now. A second read could fail, and the person
+          // would then repeat a change that is in the ledger.
+          let mut state = current
+          for event in new_events {
+            state = state.apply_event(state.last_sequence() + 1L, event)
+          }
+          outcome.val = Ok(state)
         }
       }
     })

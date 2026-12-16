@@ -525,3 +525,41 @@ test "a published removal that comes before its link withdraws the link" {
   let again = apply_link_events(reversed, [added("f-2")])
   assert_eq(again.active_links().length(), 1)
 }
+
+///|
+test "the panel for links has each link that counts" {
+  let beta = milestone_ref("beta")
+  let release : @workflow_ledger.LedgerEntityRef = Release(
+    project=kind_project(),
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/platform"),
+    tag=@workflow_ledger.ReleaseTag("v1"),
+  )
+  let other : @workflow_ledger.LedgerEntityRef = Release(
+    project=kind_project(),
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("acme/platform"),
+    tag=@workflow_ledger.ReleaseTag("v2"),
+  )
+  let disputed : @workflow_ledger.LedgerLinkCommand = CorrectFact(
+    fact_id=@workflow_ledger.FactId("c-1"),
+    corrects_fact=@workflow_ledger.FactId("f-l-1"),
+    resolution=Disputed(authoritative_fact=None),
+    provenance=mk_prov(),
+  )
+  let state = state_after([
+    link("l-1", work_ref("bead-1"), beta),
+    link("l-2", release, beta),
+    link("l-3", other, effort_ref("first", Campaign)),
+    disputed,
+  ])
+  assert_eq(counts(state, beta), (0, 1, 0, 0))
+  let linked = state
+    .linkable_work()
+    .iter()
+    .filter(work => !work.links.is_empty())
+    .map(work => work.entity)
+    .collect()
+  assert_eq(linked, [work_ref("bead-1"), release])
+  assert_false(state.linkable_work().iter().any(work => work.entity == other))
+}

@@ -436,6 +436,8 @@ fn MilestoneChange::commands(
         ),
       )
     }
+    // Another person removed the link after this one read the list.
+    guard link.lifecycle() is Active else { continue }
     out.commands.push(
       RemoveLink(
         fact_id=ledger.next_fact_id("unlink"),

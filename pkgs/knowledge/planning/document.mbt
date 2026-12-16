@@ -375,13 +375,16 @@ fn heading_of(line : String) -> (Int32, String)? {
 }
 
 ///|
-/// The number of spaces before a list item and its text.
+/// The width of the space before a list item, and its text. A tab goes to the
+/// next multiple of four columns, as in Markdown.
 fn list_item_of(line : String) -> (Int32, String)? {
   let mut indent = 0
-  while indent < line.length() && line[indent] == ' ' {
-    indent += 1
+  let mut start = 0
+  while start < line.length() && (line[start] == ' ' || line[start] == '\t') {
+    indent = if line[start] == '\t' { (indent / 4 + 1) * 4 } else { indent + 1 }
+    start += 1
   }
-  let text = line[indent:].to_owned()
+  let text = line[start:].to_owned()
   for mark in ["- ", "* ", "+ "] {
     if text.has_prefix(mark) {
       return Some((indent, text[mark.length():].trim().to_owned()))
@@ -438,7 +441,7 @@ fn conditions_of(doc : @okf.Document) -> ReadOnlyArray[String] {
         }
       }
       None =>
-        if open && line.has_prefix(" ") {
+        if open && (line.has_prefix(" ") || line.has_prefix("\t")) {
           out[out.length() - 1] = "\{out[out.length() - 1]} \{text}"
         } else {
           open = false

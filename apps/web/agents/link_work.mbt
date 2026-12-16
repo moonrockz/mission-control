@@ -187,7 +187,7 @@ fn link_suggestions_view(
     },
     if found.removed > 0 {
       note(
-        "\{@ui.count_text(found.removed, "suggestion was", "suggestions were")} removed: not in the list of work, or linked already.",
+        "\{@ui.count_text(found.removed, "suggestion was", "suggestions were")} removed: not in the list of work, linked already, or too many for one answer.",
       )
     } else {
       @html.nothing

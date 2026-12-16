@@ -7,21 +7,23 @@
 #derive(Eq, Debug)
 pub(all) struct LinkableWork {
   entity : LedgerEntityRef
-  /// The active links that say that the work contributes to a milestone. A link
-  /// that a person disputed or retracted is not here.
+  /// The active links that say that the work contributes to a milestone. These
+  /// are the links that count, so a disputed link is here and a retracted one is
+  /// not.
   links : ReadOnlyArray[(LinkId, MilestoneId)]
 }
 
 ///|
 /// The efforts, the work items and the pull requests of the ledger, each one one
-/// time. The registered efforts are first.
+/// time. The registered efforts are first. A release is here only when it has a
+/// link to a milestone, so that a person can remove the link.
 pub fn LedgerLinkState::linkable_work(
   self : LedgerLinkState,
 ) -> ReadOnlyArray[LinkableWork] {
   let entities : Array[LedgerEntityRef] = []
   let seen : Map[String, Array[(LinkId, MilestoneId)]] = Map([])
   fn add(entity : LedgerEntityRef) {
-    guard entity is (Effort(..) | WorkItem(..) | PullRequest(..)) else {
+    guard entity is (Effort(..) | WorkItem(..) | PullRequest(..) | Release(..)) else {
       return
     }
     let key = entity.work_key()
@@ -35,9 +37,11 @@ pub fn LedgerLinkState::linkable_work(
   }
   let blocked = self.inactive_or_disputed_fact_set()
   for link in self.active_links() {
-    guard !blocked.contains(link.fact_id) else { continue }
-    add(link.from_ref)
-    add(link.to_ref)
+    for entity in [link.from_ref, link.to_ref] {
+      if !(entity is Release(..)) || link.to_ref is Milestone(..) {
+        add(entity)
+      }
+    }
     if link.to_ref is Milestone(milestone_id~, ..) &&
       seen.get(link.from_ref.work_key()) is Some(links) {
       links.push((link.link_id, milestone_id))

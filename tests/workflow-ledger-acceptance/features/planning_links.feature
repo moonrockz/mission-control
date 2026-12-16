@@ -239,6 +239,22 @@ Feature: A person links work to a milestone and records its result in the view
       pr:github.com/acme/platform#7
       """
 
+  Scenario: A link that another person removed is not a problem
+    When I change the work of the milestone "beta" because "It moved":
+      """
+      unlink l-1
+      """
+    And I change the work of the milestone "beta" because "It moved, and this is new":
+      """
+      unlink l-1
+      link work:ACME-7
+      """
+    Then the change has 1 new link and 0 removed links
+    And the milestone "beta" has these direct links:
+      """
+      work:ACME-7
+      """
+
   Scenario: A change with nothing in it
     When I change the work of the milestone "beta" because "Nothing":
       """

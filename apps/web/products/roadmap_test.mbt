@@ -200,3 +200,24 @@ test "a project without a plan shows how to write the first milestone" {
   assert_true(html.contains("type: Milestone"))
   assert_true(html.contains("mc-rm-copy-milestone"))
 }
+
+///|
+test "two documents with one id say why nobody can record a result" {
+  let reason = "The id \"beta\" is also the id of kb:/old.md."
+  let html = roadmap_html(
+    roadmap_report([
+      roadmap_milestone(
+        "Beta",
+        Some("beta"),
+        "/beta.md",
+        status=Unknown,
+        work=Unknown(reason),
+      ),
+    ]),
+    open=Some("kb:/beta.md"),
+  )
+  assert_true(html.contains("The result is unknown."))
+  assert_true(html.contains("is also the id of kb:/old.md."))
+  assert_false(html.contains("id=\"\{@state.roadmap_result_button_id}\""))
+  assert_false(html.contains("id=\"\{@state.roadmap_link_button_id}\""))
+}

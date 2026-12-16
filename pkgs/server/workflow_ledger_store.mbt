@@ -505,6 +505,9 @@ async fn[T] JsonlWorkflowLedgerStore::read_project(
     return None
   }
   let first = read(store) catch {
+    // Another process has the lock. The store is good, so it stays open.
+    StorageError(reason~) if reason.contains("LockTimeoutExceeded") =>
+      raise LedgerIoError(operation~, reason~)
     _ => {
       store.close() catch {
         _ => ()

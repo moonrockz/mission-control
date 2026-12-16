@@ -434,3 +434,107 @@ test "dates and names have the form for a person" {
   assert_eq(producer_text("human:alex@example.com"), "alex@example.com")
   assert_eq(producer_text("pm:alex"), "pm:alex")
 }
+
+///|
+test "a plan that loads when the page is hidden loads again after the return" {
+  let (view, target) = roadmap_test_view()
+  view.send(ActionChosen(SelectStripItem(Intent)))
+  view.send(ActionChosen(SetProductsMode(Roadmap)))
+  view.send(Roadmap(RefreshRequested))
+  let load = () => {
+    view.model.roadmap.load_of(target.workspace, view.model.roadmap.scope)
+  }
+  view.send(Roadmap(ScopeChosen(Published)))
+  assert_true(load() is Loading)
+  let epoch = view.model.read_epoch
+  guard view.model.roadmap.reads
+    .iter()
+    .find_first(read => read.scope is Published)
+    is Some(read) else {
+    fail("no read")
+  }
+  view.send(PageVisibilityChanged(PageHidden))
+  view.send(PageVisibilityChanged(PageVisible))
+  // The reply of the old read comes too late, and a new read waits for its own.
+  view.send(
+    ScopedReply(
+      epoch,
+      Roadmap(
+        PlanningListed(target.workspace, Published, read.request, Err("late")),
+      ),
+    ),
+  )
+  assert_true(load() is Loading)
+  guard view.model.roadmap.reads
+    .iter()
+    .find_first(read => read.scope is Published)
+    is Some(again) else {
+    fail("no new read")
+  }
+  assert_true(again.request > read.request)
+}
+
+///|
+test "the reason for a link does not have the title of the document" {
+  let (view, _) = roadmap_test_view()
+  view.take_page() |> ignore
+  view.send(Roadmap(LinksOpened("kb:/beta.md")))
+  guard view.model.roadmap.form is Some((_, Links(draft))) else {
+    fail("no panel")
+  }
+  assert_eq(draft.why, "This work is part of the milestone beta.")
+  // The control is not on the page now, so the title of the panel has the focus.
+  assert_true(view.take_page().contains(FocusElementId(roadmap_links_title_id)))
+}
+
+///|
+test "a result that a person started stays when another form opens" {
+  let (view, _) = roadmap_test_view()
+  view.send(Roadmap(MilestoneOpened("kb:/beta.md", roadmap=None)))
+  view.send(Roadmap(ResultOpened))
+  view.send(Roadmap(ResultStatusChosen(NotAchieved)))
+  view.send(Roadmap(ResultSummaryTyped("Nobody pays yet.")))
+  view.send(Roadmap(MilestoneOpened("kb:/launch.md", roadmap=None)))
+  view.send(Roadmap(LinksOpened("kb:/launch.md")))
+  view.send(Roadmap(ResultOpened))
+  guard view.model.roadmap.form is Some((_, Result(draft))) else {
+    fail("no form")
+  }
+  assert_eq(draft.summary, "")
+  view.send(Roadmap(MilestoneOpened("kb:/beta.md", roadmap=None)))
+  view.send(Roadmap(ResultOpened))
+  guard view.model.roadmap.form is Some((_, Result(draft))) else {
+    fail("no form")
+  }
+  assert_eq(draft.summary, "Nobody pays yet.")
+  assert_true(draft.status is NotAchieved)
+  // `Cancel` removes the text.
+  view.send(Roadmap(FormClosed))
+  view.send(Roadmap(ResultOpened))
+  guard view.model.roadmap.form is Some((_, Result(draft))) else {
+    fail("no form")
+  }
+  assert_eq(draft.summary, "")
+}
+
+///|
+test "a saved result does not take the focus from a different page" {
+  let (view, _) = roadmap_test_view()
+  view.send(Roadmap(MilestoneOpened("kb:/beta.md", roadmap=None)))
+  view.send(Roadmap(ResultOpened))
+  view.send(Roadmap(ResultSummaryTyped("It works.")))
+  view.send(Roadmap(ResultSaved))
+  view.send(Roadmap(MilestoneOpened("kb:/launch.md", roadmap=None)))
+  view.take_page() |> ignore
+  view.reply(
+    "record_milestone_result",
+    @app.RecordMilestoneResultReply::Recorded({
+      status: Achieved,
+      producer: "human:alex",
+      recorded_at: @app.UnixMillis(1_797_379_200_000L),
+      summary: "It works.",
+    }),
+  )
+  assert_false(view.take_page().contains(FocusElementId(main_title_id)))
+  assert_eq(opened_milestone(view), Some("Launch"))
+}

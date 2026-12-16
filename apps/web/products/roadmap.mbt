@@ -698,6 +698,9 @@ fn write_block(
     Some(
       "The id of this milestone is not valid. Use lowercase letters, digits and hyphens.",
     )
+  } else if milestone.work is Unknown(reason) {
+    // Two documents have this id, so no record can say which one it means.
+    Some(reason)
   } else {
     None
   }
@@ -904,7 +907,12 @@ fn result_note(
           with_code(
             match report.ledger {
               Unread(reason~, ..) => reason
-              Read(..) => ""
+              Read(..) =>
+                if milestone.work is Unknown(reason) {
+                  reason
+                } else {
+                  ""
+                }
             },
           ),
         ]),
@@ -1321,7 +1329,17 @@ fn work_card(
       Published => "Work from shared records"
     }
   }
-  @html.section(class="mc-surface-card mc-rm-card", [@html.h2(title), ..body])
+  @html.section(
+    class="mc-surface-card mc-rm-card",
+    [
+      @html.h2(
+        id=@state.roadmap_links_title_id,
+        attrs=@html.Attrs::build().tabindex(-1),
+        title,
+      ),
+      ..body,
+    ],
+  )
 }
 
 ///|

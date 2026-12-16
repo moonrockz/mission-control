@@ -20,6 +20,11 @@ pub let roadmap_agent_button_id : String = "mc-rm-agent"
 pub let roadmap_undo_id : String = "mc-rm-undo"
 
 ///|
+/// Element ID of the title of the panel for links. It has the focus while the
+/// list of work is not there.
+pub let roadmap_links_title_id : String = "mc-rm-work-title"
+
+///|
 /// Element ID of the field that filters the work in the panel for links.
 pub let roadmap_work_search_id : String = "mc-rm-work-search"
 
@@ -295,6 +300,8 @@ pub struct RoadmapState {
   milestone : String?
   query : String
   form : (MilestoneRef, MilestoneForm)?
+  /// The results that a person started to write before another form opened.
+  result_drafts : ReadOnlyArray[(MilestoneRef, ResultDraft)]
   saved : SavedLinks?
   write : RoadmapWrite?
   suggestions : ReadOnlyArray[(SuggestionKey, SuggestionState)]
@@ -316,6 +323,7 @@ pub fn RoadmapState::initial() -> RoadmapState {
     milestone: None,
     query: "",
     form: None,
+    result_drafts: [],
     saved: None,
     write: None,
     suggestions: [],
@@ -787,7 +795,8 @@ fn Model::open_links(self : Model, name : String) -> (Model, Array[Effect]) {
     picked: [],
     cleared: [],
     campaign: None,
-    why: "Part of \{milestone.document.title}",
+    // Publication shares this text, so it does not have the title of the document.
+    why: "This work is part of the milestone \{target.id.to_string()}.",
     problem: None,
   }
   (
@@ -797,11 +806,13 @@ fn Model::open_links(self : Model, name : String) -> (Model, Array[Effect]) {
         ..self.roadmap,
         milestone: Some(name),
         form: Some((target, Links(draft))),
+        result_drafts: self.roadmap.kept_results(),
         saved: None,
         next_request: call + 1,
       },
     },
     [
+      FocusElementId(roadmap_links_title_id),
       Call(
         ReadMilestoneWork(call, {
           workspace: target.workspace,
@@ -810,6 +821,34 @@ fn Model::open_links(self : Model, name : String) -> (Model, Array[Effect]) {
       ),
     ],
   )
+}
+
+///|
+/// The unfinished results, with the one of the open form. A result with no text
+/// has nothing to keep.
+fn RoadmapState::kept_results(
+  self : RoadmapState,
+) -> ReadOnlyArray[(MilestoneRef, ResultDraft)] {
+  guard self.form is Some((owner, Result(draft))) &&
+    !draft.summary.trim().is_empty() else {
+    return self.result_drafts
+  }
+  let kept = self.result_drafts.iter().filter(item => item.0 != owner).collect()
+  kept.push((owner, draft))
+  ReadOnlyArray::from_array(kept)
+}
+
+///|
+/// The result that the person started to write for this milestone, or an empty
+/// one.
+fn RoadmapState::result_draft(
+  self : RoadmapState,
+  target : MilestoneRef,
+) -> ResultDraft {
+  match self.kept_results().iter().find_first(item => item.0 == target) {
+    Some((_, draft)) => draft
+    None => { status: Achieved, summary: "", problem: None, }
+  }
 }
 
 ///|
@@ -905,9 +944,27 @@ pub fn SavedLinks::summary(self : SavedLinks) -> String {
   if self.undone {
     "The links are as they were before."
   } else if parts.is_empty() {
-    "The work was linked already."
+    "The links were like this already."
   } else {
     parts.join(", ") + "."
+  }
+}
+
+///|
+/// The focus after a saved change. The reply can come when the person is on a
+/// different page, and then the focus stays where it is.
+fn Model::focus_in_milestone(
+  self : Model,
+  target : MilestoneRef,
+  id : String,
+) -> Effect {
+  if self.strip is Products &&
+    self.products_mode is Roadmap &&
+    self.roadmap.milestone == Some(target.document) &&
+    self.active_workspace_ref() == Some(target.workspace) {
+    FocusElementId(id)
+  } else {
+    KeepFocus
   }
 }
 
@@ -928,7 +985,7 @@ fn Model::links_changed(
           form: None,
           saved: Some({ target, change, undone: false, problem: None, }),
         },
-        [FocusElementId(roadmap_undo_id)],
+        [self.focus_in_milestone(target, roadmap_undo_id)],
       )
     FromUndo =>
       (
@@ -936,7 +993,7 @@ fn Model::links_changed(
           ..state,
           saved: Some({ target, change, undone: true, problem: None, }),
         },
-        [FocusElementId(roadmap_link_button_id)],
+        [self.focus_in_milestone(target, roadmap_link_button_id)],
       )
     FromSuggestion(key) =>
       (
@@ -1021,12 +1078,10 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
               ..model,
               roadmap: {
                 ..state,
-                form: Some(
-                  (
-                    target,
-                    Result({ status: Achieved, summary: "", problem: None, }),
-                  ),
-                ),
+                form: Some((target, Result(state.result_draft(target)))),
+                result_drafts: state
+                .kept_results()
+                .filter(item => item.0 != target),
               },
             },
             [FocusElementId(roadmap_result_first_id)],
@@ -1204,7 +1259,8 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
               } else {
                 (next, [])
               }
-              (next, [..calls, FocusElementId(main_title_id)])
+              // The person can be on a different page when the reply comes.
+              (next, [..calls, model.focus_in_milestone(target, main_title_id)])
             }
             Ok(Refused(reason)) => model.write_failed(reason)
             Err(reason) => model.write_failed(failed_write_text(reason))

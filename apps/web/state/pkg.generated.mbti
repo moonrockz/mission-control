@@ -324,6 +324,8 @@ pub let roadmap_link_button_id : String
 
 pub let roadmap_links_save_id : String
 
+pub let roadmap_links_title_id : String
+
 pub fn roadmap_milestone_row_id(String) -> String
 
 pub let roadmap_result_button_id : String
@@ -4497,6 +4499,7 @@ pub struct RoadmapState {
   milestone : String?
   query : String
   form : (MilestoneRef, MilestoneForm)?
+  result_drafts : ReadOnlyArray[(MilestoneRef, ResultDraft)]
   saved : SavedLinks?
   write : RoadmapWrite?
   suggestions : ReadOnlyArray[(SuggestionKey, SuggestionState)]
