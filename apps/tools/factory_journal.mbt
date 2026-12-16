@@ -279,17 +279,44 @@ pub fn extract_factory_envelope_change_version(
 }
 
 ///|
-/// Pure conflict-safe `eventing-git` replay decision for quarterly `factory/`
-/// streams (`P1-4`):
-/// - Rejects any `EventId` with a different payload.
-/// - Rejects any `(change_id, version)` collision with an already-committed
-///   remote event (preventing duplicate per-change versions from bricking reads
-///   when two clones concurrently mutate the same change offline).
-/// - Accepts disjoint `change_id` writes within the same quarterly stream.
+/// Pure conflict-safe `eventing-git` replay decision for the consolidated
+/// `__mission-control__` journal branch, dispatching by stream namespace:
+/// - `wf/...`: delegated to `@workflow_ledger.evaluate_publication_replay`.
+/// - `attest/...`, `flags/...`, `release/...`: append-only replay rejecting any
+///   `EventId` collision with differing payload bytes.
+/// - `factory/<YYYY>-q<1..4>`: rejects any `EventId` with a different payload,
+///   rejects any `(change_id, version)` collision with an already-committed
+///   remote event, and accepts disjoint `change_id` writes within the quarter.
+/// - Any other stream namespace: fails closed with `RejectReplay`.
 pub fn factory_journal_replay_decision(
   batch : @journal.Batch,
   remote : ReadOnlyArray[@journal.Entry],
 ) -> @journal.Decision {
+  let stream_name = batch.stream.as_string()
+  if stream_name.has_prefix("wf/") {
+    return @workflow_ledger.evaluate_publication_replay(batch, remote)
+  }
+  if stream_name.has_prefix("attest/") ||
+    stream_name.has_prefix("flags/") ||
+    stream_name.has_prefix("release/") {
+    let existing_by_id : Map[String, Bytes] = Map([])
+    for entry in remote {
+      for ev in entry.batch.events {
+        existing_by_id[ev.id.as_string()] = ev.payload
+      }
+    }
+    for ev in batch.events {
+      match existing_by_id.get(ev.id.as_string()) {
+        Some(old_payload) if old_payload != ev.payload =>
+          return @journal.Decision::RejectReplay
+        _ => ()
+      }
+    }
+    return @journal.Decision::AcceptReplay
+  }
+  if !is_factory_quarter_stream(stream_name) {
+    return @journal.Decision::RejectReplay
+  }
   let existing_by_id : Map[String, Bytes] = Map([])
   let existing_change_ver : Map[String, String] = Map([])
   for entry in remote {

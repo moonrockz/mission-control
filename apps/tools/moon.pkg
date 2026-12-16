@@ -7,6 +7,7 @@ import {
   "moonrockz/openspec-ext/bundle",
   "moonrockz/mission-control-factory" @factory,
   "moonrockz/mission-control-server/factory_reader",
+  "moonrockz/mission-control-server/workflow_ledger",
   "moonrockz/openspec-ext" @extension,
   "moonrockz/openspec-ext/host",
   "moonrockz/mission-control-tools/converge",

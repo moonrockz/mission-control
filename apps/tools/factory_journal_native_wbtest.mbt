@@ -794,3 +794,143 @@ async test "factory_journal_sync rechecks merged 28 MiB non-governance cap acros
   )
   @expect.expect(origin_tip_after_c2).to_equal(origin_tip_after_c1)
 }
+
+///|
+async test "factory_journal_sync rebases queued governance updates across clones by stream namespace" {
+  let tmp = @async_fs.realpath(
+    @async_fs.tmpdir(prefix="mc-factory-gov-replay-"),
+  )
+  defer (@async.protect_from_cancel(async fn() {
+    @host.remove_tree(@extension.RepositoryPath(tmp)) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let empty_cfg = "\{tmp}/empty-gitconfig"
+  @async_fs.write_file(empty_cfg, b"", create_mode=CreateOrTruncate)
+  let git_env = clean_mig_git_env(empty_cfg)
+  let bare = "\{tmp}/origin.git"
+  let clone1 = "\{tmp}/clone1"
+  let clone2 = "\{tmp}/clone2"
+  @async_fs.mkdir(bare, permission=0o755, recursive=true)
+  ignore(
+    run_mig_git_ok(bare, ["init", "--bare", "--initial-branch=main"], git_env),
+  )
+  ignore(run_mig_git_ok(tmp, ["clone", bare, clone1], git_env))
+  @async_fs.write_file(
+    "\{clone1}/README.md",
+    b"gov replay test\n",
+    create_mode=CreateOrTruncate,
+  )
+  ignore(run_mig_git_ok(clone1, ["add", "."], git_env))
+  ignore(run_mig_git_ok(clone1, ["commit", "-m", "initial"], git_env))
+  ignore(run_mig_git_ok(clone1, ["branch", "-M", "main"], git_env))
+  ignore(run_mig_git_ok(clone1, ["push", "-u", "origin", "main"], git_env))
+  ignore(run_mig_git_ok(tmp, ["clone", bare, clone2], git_env))
+
+  let branch = JournalBranchName("__mission-control__")
+  let origin_remote = @factory.BranchName("origin")
+  let flags_stream = @eventing.StreamId("flags/ledger")
+  let empty_hist = @journal.History::from_committed([])
+
+  // Clone 1 seeds an initial governance event on `flags/ledger` and syncs.
+  let j1 = open_native_factory_journal(clone1, branch)
+  ignore(
+    j1.append(
+      @journal.Batch(
+        @journal.BatchId("gov-init-1"),
+        flags_stream,
+        empty_hist.tail(flags_stream),
+        [
+          @journal.Event(
+            @eventing.EventId("flag-ev-0"),
+            @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"seed.flag\"}}"),
+          ),
+        ][:],
+      ),
+    ),
+  )
+  let init1 = factory_journal_sync(clone1, branch, origin_remote)
+  @expect.expect(init1.outcome is Confirmed).to_equal(true)
+
+  // Clone 2 syncs to observe `flags/ledger` at version 1.
+  let init2 = factory_journal_sync(clone2, branch, origin_remote)
+  @expect.expect(init2.outcome is Confirmed).to_equal(true)
+
+  // Clone 1 advances `flags/ledger` with `flag-ev-1` and pushes to origin.
+  let pub1 = j1.published()
+  ignore(
+    j1.append(
+      @journal.Batch(
+        @journal.BatchId("gov-c1-1"),
+        flags_stream,
+        pub1.history.tail(flags_stream),
+        [
+          @journal.Event(
+            @eventing.EventId("flag-ev-1"),
+            @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"remote.flag\"}}"),
+          ),
+        ][:],
+      ),
+    ),
+  )
+  let sync1 = factory_journal_sync(clone1, branch, origin_remote)
+  @expect.expect(sync1.outcome is Confirmed).to_equal(true)
+
+  // Clone 2 independently queues a disjoint `flags/ledger` update (`flag-ev-2`)
+  // against the older `flags/ledger` tail AND a factory change event, then runs
+  // `factory_journal_effective_state` + `factory_journal_sync` -> MUST rebase
+  // both cleanly with zero conflict!
+  let j2 = open_native_factory_journal(clone2, branch)
+  let pub2 = j2.published()
+  ignore(
+    j2.append(
+      @journal.Batch(
+        @journal.BatchId("gov-c2-2"),
+        flags_stream,
+        pub2.history.tail(flags_stream),
+        [
+          @journal.Event(
+            @eventing.EventId("flag-ev-2"),
+            @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"local.flag\"}}"),
+          ),
+        ][:],
+      ),
+    ),
+  )
+  let ts = 1_775_001_600_000L
+  let fac_stream = factory_quarter_stream_name(ts)
+  let cid = @factory.ChangeId("add-mixed-stream")
+  let fac_payload = encode_factory_journal_envelope(
+    change_id=cid,
+    version=1L,
+    timestamp_ms=ts,
+    event=ChangeClosed(
+      outcome=Abandoned(reason=@factory.NonEmptyText("mixed stream test")),
+    ),
+  )
+  ignore(
+    factory_journal_append_stream_events(
+      clone2,
+      branch,
+      Map([(fac_stream, [(@eventing.EventId("fac-mixed-1"), fac_payload)])]),
+      "mixed-fac",
+    ),
+  )
+  let (eff2_hist, _, _, _) = factory_journal_effective_state(clone2, branch)
+  let decoded2 = decode_factory_journal_history(eff2_hist)
+  @expect.expect(decoded2.length()).to_equal(1)
+
+  let sync2 = factory_journal_sync(clone2, branch, origin_remote)
+  @expect.expect(sync2.outcome is Confirmed).to_equal(true)
+  @expect.expect(sync2.pending_batches).to_equal(0)
+
+  // Both `flag-ev-1` and `flag-ev-2` are now present in `flags/ledger` on clone2!
+  let after2 = j2.published()
+  let mut count = 0
+  for entry in after2.history.read(flags_stream) {
+    count += entry.batch.events.length()
+  }
+  @expect.expect(count).to_equal(3)
+}

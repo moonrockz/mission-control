@@ -212,6 +212,104 @@ test "factory journal envelope round-trip, replay conflict detection, quota boun
 }
 
 ///|
+test "factory_journal_replay_decision dispatches by stream namespace" {
+  let empty_hist = @journal.History::from_committed([])
+  let flags_stream = @eventing.StreamId("flags/ledger")
+  let remote_flag = @journal.Batch(
+    @journal.BatchId("f-rem-1"),
+    flags_stream,
+    empty_hist.tail(flags_stream),
+    [
+      @journal.Event(
+        @eventing.EventId("flag-1"),
+        @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"a\"}}"),
+      ),
+    ][:],
+  )
+  let remote_flag_entry = @journal.History::from_committed([remote_flag]).read(
+    flags_stream,
+  )
+  let disjoint_flag = @journal.Batch(
+    @journal.BatchId("f-loc-2"),
+    flags_stream,
+    empty_hist.tail(flags_stream),
+    [
+      @journal.Event(
+        @eventing.EventId("flag-2"),
+        @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"b\"}}"),
+      ),
+    ][:],
+  )
+  let conflicting_flag = @journal.Batch(
+    @journal.BatchId("f-loc-conflict"),
+    flags_stream,
+    empty_hist.tail(flags_stream),
+    [
+      @journal.Event(
+        @eventing.EventId("flag-1"),
+        @utf8.encode("{\"FlagRuleUpdated\":{\"key\":\"different\"}}"),
+      ),
+    ][:],
+  )
+  let attest_stream = @eventing.StreamId("attest/2026-q2")
+  let attest_batch = @journal.Batch(
+    @journal.BatchId("att-1"),
+    attest_stream,
+    empty_hist.tail(attest_stream),
+    [@journal.Event(@eventing.EventId("att-ev-1"), @utf8.encode("{}"))][:],
+  )
+  let release_stream = @eventing.StreamId("release/stable")
+  let release_batch = @journal.Batch(
+    @journal.BatchId("rel-1"),
+    release_stream,
+    empty_hist.tail(release_stream),
+    [@journal.Event(@eventing.EventId("rel-ev-1"), @utf8.encode("{}"))][:],
+  )
+  let wf_discovery_stream = @eventing.StreamId("wf/discovery/d1")
+  let wf_discovery_batch = @journal.Batch(
+    @journal.BatchId("wf-disc-1"),
+    wf_discovery_stream,
+    empty_hist.tail(wf_discovery_stream),
+    [@journal.Event(@eventing.EventId("wf-ev-1"), @utf8.encode("{}"))][:],
+  )
+  let unknown_stream = @eventing.StreamId("custom/other")
+  let unknown_batch = @journal.Batch(
+    @journal.BatchId("unk-1"),
+    unknown_stream,
+    empty_hist.tail(unknown_stream),
+    [@journal.Event(@eventing.EventId("unk-ev-1"), @utf8.encode("{}"))][:],
+  )
+  @expect.expect_all(s => {
+    s
+    .expect(
+      factory_journal_replay_decision(disjoint_flag, remote_flag_entry)
+      is AcceptReplay,
+    )
+    .to_equal(true)
+    s
+    .expect(
+      factory_journal_replay_decision(conflicting_flag, remote_flag_entry)
+      is RejectReplay,
+    )
+    .to_equal(true)
+    s
+    .expect(factory_journal_replay_decision(attest_batch, []) is AcceptReplay)
+    .to_equal(true)
+    s
+    .expect(factory_journal_replay_decision(release_batch, []) is AcceptReplay)
+    .to_equal(true)
+    s
+    .expect(
+      factory_journal_replay_decision(wf_discovery_batch, []) is RejectReplay,
+    )
+    .to_equal(true)
+    s
+    .expect(factory_journal_replay_decision(unknown_batch, []) is RejectReplay)
+    .to_equal(true)
+  })
+}
+
+///|
 test "CLI parser accepts --storage journal and factory migrate, and rejects inapplicable migrate flags" {
   let cmd = parse_factory(["health", "--storage", "journal", "--json"])
   guard cmd.context().storage() is Journal(branch_name~) else {
