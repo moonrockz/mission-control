@@ -49,9 +49,10 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 
 Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.
 
-- The first saved change writes version 4. A read never writes. The server first saves the exact older file as `setup.before-version-4.json`, and it refuses the change when it cannot save that copy.
-- The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a removed subject keeps its position. No upgraded link can sign in.
+- The first saved change writes version 4. The removal of a credential that waits for cleanup is such a change, and a start of the server does this work. A read never writes. The server first saves the exact older file as `setup.before-version-4.json`, and it refuses the change when it cannot save that copy.
+- The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a link from before the history counts as one change. A removed subject keeps its position. No upgraded link can sign in.
 - The parser accepts a file only when all its facts agree. An inconsistent file never becomes an instance, and the server leaves it unchanged.
+- A new field needs a new version. The reader refuses a file with a field that it does not know, because its next save would lose that fact.
 - This server refuses a file whose policy requires sign-in, because it cannot enforce that policy yet. Tasks 3.1 and 4.1 remove this refusal for their modes.
 - A changed relationship advances the version of the Individual that it touches. A new title of a linked product does not.
 - Release 0.18.0 refuses version 4 and leaves the file unchanged. A trial with the released program showed this.

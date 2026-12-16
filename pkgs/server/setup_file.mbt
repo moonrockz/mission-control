@@ -5,6 +5,9 @@
 //
 // The server writes version 4 at the first saved change, never at a read. An
 // older server refuses version 4 and does not change the file.
+//
+// A new field needs a new version. This reader refuses a field that it does not
+// know, because the next save would lose it.
 
 ///|
 #derive(ToJson, FromJson)
@@ -13,6 +16,39 @@ priv struct SetupEnvelope {
   instance : InstanceFile
   directory : DirectoryFile
   profiles : Array[ProfileFile]
+}
+
+///|
+/// Read the file as it is, or refuse it.
+fn SetupEnvelope::read(json : Json) -> SetupEnvelope raise {
+  let file : SetupEnvelope = @json.from_json(json)
+  guard is_kept(json, ToJson::to_json(file)) else {
+    raise Refusal(
+      "setup.json has settings that this version of Mission Control does not know. Update Mission Control.",
+    )
+  }
+  file
+}
+
+///|
+/// True when `saved` has each value of `read`. `saved` can have more keys, so a
+/// later reader can still open this file.
+fn is_kept(read : Json, saved : Json) -> Bool {
+  match (read, saved) {
+    (Object(read), Object(saved)) =>
+      read
+      .iter()
+      .all(field => {
+        match saved.get(field.0) {
+          Some(value) => is_kept(field.1, value)
+          None => field.1 is Null
+        }
+      })
+    (Array(read), Array(saved)) =>
+      read.length() == saved.length() &&
+      read.iter().zip(saved.iter()).all(pair => is_kept(pair.0, pair.1))
+    _ => read == saved
+  }
 }
 
 ///|

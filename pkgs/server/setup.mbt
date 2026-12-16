@@ -61,8 +61,7 @@ fn StoredSetup::account_id(self : StoredSetup) -> @app.AccountId? {
 fn decode_setup(text : String) -> StoredSetup raise {
   let json = @json.parse(text, reject_duplicate_keys=true)
   if json is { "version": 4, .. } {
-    let file : SetupEnvelope = @json.from_json(json)
-    return file.parse()
+    return SetupEnvelope::read(json).parse()
   }
   if json is { "version": 3, .. } {
     let stored : SetupFile = @json.from_json(json)
@@ -168,7 +167,7 @@ fn import_links(
     let linked = linked(instance, key)
     if !linked {
       instance = change_method(instance, key, Link, now)
-      if event.action != "disconnect" {
+      if event.action == "link" {
         continue
       }
     }

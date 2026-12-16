@@ -168,6 +168,43 @@ async test "a version 3 file from before saved credentials opens and upgrades" {
 }
 
 ///|
+async test "each subject starts at the number of its earlier changes" {
+  with_case(async fn(case) {
+    let path = case.app.folder.file("setup.json")
+    let owner = "a".repeat(64)
+    let event = (subject : String, action : String) => {
+      "{\"actor\":\"local\",\"account_id\":\"\{owner}\",\"provider\":\"github.com\",\"subject\":\"\{subject}\",\"action\":\"\{action}\",\"at\":\"5\",\"outcome\":\"saved\"}"
+    }
+    // The links 5 and 7 are older than the history.
+    let history = [
+      event("7", "update"),
+      event("5", "disconnect"),
+      event("8", "link"),
+      event("8", "update"),
+      event("7", "update"),
+    ].join(",")
+    write_private(
+      path,
+      "{\"version\":3,\"account_id\":\"\{owner}\",\"setup\":{\"version\":2,\"products\":[],\"skipped\":[],\"account\":{\"person\":{\"kind\":\"Individual\",\"name\":\"Sam\"},\"identities\":[{\"id\":\"7\",\"login\":\"sam\"},{\"id\":\"8\",\"login\":\"sam-work\"}]},\"records\":[{\"party\":{\"kind\":\"Individual\",\"name\":\"Sam\"}}]},\"github_history\":[\{history}]}",
+    )
+    with_setup_app(case, async fn(app) {
+      assert_eq(app.refuses(setup_edit), None)
+    })
+    let file : SetupEnvelope = @json.from_json(
+      @json.parse(@fs.read_file(path).text()),
+    )
+    let generations : Map[String, (UInt64, Bool)] = Map([])
+    for m in file.instance.methods {
+      guard m.key is GitHub(id) else { fail("expected a GitHub subject") }
+      generations[id] = (m.generation, m.binding is LinkOnly(_))
+    }
+    assert_eq(generations.get("7"), Some((3UL, true)))
+    assert_eq(generations.get("5"), Some((2UL, false)))
+    assert_eq(generations.get("8"), Some((2UL, true)))
+  })
+}
+
+///|
 async test "an interrupted upgrade leaves the exact older file" {
   with_case(async fn(case) {
     let path = case.app.folder.file("setup.json")
@@ -222,6 +259,7 @@ async test "a damaged or unknown version 4 file is refused and stays as it is" {
     let file : SetupEnvelope = @json.from_json(@json.parse(good))
     let profile = file.profiles[0]
     let person = file.directory.individuals[0]
+    let lee : @app.Party = { kind: Individual, name: "Lee", identifier: None, }
     let damaged = [
       { ..file, version: 5, },
       { ..file, profiles: [], },
@@ -265,8 +303,96 @@ async test "a damaged or unknown version 4 file is refused and stays as it is" {
           individuals: [{ ..person, revision: 0UL, }],
         },
       },
+      // An Individual that no Account names.
+      {
+        ..file,
+        directory: {
+          ..file.directory,
+          records: [..file.directory.records, { party: lee, relation: None, }],
+          individuals: [
+            person,
+            { id: "e".repeat(64), revision: 0UL, party: lee, },
+          ],
+        },
+      },
+      // The owner confirmed a version that the directory does not have yet.
+      {
+        ..file,
+        instance: {
+          ..file.instance,
+          accounts: [
+            {
+              ..file.instance.accounts[0],
+              individual: Some({ id: person.id, revision: 2UL, }),
+            },
+          ],
+        },
+      },
+      // A link of an owner who confirmed no Individual.
+      {
+        ..file,
+        instance: {
+          ..file.instance,
+          accounts: [{ ..file.instance.accounts[0], individual: None, }],
+          methods: file.instance.methods.filter(m => {
+            m.key is GitHub(id) && id == "9"
+          }),
+        },
+        profiles: [
+          {
+            ..profile,
+            identities: [profile.identities[1]],
+            github_history: [],
+            github_store: [],
+          },
+        ],
+      },
+      // The history of a different Account, and an unknown change.
+      {
+        ..file,
+        profiles: [
+          {
+            ..profile,
+            github_history: profile.github_history.map(e => {
+              ..e,
+              account_id: "d".repeat(64),
+            }),
+          },
+        ],
+      },
+      {
+        ..file,
+        profiles: [
+          {
+            ..profile,
+            github_history: profile.github_history.mapi((i, e) => {
+              if i == 1 {
+                { ..e, action: "rename", }
+              } else {
+                e
+              }
+            }),
+          },
+        ],
+      },
     ]
     let texts = damaged.map(f => ToJson::to_json(f).stringify())
+    // The next save would lose a field that this reader does not know.
+    for
+      place in [
+        "{\"version\":", "\"instance\":{", "\"methods\":[{", "\"directory\":{", "\"party\":{",
+        "\"profiles\":[{", "\"github_history\":[{",
+      ] {
+      let start = place.find("{").unwrap() + 1
+      let text = good.replace(
+        old=place,
+        new=place[:start].to_owned() +
+          "\"later\":[1]," +
+          place[start:].to_owned(),
+      )
+      assert_true(text != good)
+      texts.push(text)
+    }
     texts.push(
       good.replace(old="\"instance\":", new="\"instance\":{},\"instance\":"),
     )

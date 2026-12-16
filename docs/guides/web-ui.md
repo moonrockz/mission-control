@@ -354,7 +354,8 @@ Opening Account leaves a file from an earlier release unchanged. The first time
 you save a change, such as a new default persona, Mission Control writes version
 4 with one Account for this instance. If you already have an Account ID, it stays
 the same. Your directory, relationships, GitHub links and saved credentials stay
-in place. You can do this offline.
+in place. You can do this offline. If a saved credential from an earlier build
+still waits for cleanup, the next start removes it and also writes version 4.
 
 Mission Control also keeps the earlier file as `setup.before-version-4.json` in
 the same folder. Keep that copy private too.
@@ -368,10 +369,16 @@ If a save fails, reopen Account to check the last saved settings. If the file
 is damaged, stop the instance and keep a copy of it before you restore a backup.
 
 Releases up to 0.18 cannot read version 4. They refuse the file and leave it
-unchanged. To go back to one of them, stop the instance, move `setup.json` to a
-safe place, and rename `setup.before-version-4.json` to `setup.json`. You lose
-the changes that you saved after the upgrade. If a GitHub credential no longer
-works after that, verify the GitHub user again. Do not edit the version number
+unchanged. To go back to the release that you upgraded from:
+
+1. Disconnect each GitHub link that has a saved credential. The earlier release
+   cannot find credentials that you saved after the upgrade.
+2. Stop the instance and move `setup.json` to a safe place.
+3. Rename `setup.before-version-4.json` to `setup.json`.
+
+You lose the changes that you saved after the upgrade. The renamed file opens in
+the release that wrote it. If you used a build from the repository, that file can
+have version 3, which release 0.18 also refuses. Do not edit the version number
 by hand.
 
 ### Before you move an instance or change its store
