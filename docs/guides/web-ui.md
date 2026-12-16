@@ -59,9 +59,9 @@ You can [add a project](#add-a-project) whenever you are ready.
 
 ## Find your way with the strip
 
-The strip of icons at the left edge selects what the page shows. Each item has a
-key, and its tooltip shows its name and its key. A key does nothing while a text
-field or a dialog has the focus.
+The left strip shows names below icons and keeps its width across views.
+Point at an icon for its name and number. Press the number to switch views
+unless you're typing or using a dialog.
 
 | Key | Area | What you can do |
 | --- | --- | --- |
@@ -74,37 +74,41 @@ field or a dialog has the focus.
 | `7` | **Process** | Open [Automation](automation.md) to edit triggers, or choose **Workflow** or **Improvements**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
-**Settings** and **Account** are at the bottom of the strip. Home also has
-**Stop Mission Control** just above Account. Account shows
-the initials of your GitHub login when `gh` has one, your Git name or your
-user name. Choosing a profile changes only the initials and profile details.
-Choose **My profile and identities** to [link your own GitHub identity](home.md#connect-your-own-account)
-or **My teams** to manage memberships.
-The [Default persona](home.md#switch-today-personas) picker is in the same menu.
+At the bottom, **Account** shows initials from your `gh` login, Git name or
+user name. Switching profiles changes only the initials and profile details.
+Use **My profile and identities** to [link GitHub](home.md#connect-your-own-account),
+**My teams** to manage memberships or [Default persona](home.md#switch-today-personas)
+to change your Home view. Home also has **Stop Mission Control** above Account.
 
-**Delivery** has a switch between **Build** and **Review** in the top bar. The Left
-and Right arrow keys move between the two. Delivery opens the last of the two
-that you used.
+**Delivery** remembers your last view. Focus the switch in the top bar
+and press Left or Right to move between **Build** and **Review**.
 
 Press `6` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
 opens the drawer while you work elsewhere. In Agents it focuses the session search.
 
+### Show or hide names in the sidebar
+
+1. Open **Settings** at the bottom of the strip. Scroll inside it if needed.
+2. Under **Application**, choose **Appearance & Layout**.
+3. Under **Sidebar**, preview **Icons only** or restore **Icons and names**.
+   The strip changes immediately.
+4. Press `Esc` to return. Your project list keeps its width.
+
+![Delivery stays selected while the Sidebar examples show Icons and names and Icons only in the dark Halloween scheme](/assets/screenshots/appearance-layout.png)
+
+When you leave Zen or Reading, the strip returns with your chosen layout.
+Your browser remembers it across reloads unless it blocks storage.
+
 ### Change the colors
 
 Open **Settings → Appearance & Layout** or select the Mission Control logo.
-Choose a swatch to preview the colors across the app. With a keyboard, press
-`Tab` to move between swatches and `Space` to choose one. The checkmark
-shows your selection as you move focus.
-
-![Appearance and Layout with a checkmark on Halloween, Dark appearance and Standard contrast](/assets/screenshots/appearance-layout.png)
-
-The browser remembers three choices independently.
+Use `Tab` and `Space` to preview a swatch. A checkmark identifies your
+selection. The browser remembers these choices independently.
 
 - **Color Scheme** offers Moonrockz, Minimal, Halloween, Cobalt, Emerald,
   Monokai, GitHub, VS Code and Claude Code. If you used Warm Editorial,
   you start with Claude Code to keep the warm colors.
-- **Appearance** follows your device with **System**. Choose **Light** or
-  **Dark** to keep the same appearance throughout the day.
+- **Appearance** follows your device with **System** or stays **Light** or **Dark**.
 - **Contrast** starts on **System** and follows changes to your device's
   contrast preference. Choose **Standard** for the usual colors or **High**
   for stronger borders and focus outlines. Windows contrast themes can

@@ -521,3 +521,30 @@ test "the address that the page opens with takes the place of the first entry" {
   view.send(ActionChosen(OpenProject(project(2, "/work/docs"))))
   assert_eq(view.model.history.back_len(), 1)
 }
+
+///|
+test "Sidebar previews one choice without changing Delivery or the project list" {
+  let view = open_view()
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(SidebarResized(SidebarWidth::clamped(340)))
+  view.send(ActionChosen(OpenSettings))
+  view.send(SettingsTabChosen(Appearance))
+  view.take_page() |> ignore
+  let before = view.model
+  view.send(SidebarPresentationChosen(IconsOnly))
+  let effects = view.take_page()
+  @expect.expect_all(s => {
+    s.expect(before.sidebar_presentation).to_equal(IconsAndNames)
+    s.expect(view.model.sidebar_presentation).to_equal(IconsOnly)
+    s.expect(effects).to_equal([StoreSidebarPresentation(IconsOnly)])
+    s.expect(view.model.strip).to_equal(Delivery)
+    s.expect(view.model.settings).to_equal(Open(Appearance))
+    s.expect(view.model.sidebar_width.pixels()).to_equal(340)
+    s.expect(view.model.primary_sidebar).to_equal(before.primary_sidebar)
+  })
+  view.send(SidebarPresentationChosen(IconsOnly))
+  @expect.expect(view.take_page()).to_equal([])
+  view.send(CloseSettings)
+  view.send(ActionChosen(SelectStripItem(Home)))
+  @expect.expect(view.model.sidebar_presentation).to_equal(IconsOnly)
+}

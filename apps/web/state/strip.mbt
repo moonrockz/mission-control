@@ -3,6 +3,42 @@
 // others open a view of their own.
 
 ///|
+/// The browser stores the strip choice separately from the project list width.
+pub let sidebar_presentation_key : String = "mission-control-sidebar-presentation"
+
+///|
+/// How to show the destinations in the navigation strip.
+#derive(Eq, Debug)
+pub(all) enum SidebarPresentation {
+  IconsAndNames
+  IconsOnly
+}
+
+///|
+pub extend SidebarPresentation with Eq::{equal, not_equal}
+
+///|
+pub extend SidebarPresentation with @debug.Debug::{to_repr}
+
+///|
+/// Only an explicit compact choice hides the names.
+pub fn SidebarPresentation::of_stored(text : String) -> SidebarPresentation {
+  match text {
+    "icons-only" => IconsOnly
+    _ => IconsAndNames
+  }
+}
+
+///|
+/// The browser preference value for this presentation.
+pub fn SidebarPresentation::stored(self : SidebarPresentation) -> String {
+  match self {
+    IconsAndNames => "icons-and-names"
+    IconsOnly => "icons-only"
+  }
+}
+
+///|
 /// An item of the left strip, in its order from the top.
 #derive(Eq, Debug)
 pub(all) enum StripItem {
@@ -34,6 +70,21 @@ pub extend StripItem with @debug.Debug::{to_repr}
 /// The items in their order from the top. The key of an item is its position.
 pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
   [Home, Products, Intent, Delivery, Knowledge, Agents, Process, People]
+}
+
+///|
+/// The icon in the strip and in the Settings examples.
+pub fn StripItem::icon(self : StripItem) -> @assets.Icon {
+  match self {
+    Home => House
+    Products => Package
+    Intent => Target
+    Delivery => Branch
+    Knowledge => BookOpen
+    Agents => Bot
+    Process => Workflow
+    People => Users
+  }
 }
 
 ///|

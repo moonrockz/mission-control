@@ -1355,7 +1355,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  // Clicking the sidebar brand emblem opens Appearance & Branding directly.
+  // Clicking the sidebar brand emblem opens Appearance & Layout directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
@@ -3689,6 +3689,12 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
 
 
 require("./agents-claude.cjs")({ test, open, title, stripItem });
+test.describe("Navigation strip", () => {
+  test.beforeEach(({ machine }) => {
+    machine.isolateProviderHome(machine.folder("sidebar-home"));
+  });
+  require("./sidebar.cjs")({ test, open, connected, stripItem, showPerspective });
+});
 
 test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");

@@ -4,6 +4,7 @@ package "moonrockz/mission-control-web/state"
 import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
   "moonrockz/mission-control-web/theme",
@@ -411,6 +412,8 @@ pub fn selected_policy_entry(@app.WorkspaceRulePlan, PolicyChoice) -> @app.WireP
 pub fn selected_rule_entry(ReadOnlyArray[@app.WirePlannedRule], SelectedRule?) -> @app.WirePlannedRule?
 
 pub let settings_back_id : String
+
+pub let sidebar_presentation_key : String
 
 pub fn sidebar_splitter_key(key~ : String, shift~ : Bool, SidebarWidth) -> Msg?
 
@@ -1960,6 +1963,7 @@ pub(all) enum Effect {
   StorePrimarySidebar(PrimarySidebar)
   StoreProfile(@app.ProfileId)
   StoreParkedFolder(ParkedFolder)
+  StoreSidebarPresentation(SidebarPresentation)
   StoreSidebarWidth(SidebarWidth)
   FocusNavigationPaneControl
   FocusInspectorPaneControl
@@ -3049,6 +3053,7 @@ pub struct Model {
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
+  sidebar_presentation : SidebarPresentation
   sidebar_width : SidebarWidth
   navigation_pane : NavigationPane
   navigation_pane_width : NavigationPaneWidth
@@ -3177,7 +3182,7 @@ pub struct Model {
   governance : GovernanceState
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, contrast? : @theme.Contrast, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_presentation? : SidebarPresentation, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, contrast? : @theme.Contrast, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
@@ -3568,6 +3573,7 @@ pub(all) enum Msg {
   ConfigEditorReverted
   ConfigEditorTemplateInserted
   SaveConfigFileRequested
+  SidebarPresentationChosen(SidebarPresentation)
   SidebarResized(SidebarWidth)
   SecondarySidebarSet(SecondarySidebar)
   SecondaryPanelChosen(SecondaryPanel)
@@ -5661,6 +5667,17 @@ pub fn SidebarHoverTarget::not_equal(Self, Self) -> Bool
 pub fn SidebarHoverTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SidebarPresentation {
+  IconsAndNames
+  IconsOnly
+}
+pub fn SidebarPresentation::equal(Self, Self) -> Bool
+pub fn SidebarPresentation::not_equal(Self, Self) -> Bool
+pub fn SidebarPresentation::of_stored(String) -> Self
+pub fn SidebarPresentation::stored(Self) -> String
+pub fn SidebarPresentation::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct SidebarWidth {
   // private fields
 }
@@ -5825,6 +5842,7 @@ pub fn StripItem::all() -> ReadOnlyArray[Self]
 pub fn StripItem::button_id(Self) -> String
 pub fn StripItem::divider_after(Self) -> Bool
 pub fn StripItem::equal(Self, Self) -> Bool
+pub fn StripItem::icon(Self) -> @assets.Icon
 pub fn StripItem::key(Self) -> String
 pub fn StripItem::label(Self) -> String
 pub fn StripItem::not_equal(Self, Self) -> Bool

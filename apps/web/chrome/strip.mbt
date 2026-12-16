@@ -2,18 +2,17 @@
 // after `Delivery`, and at the bottom `Settings` and the account item (ACC-2).
 
 ///|
-/// The icon of a strip item.
-fn strip_icon(item : StripItem) -> @assets.Icon {
-  match item {
-    Home => House
-    Products => Package
-    Intent => Target
-    Delivery => Branch
-    Knowledge => BookOpen
-    Agents => Bot
-    Process => Workflow
-    People => Users
+/// Use the same spacing for Settings and the eight destinations.
+fn strip_content(
+  model : Model,
+  icon : @assets.Icon,
+  label : String,
+) -> Array[@html.Html] {
+  let content = [@assets.decorative_icon(icon, size=Xl)]
+  if model.sidebar_presentation is IconsAndNames {
+    content.push(@html.span(class="mc-strip-label", label))
   }
+  content
 }
 
 ///|
@@ -39,14 +38,7 @@ fn strip_button(
     title="\{item.label()} (\{item.key()})",
     attrs~,
     on_click=emit(ActionChosen(action)),
-    [
-      @assets.decorative_icon(strip_icon(item), size=Xl),
-      if model.strip is Home {
-        @html.span(class="mc-strip-label", item.label())
-      } else {
-        @html.nothing
-      },
-    ],
+    strip_content(model, item.icon(), item.label()),
   )
 }
 
@@ -61,8 +53,8 @@ fn strip_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     }
   }
   @html.nav(
-    class=if model.strip is Home {
-      "mc-strip mc-home-strip"
+    class=if model.sidebar_presentation is IconsAndNames {
+      "mc-strip mc-strip-named"
     } else {
       "mc-strip"
     },
@@ -77,7 +69,7 @@ fn strip_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
             Action::OpenSettings.title(),
           ),
           on_click=emit(ActionChosen(OpenSettings)),
-          @assets.decorative_icon(Settings, size=Xl),
+          strip_content(model, Settings, "Settings"),
         ),
         if model.strip is Home {
           @html.button(

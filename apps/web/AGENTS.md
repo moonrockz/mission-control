@@ -35,7 +35,7 @@ Keep dependencies strictly downward (higher layers may import lower layers; sibl
 | 4 | `apps/web/reader` | Shared Reading layout, navigation, typography and voice controls | Pure — zero `extern "js"` |
 | 4 | `apps/web/home` | The `Today` view of Home: the four numbers, the table `Work in flight`, and the panels `Action items` and `Recent` from `@state.Model::today` | Pure — zero `extern "js"` |
 | 4 | `apps/web/products` | The `Products` strip view: pure Mermaid Landscape and Component interaction graph builders, product/suite/standalone-component detail canvas, and accessible `Connections` tables | Pure — zero `extern "js"` |
-| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Data Dictionary, Mounts) | Pure — zero `extern "js"` |
+| 4 | `apps/web/settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Layout, Data Dictionary, Mounts) | Pure — zero `extern "js"` |
 | 4 | `apps/web/chrome` | Top bar, workspace pill, left strip, the list column of each strip item in the primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure — zero `extern "js"` |
 | 4 | `apps/web/agents` | Agent Sessions drawer and session views | Pure — zero `extern "js"` |
 | 5 | `apps/web/review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure — zero `extern "js"` |

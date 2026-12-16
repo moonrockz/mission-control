@@ -578,6 +578,8 @@ pub struct Model {
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
+  /// The presentation of the navigation strip in every view.
+  sidebar_presentation : SidebarPresentation
   /// Resized width of the desktop primary sidebar in pixels.
   sidebar_width : SidebarWidth
   /// Open/collapsed state of the inner-left Navigation Pane dock slot.
@@ -840,6 +842,7 @@ pub fn Model::Model(
   origin~ : String = "",
   default_icon_url~ : String? = None,
   primary_sidebar~ : PrimarySidebar,
+  sidebar_presentation~ : SidebarPresentation = IconsAndNames,
   sidebar_width~ : SidebarWidth = SidebarWidth::default(),
   navigation_pane~ : NavigationPane = NavigationShown,
   navigation_pane_width~ : NavigationPaneWidth = NavigationPaneWidth::default(),
@@ -922,6 +925,7 @@ pub fn Model::Model(
     collapsed_projects: [],
     dialog: NoDialog,
     primary_sidebar,
+    sidebar_presentation,
     sidebar_width,
     navigation_pane,
     navigation_pane_width,
@@ -2361,6 +2365,8 @@ pub(all) enum Msg {
   ConfigEditorTemplateInserted
   /// Saves the active scope buffer via `save_config_file`.
   SaveConfigFileRequested
+  /// Preview the navigation strip choice in Settings.
+  SidebarPresentationChosen(SidebarPresentation)
   /// Resizes the desktop primary sidebar and persists its pixel width.
   SidebarResized(SidebarWidth)
   /// The control of the top bar for the secondary sidebar of the shell, which
@@ -2962,6 +2968,8 @@ pub(all) enum Effect {
   StoreProfile(@app.ProfileId)
   /// Keeps the choice of the folder of parked runs for the next page.
   StoreParkedFolder(ParkedFolder)
+  /// Keep the strip choice for the next page in this browser.
+  StoreSidebarPresentation(SidebarPresentation)
   /// Keeps the resized primary sidebar width for the next page of the same browser.
   StoreSidebarWidth(SidebarWidth)
   /// Puts the focus in the top-bar Navigation Pane toggle control.
@@ -7778,6 +7786,15 @@ fn step_alone(
       ({ ..model, color_scheme, }, [StoreColorScheme(color_scheme)])
     AppearanceChosen(appearance) =>
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
+    SidebarPresentationChosen(sidebar_presentation) =>
+      if model.sidebar_presentation == sidebar_presentation {
+        (model, [])
+      } else {
+        (
+          { ..model, sidebar_presentation, },
+          [StoreSidebarPresentation(sidebar_presentation)],
+        )
+      }
     SidebarResized(sidebar_width) =>
       if sidebar_width == model.sidebar_width {
         (model, [])
