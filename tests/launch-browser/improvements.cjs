@@ -190,7 +190,16 @@ async function checkFeedback(page, main, press, field) {
   await press("Record external evidence");
   await expect(field("status")).toContainText("recorded");
   const home = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Home/ });
-  await home.click();
+  const reloadToday = async action => {
+    await home.click();
+    const check = main.getByRole("button", { name: action, exact: true });
+    await expect(check, action + " on return to Home").toBeVisible();
+    await page.reload();
+    await expect(main.getByRole("tab", { name: "Today", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(check, action + " on a fresh Today page").toBeVisible();
+    await expect(main.getByText("Nothing needs you now.", { exact: true })).toHaveCount(0);
+  };
+  await reloadToday("Verify build");
   await press("Verify build");
   await expect(detail).toContainText(note);
   await expect(detail).toContainText("rev-1");
@@ -211,7 +220,7 @@ async function checkFeedback(page, main, press, field) {
   await field("evidence").fill("check-log");
   await press("Reopen with evidence");
   await expect(detail).toContainText("Reopened");
-  await home.click();
+  await reloadToday("Recheck issue");
   await press("Recheck issue");
   await expect(detail).toContainText("check-log");
   await press("Mark verified");

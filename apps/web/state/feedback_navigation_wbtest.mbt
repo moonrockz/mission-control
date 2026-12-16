@@ -184,6 +184,246 @@ test "a late related response cannot take over the next request" {
 }
 
 ///|
+test "Today keeps one feedback read when setup restores the workspace" {
+  let registered = project(1, "/code/research")
+  let empty = {
+    ..registered,
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  let row = feedback_link_row(registered.id, "review")
+  let calls = (effects : ReadOnlyArray[Effect]) => {
+    effects.iter().filter(e => e is Call(ImprovementCall(_))).count()
+  }
+  for p in [registered, empty] {
+    let ws = sample_workspace(1, "main", p.path)
+    let initial = TestView(strip=Home).model
+    let (connected, _) = step(initial, ConnectionChanged(Connected))
+    let (listed, _) = step(connected, ProjectsListed([p]))
+    let (requested, _) = step(listed, TrackedListed(p.id, Empty))
+    assert_eq(requested.improvements.pending.length(), 1)
+    let read = requested.improvements.pending[0]
+    let (refused, _) = step(
+      requested,
+      Improvements(Returned(read, Err("Access unavailable"))),
+    )
+    let setup = { ..home_view().model.setup.report.unwrap(), project: Some(p), }
+    for current in [requested, feedback_read(requested, row), refused] {
+      let (opened, setup_effects) = step(
+        current,
+        SetupChanged(Loaded(current.setup.epoch, Status, Ok(setup))),
+      )
+      assert_eq(opened.open_id(), Some(p.id))
+      let (restored, effects) = step(
+        opened,
+        WorkspacesListed(
+          p.id,
+          Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+        ),
+      )
+      assert_true(restored.active_workspace_ref() is Some(_))
+      assert_eq(calls(setup_effects) + calls(effects), 0)
+      assert_eq(restored.improvements.pending, current.improvements.pending)
+      assert_eq(restored.improvements.reports, current.improvements.reports)
+    }
+  }
+}
+
+///|
+test "a check opened from Today survives the rest of startup" {
+  let p = project(1, "/code/research")
+  let ws = sample_workspace(1, "main", p.path)
+  let row = feedback_link_row(p.id, "review")
+  let initial = TestView(strip=Home).model
+  let (connected, _) = step(initial, ConnectionChanged(Connected))
+  let (listed, _) = step(connected, ProjectsListed([p]))
+  let (requested, _) = step(listed, TrackedListed(p.id, Empty))
+  let setup = { ..home_view().model.setup.report.unwrap(), project: Some(p), }
+  let (selected, _) = step(
+    feedback_read(requested, row),
+    SetupChanged(Loaded(requested.setup.epoch, Status, Ok(setup))),
+  )
+  let (opened, _) = step(selected, Improvements(OpenFeedback(p.id, row.id)))
+  assert_eq(opened.strip, Process)
+  assert_eq(opened.open_id(), Some(p.id))
+  assert_true(opened.active_workspace_ref() is None)
+  let registered = {
+    ..p,
+    registration: Some({ count: 1, pending: false, revision: "second", }),
+  }
+  for current in [opened, feedback_read(opened, row)] {
+    let mut model = current
+    for
+      msg in [
+        Msg::WorkspacesListed(
+          p.id,
+          Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+        ),
+        ProjectsListed([registered]),
+      ] {
+      model = step(model, msg).0
+      assert_eq(model.improvements.project, Some(p.id))
+      assert_eq(model.improvements.selected, Some(row.id))
+      assert_eq(model.improvements.pending, current.improvements.pending)
+      assert_eq(model.improvements.reports, current.improvements.reports)
+    }
+    assert_true(model.active_workspace_ref() is Some(_))
+    let (removed, _) = step(model, ProjectsListed([]))
+    assert_eq(removed.improvements.project, None)
+    assert_true(removed.improvements.reports.is_empty())
+  }
+}
+
+///|
+test "another project or workspace clears the feedback open in Process" {
+  let first = project(1, "/code/research")
+  let second = project(2, "/work/docs")
+  let place = (value : Int32) => {
+    let ws = sample_workspace(value, "w\{value}", first.path)
+    Msg::WorkspacesListed(
+      first.id,
+      Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+    )
+  }
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(first.id)))
+  view.reply("open_project", first)
+  view.send(place(1))
+  view.send(Improvements(Open(first.id, None)))
+  let opened = view.model
+  assert_eq(opened.open_id(), Some(first.id))
+  assert_true(opened.active_workspace_ref() is Some(_))
+  for msg in [place(2), HashChanged(ProjectRoute(second.id))] {
+    assert_eq(opened.improvements.project, Some(first.id))
+    let (moved, _) = step(opened, msg)
+    assert_true(moved.active_workspace_ref() != opened.active_workspace_ref())
+    assert_eq(moved.improvements.project, None)
+    assert_true(moved.improvements.pending.is_empty())
+  }
+}
+
+///|
+test "Today drops feedback of a removed project or an earlier connection" {
+  let p = project(1, "/code/research")
+  let row = feedback_link_row(p.id, "review")
+  let initial = TestView(strip=Home).model
+  let (connected, _) = step(initial, ConnectionChanged(Connected))
+  let (listed, _) = step(connected, ProjectsListed([p]))
+  let (requested, _) = step(listed, TrackedListed(p.id, Empty))
+  let shown = feedback_read(requested, row)
+  for current in [requested, shown] {
+    let (removed, _) = step(current, ProjectsListed([]))
+    assert_true(removed.improvements.pending.is_empty())
+    assert_true(removed.improvements.reports.is_empty())
+    let (lost, _) = step(current, ConnectionChanged(Reconnecting))
+    assert_true(lost.improvements.pending.is_empty())
+    assert_true(lost.improvements.reports.is_empty())
+  }
+}
+
+///|
+test "Today checks feedback without registered runs and waits for the next refresh after denial" {
+  let p = {
+    ..git_project(1, "/code/research"),
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.send(ProjectsListed([p]))
+  assert_false(view.waiting().contains("app:list_tracked_runs"))
+  assert_eq(view.model.improvements.pending.length(), 1)
+  let read = view.model.improvements.pending[0]
+  view.send(HomeRefreshDue)
+  assert_eq(view.model.improvements.pending, [read])
+  view.refuse("improvements", "Access unavailable")
+  assert_true(view.model.improvements.pending.is_empty())
+  assert_true(view.model.improvements.reports.is_empty())
+  view.send(HomeRefreshDue)
+  assert_eq(view.model.improvements.pending.length(), 1)
+  assert_true(view.model.improvements.pending[0] != read)
+}
+
+///|
+test "Today keeps a pending check during its refresh and drops it after denial" {
+  let p = {
+    ..git_project(1, "/code/research"),
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  let row = feedback_link_row(p.id, "review")
+  let initial = TestView(strip=Home).model
+  let (connected, _) = step(initial, ConnectionChanged(Connected))
+  let (listed, _) = step(connected, ProjectsListed([p]))
+  let shown = feedback_read(listed, row)
+  let (refreshing, _) = step(shown, HomeRefreshDue)
+  let read = refreshing.improvements.pending[0]
+  assert_eq(refreshing.improvements.report(p.id).unwrap().feedback, [row])
+  let updated = feedback_read(refreshing, { ..row, title: "Updated", })
+  assert_eq(updated.improvements.reports.length(), 1)
+  assert_eq(
+    updated.improvements.report(p.id).unwrap().feedback[0].title,
+    "Updated",
+  )
+  let (denied, _) = step(
+    refreshing,
+    Improvements(Returned(read, Err("Access unavailable"))),
+  )
+  assert_true(denied.improvements.reports.is_empty())
+}
+
+///|
+test "an improvement opens from Today while its project refreshes" {
+  let p = {
+    ..git_project(1, "/code/research"),
+    registration: Some({ count: 0, pending: false, revision: "first", }),
+  }
+  let initial = TestView(strip=Home).model
+  let (connected, _) = step(initial, ConnectionChanged(Connected))
+  let (listed, _) = step(connected, ProjectsListed([p]))
+  let current = {
+    ..listed,
+    improvements: { ..listed.improvements, project: Some(p.id), },
+  }
+  let shown = feedback_read(current, feedback_link_row(p.id, "review"))
+  let (refreshing, _) = step(shown, HomeRefreshDue)
+  assert_true(refreshing.improvements.busy())
+  let (opened, effects) = step(refreshing, Improvements(Open(p.id, None)))
+  assert_eq(opened.strip, Process)
+  assert_eq(opened.process_view, Improvements)
+  assert_eq(
+    effects.iter().filter(e => e is Call(ImprovementCall(_))).count(),
+    1,
+  )
+}
+
+///|
+test "each Home refresh reads feedback once for every project" {
+  let projects = Array::makei(6, i => project(i + 1, "/code/p\{i + 1}"))
+  let view = TestView(strip=Home)
+  view.send(ConnectionChanged(Connected))
+  view.send(ProjectsListed(ReadOnlyArray::from_array(projects)))
+  for p in projects {
+    view.send(TrackedListed(p.id, Empty))
+  }
+  let answer = () => {
+    while view.model.improvements.pending.length() > 0 {
+      view.model = feedback_read(
+        view.model,
+        feedback_link_row(projects[0].id, "review"),
+      )
+    }
+  }
+  answer()
+  let before = view.model.improvements.serial
+  view.send(HomeRefreshDue)
+  answer()
+  assert_eq(view.model.improvements.serial, before)
+  for p in projects {
+    view.send(TrackedListed(p.id, Empty))
+    answer()
+  }
+  assert_eq(view.model.improvements.serial, before + 6)
+}
+
+///|
 test "only the selected project and current attempt may restore a check draft" {
   let draft = {
     ..Workbench::initial(),

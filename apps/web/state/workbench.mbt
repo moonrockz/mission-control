@@ -370,9 +370,11 @@ fn Model::workbench_step(
       fx,
     )
   }
+  // Home shows a project while it refreshes. Opening replaces that read.
   if action is Open(project, selected) &&
     self.find(project) is Some(_) &&
-    !state.busy() {
+    state.related is None &&
+    !state.pending.iter().any(r => r.operation.writes()) {
     let model = self.show_process(Improvements)
     let fresh = {
       ..Workbench::initial(),
@@ -533,11 +535,16 @@ fn Model::sync_workbench(
   }
   let mut state = self.improvements
   let effects = []
+  // Startup fills in the project, its workspace and its registration one after
+  // another. Only a switch or a removal makes the current feedback old.
   let changed = self.client_nonce != before.client_nonce ||
     self.connection != before.connection ||
-    self.projects != before.projects ||
-    self.open_id() != before.open_id() ||
-    self.active_workspace_ref() != before.active_workspace_ref()
+    before.project_ids().iter().any(id => self.find(id) is None) ||
+    (before.open_id() is Some(_) && self.open_id() != before.open_id()) ||
+    (
+      before.active_workspace_ref() is Some(_) &&
+      self.active_workspace_ref() != before.active_workspace_ref()
+    )
   let model = if self.dialog is FeedbackDialog(draft) &&
     (
       self.client_nonce != before.client_nonce ||
@@ -554,9 +561,26 @@ fn Model::sync_workbench(
   } else {
     self
   }
+  // Home shows every project. A switch or a removal leaves the reads and reports
+  // of the other projects valid.
+  let same_home = self.home_visible() &&
+    before.home_visible() &&
+    self.client_nonce == before.client_nonce
   if changed || !(self.connection is Connected) {
+    let (reports, pending) = if same_home {
+      (
+        state.reports.filter(r => self.find(r.project) is Some(_)),
+        state.pending.filter(r => {
+          r.operation == Overview && self.find(r.project) is Some(_)
+        }),
+      )
+    } else {
+      ([], [])
+    }
     state = {
       ..Workbench::initial(),
+      reports,
+      pending,
       serial: state.serial,
       recovery: if self.client_nonce == before.client_nonce {
         state.recovery
@@ -576,6 +600,7 @@ fn Model::sync_workbench(
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {
+    let refresh_home = !same_home || msg is HomeRefreshDue
     for project in self.projects.unwrap_or([]) {
       if self.strip is Delivery && Some(project.id) != self.open_id() {
         continue
@@ -584,16 +609,27 @@ fn Model::sync_workbench(
         TrackedListed(id, _) | RunsListed(id, _) | RunsFailed(id, _) =>
           id == project.id
         RunShown(id, _) => id == project.id
-        _ => false
+        // A project without registered workspaces completes its activity read
+        // at once and never sends a tracked reply.
+        _ =>
+          self.home_visible() &&
+          !self.run_queue.contains(project.id) &&
+          self.runs_load(project.id) is Some(Received(_)) &&
+          (refresh_home || !(before.runs_load(project.id) is Some(Received(_))))
       }
-      if refresh {
-        state = state.issue(
-          self.agents.client_nonce,
-          project.id,
-          Overview,
-          [],
-          effects,
-        )
+      if refresh && !state.pending.iter().any(i => i.project == project.id) {
+        // Show the current checks until the reply replaces or refuses them.
+        let reports = state.reports
+        state = {
+          ..state.issue(
+            self.agents.client_nonce,
+            project.id,
+            Overview,
+            [],
+            effects,
+          ),
+          reports,
+        }
       }
     }
   }
