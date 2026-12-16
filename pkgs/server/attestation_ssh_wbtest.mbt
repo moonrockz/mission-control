@@ -38,7 +38,7 @@ test "parse_openssh_version and check_openssh_version_output enforce OpenSSH >= 
 
 ///|
 async test "native ssh-keygen -Y signs and verifies against origin/main signers with lowercase principal normalization" {
-  with_limited_folder("mc-ssh-attest-", async fn(tmp) {
+  with_folder("mc-ssh-attest-", async fn(tmp) {
     let platform = test_platform()
     let signer = NativeSshAttestationSigner()
     let (major, minor) = signer.check_openssh()

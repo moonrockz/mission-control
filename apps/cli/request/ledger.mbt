@@ -384,6 +384,7 @@ fn parse_ledger_effort_kind(
     "spree" => Spree
     "feature-push" | "feature_push" | "featurepush" => FeaturePush
     "campaign" => Campaign
+    "workstream" => Workstream
     _ =>
       @app.WireEffortKind::of_text(text) catch {
         err => raise InvalidValue(option, text, err.message())
@@ -522,13 +523,14 @@ fn split_last_char(text : String, delim : Char) -> (String, String)? {
 /// - `pr:<forge>/<owner>/<repo>#<n>`
 /// - `release:<forge>/<owner>/<repo>@<tag>`
 /// - `artifact:<source>:<source_ref>`
+/// - `milestone:<id>`
 pub fn parse_ledger_entity_spec(
   option : String,
   text : String,
 ) -> LedgerEntitySpec raise UsageError {
   guard split_once_char(text, ':') is Some((prefix, rest)) else {
     raise InvalidValue(
-      option, text, "expected effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, or artifact:<source>:<ref>",
+      option, text, "expected effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, artifact:<source>:<ref>, or milestone:<id>",
     )
   }
   match prefix.to_lower() {
@@ -636,11 +638,17 @@ pub fn parse_ledger_entity_spec(
       let source_ref = parse_ledger_source(option, ref_s)
       Artifact(source~, source_ref~)
     }
+    "milestone" => {
+      let milestone_id = @app.WireMilestoneId(rest) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
+      Milestone(milestone_id~)
+    }
     _ =>
       raise InvalidValue(
         option,
         text,
-        "unknown entity prefix '\{prefix}'; use effort, discovery, work, run, pr, release, or artifact",
+        "unknown entity prefix '\{prefix}'; use effort, discovery, work, run, pr, release, artifact, or milestone",
       )
   }
 }

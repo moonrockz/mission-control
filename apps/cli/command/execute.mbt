@@ -171,6 +171,10 @@ pub async fn execute_with_provider(
       product_purge(host, r) catch {
         e => usage_failure(command, e)
       }
+    PlanningList(r) =>
+      planning_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
     WorkflowList(project, r) =>
       workflow_list(host, project, r) catch {
         e => usage_failure(command, e)

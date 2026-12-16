@@ -1200,6 +1200,18 @@ pub(all) struct ProductPolicyBaselineRecord {
 }
 
 ///|
+/// One item of `planning list`, with the workspace that has it and the scope of
+/// the ledger that the command used (`planning.roadmap`, `planning.milestone`
+/// and `planning.workstream` JSONL records, version `0.1.0`). The fields of the
+/// item are the fields of the server reply.
+#derive(Eq, Debug)
+pub(all) struct PlanningRecord[T] {
+  workspace : @app.WorkspaceRef
+  scope : @app.WireReportScope
+  item : T
+}
+
+///|
 /// One record of the JSONL output.
 #derive(Eq, Debug)
 pub(all) enum Record {
@@ -1235,6 +1247,9 @@ pub(all) enum Record {
   ProductPolicyBaseline(ProductPolicyBaselineRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
+  PlanningRoadmap(PlanningRecord[@app.PlanningRoadmap])
+  PlanningMilestone(PlanningRecord[@app.PlanningMilestone])
+  PlanningWorkstream(PlanningRecord[@app.PlanningWorkstream])
   WorkflowPack(WorkflowPackRecord)
   WorkflowEffective(WorkflowEffectiveRecord)
   WorkflowFinding(WorkflowFindingRecord)
@@ -1604,6 +1619,9 @@ pub(all) enum RecordType {
   ProductPolicyBaselineType
   ProductMutationType
   ProductTrashType
+  PlanningRoadmapType
+  PlanningMilestoneType
+  PlanningWorkstreamType
   WorkflowPackType
   WorkflowEffectiveType
   WorkflowFindingType
@@ -1689,6 +1707,9 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ProductPolicyBaselineType,
   ProductMutationType,
   ProductTrashType,
+  PlanningRoadmapType,
+  PlanningMilestoneType,
+  PlanningWorkstreamType,
   WorkflowPackType,
   WorkflowEffectiveType,
   WorkflowFindingType,
@@ -1777,6 +1798,9 @@ pub fn RecordType::key(self : RecordType) -> String {
     ProductPolicyBaselineType => "product.policy_baseline"
     ProductMutationType => "product-mutation"
     ProductTrashType => "product-trash"
+    PlanningRoadmapType => "planning.roadmap"
+    PlanningMilestoneType => "planning.milestone"
+    PlanningWorkstreamType => "planning.workstream"
     WorkflowPackType => "workflow.pack"
     WorkflowEffectiveType => "workflow.effective"
     WorkflowFindingType => "workflow.finding"
@@ -1863,6 +1887,9 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | TriggerReceiptType
     | ProductMutationType
     | ProductTrashType
+    | PlanningRoadmapType
+    | PlanningMilestoneType
+    | PlanningWorkstreamType
     | WorkflowPackType
     | WorkflowEffectiveType
     | WorkflowFindingType
@@ -1969,6 +1996,9 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ProductPolicyBaseline(_) => ProductPolicyBaselineType
     ProductMutation(_) => ProductMutationType
     ProductTrash(_) => ProductTrashType
+    PlanningRoadmap(_) => PlanningRoadmapType
+    PlanningMilestone(_) => PlanningMilestoneType
+    PlanningWorkstream(_) => PlanningWorkstreamType
     WorkflowPack(_) => WorkflowPackType
     WorkflowEffective(_) => WorkflowEffectiveType
     WorkflowFinding(_) => WorkflowFindingType
@@ -2398,6 +2428,12 @@ pub extend ProductTrashRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductTrashRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend PlanningRecord with Eq::{not_equal, equal}
+
+///|
+pub extend PlanningRecord with @debug.Debug::{to_repr}
 
 ///|
 /// JSONL payload for a GitHub Discussion, including optional local work.

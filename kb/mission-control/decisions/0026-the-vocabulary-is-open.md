@@ -30,9 +30,10 @@ The owner confirmed these consequences on 2026-12-15 with the design of the chan
 
 ## Today
 
-The code obeys this decision for products and efforts. The change `honor-declared-subtypes` did this work. These facts are from 2026-12-15.
+The code obeys this decision for products, efforts and plans. The changes `honor-declared-subtypes` and `add-planning-concepts` did this work. These facts are from 2026-12-16.
 
 - A document of type `Enterprise Suite` is a suite in the catalog, in the rules and in an edit, and each view shows the name `Enterprise Suite`. The same is true for a subtype of Product, Component, Charter, Requirements and Capability.
+- Milestone, Workstream and Roadmap are built-in types. A document of the type `Release Gate`, a subclass of Milestone, can be on a roadmap and gets the rules of a milestone. Each view shows the name `Release Gate`.
 - A person can register an effort with a kind that the project declares. The ledger keeps a kind that it does not know. Version 0.18.0 and earlier versions cannot read a ledger that has a declared kind.
 - Only `rdfs:subClassOf` makes a subtype. An ambiguous or circular definition is a problem in the dictionary and a warning of `kb validate`, and the document then has no built-in behavior.
 - A subtype of a workflow role, of an artifact kind or of a work item does not get the behavior of its parent yet.

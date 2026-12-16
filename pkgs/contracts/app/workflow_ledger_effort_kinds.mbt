@@ -1,5 +1,5 @@
 // The kinds of effort of the workflow ledger (`honor-declared-subtypes`,
-// design LED-1). A kind is one of the five built-in kinds, a kind that the RDF
+// design LED-1). A kind is one of the built-in kinds, a kind that the RDF
 // files of a project declare, or a kind that this version does not know. The
 // private events, the references, the shared journal and the replies use this
 // one encoding.
@@ -26,13 +26,14 @@ pub(all) enum EffortKindAncestor {
   Spree
   FeaturePush
   Campaign
+  Workstream
 }
 
 ///|
 /// Every built-in class that can be above a declared kind, the general one
 /// first.
 pub fn EffortKindAncestor::all() -> ReadOnlyArray[EffortKindAncestor] {
-  [Effort, Epic, Sprint, Spree, FeaturePush, Campaign]
+  [Effort, Epic, Sprint, Spree, FeaturePush, Campaign, Workstream]
 }
 
 ///|
@@ -45,6 +46,7 @@ pub fn EffortKindAncestor::name(self : EffortKindAncestor) -> String {
     Spree => "Spree"
     FeaturePush => "FeaturePush"
     Campaign => "Campaign"
+    Workstream => "Workstream"
   }
 }
 
@@ -358,6 +360,7 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Workstream
   /// A kind that the RDF files of a project declare below `mc:Effort`.
   Declared(DeclaredEffortKind)
   /// A kind of a later version. The ledger reads it and does not accept it for
@@ -368,7 +371,7 @@ pub(all) enum WireEffortKind {
 ///|
 /// The built-in kinds, in the order of the documentation.
 pub fn WireEffortKind::builtins() -> ReadOnlyArray[WireEffortKind] {
-  [Epic, Sprint, Spree, FeaturePush, Campaign]
+  [Epic, Sprint, Spree, FeaturePush, Campaign, Workstream]
 }
 
 ///|
@@ -399,6 +402,7 @@ pub fn WireEffortKind::label(self : WireEffortKind) -> String {
     Spree => "Spree"
     FeaturePush => "FeaturePush"
     Campaign => "Campaign"
+    Workstream => "Workstream"
     Declared(kind) => kind.label()
     Unknown(kind) => kind.label()
   }
@@ -411,7 +415,7 @@ pub fn WireEffortKind::free_texts(
   self : WireEffortKind,
 ) -> ReadOnlyArray[String] {
   match self {
-    Epic | Sprint | Spree | FeaturePush | Campaign => []
+    Epic | Sprint | Spree | FeaturePush | Campaign | Workstream => []
     Declared(kind) => [kind.iri(), kind.label()]
     Unknown(kind) => ReadOnlyArray::from_array(kind.texts())
   }

@@ -386,3 +386,30 @@ test "the command sends another name of a kind as it is" {
   guard effort is LedgerEffort(e) else { fail("expected LedgerEffort") }
   assert_eq(e.effort_kind.to_json().stringify(), "\"Discovery Track\"")
 }
+
+///|
+test "a milestone reference has the identifier of its document" {
+  guard @request.parse_ledger_entity_spec("--to", "milestone:traceable-intake")
+    is Milestone(milestone_id~) else {
+    fail("expected a milestone")
+  }
+  assert_eq(milestone_id.to_string(), "traceable-intake")
+  let refused : ReadOnlyArray[(String, String)] = [
+    ("milestone:", "the milestone id \"\" is invalid"),
+    ("milestone:kb/plans/beta.md", "the milestone id"),
+    ("milestone:a b", "the milestone id"),
+    ("mile:beta", "artifact, or milestone"),
+    ("beta", "milestone:<id>"),
+  ]
+  for row in refused {
+    let (text, reason) = row
+    let found = Some(@request.parse_ledger_entity_spec("--to", text)) catch {
+      InvalidValue("--to", _, detail) => {
+        assert_true(detail.contains(reason), msg=detail)
+        None
+      }
+      err => raise err
+    }
+    assert_true(found is None)
+  }
+}

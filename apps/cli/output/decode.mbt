@@ -976,6 +976,25 @@ fn Fields::product_capability_record(
 }
 
 ///|
+/// An item of `planning list`. `form` names the item in a problem.
+fn[T : @json.FromJson] Fields::planning_record(
+  self : Fields,
+  form : String,
+) -> PlanningRecord[T] raise LineError {
+  {
+    workspace: {
+      project: self.project_id("project", self.text("project")),
+      workspace: self.workspace_id("workspace", self.text("workspace")),
+    },
+    scope: match self.fields.get("scope") {
+      Some(value) => self.decoded("scope", value, "a scope of the ledger")
+      None => raise self.fail("scope", "is missing")
+    },
+    item: self.decoded(self.record_type.key(), Json::object(self.fields), form),
+  }
+}
+
+///|
 fn Fields::product_policy_baseline_record(
   self : Fields,
 ) -> ProductPolicyBaselineRecord raise LineError {
@@ -1518,6 +1537,12 @@ fn decode_record(
       ProductPolicyBaseline(f.product_policy_baseline_record())
     ProductMutationType => ProductMutation(f.product_mutation_record())
     ProductTrashType => ProductTrash(f.product_trash_record())
+    PlanningRoadmapType =>
+      PlanningRoadmap(f.planning_record("a planning roadmap"))
+    PlanningMilestoneType =>
+      PlanningMilestone(f.planning_record("a planning milestone"))
+    PlanningWorkstreamType =>
+      PlanningWorkstream(f.planning_record("a planning workstream"))
     WorkflowPackType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
       let name = @app.WireWorkflowName::WireWorkflowName(f.text("name")) catch {

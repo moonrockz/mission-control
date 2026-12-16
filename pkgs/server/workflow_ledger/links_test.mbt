@@ -147,7 +147,7 @@ test "shared campaign across overlapping groups counts distinct PRs across two r
   let push = @workflow_ledger.LedgerEntityRef::Effort(
     project=proj,
     effort_id=push_id,
-    kind=@workflow_ledger.EffortKind::FeaturePush,
+    kind=@workflow_ledger.EffortKind::Workstream,
   )
   let campaign = @workflow_ledger.LedgerEntityRef::Effort(
     project=proj,
@@ -183,7 +183,7 @@ test "shared campaign across overlapping groups counts distinct PRs across two r
     (
       "f-e4",
       "push-q3",
-      @workflow_ledger.EffortKind::FeaturePush,
+      @workflow_ledger.EffortKind::Workstream,
       "Q3 Feature Push",
     ),
     (

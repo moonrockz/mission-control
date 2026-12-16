@@ -212,6 +212,10 @@ pub let max_secondary_width : Int32
 
 pub let max_sidebar_width : Int32
 
+pub fn milestone_place(@app.PlanningRoadmap, @app.PlanningMilestone) -> (Int32, @app.PlanningEntry)?
+
+pub fn milestone_status_text(@app.MilestoneStatus) -> String
+
 pub let min_diagnostics_height : Int32
 
 pub let min_inspector_width : Int32
@@ -247,6 +251,8 @@ pub let perspective_panel_id : String
 pub fn pick_default_provider_id(ReadOnlyArray[@app.AgentProviderStatus]) -> String?
 
 pub fn pick_default_read_only_provider(ReadOnlyArray[@app.AgentProviderStatus]) -> @app.AgentProviderStatus?
+
+pub fn plan_date_text(String) -> String
 
 pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
 
@@ -288,6 +294,8 @@ pub let problems_tree_id : String
 
 pub fn problems_tree_key(ReadOnlyArray[ProblemGroup], ProblemsTreeItem, key~ : String) -> ProblemsTreeStep?
 
+pub fn producer_text(String) -> String
+
 pub fn profile_initials(String) -> String
 
 pub let profile_key : String
@@ -319,6 +327,28 @@ pub let reconnect_raw_input_id : String
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
 
 pub fn review_item_dom_id(ReviewRef) -> String
+
+pub let roadmap_agent_button_id : String
+
+pub let roadmap_campaign_id : String
+
+pub let roadmap_link_button_id : String
+
+pub let roadmap_links_save_id : String
+
+pub let roadmap_links_title_id : String
+
+pub fn roadmap_milestone_row_id(String) -> String
+
+pub let roadmap_result_button_id : String
+
+pub let roadmap_result_first_id : String
+
+pub let roadmap_result_save_id : String
+
+pub let roadmap_undo_id : String
+
+pub let roadmap_work_search_id : String
 
 pub fn rule_has_refused_replacement(@app.WirePlannedRule) -> Bool
 
@@ -431,6 +461,8 @@ pub fn token_command(@app.InstanceName) -> String
 pub fn tree_place_of(ReadOnlyArray[ProblemGroup], ProblemsTreeItem) -> ProblemsTreePlace?
 
 pub fn tree_tab_stop(ReadOnlyArray[ProblemGroup], ProblemsTreeItem?) -> ProblemsTreeItem?
+
+pub fn utc_day_text(@app.UnixMillis) -> String
 
 pub fn view_from_wire(@app.ResourceViewReply, Int32) -> @view.ResourceView raise WireViewError
 
@@ -778,6 +810,7 @@ pub(all) enum AgentAuthoringAction {
   ResolveFindings
   AuthorDataDictionary
   AuthorRegoRule
+  LinkWork
 }
 pub fn AgentAuthoringAction::all() -> ReadOnlyArray[Self]
 pub fn AgentAuthoringAction::display_name(Self) -> String
@@ -2103,6 +2136,7 @@ pub(all) enum FocusTarget {
   HomeSubTab(HomeView)
   ReviewItem(ReviewRef)
   ProductsModeTab(ProductsMode)
+  MilestoneLinkButton
 }
 pub fn FocusTarget::equal(Self, Self) -> Bool
 pub fn FocusTarget::id(Self) -> String
@@ -2818,6 +2852,35 @@ pub fn LandingSection::not_equal(Self, Self) -> Bool
 pub fn LandingSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub enum LinkChangeOrigin {
+  FromForm
+  FromUndo
+  FromSuggestion(SuggestionKey)
+  FromSuggestionUndo(SuggestionKey)
+}
+pub fn LinkChangeOrigin::equal(Self, Self) -> Bool
+pub fn LinkChangeOrigin::not_equal(Self, Self) -> Bool
+pub fn LinkChangeOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LinkDraft {
+  request : Int32
+  work : WorkLoadState
+  query : String
+  picked : ReadOnlyArray[@app.WireLedgerEntityRef]
+  cleared : ReadOnlyArray[@app.WireLedgerEntityRef]
+  campaign : String?
+  why : String
+  problem : String?
+}
+pub fn LinkDraft::campaign_title(Self) -> String?
+pub fn LinkDraft::counts(Self) -> (Int32, Int32)
+pub fn LinkDraft::equal(Self, Self) -> Bool
+pub fn LinkDraft::is_selected(Self, @app.LinkCandidate) -> Bool
+pub fn LinkDraft::not_equal(Self, Self) -> Bool
+pub fn LinkDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LiveInspector {
   LiveInspectorClosed
   LiveInspectorOpen(item_id~ : String, trigger~ : FocusTarget)
@@ -2856,6 +2919,25 @@ pub(all) enum Measure {
   Medium
   Wide
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneForm {
+  Links(LinkDraft)
+  Result(ResultDraft)
+}
+pub fn MilestoneForm::equal(Self, Self) -> Bool
+pub fn MilestoneForm::not_equal(Self, Self) -> Bool
+pub fn MilestoneForm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct MilestoneRef {
+  workspace : @app.WorkspaceRef
+  document : String
+  id : @app.WireMilestoneId
+}
+pub fn MilestoneRef::equal(Self, Self) -> Bool
+pub fn MilestoneRef::not_equal(Self, Self) -> Bool
+pub fn MilestoneRef::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct MockupWorkspace {
@@ -3027,6 +3109,7 @@ pub struct Model {
   improvements : Workbench
   feedback_return : FeedbackReturn?
   products_mode : ProductsMode
+  roadmap : RoadmapState
   products_selection : ProductsSelection
   setup : Setup
   issues : IssueDesk
@@ -3171,6 +3254,9 @@ pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::known_rule_plan(Self) -> @app.WorkspaceRulePlan?
 pub fn Model::live_inspector_item_id(Self) -> String?
 pub fn Model::marked_run(Self) -> RunKey?
+pub fn Model::milestone_form(Self, @app.PlanningMilestone) -> MilestoneForm?
+pub fn Model::milestone_ref(Self, @app.PlanningMilestone) -> MilestoneRef?
+pub fn Model::milestone_with_id(Self, @app.WireMilestoneId) -> @app.PlanningMilestone?
 pub fn Model::narration_view_status(Self, @ui.DocumentKey) -> @ui.NarrationViewStatus
 pub fn Model::not_equal(Self, Self) -> Bool
 pub fn Model::open_comment_document(Self) -> OpenCommentDocument?
@@ -3180,13 +3266,16 @@ pub fn Model::open_document_selection(Self) -> @text.TextRange?
 pub fn Model::open_document_text(Self) -> (CommentDocKey, @text.DocumentText)?
 pub fn Model::open_id(Self) -> @app.ProjectId?
 pub fn Model::open_kb_document(Self, @app.WorkspaceKnowledge) -> @app.WireKnowledgeDocument?
+pub fn Model::open_milestone(Self, @app.PlanningReport) -> @app.PlanningMilestone?
 pub fn Model::open_project(Self) -> @app.Project?
 pub fn Model::open_report(Self) -> @app.RunsReport?
 pub fn Model::open_review_document(Self, @app.WorkspaceIntent) -> @app.WirePacketDocument?
+pub fn Model::open_roadmap(Self, @app.PlanningReport) -> @app.PlanningRoadmap?
 pub fn Model::open_runs(Self) -> RunsLoad?
 pub fn Model::open_workspaces(Self) -> WorkspaceLoad?
 pub fn Model::other_instance(Self) -> String?
 pub fn Model::pending_review_count(Self) -> Int32
+pub fn Model::planning_report(Self) -> @app.PlanningReport?
 pub fn Model::problem_destination(Self, @app.WireProblem) -> ProblemDestination
 pub fn Model::problem_destination_among(Self, DocumentDestinations, @app.WireProblem) -> ProblemDestination
 pub fn Model::problems_not_current(Self) -> String?
@@ -3203,9 +3292,11 @@ pub fn Model::resource_view_load(Self, CommentDocKey) -> ResourceViewLoad?
 pub fn Model::results(Self, String) -> Array[Action]
 pub fn Model::reviews_epoch(Self, @app.ProjectId) -> Int32
 pub fn Model::reviews_load(Self, @app.ProjectId) -> ReviewsLoad?
+pub fn Model::roadmap_content(Self) -> RoadmapContent
 pub fn Model::route(Self) -> Route
 pub fn Model::rule_plan_load(Self, @app.WorkspaceId, @app.WireRuleScope) -> RulePlanLoad?
 pub fn Model::runs_load(Self, @app.ProjectId) -> RunsLoad?
+pub fn Model::saved_links(Self, @app.PlanningMilestone) -> SavedLinks?
 pub fn Model::scorecard_load(Self, CommentDocKey) -> ScorecardLoad?
 pub fn Model::scoring_section(Self) -> @ui.ScoringSection?
 pub fn Model::sdlc_load(Self, @app.WorkspaceId) -> SdlcLoad
@@ -3454,6 +3545,7 @@ pub(all) enum Msg {
   ReviewResponseFailed(Int32, ReviewRef, String)
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   ProductsModeTabMoved(ProductsMode)
+  Roadmap(RoadmapMsg)
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
   ProductsRefreshRequested
@@ -3932,6 +4024,28 @@ pub fn PlanView::not_equal(Self, Self) -> Bool
 pub fn PlanView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PlanningLoad {
+  Idle
+  Loading
+  Ready(@app.WorkspacePlanning)
+  Failed(String)
+}
+pub fn PlanningLoad::equal(Self, Self) -> Bool
+pub fn PlanningLoad::not_equal(Self, Self) -> Bool
+pub fn PlanningLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct PlanningRead {
+  workspace : @app.WorkspaceId
+  scope : @app.WireReportScope
+  request : Int32
+  load : PlanningLoad
+}
+pub fn PlanningRead::equal(Self, Self) -> Bool
+pub fn PlanningRead::not_equal(Self, Self) -> Bool
+pub fn PlanningRead::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PolicyChoice {
   AllRules
   Policy(PolicyKey)
@@ -4370,6 +4484,7 @@ pub fn ProductsLoad::to_repr(Self) -> @debug.Repr
 pub(all) enum ProductsMode {
   Catalog
   Capabilities
+  Roadmap
 }
 pub fn ProductsMode::all() -> ReadOnlyArray[Self]
 pub fn ProductsMode::equal(Self, Self) -> Bool
@@ -4586,6 +4701,16 @@ pub fn ResourceViewsState::not_equal(Self, Self) -> Bool
 pub fn ResourceViewsState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ResultDraft {
+  status : @app.WireGoalOutcomeStatus
+  summary : String
+  problem : String?
+}
+pub fn ResultDraft::equal(Self, Self) -> Bool
+pub fn ResultDraft::not_equal(Self, Self) -> Bool
+pub fn ResultDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReviewAttachment {
   file : @app.ReviewFile
   mode : AttachmentMode
@@ -4700,6 +4825,77 @@ pub(all) enum RevokeDraftField {
 pub fn RevokeDraftField::equal(Self, Self) -> Bool
 pub fn RevokeDraftField::not_equal(Self, Self) -> Bool
 pub fn RevokeDraftField::to_repr(Self) -> @debug.Repr
+
+pub(all) enum RoadmapContent {
+  Waiting
+  NoPlanningData(String)
+  PlanReady(@app.PlanningReport, is_reading~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RoadmapMsg {
+  RoadmapOpened(String)
+  MilestoneOpened(String, roadmap~ : String?)
+  RoadmapReturned
+  ScopeChosen(@app.WireReportScope)
+  FilterTyped(String)
+  RefreshRequested
+  LinksOpened(String)
+  ResultOpened
+  FormClosed
+  WorkSearchTyped(String)
+  WorkToggled(@app.LinkCandidate)
+  CampaignOpened(Bool)
+  CampaignTyped(String)
+  WhyTyped(String)
+  LinksSaved
+  LinksUndone
+  ResultStatusChosen(@app.WireGoalOutcomeStatus)
+  ResultSummaryTyped(String)
+  ResultSaved
+  AgentAsked
+  SuggestionAccepted(SuggestionKey, @app.WireMilestoneId, @app.LinkSuggestion)
+  SuggestionDismissed(SuggestionKey)
+  SuggestionReopened(SuggestionKey)
+  SuggestionUndone(SuggestionKey)
+  PlanningListed(@app.WorkspaceId, @app.WireReportScope, Int32, Result[@app.WorkspacePlanning, String])
+  WorkListed(Int32, Result[@app.MilestoneWorkReply, String])
+  LinksChanged(Int32, Result[@app.ChangeMilestoneWorkReply, String])
+  ResultRecorded(Int32, Result[@app.RecordMilestoneResultReply, String])
+}
+pub fn RoadmapMsg::equal(Self, Self) -> Bool
+pub fn RoadmapMsg::not_equal(Self, Self) -> Bool
+pub fn RoadmapMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RoadmapState {
+  reads : ReadOnlyArray[PlanningRead]
+  scope : @app.WireReportScope
+  roadmap : String?
+  milestone : String?
+  query : String
+  form : (MilestoneRef, MilestoneForm)?
+  result_drafts : ReadOnlyArray[(MilestoneRef, ResultDraft)]
+  saved : SavedLinks?
+  write : RoadmapWrite?
+  suggestions : ReadOnlyArray[(SuggestionKey, SuggestionState)]
+  next_request : Int32
+}
+pub fn RoadmapState::equal(Self, Self) -> Bool
+pub fn RoadmapState::initial() -> Self
+pub fn RoadmapState::is_saving(Self) -> Bool
+pub fn RoadmapState::not_equal(Self, Self) -> Bool
+pub fn RoadmapState::suggestion(Self, SuggestionKey) -> SuggestionState
+pub fn RoadmapState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum RoadmapWrite {
+  ChangingLinks(Int32, MilestoneRef, LinkChangeOrigin)
+  RecordingResult(Int32, MilestoneRef)
+}
+pub fn RoadmapWrite::equal(Self, Self) -> Bool
+pub fn RoadmapWrite::not_equal(Self, Self) -> Bool
+pub fn RoadmapWrite::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Route {
@@ -4980,6 +5176,18 @@ pub struct SavedIssue {
 pub fn SavedIssue::key(Self) -> TodayKey
 
 #derive(Eq, @debug.Debug)
+pub struct SavedLinks {
+  target : MilestoneRef
+  change : @app.MilestoneWorkChange
+  undone : Bool
+  problem : String?
+}
+pub fn SavedLinks::equal(Self, Self) -> Bool
+pub fn SavedLinks::not_equal(Self, Self) -> Bool
+pub fn SavedLinks::summary(Self) -> String
+pub fn SavedLinks::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct Score {
   // private fields
 }
@@ -5116,6 +5324,10 @@ pub(all) enum ServerCall {
   ReadWorkspaceDictionary(@app.WorkspaceRef)
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
+  ReadPlanning(Int32, @app.ListPlanningRequest)
+  ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
+  ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
+  RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
   ReadWorkspaceDecision(@app.WorkspaceRef, Int32)
@@ -5665,6 +5877,29 @@ pub fn StudioFormat::not_equal(Self, Self) -> Bool
 pub fn StudioFormat::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SuggestionKey {
+  session_id : String
+  turn_id : String
+  entity : @app.WireLedgerEntityRef
+}
+pub fn SuggestionKey::control_id(Self) -> String
+pub fn SuggestionKey::equal(Self, Self) -> Bool
+pub fn SuggestionKey::not_equal(Self, Self) -> Bool
+pub fn SuggestionKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SuggestionState {
+  Offered
+  Saving
+  Linked(MilestoneRef, @app.MilestoneWorkChange, String?)
+  Dismissed
+  NotLinked(String)
+}
+pub fn SuggestionState::equal(Self, Self) -> Bool
+pub fn SuggestionState::not_equal(Self, Self) -> Bool
+pub fn SuggestionState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct TaskProgress {
   // private fields
 }
@@ -5825,6 +6060,16 @@ pub fn WorkLoad::is_waiting(Self) -> Bool
 pub fn WorkLoad::not_equal(Self, Self) -> Bool
 pub fn WorkLoad::report(Self) -> @app.WorkspaceWorkReport?
 pub fn WorkLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkLoadState {
+  Loading
+  Ready(@app.MilestoneWork)
+  Unavailable(String)
+}
+pub fn WorkLoadState::equal(Self, Self) -> Bool
+pub fn WorkLoadState::not_equal(Self, Self) -> Bool
+pub fn WorkLoadState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct WorkResource {

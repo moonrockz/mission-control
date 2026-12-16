@@ -49,7 +49,9 @@ pub fn count_published_facts(@core.History) -> Int32
 
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
 
-pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
+pub fn decide_all_links(LedgerLinkState, ReadOnlyArray[LedgerLinkCommand], kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
+
+pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
 
 pub fn decode_discovery_key(String) -> DiscoveryId?
 
@@ -86,6 +88,8 @@ pub fn encode_link_event_json(LedgerLinkEvent) -> @json.Json
 pub fn encode_retention_event(LedgerRetentionEvent) -> @json.Json
 
 pub fn encode_shareable_fact_bytes(ShareableFactPayload) -> Bytes
+
+pub fn entity_to_wire(LedgerEntityRef) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError
 
 pub fn evaluate_publication_replay(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
 
@@ -204,6 +208,7 @@ pub(all) suberror WorkflowLedgerError {
   InvalidSequence(input~ : Int64, rule~ : String)
   InvalidEventOrder(sequence~ : Int64, reason~ : String)
   InvalidEffortId(input~ : String, rule~ : String)
+  InvalidMilestoneId(input~ : String, rule~ : String)
   InvalidWorkItemKey(input~ : String, rule~ : String)
   InvalidForgeHost(input~ : String, rule~ : String)
   InvalidRepositorySlug(input~ : String, rule~ : String)
@@ -241,6 +246,14 @@ pub(all) struct ArchiveSummaryDigestInput {
   covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
   projection_schema_version : Int32
   retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContributingWork {
+  efforts : ReadOnlyArray[LedgerEntityRef]
+  work_items : ReadOnlyArray[LedgerEntityRef]
+  pull_requests : ReadOnlyArray[LedgerEntityRef]
+  merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
 }
 
 #derive(Eq, @debug.Debug)
@@ -316,9 +329,11 @@ pub(all) enum EffortKind {
   Spree
   FeaturePush
   Campaign
+  Workstream
   Declared(@app.DeclaredEffortKind)
   Unknown(@app.UnknownEffortKind)
 }
+pub fn EffortKind::is_workstream(Self) -> Bool
 pub fn EffortKind::label(Self) -> String
 pub fn EffortKind::name_to_resolve(Self) -> String?
 pub fn EffortKind::of_wire(@app.WireEffortKind) -> Self
@@ -539,9 +554,11 @@ pub(all) enum LedgerEntityRef {
   PullRequest(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, number~ : PullRequestNumber)
   Release(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, tag~ : ReleaseTag)
   Artifact(project~ : @app.ProjectId, source~ : SourceAuthorityId, source_ref~ : SourceRef)
+  Milestone(project~ : @app.ProjectId, milestone_id~ : MilestoneId)
 }
 pub fn LedgerEntityRef::display(Self) -> String
 pub fn LedgerEntityRef::project(Self) -> @app.ProjectId
+pub fn LedgerEntityRef::work_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinkCommand {
@@ -552,6 +569,7 @@ pub(all) enum LedgerLinkCommand {
   CorrectFact(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
 }
 pub fn LedgerLinkCommand::effort_kind_names(Self) -> ReadOnlyArray[String]
+pub fn LedgerLinkCommand::milestone(Self) -> MilestoneId?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinkEvent {
@@ -568,6 +586,9 @@ pub(all) enum LedgerLinkRejection {
   EffortAlreadyExists(effort_id~ : EffortId)
   EffortKindMismatch(effort_id~ : EffortId, registered~ : EffortKind, given~ : EffortKind)
   UnknownEffortKind(name~ : String, accepted~ : ReadOnlyArray[String], reason~ : String?)
+  NoNewFeaturePush(effort_id~ : EffortId, accepted~ : ReadOnlyArray[String])
+  InvalidMilestoneLink(reason~ : String)
+  UnknownMilestone(milestone_id~ : MilestoneId, reason~ : String)
   LinkAlreadyExists(link_id~ : LinkId)
   LinkNotFound(link_id~ : LinkId)
   LinkAlreadyRemoved(link_id~ : LinkId)
@@ -583,6 +604,7 @@ pub struct LedgerLinkState {
 pub fn LedgerLinkState::active_links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::apply_checked(Self, StoredLinkEvent) -> Self raise WorkflowLedgerError
 pub fn LedgerLinkState::apply_event(Self, Int64, LedgerLinkEvent) -> Self
+pub fn LedgerLinkState::contributing_work(Self, ReadOnlyArray[LedgerEntityRef]) -> ReadOnlyArray[ContributingWork]
 pub fn LedgerLinkState::corrections(Self) -> ReadOnlyArray[CorrectionRecord]
 pub fn LedgerLinkState::discrepancies(Self) -> ReadOnlyArray[ObservationDiscrepancy]
 pub fn LedgerLinkState::distinct_merged_prs_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
@@ -593,6 +615,7 @@ pub fn LedgerLinkState::efforts(Self) -> ReadOnlyArray[EffortRecord]
 pub fn LedgerLinkState::find_effort(Self, EffortId) -> EffortRecord?
 pub fn LedgerLinkState::find_link(Self, LinkId) -> LinkRecord?
 pub fn LedgerLinkState::fold_checked(@app.ProjectId, ArrayView[StoredLinkEvent]) -> Self raise WorkflowLedgerError
+pub fn LedgerLinkState::free_effort_id(Self, DiscoveryTitle) -> EffortId raise WorkflowLedgerError
 pub fn LedgerLinkState::goal_outcome_for(Self, LedgerEntityRef) -> GoalOutcomeStatus
 pub fn LedgerLinkState::groups_for_entity(Self, LedgerEntityRef) -> ReadOnlyArray[EffortRecord]
 pub fn LedgerLinkState::has_fact(Self, FactId) -> Bool
@@ -600,12 +623,15 @@ pub fn LedgerLinkState::initial(@app.ProjectId) -> Self
 pub fn LedgerLinkState::is_disputed_or_retracted(Self, FactId) -> Bool
 pub fn LedgerLinkState::is_pull_request_merged_undisputed(Self, PullRequestRef) -> Bool
 pub fn LedgerLinkState::last_sequence(Self) -> Int64
+pub fn LedgerLinkState::latest_outcome(Self, LedgerEntityRef) -> RecordedOutcome?
+pub fn LedgerLinkState::linkable_work(Self) -> ReadOnlyArray[LinkableWork]
 pub fn LedgerLinkState::links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::observations(Self) -> ReadOnlyArray[ObservationRecord]
 pub fn LedgerLinkState::outcomes_for_run(Self, @app.LiveRunId) -> ReadOnlyArray[RunObservedOutcome]
 pub fn LedgerLinkState::project(Self) -> @app.ProjectId
 pub fn LedgerLinkState::references_disputed_fact(Self, EvidenceRef) -> FactId?
 pub fn LedgerLinkState::release_outcomes(Self) -> ReadOnlyArray[ReleaseOutcomeSummary]
+pub fn LedgerLinkState::workstreams(Self) -> ReadOnlyArray[LedgerEntityRef]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerObservationPayload {
@@ -680,6 +706,15 @@ pub(all) enum LinkRelation {
   Corrects
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkableWork {
+  entity : LedgerEntityRef
+  links : ReadOnlyArray[(LinkId, MilestoneId)]
+}
+pub fn LinkableWork::equal(Self, Self) -> Bool
+pub fn LinkableWork::not_equal(Self, Self) -> Bool
+pub fn LinkableWork::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct LiveRunRef {
   // private fields
@@ -710,6 +745,27 @@ pub(all) struct MaterializedReportBundle {
   outcomes : @app.WireOutcomeReportView
   history : @app.WireHistoryReportView
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneDocument {
+  id : MilestoneId
+  name : String
+  archived : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MilestoneDocuments {
+  // private fields
+}
+pub fn MilestoneDocuments::MilestoneDocuments(documents? : ReadOnlyArray[MilestoneDocument], unread? : String) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MilestoneId {
+  // private fields
+}
+pub fn MilestoneId::MilestoneId(String) -> Self raise WorkflowLedgerError
+pub fn MilestoneId::as_str(Self) -> String
+pub impl Show for MilestoneId
 
 #derive(Eq, @debug.Debug)
 pub struct ObservationDiscrepancy {
@@ -761,6 +817,12 @@ pub fn PlannedExportFact::local_sequence(Self) -> Int64
 pub fn PlannedExportFact::local_stream(Self) -> String
 pub fn PlannedExportFact::payload(Self) -> ShareableFactPayload
 pub fn PlannedExportFact::payload_bytes(Self) -> Bytes
+
+pub struct PlanningFacts {
+  state : LedgerLinkState
+  missing : ReadOnlyArray[String]
+  shared_has_records : Bool
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PreviewDigest {
@@ -864,6 +926,16 @@ pub fn RecordedDiscovery::title(Self) -> DiscoveryTitle
 pub fn RecordedDiscovery::updated_at(Self) -> @app.UnixMillis
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RecordedOutcome {
+  status : GoalOutcomeStatus
+  summary : String
+  provenance : ObservationProvenance
+}
+pub fn RecordedOutcome::equal(Self, Self) -> Bool
+pub fn RecordedOutcome::not_equal(Self, Self) -> Bool
+pub fn RecordedOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReleaseOutcomeSummary {
   // private fields
 }
@@ -895,6 +967,7 @@ pub(all) enum ReportSourceBundle {
   PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict])
   PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict], missing_reason~ : String?)
 }
+pub fn ReportSourceBundle::planning_facts(Self) -> Result[PlanningFacts, String]
 pub fn ReportSourceBundle::project(Self) -> @app.ProjectId
 pub fn ReportSourceBundle::scope(Self) -> @app.WireReportScope
 

@@ -258,7 +258,8 @@ async fn JsonlAttestationStore::append_unlocked(
   } else {
     ""
   }
-  @fs.write_file(path, prev + line) catch {
+  // A reader does not take this lock, so it must never see half of the file.
+  write_private(path, prev + line) catch {
     err => raise StorageIoFailed(detail=@debug.to_string(err))
   }
 }

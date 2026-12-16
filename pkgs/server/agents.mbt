@@ -2032,11 +2032,22 @@ fn AgentService::spawn_provider_turn(
                 commit_incremental,
               )
             }
+            let (answer, structured_output) = match authoring_snapshot {
+              Some({ link_work: Some(link_work), .. }) => {
+                let (text, suggestions) = @core.read_link_answer(
+                  outcome.answer(),
+                  milestone_id=link_work.milestone_id,
+                  listed=link_work.listed[:],
+                )
+                (text, Some(suggestions.to_json()))
+              }
+              _ => (outcome.answer(), outcome.structured_output())
+            }
             commit_incremental(
               CompleteTurn(
                 turn_id~,
-                answer=outcome.answer(),
-                structured_output=outcome.structured_output(),
+                answer~,
+                structured_output~,
                 usage=outcome.usage(),
               ),
             )
@@ -2355,7 +2366,13 @@ async fn App::start_agent_session(
         mutation_policy~,
         action_id~,
         target=subject_target,
-        target_label=form_assist_snap_opt.bind(s => s.target_label),
+        target_label=match authoring_snap_opt {
+          Some({ link_work: Some(link_work), .. }) =>
+            Some(@agents_core.SessionTargetLabel(link_work.title)) catch {
+              _ => None
+            }
+          _ => form_assist_snap_opt.bind(s => s.target_label)
+        },
         client_request_id~,
         start_request_digest~,
       ),

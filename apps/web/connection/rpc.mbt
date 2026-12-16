@@ -422,6 +422,53 @@ pub fn start_server_call(
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ReadPlanning(call, request) => {
+      let received = (reply : Result[@app.WorkspacePlanning, String]) => {
+        send(
+          @state.Roadmap(
+            PlanningListed(
+              request.workspace.workspace,
+              request.scope,
+              call,
+              reply,
+            ),
+          ),
+        )
+      }
+      client.invoke_with_callbacks(
+        @app.list_planning,
+        request,
+        reply => received(Ok(reply)),
+        error => received(Err(failure_text(error))),
+      )
+    }
+    ReadMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.read_milestone_work,
+        request,
+        reply => send(@state.Roadmap(WorkListed(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(WorkListed(call, Err(failure_text(error)))))
+        },
+      )
+    ChangeMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.change_milestone_work,
+        request,
+        reply => send(@state.Roadmap(LinksChanged(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(LinksChanged(call, Err(failure_text(error)))))
+        },
+      )
+    RecordMilestoneResult(call, request) =>
+      client.invoke_with_callbacks(
+        @app.record_milestone_result,
+        request,
+        reply => send(@state.Roadmap(ResultRecorded(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(ResultRecorded(call, Err(failure_text(error)))))
+        },
+      )
     ReadWorkspaceWork(ws_ref, seq) =>
       client.invoke_with_callbacks(
         @app.list_workspace_work,

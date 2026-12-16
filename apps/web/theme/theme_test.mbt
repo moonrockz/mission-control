@@ -108,3 +108,20 @@ test "Rules view narrow main area uses named container query on mc-shell-main" {
     @theme.page_styles.contains(".mc-rules-canvas { grid-template-columns:1fr;"),
   )
 }
+
+///|
+/// A block with no end puts each later rule in it, and no tool says so.
+test "each block of the page styles has its end" {
+  let mut depth = 0
+  for number, line in @theme.page_css.split("\n").collect() {
+    for c in line {
+      if c == '{' {
+        depth += 1
+      } else if c == '}' {
+        depth -= 1
+      }
+    }
+    assert_true(depth >= 0, msg="line \{number + 1} closes no block")
+  }
+  assert_eq(depth, 0)
+}

@@ -22,6 +22,7 @@ pub(all) suberror WorkflowLedgerError {
   InvalidSequence(input~ : Int64, rule~ : String)
   InvalidEventOrder(sequence~ : Int64, reason~ : String)
   InvalidEffortId(input~ : String, rule~ : String)
+  InvalidMilestoneId(input~ : String, rule~ : String)
   InvalidWorkItemKey(input~ : String, rule~ : String)
   InvalidForgeHost(input~ : String, rule~ : String)
   InvalidRepositorySlug(input~ : String, rule~ : String)
@@ -60,6 +61,8 @@ pub fn WorkflowLedgerError::message(self : WorkflowLedgerError) -> String {
     InvalidEventOrder(sequence~, reason~) =>
       "Invalid workflow ledger event order at sequence \{sequence}: \{reason}"
     InvalidEffortId(input~, rule~) => "Invalid effort id '\{input}': \{rule}"
+    InvalidMilestoneId(input~, rule~) =>
+      "Invalid milestone id '\{input}': \{rule}"
     InvalidWorkItemKey(input~, rule~) =>
       "Invalid work item key '\{input}': \{rule}"
     InvalidForgeHost(input~, rule~) => "Invalid forge host '\{input}': \{rule}"

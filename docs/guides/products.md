@@ -6,8 +6,9 @@ order: 2
 # Products and capabilities
 
 Press `2` to open **Config DB**. In **Product catalog**, choose **Catalog** to work on a product,
-suite or component, or **Capabilities** to check what the workspace already
-provides. If no workspace is open, choose a project first.
+suite or component, **Capabilities** to check what the workspace already
+provides, or **Roadmap** to see [your milestones and their work](planning.md).
+If no workspace is open, choose a project first.
 
 ![Config DB showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
 
@@ -46,11 +47,11 @@ under **Direct product ownership**. Review and save the changes.
 
 ## Browse capabilities and policy
 
-- **Catalog | Capabilities switch:** Toggle between **Catalog** (suites,
+- **Catalog | Capabilities | Roadmap switch:** Toggle between **Catalog** (suites,
   products, and components) and **Capabilities** (read-only declared
   `type: Capability` documents with `available`/`proposed` badges and component
   counts) above the list (or press the Left and Right arrow keys on the
-  tab bar).
+  tab bar). **Roadmap** shows [the plan of the project](planning.md).
   - Selecting a capability shows its outcome, clickable **Contributing
     components** (an owned component opens its parent product or suite in
     **Catalog**; a standalone component opens directly), declared

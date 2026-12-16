@@ -51,7 +51,7 @@ The ledger SHALL accept `workstream` as a built-in kind of effort. WHEN a worksp
 - **THEN** the planning data shows the effort as a workstream with the kind `Platform Stream`
 
 ### Requirement: No new feature push
-IF a user names an effort of the kind `feature-push` that no record of the project has, in a registration, a link or an outcome, THEN the ledger SHALL record nothing and SHALL name the kinds that it accepts. WHEN a record of the project has the effort with this kind, the ledger SHALL read it and accept links and observations for it.
+IF a user names an effort of the kind `feature-push` that no private record of the project has, in a registration, a link or an outcome, THEN the ledger SHALL record nothing and SHALL name the kinds that it accepts. WHEN a private record of the project has the effort with this kind, the ledger SHALL read it and accept links and observations for it.
 
 #### Scenario: New registration
 - **WHEN** a user registers an effort with the kind `feature-push`

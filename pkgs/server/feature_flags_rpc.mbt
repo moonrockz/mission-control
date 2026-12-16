@@ -108,7 +108,8 @@ async fn JsonlFeatureFlagStore::append_unlocked(
   }
   let line = @state_store.wire_flag_ledger_event(ev).to_json().stringify() +
     "\n"
-  @fs.write_file(path, prev + line) catch {
+  // A reader does not take this lock, so it must never see half of the file.
+  write_private(path, prev + line) catch {
     err => raise Refusal("feature flag write failed: \{@debug.to_string(err)}")
   }
 }
@@ -185,12 +186,15 @@ async fn App::load_flag_projection(
   @state_store.StateStoreHealth,
   ReadOnlyArray[String],
 ) raise Refusal {
-  let (rel_proj, atts, proofs, rel_warnings) = self.load_release_projection(
+  // The fold of the flags uses these proofs too, so none can be absent.
+  let (load, rel_proj, rel_warnings) = self.load_release_projection(
     project,
+    verify=EveryProof,
   )
+  let { atts, proofs, .. } = load
   let events : Array[@state_store.FlagLedgerEvent] = []
   let published_counts : Map[String, Int32] = Map([])
-  let warnings : Array[String] = rel_warnings.iter().collect()
+  let warnings = rel_warnings
   let mut health : @state_store.StateStoreHealth = Healthy
   match self.resolve_ledger_workspace(project, None) {
     Ok(ws) =>
@@ -302,7 +306,12 @@ async fn App::record_flag_rule_update(
       project,
       include_published=true,
     )
-    let proofs = self.verify_attestation_proofs(project, atts)
+    // Only this attestation and the revocations of it decide about the change.
+    // The log stays complete, and each other record counts as not verified.
+    let proofs = self.verify_attestation_proofs(
+      project,
+      attestations_with_revocations(atts, att => att.id() == dom_att_id),
+    )
     let now_ms = (self.now)().to_int64()
     let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
       proofs.get(att.id()).unwrap_or(missing_proof_rejection())

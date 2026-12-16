@@ -1353,6 +1353,7 @@ fn Model::open_product_for_problem(
     main_surface: PerspectiveSurface,
     settings: Closed,
     sidebar_hover: None,
+    products_mode: self.products_mode.for_catalog(),
     products_selection: selection,
     product_detail_tab: Overview,
   }

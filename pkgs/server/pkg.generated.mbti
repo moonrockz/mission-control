@@ -392,6 +392,7 @@ pub(all) suberror WorkflowLedgerStoreError {
   LedgerVersionConflict(discovery_id~ : @workflow_ledger.DiscoveryId, expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
   LedgerLinksVersionConflict(expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  LedgerCorruptFile(file~ : String, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
 pub fn WorkflowLedgerStoreError::message(Self) -> String

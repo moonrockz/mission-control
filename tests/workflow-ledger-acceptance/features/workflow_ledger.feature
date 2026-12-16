@@ -307,7 +307,7 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger effort push-q3 --effort-kind feature-push --title "Q3 Offline Feature Push" --producer pm:alex --rationale "Q3 launch push"
+      ledger effort push-q3 --effort-kind workstream --title "Q3 Offline Work" --producer pm:alex --rationale "Q3 launch push"
       """
     Then the CLI exits with 0
     When I run CLI:
@@ -332,12 +332,12 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger link l-epic-push --from effort:epic:epic-search --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Epic feeds Q3 push"
+      ledger link l-epic-push --from effort:epic:epic-search --to effort:workstream:push-q3 --relation contributes-to --producer pm:alex --rationale "Epic feeds Q3 push"
       """
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger link l-sprint-push --from effort:sprint:sprint-14 --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Sprint 14 feeds Q3 push"
+      ledger link l-sprint-push --from effort:sprint:sprint-14 --to effort:workstream:push-q3 --relation contributes-to --producer pm:alex --rationale "Sprint 14 feeds Q3 push"
       """
     Then the CLI exits with 0
     When I run CLI:
@@ -520,7 +520,7 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger effort push-q3 --effort-kind feature-push --title "Q3 Offline Search Push" --producer pm:alex --rationale "Top-level feature push"
+      ledger effort push-q3 --effort-kind workstream --title "Q3 Offline Search" --producer pm:alex --rationale "The stream of work above the campaigns"
       """
     Then the CLI exits with 0
     When I run CLI:
@@ -535,12 +535,12 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger link l-lib-push --from effort:campaign:camp-lib --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "Library campaign contributes to push"
+      ledger link l-lib-push --from effort:campaign:camp-lib --to effort:workstream:push-q3 --relation contributes-to --producer pm:alex --rationale "Library campaign contributes to push"
       """
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger link l-cli-push --from effort:campaign:camp-cli --to effort:feature-push:push-q3 --relation contributes-to --producer pm:alex --rationale "CLI campaign contributes to push"
+      ledger link l-cli-push --from effort:campaign:camp-cli --to effort:workstream:push-q3 --relation contributes-to --producer pm:alex --rationale "CLI campaign contributes to push"
       """
     Then the CLI exits with 0
     When I run CLI:
@@ -555,7 +555,7 @@ Feature: Workflow ledger discovery through ready intent handoff
     Then the CLI exits with 0
     When I run CLI:
       """
-      ledger link l-push-r2 --from effort:feature-push:push-q3 --to discovery:offline-search@r2 --relation delivers-revision --producer pm:alex --rationale "Push delivers revision 2"
+      ledger link l-push-r2 --from effort:workstream:push-q3 --to discovery:offline-search@r2 --relation delivers-revision --producer pm:alex --rationale "Push delivers revision 2"
       """
     Then the CLI exits with 0
     When I run CLI:

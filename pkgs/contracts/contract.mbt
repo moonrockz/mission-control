@@ -17,6 +17,7 @@ pub(all) enum Command {
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Planning(PlanningCommand)
   Intent(IntentCommand)
   Work(WorkCommand)
   Ledger(LedgerCommand)
@@ -172,6 +173,20 @@ pub(all) enum ProductCommand {
   Trash
   Purge
 }
+
+///|
+/// A verb of the `planning` noun, which shows the milestones, workstreams and
+/// roadmaps of a project.
+#derive(Eq, Debug)
+pub(all) enum PlanningCommand {
+  List
+}
+
+///|
+pub extend PlanningCommand with Eq::{not_equal, equal}
+
+///|
+pub extend PlanningCommand with @debug.Debug::{to_repr}
 
 ///|
 /// A verb of the `workflow` noun, which lists, shows, validates, and inspects
@@ -399,6 +414,7 @@ pub(all) enum Noun {
   Approval
   Action
   Product
+  Planning
   Workflow
   Intent
   Work
@@ -485,6 +501,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Product(Bin),
   Product(Trash),
   Product(Purge),
+  Planning(List),
   Workflow(List),
   Workflow(Show),
   Workflow(Validate),
@@ -602,6 +619,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Approval,
   Action,
   Product,
+  Planning,
   Workflow,
   Intent,
   Work,
@@ -774,6 +792,12 @@ pub fn Command::parse(
         Some("bin") => (Product(Bin), args[2:])
         Some("trash") => (Product(Trash), args[2:])
         Some("purge") => (Product(Purge), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("planning") =>
+      match verb(1) {
+        None => raise MissingVerb(Planning)
+        Some("list") => (Planning(List), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("workflow") =>
@@ -1152,6 +1176,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Purge => "purge"
         },
       ]
+    Planning(List) => ["planning", "list"]
     Workflow(verb) =>
       [
         "workflow",
@@ -1391,6 +1416,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Action(_) => Some(Action)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Planning(_) => Some(Planning)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
     Ledger(Publish(_)) => Some(LedgerPublish)
@@ -1492,6 +1518,8 @@ pub fn Command::description(self : Command) -> String {
     Product(Trash) => "List entries in the local product recycle bin"
     Product(Purge) =>
       "Permanently delete one or all entries from the local product recycle bin"
+    Planning(List) =>
+      "List the roadmaps, milestones and workstreams of a project with their work"
     Workflow(List) => "List available workflow packs of a project"
     Workflow(Show) =>
       "Show the metadata, stages, steps, roles, and transitions of one workflow pack"
@@ -1532,7 +1560,7 @@ pub fn Command::description(self : Command) -> String {
     Ledger(List) =>
       "List workflow ledger discoveries for a project with source freshness"
     Ledger(Effort) =>
-      "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind)"
+      "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind)"
     Ledger(Link) =>
       "Add a typed relationship link between two project-qualified ledger entities"
     Ledger(Unlink) =>
@@ -1671,6 +1699,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Action => ["action"]
     Run => ["run"]
     Product => ["product"]
+    Planning => ["planning"]
     Workflow => ["workflow"]
     Intent => ["intent"]
     WorkProject => ["work", "project"]
@@ -1713,6 +1742,7 @@ pub fn Noun::description(self : Noun) -> String {
     Run => "List and manage runs and live workflow runs of a project"
     Product =>
       "List, author, archive, and manage products, suites, and components"
+    Planning => "Show the milestones, workstreams and roadmaps of a project"
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"

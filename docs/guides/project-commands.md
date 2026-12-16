@@ -313,6 +313,9 @@ Review risk policy  capability  -        proposed   -             2           1 
 | `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
 | `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
+For milestones, workstreams and roadmaps, use `mission-control planning list`. See
+[Read the plan in a script](planning.md#read-the-plan-in-a-script).
+
 ### Product records in JSON Lines
 
 With `--format jsonl`, `product list` writes one

@@ -497,6 +497,7 @@ pub fn Request::parse(
     Product(Bin) => parse_product_bin(args)
     Product(Trash) => parse_product_trash(args)
     Product(Purge) => parse_product_purge(args)
+    Planning(List) => parse_planning_list(args)
     Workflow(List) => parse_workflow_list(args)
     Workflow(Show) => parse_workflow_show(args)
     Workflow(Validate) => parse_workflow_validate(args)

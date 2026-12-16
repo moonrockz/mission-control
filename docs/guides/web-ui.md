@@ -48,6 +48,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Add a repository or link a checkout | [Add a project](#add-a-project) and [choose a workspace](#choose-your-workspaces) |
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
+| See the milestones and link the work that moves them | [Roadmaps and milestones](planning.md) |
 | Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
@@ -65,7 +66,7 @@ field or a dialog has the focus.
 | Key | Area | What you can do |
 | --- | --- | --- |
 | `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
-| `2` | **Config DB** | Browse the Product catalog and capabilities. |
+| `2` | **Config DB** | Browse the Product catalog, the capabilities and the roadmap. |
 | `3` | **Intent** | Select a project and open its **Plan** board. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |

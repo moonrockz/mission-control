@@ -666,6 +666,7 @@ pub(all) enum LedgerEntitySpec {
   PullRequest(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, number~ : @app.WirePullRequestNumber)
   Release(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, tag~ : @app.WireReleaseTag)
   Artifact(source~ : @app.WireSourceAuthorityId, source_ref~ : @app.WireSourceRef)
+  Milestone(milestone_id~ : @app.WireMilestoneId)
 }
 
 #derive(Eq, @debug.Debug)
@@ -866,6 +867,18 @@ pub(all) enum PlanStart {
   Inspect(@core.IssueLocator)
   Open(@app.WorkItemRef)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningListRequest {
+  project : String?
+  roadmap : String?
+  type_name : String?
+  scope : @app.WireReportScope
+  instance : InstanceRequest
+}
+pub fn PlanningListRequest::equal(Self, Self) -> Bool
+pub fn PlanningListRequest::not_equal(Self, Self) -> Bool
+pub fn PlanningListRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PortOption {
@@ -1129,6 +1142,7 @@ pub(all) enum Request {
   ProductBin(ProductBinRequest)
   ProductTrash(ProductTrashRequest)
   ProductPurge(ProductPurgeRequest)
+  PlanningList(PlanningListRequest)
   WorkflowList(String?, InstanceRequest)
   WorkflowShow(WorkflowShowRequest)
   WorkflowValidate(String?, InstanceRequest)

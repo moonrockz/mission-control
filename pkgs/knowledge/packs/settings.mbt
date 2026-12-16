@@ -8,17 +8,23 @@
 pub(all) enum BuiltinProfile {
   OpenSpec
   Product
+  Planning
 }
 
 ///|
 /// Every built-in profile.
-pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [OpenSpec, Product]
+pub let builtin_profiles : ReadOnlyArray[BuiltinProfile] = [
+  OpenSpec,
+  Product,
+  Planning,
+]
 
 ///|
 pub fn BuiltinProfile::name(self : BuiltinProfile) -> String {
   match self {
     OpenSpec => "openspec"
     Product => "product"
+    Planning => "planning"
   }
 }
 
@@ -73,6 +79,13 @@ pub fn RuleSourceRef::parse(
         None => PackPath(text)
       }
   }
+}
+
+///|
+/// The report for the name `planning` when a file is at the path `planning`.
+/// Earlier versions read the file, and now the name selects the profile.
+pub fn planning_name_message() -> String {
+  "`planning` is the built-in profile, so the file at the path `planning` has no effect. Write `./planning` to use the file"
 }
 
 ///|

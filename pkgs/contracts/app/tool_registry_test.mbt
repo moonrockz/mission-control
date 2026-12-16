@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 152)
+  assert_eq(@app.tool_registry.length(), 156)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -147,6 +147,28 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       "triggers",
     ),
     ("list_products", ReadOnly, WorkspaceScoped, HostedAndExternal, "products"),
+    ("list_planning", ReadOnly, WorkspaceScoped, InternalRpcOnly, "planning"),
+    (
+      "read_milestone_work",
+      ReadOnly,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
+    (
+      "change_milestone_work",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
+    (
+      "record_milestone_result",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
     (
       "preview_product_draft",
       ReadOnly,

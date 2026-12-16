@@ -417,7 +417,7 @@ async test "ProjectLinksEntityManager retries optimistic concurrency conflicts a
       fact_id=@workflow_ledger.FactId("f-ext-dup"),
       project=proj,
       effort_id=@workflow_ledger.EffortId("push-raced"),
-      kind=FeaturePush,
+      kind=Workstream,
       title=@workflow_ledger.DiscoveryTitle("Raced Push"),
       provenance=prov,
     )
@@ -443,7 +443,7 @@ async test "ProjectLinksEntityManager retries optimistic concurrency conflicts a
         fact_id=@workflow_ledger.FactId("f-e3"),
         project=proj,
         effort_id=@workflow_ledger.EffortId("push-raced"),
-        kind=FeaturePush,
+        kind=Workstream,
         title=@workflow_ledger.DiscoveryTitle("Lost Race Push"),
         provenance=prov,
       ),

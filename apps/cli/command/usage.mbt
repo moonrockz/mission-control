@@ -443,6 +443,23 @@ fn options_of(
           format,
         ],
       )
+    Planning(List) =>
+      (
+        "[PROJECT] [--roadmap PATH] [--type NAME] [--scope private|published]",
+        [
+          (
+            "--roadmap PATH", "Show only this roadmap and its milestones, such as kb/plans:/q1.md",
+          ),
+          (
+            "--type NAME", "Show only documents of this type: roadmap, milestone, workstream or a declared type",
+          ),
+          (
+            "--scope SCOPE", "Ledger scope that gives the work: private (default) or published",
+          ),
+          instance,
+          format,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])
@@ -653,7 +670,7 @@ fn options_of(
         "EFFORT_ID [PROJECT] --effort-kind KIND --title TITLE --producer REF --rationale TEXT",
         [
           (
-            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, campaign, or the label or IRI of a kind that the project declares",
+            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, campaign, workstream, or the label or IRI of a kind that the project declares",
           ),
           ("--title TITLE", "Human-readable effort title"),
           ("--producer REF", "Producer registering the effort"),
@@ -673,7 +690,7 @@ fn options_of(
             "--from ENTITY", "Source entity (effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, artifact:<src>:<ref>)",
           ),
           ("--from-project URN", "Explicit project URN override for --from"),
-          ("--to ENTITY", "Target qualified entity"),
+          ("--to ENTITY", "Target entity, as for --from, or milestone:<id>"),
           ("--to-project URN", "Explicit project URN override for --to"),
           (
             "--relation REL", "Relation: contributes-to, delivers-revision, executes-for, produces-artifact, feedback-from, or corrects",
@@ -714,7 +731,9 @@ fn options_of(
           (
             "--delivered ENTITY", "Delivered discovery revision (for --observation release)",
           ),
-          ("--subject ENTITY", "Subject entity (for --observation outcome)"),
+          (
+            "--subject ENTITY", "Subject entity, such as milestone:<id> (for --observation outcome)",
+          ),
           (
             "--subject-project URN", "Explicit project URN override for the observed subject",
           ),

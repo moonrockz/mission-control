@@ -5381,6 +5381,202 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   expect(overflow).toBeLessThanOrEqual(2);
 });
 
+test("the Roadmap view links work, takes suggestions of an agent and records a result", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
+  const repo = machine.gitRepo("northwind");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "  - milestone: /plans/onboarding.md",
+    "    confidence: low",
+    "---",
+    "",
+  ].join("\n"));
+  const milestone = (title, id, target, condition) => [
+    "---",
+    "type: Milestone",
+    `title: ${title}`,
+    `id: ${id}`,
+    "owner: Risk team",
+    `target: ${target}`,
+    "---",
+    "",
+    "## Conditions",
+    "",
+    `- ${condition}`,
+    "",
+  ].join("\n");
+  writeRel("kb/plans/risk.md", milestone("Traceable risk decisions", "traceable-risk", "2020-01", "Each decision has a reason."));
+  writeRel("kb/plans/onboarding.md", milestone("Self-serve onboarding", "onboarding", "2999-06", "A customer starts with no call."));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add the plan");
+
+  const binDir = path.join(machine.root, "fake-bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const replyFile = path.join(machine.root, "claude-reply.json");
+  fs.writeFileSync(path.join(binDir, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "claude"), [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "claude 2.1.339-browser"; exit 0; fi',
+    'if [ "$1" = "--help" ]; then',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
+    "  exit 0",
+    "fi",
+    'echo \'{"type":"system","subtype":"init","session_id":"ext-roadmap-1","cwd":"\'$(pwd)\'"}\'',
+    `cat "${replyFile}"`,
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const suggestions = [
+    { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
+    { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
+  ];
+  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
+
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind")}`);
+  await title(page, "northwind");
+  await openPalette(page);
+  await palette(page).fill("Products: Roadmap");
+  await page.keyboard.press("Enter");
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  // 1. The plan is in the order of the document. The status has a word, and each milestone without
+  // work has the way to link some.
+  await title(page, "Billing 2027");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Traceable risk decisions");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Overdue");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("Self-serve onboarding");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("No work linked");
+
+  // 2. A new campaign becomes the work of the first milestone, with the keyboard only.
+  await at("mc-rm-open-kb:/plans/risk.md").press("Enter");
+  await title(page, "Traceable risk decisions");
+  await at("mc-rm-link").press("Enter");
+  await expect(at("mc-rm-work-search")).toBeFocused();
+  await main.getByRole("button", { name: "New campaign…" }).press("Enter");
+  await expect(at("mc-rm-campaign")).toBeFocused();
+  await page.keyboard.type("Decision log");
+  // A link without a reason is refused, and the selection stays.
+  const why = await at("mc-rm-why").inputValue();
+  await at("mc-rm-why").fill("");
+  await at("mc-rm-links-save").press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Say in one sentence why");
+  await expect(at("mc-rm-campaign")).toHaveValue("Decision log");
+  await at("mc-rm-why").fill(why);
+  await at("mc-rm-links-save").press("Enter");
+  await expect(main).toContainText("1 link added.");
+  await expect(main.locator(".mc-rm-efforts")).toContainText("Decision log");
+
+  // 3. Undo removes the link, and the campaign stays for a later link.
+  await expect(at("mc-rm-undo")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The links are as they were before.");
+  await expect(main).toContainText("No work is linked");
+  await expect(at("mc-rm-link")).toBeFocused();
+
+  // 4. A document opens, and Back shows the same milestone.
+  await main.getByRole("button", { name: "Open document" }).click();
+  await expect(main.getByText("risk.md").first()).toBeVisible();
+  await expect(at("mc-rm-back")).toHaveCount(0);
+  await page.getByRole("button", { name: "Navigate Back" }).click();
+  await expect(at("mc-rm-back")).toBeVisible();
+  await title(page, "Traceable risk decisions");
+
+  // 5. The result form needs a text. Then the milestone is reached, and the name of the person is there.
+  await at("mc-rm-result").press("Enter");
+  await expect(at("mc-rm-result-achieved")).toBeFocused();
+  await at("mc-rm-result-save").press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Say how you checked the conditions.");
+  await at("mc-rm-result-summary").fill("The audit of one month has a reason for each decision.");
+  await at("mc-rm-result-save").press("Enter");
+  await expect(main).toContainText("Reached");
+  await expect(main).toContainText("test@example.com");
+  await expect(main).toContainText("The audit of one month has a reason for each decision.");
+
+  // 6. The agent of the second milestone suggests work. The server drops the work that the agent
+  // invented, and only the person makes the link.
+  await at("mc-rm-back").press("Enter");
+  await expect(at("mc-rm-open-kb:/plans/risk.md")).toBeFocused();
+  await at("mc-rm-open-kb:/plans/onboarding.md").press("Enter");
+  await title(page, "Self-serve onboarding");
+  await at("mc-rm-link").press("Enter");
+  await expect(main.locator(".mc-rm-pick")).toContainText("Decision log");
+  await main.getByRole("button", { name: "Cancel" }).press("Enter");
+  const efforts = JSON.parse(
+    machine.runIn(repo, "ledger", "links", "--format", "jsonl").stdout.split("\n").filter(Boolean)[0],
+  );
+  const campaign = JSON.stringify(efforts).match(/"effort_id":"([^"]+)"/)[1];
+  fs.writeFileSync(replyFile, JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-roadmap-1",
+    result: `One campaign moves this milestone.\n\n\`\`\`links\n${JSON.stringify(suggestions).replace("CAMPAIGN", campaign)}\n\`\`\`\n`,
+    usage: { input_tokens: 42, output_tokens: 18 },
+  }) + "\n");
+  await at("mc-rm-agent").press("Enter");
+  const drawer = page.locator('[data-agent-drawer="open"]');
+  await expect(drawer.locator("#mc-agent-composer-prompt")).toBeFocused();
+  await expect(drawer).toContainText("Milestone: Self-serve onboarding");
+  await expect(drawer).toContainText("Read-only");
+  await drawer.locator('[data-agent-submit="start"]').click();
+  await expect(drawer).toContainText("It removes the call.");
+  await expect(drawer).toContainText("1 suggestion was removed");
+  await expect(main).toContainText("No work is linked");
+  await drawer.getByRole("button", { name: "Link Decision log", exact: true }).press("Enter");
+  const undo = drawer.getByRole("button", { name: "Undo the link of Decision log" });
+  await expect(undo).toBeFocused();
+  await expect(main.locator(".mc-rm-efforts")).toContainText("Decision log");
+  await undo.press("Enter");
+  await expect(drawer.getByRole("button", { name: "Link Decision log", exact: true })).toBeFocused();
+  await expect(main).toContainText("No work is linked");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  // 7. A damaged record makes the work unknown, and nobody can write until it is good again.
+  const streams = [];
+  const find = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) find(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  find(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const good = fs.readFileSync(streams[0], "utf8");
+  const lines = good.split("\n");
+  fs.writeFileSync(streams[0], [lines[0], lines[1].slice(0, 40), ...lines.slice(2)].join("\n"));
+  await at("mc-roadmap-refresh").press("Enter");
+  await expect(main).toContainText("The result is unknown.");
+  await expect(main).toContainText("damaged");
+  await expect(at("mc-rm-link")).toHaveCount(0);
+  fs.writeFileSync(streams[0], good);
+  await at("mc-roadmap-refresh").press("Enter");
+  await expect(at("mc-rm-link")).toBeVisible();
+
+  // 8. No part of the view is wider than a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await at("mc-rm-back").click();
+  await title(page, "Billing 2027");
+  expect(await overflow()).toBeLessThanOrEqual(2);
+});
+
 test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
   const repo = machine.gitRepo("outage-demo");
   const writeRel = (rel, content) => {

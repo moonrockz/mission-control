@@ -174,6 +174,13 @@ let _embed_branch_svg : String =
   #|
 
 ///|
+let _embed_circle_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+  #|</svg>
+  #|
+
+///|
 let _embed_commit_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   #|  <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 12h6M15 12h6" />
@@ -402,6 +409,15 @@ let _embed_rotate_ccw_svg : String =
   #|
 
 ///|
+let _embed_circle_help_svg : String =
+  #|<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  #|  <circle cx="12" cy="12" r="10" />
+  #|  <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 3-2.9 3" />
+  #|  <path d="M12 17h.01" />
+  #|</svg>
+  #|
+
+///|
 let _embed_claude_code_svg : String =
   #|<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd">
   #|  <path clip-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" fill="#D97757" fill-rule="evenodd"></path>
@@ -521,6 +537,7 @@ pub struct IconsFixture {
   trash_svg : String
   users_svg : String
   branch_svg : String
+  circle_svg : String
   commit_svg : String
   folder_svg : String
   layers_svg : String
@@ -553,6 +570,7 @@ pub struct IconsFixture {
   wrap_text_svg : String
   chevron_up_svg : String
   rotate_ccw_svg : String
+  circle_help_svg : String
   claude_code_svg : String
   layout_grid_svg : String
   chevron_down_svg : String
@@ -594,6 +612,7 @@ pub let svg : SvgFixture = {
     trash_svg: _embed_trash_svg,
     users_svg: _embed_users_svg,
     branch_svg: _embed_branch_svg,
+    circle_svg: _embed_circle_svg,
     commit_svg: _embed_commit_svg,
     folder_svg: _embed_folder_svg,
     layers_svg: _embed_layers_svg,
@@ -626,6 +645,7 @@ pub let svg : SvgFixture = {
     wrap_text_svg: _embed_wrap_text_svg,
     chevron_up_svg: _embed_chevron_up_svg,
     rotate_ccw_svg: _embed_rotate_ccw_svg,
+    circle_help_svg: _embed_circle_help_svg,
     claude_code_svg: _embed_claude_code_svg,
     layout_grid_svg: _embed_layout_grid_svg,
     chevron_down_svg: _embed_chevron_down_svg,

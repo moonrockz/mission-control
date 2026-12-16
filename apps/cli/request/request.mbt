@@ -311,6 +311,7 @@ pub(all) enum LedgerEntitySpec {
     source~ : @app.WireSourceAuthorityId,
     source_ref~ : @app.WireSourceRef,
   )
+  Milestone(milestone_id~ : @app.WireMilestoneId)
 }
 
 ///|
@@ -728,6 +729,8 @@ pub(all) enum Request {
   ProductBin(ProductBinRequest)
   ProductTrash(ProductTrashRequest)
   ProductPurge(ProductPurgeRequest)
+  /// `planning list`. No project is the project of the current folder.
+  PlanningList(PlanningListRequest)
   /// `workflow list`. No project is the project of the current folder.
   WorkflowList(String?, InstanceRequest)
   /// `workflow show <name> [<project>]`.
@@ -904,6 +907,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ProductBin(r) => r.instance.format
     ProductTrash(r) => r.instance.format
     ProductPurge(r) => r.instance.format
+    PlanningList(r) => r.instance.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
     IntentStatus(r) => r.instance.format
