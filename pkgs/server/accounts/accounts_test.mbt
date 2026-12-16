@@ -559,7 +559,7 @@ test "a personal instance issues no invitation" {
         now=try! at(0L),
       )
     }),
-  ).to_equal(Some(OfferNotPermitted))
+  ).to_equal(Some(RightMissing))
 }
 
 ///|

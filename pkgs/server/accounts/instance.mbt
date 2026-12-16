@@ -232,6 +232,8 @@ struct Instance {
   invitations : Map[InvitationId, Invitation]
   /// Empty on a personal instance, where the owner needs no grant.
   grants : ReadOnlyArray[AdminGrant]
+  registration : Registration
+  registration_revision : RegistrationRevision
 }
 
 ///|
@@ -255,6 +257,10 @@ pub(all) suberror ChangeError {
   ModeFixed
   /// The instance cannot issue this offer.
   OfferNotPermitted
+  /// The Account does not have the right for this change.
+  RightMissing
+  /// The person cannot create an Account without an invitation.
+  RegistrationClosed
   /// The invitation is spent, withdrawn, expired or unknown.
   InvitationClosed
   /// The owner confirmed a different Individual before, or the instance is
@@ -279,6 +285,8 @@ pub fn Instance::personal(
     methods: Map([]),
     invitations: Map([]),
     grants: [],
+    registration: Registration::closed(),
+    registration_revision: { value: 1UL, },
   }
 }
 
@@ -305,6 +313,8 @@ pub fn Instance::shared(
       { account: owner, right: ManageInvitations, },
       { account: owner, right: ManageRegistration, },
     ],
+    registration: Registration::closed(),
+    registration_revision: { value: 1UL, },
   }
 }
 
@@ -584,7 +594,6 @@ pub fn Instance::commit_access(
 
 ///|
 /// Record an offer and hold its method and its Individual until it closes.
-/// The caller checks that the issuer can invite users.
 pub fn Instance::issue_invitation(
   self : Instance,
   issuer : @app.AccountId,
@@ -594,8 +603,10 @@ pub fn Instance::issue_invitation(
 ) -> Instance raise ChangeError {
   let self = self.expire(now)
   guard self.accounts.contains(issuer) else { raise UnknownAccount }
+  guard self.grants.contains({ account: issuer, right: ManageInvitations, }) else {
+    raise RightMissing
+  }
   guard self.access is Shared(methods) &&
-    self.grants.contains({ account: issuer, right: ManageInvitations, }) &&
     now < offer.expires &&
     !self.invitations.contains(id) &&
     !self.invitations.values().any(i => i.offer.digest == offer.digest) else {

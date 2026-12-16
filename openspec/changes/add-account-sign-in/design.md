@@ -112,6 +112,16 @@ stateDiagram-v2
 
 A cancelled review discards its proof. An unused, valid invitation remains redeemable until its own deadline.
 
+#### Registration
+
+The records hold who can create an Account without an invitation: each person who sets a password, and a list of GitHub users by their stable ID. Each part opens on its own, and both start closed. An empty list permits no GitHub user.
+
+- Only an Account with the right to manage registration can change this, after a review of the exact change. The change has its own revision, so it does not end the session of a user. It does end each registration that waits, also when the settings are the same as before.
+- A person registers with a method that the server just verified. The method must be free: no Account has it, also not as a link, and no invitation holds it. The access policy must also permit the method.
+- The records are compared with the start of the attempt, as in a sign-in. A change of the method, the registration or the access policy in that time needs a new start.
+- The new Account has this one method, no Individual and no right. Every refusal is the same.
+- The server operations and the confirmation of the person come with task 4.3. They need the shared instance of task 4.1.
+
 ### AUTH-1. Separate the connection and the user
 
 Preserve the existing Host and Origin checks and the two-part browser session. A shared client must never read the host's private server file. A bare visit returns 403 with instructions to use the installed launcher. A launch link or access code can establish a connection but cannot prove the endpoint to a shared user or identify that user. Require verified launch before collecting secrets, presenting device instructions or permitting enrollment.

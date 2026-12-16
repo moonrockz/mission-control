@@ -36,6 +36,7 @@ async fn shared_by_two(case : Case) -> SetupEnvelope {
         { account: file.instance.owner, right: ManageInvitations, },
         { account: lee_account.to_string(), right: ManageRegistration, },
       ],
+      registration: { revision: 3UL, password: true, github: ["30"], },
       accounts: [
         ..file.instance.accounts,
         { id: lee_account.to_string(), individual: Some(lee), },
@@ -285,7 +286,7 @@ async test "a user of a shared instance sees no profile of the host" {
 }
 
 ///|
-async test "the stored rights of each administrator stay with their Account" {
+async test "the stored rights and the registration of an instance stay the same" {
   with_case(async fn(case) {
     let file = shared_by_two(case)
     let state = file.parse().state()
@@ -293,6 +294,10 @@ async test "the stored rights of each administrator stay with their Account" {
       { account: sam_account, right: ManageInvitations, },
       { account: lee_account, right: ManageRegistration, },
     ])
+    assert_eq(state.instance.registration(), {
+      password: true,
+      github: [subject("30")],
+    })
     assert_eq(
       ToJson::to_json(InstanceFile::of(state.instance)),
       ToJson::to_json(file.instance),

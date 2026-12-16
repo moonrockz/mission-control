@@ -32,6 +32,8 @@ pub(all) struct InstanceRecords {
   methods : ReadOnlyArray[KeyRecord]
   invitations : ReadOnlyArray[Invitation]
   grants : ReadOnlyArray[AdminGrant]
+  registration : Registration
+  registration_revision : RegistrationRevision
 }
 
 ///|
@@ -46,7 +48,8 @@ pub(all) enum RecordsRule {
   WrongPosition
   /// Two Accounts or offers claim one method or one Individual.
   ClaimedTwice
-  /// A personal instance has a second Account, an invitation or a grant.
+  /// A personal instance has a second Account, an invitation, a grant or an
+  /// open registration.
   NotPersonal
   /// An Account has no permitted way in.
   NoWayIn
@@ -79,6 +82,8 @@ pub fn Instance::records(self : Instance) -> InstanceRecords {
       for i in self.invitations.values() => i
     ],
     grants: self.grants,
+    registration: self.registration,
+    registration_revision: self.registration_revision,
   }
 }
 
@@ -103,7 +108,9 @@ pub fn Instance::restore(
     accounts[a.id] = a.individual
   }
   guard accounts.contains(records.owner) else { raise broken(MissingAccount) }
-  guard records.policy.value > 0UL else { raise broken(WrongPosition) }
+  guard records.policy.value > 0UL && records.registration_revision.value > 0UL else {
+    raise broken(WrongPosition)
+  }
   let methods : Map[MethodKey, MethodRecord] = Map([])
   for m in records.methods {
     guard !methods.contains(m.key) else { raise broken(RepeatedRecord) }
@@ -154,11 +161,17 @@ pub fn Instance::restore(
       raise broken(RepeatedRecord)
     }
   }
+  for i, subject in records.registration.github {
+    guard !records.registration.github.iter().take(i).any(o => o == subject) else {
+      raise broken(RepeatedRecord)
+    }
+  }
   guard records.access is Shared(_) ||
     (
       accounts.length() == 1 &&
       invitations.is_empty() &&
-      records.grants.is_empty()
+      records.grants.is_empty() &&
+      records.registration == Registration::closed()
     ) else {
     raise broken(NotPersonal)
   }
@@ -171,6 +184,8 @@ pub fn Instance::restore(
     methods,
     invitations,
     grants: records.grants,
+    registration: records.registration,
+    registration_revision: records.registration_revision,
   }
   guard accounts.keys().all(id => instance.has_way_in(id)) else {
     raise broken(NoWayIn)

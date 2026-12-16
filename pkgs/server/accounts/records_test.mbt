@@ -54,6 +54,7 @@ test "records that no change can give do not restore an instance" {
 
   let sam_account = good.accounts[0]
   let lee_account = good.accounts[1]
+  let seven = @app.GitHubUserId("7")
   @expect.expect_all(s => {
     s.expect(rule(good)).to_equal(None)
     for
@@ -150,6 +151,32 @@ test "records that no change can give do not restore an instance" {
             { ..good, grants: [good.grants[0], good.grants[0]], },
             RepeatedRecord,
           ),
+          (
+            {
+              ..good,
+              registration_revision: @accounts.RegistrationRevision(0UL),
+            },
+            WrongPosition,
+          ),
+          (
+            {
+              ..good,
+              registration: { password: false, github: [seven, seven], },
+            },
+            RepeatedRecord,
+          ),
+          (
+            {
+              ..good,
+              access: PersonalLaunch,
+              accounts: [sam_account],
+              methods: [good.methods[0]],
+              invitations: [],
+              grants: [],
+              registration: { password: true, github: [], },
+            },
+            NotPersonal,
+          ),
         ] : Array[(@accounts.InstanceRecords, @accounts.RecordsRule)]) {
       s.expect(rule(records)).to_equal(Some(broken))
     }
@@ -242,8 +269,8 @@ test "only an administrator with the right can issue an invitation" {
   })
   @expect.expect_all(s => {
     s.expect(issue(instance, sam)).to_equal(None)
-    s.expect(issue(instance, lee)).to_equal(Some(OfferNotPermitted))
+    s.expect(issue(instance, lee)).to_equal(Some(RightMissing))
     s.expect(issue(moved, lee)).to_equal(None)
-    s.expect(issue(moved, sam)).to_equal(Some(OfferNotPermitted))
+    s.expect(issue(moved, sam)).to_equal(Some(RightMissing))
   })
 }

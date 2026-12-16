@@ -62,6 +62,7 @@ priv struct InstanceFile {
   methods : Array[MethodFile]
   invitations : Array[InvitationFile]
   grants : Array[GrantFile]
+  registration : RegistrationFile
 }
 
 ///|
@@ -259,6 +260,15 @@ priv struct GrantFile {
 }
 
 ///|
+/// Who can create an Account without an invitation. `github` has stable IDs.
+#derive(ToJson, FromJson)
+priv struct RegistrationFile {
+  revision : UInt64
+  password : Bool
+  github : Array[String]
+}
+
+///|
 /// The records that all users of the instance share.
 #derive(ToJson, FromJson)
 priv struct DirectoryFile {
@@ -403,6 +413,13 @@ fn InstanceFile::of(instance : @accounts.Instance) -> InstanceFile {
         }
       }
     ],
+    registration: {
+      revision: records.registration_revision.to_uint64(),
+      password: records.registration.password,
+      github: [
+        for subject in records.registration.github => subject.to_string()
+      ],
+    },
     grants: [
       for g in records.grants => {
         {
@@ -474,6 +491,10 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
       },
     })
   }
+  let github : Array[@app.GitHubUserId] = []
+  for subject in self.registration.github {
+    github.push(@app.GitHubUserId(subject))
+  }
   @accounts.Instance::restore({
     id: @accounts.InstanceId(self.id),
     owner: @app.AccountId(self.owner),
@@ -486,6 +507,13 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
     accounts: ReadOnlyArray::from_array(accounts),
     methods: ReadOnlyArray::from_array(methods),
     grants: ReadOnlyArray::from_array(grants),
+    registration: {
+      password: self.registration.password,
+      github: ReadOnlyArray::from_array(github),
+    },
+    registration_revision: @accounts.RegistrationRevision(
+      self.registration.revision,
+    ),
     invitations: ReadOnlyArray::from_array(invitations),
   })
 }
