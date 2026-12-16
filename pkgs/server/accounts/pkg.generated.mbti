@@ -7,6 +7,9 @@ import {
 }
 
 // Values
+pub let session_idle_limit : Int64
+
+pub let session_total_limit : Int64
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -262,17 +265,31 @@ pub(all) enum RecordsRule {
 type ServerRunId
 pub fn ServerRunId::ServerRunId(String) -> Self raise IdentifierError
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SessionUse {
+  Person
+  Background
+}
+
 type SignInAttempt
 pub impl @debug.Debug for SignInAttempt
 
 #derive(Eq, @debug.Debug)
 type UserSession
+pub fn UserSession::client(Self) -> ClientId
 pub fn UserSession::id(Self) -> UserSessionId
 
 #derive(Eq, Hash)
 type UserSessionId
 pub fn UserSessionId::UserSessionId(String) -> Self raise IdentifierError
 pub impl @debug.Debug for UserSessionId
+
+type UserSessions
+pub fn UserSessions::UserSessions() -> Self
+pub fn UserSessions::caller(Self, Instance, UserSessionId, client~ : ClientId, server~ : ServerRunId, by~ : SessionUse, now~ : @app.UnixMillis) -> (Self, @app.AccountId) raise SessionError
+pub fn UserSessions::open(Self, UserSession, now~ : @app.UnixMillis) -> Self
+pub fn UserSessions::settle(Self, Instance, now~ : @app.UnixMillis) -> (Self, ReadOnlyArray[ClientId])
+pub fn UserSessions::sign_out(Self, ClientId) -> Self
 
 // Type aliases
 

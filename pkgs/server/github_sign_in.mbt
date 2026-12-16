@@ -3,8 +3,8 @@
 // and no function here takes a token, so a credential of a link, a saved
 // credential and the login of the GitHub CLI have no way in.
 //
-// No client can call these operations yet. Task 3.1 gives a session to the
-// client, and the commands and the pages of group 5 use them.
+// No client can call these operations yet. The commands and the pages of group
+// 5 use them.
 
 ///|
 /// The one text for a subject that is not known, not linked, linked only, or
@@ -317,7 +317,6 @@ async fn App::confirm_github_sign_in(
   self : App,
   client : @accounts.ClientId,
   handle : String,
-  server~ : @accounts.ServerRunId,
 ) -> @accounts.UserSession {
   let gate = self.github_sign_ins
   let attempt = gate.held(client, handle)
@@ -334,9 +333,12 @@ async fn App::confirm_github_sign_in(
   guard stored.owner is Recorded({ instance, .. }) else {
     raise Refusal(GITHUB_REFUSED)
   }
-  instance.sign_in(started, GitHub(subject), id, server~) catch {
+  let server = self.server_run()
+  let session = instance.sign_in(started, GitHub(subject), id, server~) catch {
     SignInRefused => raise Refusal(GITHUB_REFUSED)
   }
+  self.admit(session)
+  session
 }
 
 ///|

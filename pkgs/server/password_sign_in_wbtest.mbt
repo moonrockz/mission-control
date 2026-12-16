@@ -10,8 +10,22 @@ fn view(letter : String) -> @accounts.ClientId raise {
 }
 
 ///|
-fn this_run() -> @accounts.ServerRunId raise {
-  @accounts.ServerRunId("f".repeat(64))
+/// The Account that the client of a session acts for, or `None` when the
+/// session gives no access.
+async fn App::account_of(
+  self : App,
+  session : @accounts.UserSession,
+  by~ : @accounts.SessionUse = Background,
+) -> @app.AccountId? {
+  try self.session_account(session.client(), session.id(), by~) catch {
+    Refusal(text) => {
+      assert_eq(text, SIGNED_OUT)
+      None
+    }
+    err => raise err
+  } noraise {
+    account => Some(account)
+  }
 }
 
 ///|
@@ -51,9 +65,7 @@ async fn App::sign_in_refusal(
   password : String,
   client~ : String = "1",
 ) -> String? {
-  try
-    self.sign_in_with_password(view(client), login, password, server=this_run())
-  catch {
+  try self.sign_in_with_password(view(client), login, password) catch {
     Refusal(text) => Some(text)
     err => raise err
   } noraise {
@@ -104,17 +116,9 @@ async test "the owner signs in offline with a password after a restart" {
     assert_eq(after.data, { ..before.data, persona: Some("engineer"), })
     assert_true(after.entries == before.entries)
     with_setup_app(case, async fn(app) {
-      let session = app.sign_in_with_password(
-        view("1"),
-        "SAM",
-        passphrase,
-        server=this_run(),
-      )
+      let session = app.sign_in_with_password(view("1"), "SAM", passphrase)
       let instance = app.recorded()
-      assert_eq(
-        Some(instance.caller(session, client=view("1"), server=this_run())),
-        before.account_id(),
-      )
+      assert_eq(app.account_of(session), before.account_id())
       // A password does not change what the trusted launch can do.
       assert_true(instance.access() is PersonalLaunch)
     })
@@ -186,44 +190,19 @@ async test "each wrong sign-in has the same reply after the same work" {
 async test "a new or removed password ends the sessions of the earlier one" {
   with_case(async fn(case) {
     with_setup_app(case, async fn(app) {
-      fn lives(
-        instance : @accounts.Instance,
-        session : @accounts.UserSession,
-      ) -> Bool {
-        (Some(instance.caller(session, client=view("1"), server=this_run())) catch {
-          _ => None
-        })
-        is Some(_)
-      }
-
       let sam = @accounts.LocalLogin("sam")
       assert_eq(app.password_refusal("sam", passphrase), None)
       assert_eq(app.password_refusal("sam-work", passphrase), None)
-      let first = app.sign_in_with_password(
-        view("1"),
-        "sam",
-        passphrase,
-        server=this_run(),
-      )
-      let work = app.sign_in_with_password(
-        view("1"),
-        "sam-work",
-        passphrase,
-        server=this_run(),
-      )
+      let first = app.sign_in_with_password(view("1"), "sam", passphrase)
+      let work = app.sign_in_with_password(view("2"), "sam-work", passphrase)
       assert_eq(app.password_refusal("sam", other_passphrase), None)
-      assert_false(lives(app.recorded(), first))
-      assert_true(lives(app.recorded(), work))
+      assert_false(app.session_lives(first))
+      assert_true(app.session_lives(work))
       assert_eq(app.sign_in_refusal("sam", passphrase), Some(SIGN_IN_REFUSED))
-      let second = app.sign_in_with_password(
-        view("1"),
-        "sam",
-        other_passphrase,
-        server=this_run(),
-      )
+      let second = app.sign_in_with_password(view("1"), "sam", other_passphrase)
       app.remove_password(sam)
-      assert_false(lives(app.recorded(), second))
-      assert_true(lives(app.recorded(), work))
+      assert_false(app.session_lives(second))
+      assert_true(app.session_lives(work))
       assert_eq(
         app.sign_in_refusal("sam", other_passphrase),
         Some(SIGN_IN_REFUSED),

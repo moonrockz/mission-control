@@ -80,6 +80,8 @@ priv struct App {
   passwords : PasswordGate
   /// The GitHub approvals for sign-in that wait.
   github_sign_ins : GitHubSignIns
+  /// The signed-in users of this run.
+  sessions : SessionGate
   replace_setup : async (String, String) -> Unit nocancel
   /// One request at a time builds resource views, for all the workspaces of
   /// the server, because the builds share one processor thread. See
@@ -290,6 +292,7 @@ fn App::App(
     github_vault,
     passwords: PasswordGate(),
     github_sign_ins: GitHubSignIns(),
+    sessions: SessionGate(),
     replace_setup,
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),

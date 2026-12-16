@@ -43,7 +43,7 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 - A sign-in attempt keeps the records from its start. The server learns the GitHub subject only after approval, so it then compares the generation of that subject at both moments.
 - A local login has 1 to 64 ASCII letters, digits, `.`, `_` or `-`, starts with a letter or a digit and ignores case. Other alphabets are refused because some letters look the same. An email address is not a login, because nothing here verifies one.
 - Every refused acceptance gives one error. An unverified person cannot learn which term was wrong.
-- The browser session that admits a view keeps its name. The record of a signed-in user is a user session. Its time limits come with task 3.1, and registration without an invitation comes with task 4.3.
+- The browser session that admits a view keeps its name. The record of a signed-in user is a user session. [User sessions](#user-sessions) gives its time limits. Registration without an invitation comes with task 4.3.
 
 #### Stored envelope
 
@@ -71,7 +71,7 @@ Version 4 of `setup.json` has three parts. `instance` holds the account records.
 - An unknown login does the same work as a known one, and its attempts count in the same way. A wrong login, a wrong password and a disabled method give one text.
 - The hash function runs without a pause on the one thread of the server, so two checks never run together. A new password counts as an attempt, because it is the same work.
 - The verifier is in the profile of its Account in `setup.json`, and the login is a method of that Account. The parser refuses a file that has one without the other. One replacement saves both, so an interrupted change keeps the earlier password.
-- The server operations set, remove and check a password. No client can call them yet. Task 3.1 binds the session that they give, and tasks 5.1 and 5.2 add the commands and the pages.
+- The server operations set, remove and check a password. No client can call them yet. Tasks 5.1 and 5.2 add the commands and the pages.
 - The CLI reads a password only from a native interactive terminal that hides it. It accepts spaces and each alphabet. It never falls back to a pipe, an argument or an ordinary line, and it refuses a long input instead of cutting it. A signal that ends the program first shows the typing again.
 
 ### MOD-1. Establish ownership before admitting users
@@ -160,6 +160,17 @@ Check the session and current authority before accepting work and before a delay
 Build the initial Moon-Lander policy from private, versioned grants written during setup and enrollment. Map the owner to invitation and registration management. Scope member grants to self-service on the exact Account. For wave 2 new members start without project grants. Adding project grants through administration is deferred. Require an independent current grant for every project operation. Test the production policy with both a permitted read of one's own Account and a denied read of a peer's Account.
 
 Keep the Activity tab, diagnostic snapshots, process lists, diagnostic pushes, stop and peer link issuance out of shared sessions, including the first administrator's. A personal operator needs current permission on the selected target. Never mint a shared entry through Activity. Shared clients use the dedicated launcher even on the operator's computer.
+
+#### User sessions
+
+`pkgs/server/accounts` holds the rules of the sessions, and `pkgs/server/user_sessions.mbt` adds the clock and the latest records. The sessions are in memory only.
+
+- A client has at most one user session. A new sign-in ends the earlier one, also when it is the same user, and cancels the approval that the client still waits for. A failed sign-in changes nothing.
+- A request names its client and its session. Delayed work keeps the session in which it started, so the work of one user cannot continue as the next user of the same client.
+- An explicit sign-in ends after 30 minutes without an action of the person, and after 12 hours in each case. A poll, a push and delayed work use a session but never renew it. The trusted local launch has no time limit, because it gave no proof that can become old.
+- A clock that moves back by more than one minute ends the explicit sign-ins, because their age is then not known. Smaller corrections of the clock change nothing.
+- Each saved change of the setup file compares all sessions with the new records. A session that no longer agrees ends at once, and its client loses the approval that it waits for. Each use of a session makes the same comparison with the file.
+- No client can use these operations yet. The client identifiers, the new cookie and view key after a proof, and the limit of clients for one computer user wait for the verified launch of task 2.1.
 
 #### Access decision
 

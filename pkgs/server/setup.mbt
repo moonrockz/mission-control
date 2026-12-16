@@ -835,4 +835,5 @@ async fn App::write_stored_setup(
   (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
     _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
   }
+  self.settle_sessions(state.instance)
 }

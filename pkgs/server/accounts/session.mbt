@@ -3,7 +3,7 @@
 // it identifies a view, and it does not identify a user.
 //
 // The records here say whether a session still agrees with the instance. They
-// have no clock. The session store adds the idle and absolute limits.
+// have no clock. `user_sessions.mbt` adds the idle and absolute limits.
 
 ///|
 /// Raised when a verified method cannot sign in. All causes are equal, so that
@@ -57,6 +57,12 @@ struct UserSession {
 /// The reference that the server uses to find and end the session.
 pub fn UserSession::id(self : UserSession) -> UserSessionId {
   self.id
+}
+
+///|
+/// The client that the user signed in on.
+pub fn UserSession::client(self : UserSession) -> ClientId {
+  self.client
 }
 
 ///|

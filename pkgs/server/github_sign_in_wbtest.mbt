@@ -91,7 +91,7 @@ async fn App::sign_in_with_github(
   client~ : String = "1",
 ) -> @accounts.UserSession {
   let handle = self.approve_sign_in(github, client~)
-  self.confirm_github_sign_in(view(client), handle, server=this_run())
+  self.confirm_github_sign_in(view(client), handle)
 }
 
 ///|
@@ -114,13 +114,7 @@ async fn App::session_lives(
   self : App,
   session : @accounts.UserSession,
 ) -> Bool {
-  try
-    self.recorded().caller(session, client=view("1"), server=this_run())
-  catch {
-    _ => false
-  } noraise {
-    _ => true
-  }
+  self.account_of(session) is Some(_)
 }
 
 ///|
@@ -147,10 +141,7 @@ async test "only the migrated link that the owner enabled can sign in" {
     app.enable_github(github, "7")
     assert_false(@fs.read_file(path).text().contains("synthetic"))
     let session = app.sign_in_with_github(github)
-    assert_eq(
-      app.recorded().caller(session, client=view("1"), server=this_run()),
-      sam_account,
-    )
+    assert_eq(app.account_of(session), Some(sam_account))
     // A linked user, an unlinked user and an unknown user get one reply.
     let saved = @fs.read_file(path).text()
     for id in ["9", "8", "10"] {
@@ -190,9 +181,7 @@ async test "a GitHub user who changes after the approval gets no session" {
     github.user.val = "7"
     let handle = app.approve_sign_in(github)
     github.user.val = "9"
-    let confirm = async fn() {
-      app.confirm_github_sign_in(view("1"), handle, server=this_run())
-    }
+    let confirm = async fn() { app.confirm_github_sign_in(view("1"), handle) }
     assert_eq(
       github_refusal(confirm),
       Some("The GitHub user changed. Start again."),
@@ -236,9 +225,7 @@ async test "a late reply of GitHub cannot finish an approval that ended" {
         }
         let reply = github_refusal(() => {
           if during_confirm {
-            ignore(
-              app.confirm_github_sign_in(view("1"), handle, server=this_run()),
-            )
+            ignore(app.confirm_github_sign_in(view("1"), handle))
           } else {
             ignore(app.github_approval(view("1"), handle))
           }
@@ -264,9 +251,7 @@ async test "a late reply of GitHub cannot finish an approval that ended" {
       let asked = github.asked.length()
       github.clock.val += wait
       assert_eq(
-        github_refusal(() => {
-          app.confirm_github_sign_in(view("1"), handle, server=this_run())
-        }),
+        github_refusal(() => app.confirm_github_sign_in(view("1"), handle)),
         Some(GITHUB_ENDED),
       )
       assert_eq(github.asked.length(), asked)
@@ -280,9 +265,7 @@ async test "an approval is for one client, one purpose and one use" {
     app.enable_github(github, "7")
     let handle = app.approve_sign_in(github)
     let sign_in = async fn(client : String, handle : String) {
-      github_refusal(() => {
-        app.confirm_github_sign_in(view(client), handle, server=this_run())
-      })
+      github_refusal(() => app.confirm_github_sign_in(view(client), handle))
     }
     // A different client, also one with an approval of its own.
     assert_eq(sign_in("2", handle), Some(GITHUB_ENDED))
@@ -333,9 +316,7 @@ async test "a link review and a sign-in do not accept each other" {
     let link = site.store_review(existing=true)
     for client in app.github_sign_ins.live.keys().to_array() + [view("1")] {
       assert_eq(
-        github_refusal(() => {
-          app.confirm_github_sign_in(client, link, server=this_run())
-        }),
+        github_refusal(() => app.confirm_github_sign_in(client, link)),
         Some(GITHUB_ENDED),
       )
     }
@@ -373,19 +354,20 @@ async test "a method that changes during a sign-in refuses the late approval" {
         [DisableSignIn, EnableSignIn],
         [Remove, Link, EnableSignIn],
       ] {
-      let session = app.sign_in_with_github(github)
+      // The sessions are on a different client, because the end of a session
+      // also cancels what its client waits for.
+      let session = app.sign_in_with_github(github, client="2")
       let handle = app.approve_sign_in(github)
       // The changes come while GitHub answers the confirmation.
       github.before.val = _ => change(changes)
       assert_eq(
-        github_refusal(() => {
-          app.confirm_github_sign_in(view("1"), handle, server=this_run())
-        }),
+        github_refusal(() => app.confirm_github_sign_in(view("1"), handle)),
         Some(GITHUB_REFUSED),
       )
       github.before.val = _ => ()
       assert_false(app.session_lives(session))
-      assert_true(app.session_lives(app.sign_in_with_github(github)))
+      let next = app.sign_in_with_github(github, client="2")
+      assert_true(app.session_lives(next))
     }
     let session = app.sign_in_with_github(github)
     app.disable_github_sign_in(sam_account, subject("7"))

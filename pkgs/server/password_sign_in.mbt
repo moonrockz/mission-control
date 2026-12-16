@@ -6,8 +6,8 @@
 // checks therefore never run together, and one check needs 19 MiB. The limit of
 // the instance, 60 attempts in a minute, also limits the total time.
 //
-// No client can call these operations yet. Task 3.1 gives a session to the
-// client, and the commands and the pages of group 5 use them.
+// No client can call these operations yet. The commands and the pages of group
+// 5 use them.
 
 ///|
 /// The one text for each wrong login, wrong password and disabled method.
@@ -215,7 +215,6 @@ async fn App::sign_in_with_password(
   client : @accounts.ClientId,
   login : String,
   password : String,
-  server~ : @accounts.ServerRunId,
 ) -> @accounts.UserSession raise Refusal {
   let hasher = self.passwords.ready()
   // No Account can have a login or a password of this form.
@@ -241,6 +240,7 @@ async fn App::sign_in_with_password(
   let id = @accounts.UserSessionId(id) catch {
     InvalidIdentifier(_) => raise Refusal("Cannot start a session.")
   }
+  let server = self.server_run()
   let session = instance.sign_in(
     instance.begin_sign_in(client),
     Password(login),
@@ -250,5 +250,6 @@ async fn App::sign_in_with_password(
     SignInRefused => raise Refusal(SIGN_IN_REFUSED)
   }
   self.passwords.limits = self.passwords.limits.succeed(login, client)
+  self.admit(session)
   session
 }
