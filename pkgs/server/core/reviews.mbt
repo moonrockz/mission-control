@@ -1010,6 +1010,7 @@ fn read_confined_reviews_fixture(
 /// authenticated `gh` login, and workspace-confined `reviews_fixture`.
 pub fn load_workspace_reviews_inputs(
   workspace_root : FolderPath,
+  offline~ : Bool = false,
 ) -> Inquiry[WorkspaceReviewsInputs] {
   read_workspace_layered_config_files(workspace_root).then(files => {
     let reviews_config = parse_workspace_reviews_config(files[:])
@@ -1022,7 +1023,8 @@ pub fn load_workspace_reviews_inputs(
     for p in policy_config.problems {
       problems.push(p)
     }
-    let query_gh = work_config.github_assignments &&
+    let query_gh = !offline &&
+      work_config.github_assignments &&
       reviews_config.has_configured_sources()
     query_gh_login_for_reviews(workspace_root, query_gh).then(auth_login => {
       match reviews_config.reviews_fixture {

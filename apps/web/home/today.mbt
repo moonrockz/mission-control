@@ -8,13 +8,21 @@ using @state {type Model, type Msg, type TodayFacts}
 ///|
 /// The Today view of Home in the main area.
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  if model.repository is Some(draft) {
+    return repository_setup(model, draft, emit)
+  }
   if model.setup.screen is Some(step) {
     return setup_checklist(model, emit, step)
   }
   let facts = model.today()
   let body : Array[@html.Html] = [
     header(model, emit),
-    config_records(model, emit),
+    repository_actions(model, emit),
+    if model.demo_project() is Some(_) {
+      @html.nothing
+    } else {
+      config_records(model, emit)
+    },
   ]
   match model.projects {
     None => body.push(status_line("Reading the projects…"))
@@ -45,7 +53,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         if model.automation.notice is Some(note) {
           body.push(status_line(note))
         }
-        for project in model.projects.unwrap_or([]) {
+        for project in model.activity_projects() {
           let scope = match model.discovery {
             Some(id) => Some(id)
             None => model.today_project
@@ -66,7 +74,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         body.push(counters(facts, emit))
         for waiting in [false, true] {
           let items : Array[@html.Html] = []
-          for project in model.projects.unwrap_or([]) {
+          for project in model.activity_projects() {
             let scope = match model.discovery {
               Some(id) => Some(id)
               None => model.today_project
@@ -206,12 +214,13 @@ fn activity_controls(
     )
   }
   let body : Array[@html.Html] = [@html.p(class="mc-today-meta", meta)]
-  if model.discovery is None {
+  if model.discovery is None && model.demo_project() is None {
     body.push(status_line("Tracked activity"))
-    for project in model.projects.unwrap_or([]) {
+    for project in model.activity_projects() {
       if model.today_project is Some(id) && project.id != id {
         continue
       }
+      body.push(project_action(model, project, emit))
       if project.backend == @app.BackendId::git() {
         if project.registration is Some({ count: 0, .. }) {
           body.push(
@@ -312,7 +321,10 @@ fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 
 ///|
 fn scope_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  let projects = model.projects.unwrap_or([])
+  if model.demo_project() is Some(project) {
+    return @html.span(class="mc-today-scope", project.title.to_string())
+  }
+  let projects = model.activity_projects()
   if model.discovery is Some(id) {
     let title = projects
       .iter()

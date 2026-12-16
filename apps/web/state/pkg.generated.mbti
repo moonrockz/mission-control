@@ -3117,6 +3117,8 @@ pub struct Model {
   roadmap : RoadmapState
   products_selection : ProductsSelection
   setup : Setup
+  repository : RepositoryDraft?
+  repository_epoch : Int32
   issues : IssueDesk
   claude : ClaudeSettings
   home_persona : HomePersona
@@ -3212,6 +3214,7 @@ pub fn Model::active_sources_load(Self) -> SourcesLoad
 pub fn Model::active_workspace_id(Self) -> @app.WorkspaceId?
 pub fn Model::active_workspace_ref(Self) -> @app.WorkspaceRef?
 pub fn Model::active_workspace_value(Self) -> @app.Workspace?
+pub fn Model::activity_projects(Self) -> ReadOnlyArray[@app.Project]
 pub fn Model::brand_emblem(Self) -> @ui.BrandEmblemKind
 pub fn Model::can_change_project_header(Self) -> Bool
 pub fn Model::can_delete(Self, @app.Project, @app.Workspace) -> Bool
@@ -3228,6 +3231,7 @@ pub fn Model::config_editor_text(Self, @app.ConfigFileScope) -> String
 pub fn Model::config_file_entry(Self, @app.ConfigFileScope) -> @app.ConfigFileEntry?
 pub fn Model::decision_epoch(Self, @app.WorkspaceId) -> Int32
 pub fn Model::decision_load(Self, @app.WorkspaceId) -> DecisionLoad?
+pub fn Model::demo_project(Self) -> @app.Project?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
 pub fn Model::document_destinations(Self) -> DocumentDestinations
@@ -3235,6 +3239,7 @@ pub fn Model::document_reading(Self, doc_key~ : String, doc_title~ : String, lin
 pub fn Model::document_text_load(Self, CommentDocKey) -> DocumentTextLoad?
 pub fn Model::editable_rule_pack_options(Self) -> ReadOnlyArray[EditableRulePackOption]
 pub fn Model::equal(Self, Self) -> Bool
+pub fn Model::feedback_projects(Self) -> ReadOnlyArray[@app.Project]
 pub fn Model::focused_config_line(Self) -> FocusedConfigLine?
 pub fn Model::focused_source_line(Self) -> Int32?
 pub fn Model::governance(Self) -> GovernanceState
@@ -3348,6 +3353,7 @@ pub(all) enum Msg {
   Governance(GovernanceMsg)
   Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
+  RepositoryChanged(RepositoryEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
   DiscoverActivity(@app.ProjectId)
@@ -4671,6 +4677,46 @@ pub fn RecentEvent::not_equal(Self, Self) -> Bool
 pub fn RecentEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct RepositoryDraft {
+  target : @app.RepositoryTarget
+  options : @app.RepositoryOptions
+  inspection : @app.RepositorySetupReport?
+  phase : RepositoryPhase
+  // private fields
+}
+pub fn RepositoryDraft::has_target(Self) -> Bool
+pub fn RepositoryDraft::needs_inspection(Self) -> Bool
+pub fn RepositoryDraft::needs_workspace(Self, Model) -> Bool
+pub fn RepositoryDraft::switch_warning(Self, Model, @app.RepositorySetupReport) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepositoryEvent {
+  Begin(@app.RepositoryTarget, String)
+  EditTarget(String)
+  SelectProject(@app.RepositoryTarget)
+  DemoMode(Bool)
+  Product(Bool)
+  Knowledge(Bool)
+  Workflow(Bool)
+  Inspect
+  Preview
+  Back
+  Apply
+  Cancel
+  Reply(Int32, Result[@app.RepositorySetupReport, String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepositoryPhase {
+  Editing
+  Inspecting
+  Reviewing
+  Reviewed(@app.RepositorySetupReport)
+  Applying
+  Failed(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct RequirementClause {
   id : String
   change : ClauseChange
@@ -5315,6 +5361,7 @@ pub(all) enum ServerCall {
   GovernanceCall(Int32, GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  RepositorySetup(Int32, @app.RepositorySetupRequest)
   AssistSetup(Int32, @app.SetupAssistRequest)
   PlanIssue(Int32, @app.IssuePlanRequest)
   ClaudeSettingsCall(Int32, @app.ClaudePreferenceAction)

@@ -272,6 +272,7 @@ fn Model::workbench_step(
   self : Model,
   action : WorkbenchMsg,
 ) -> (Model, Array[Effect]) {
+  guard !self.feedback_isolated() else { return (self, []) }
   if action is DismissSaved {
     return (
       { ..self, improvements: { ..self.improvements, saved: false, }, },
@@ -292,7 +293,7 @@ fn Model::workbench_step(
   let effects : Array[Effect] = []
   guard self.connection is Connected else { return (self, []) }
   if action is Returned(input, answer) {
-    if !state.pending.contains(input) {
+    if !state.pending.contains(input) || !self.feedback_target(input.project) {
       return (self, [])
     }
     let received = state.receive(input, answer)
@@ -301,7 +302,10 @@ fn Model::workbench_step(
         {
           ..self,
           improvements: received.lookup_next(
-            lookup,
+            {
+              ..lookup,
+              remaining: lookup.remaining.filter(id => self.feedback_target(id)),
+            },
             input.project,
             self.agents.client_nonce,
             effects,
@@ -321,8 +325,8 @@ fn Model::workbench_step(
     state.report(project) is Some(report) &&
     report.feedback.iter().find_first(r => r.kind == IntentLink && r.id == id)
     is Some(row) &&
-    self.projects
-    .unwrap_or([])
+    self
+    .feedback_projects()
     .iter()
     .find_first(p => Some(p.id.to_string()) == row.get("scope"))
     is Some(target) &&
@@ -351,7 +355,7 @@ fn Model::workbench_step(
     )
   }
   if action is Related(project, subject) &&
-    self.find(project) is Some(_) &&
+    self.feedback_target(project) &&
     !state.busy() {
     let lookup = self.feedback_lookup(project, subject)
     let (next, fx) = self.workbench_step(Open(project, None))
@@ -361,7 +365,7 @@ fn Model::workbench_step(
     )
   }
   if action is OpenFeedback(project, id) &&
-    self.find(project) is Some(_) &&
+    self.feedback_target(project) &&
     !state.pending.iter().any(r => r.operation.writes()) {
     let idle = { ..self, improvements: { ..state, pending: [], }, }
     let (next, fx) = idle.workbench_step(Open(project, Some(id)))
@@ -372,7 +376,7 @@ fn Model::workbench_step(
   }
   // Home shows a project while it refreshes. Opening replaces that read.
   if action is Open(project, selected) &&
-    self.find(project) is Some(_) &&
+    self.feedback_target(project) &&
     state.related is None &&
     !state.pending.iter().any(r => r.operation.writes()) {
     let model = self.show_process(Improvements)
@@ -402,7 +406,7 @@ fn Model::workbench_step(
   }
   guard self.strip is Process &&
     state.project is Some(p) &&
-    self.find(p) is Some(_) else {
+    self.feedback_target(p) else {
     return (self, [])
   }
   if action is Start(id, op, inputs) &&
@@ -525,6 +529,27 @@ fn Model::sync_workbench(
   before : Model,
   msg : Msg,
 ) -> (Model, Array[Effect]) {
+  if self.feedback_isolated() {
+    // Drop all private reports and pending correlations before a late reply
+    // can advance a lookup. Keep serials monotonic across demo entry and exit.
+    let isolated = {
+      ..self,
+      feedback_return: None,
+      improvements: {
+        ..Workbench::initial(),
+        serial: self.improvements.serial,
+      },
+      process_view: if self.process_view is Improvements {
+        Workflow
+      } else {
+        self.process_view
+      },
+    }
+    if isolated.dialog is FeedbackDialog(_) {
+      return isolated.close_dialog()
+    }
+    return (isolated, [])
+  }
   if msg is Improvements(Open(_, _) | OpenFeedback(_, _) | Related(_, _)) {
     if self.strip is Process &&
       self.process_view is Improvements &&
@@ -569,9 +594,9 @@ fn Model::sync_workbench(
   if changed || !(self.connection is Connected) {
     let (reports, pending) = if same_home {
       (
-        state.reports.filter(r => self.find(r.project) is Some(_)),
+        state.reports.filter(r => self.feedback_target(r.project)),
         state.pending.filter(r => {
-          r.operation == Overview && self.find(r.project) is Some(_)
+          r.operation == Overview && self.feedback_target(r.project)
         }),
       )
     } else {
@@ -595,13 +620,13 @@ fn Model::sync_workbench(
     state = { ..state, reports: [], pending: [], related: None, notice: None, }
     if self.strip is Process &&
       state.project is Some(p) &&
-      self.find(p) is Some(_) {
+      self.feedback_target(p) {
       state = state.issue(self.agents.client_nonce, p, Overview, [], effects)
     }
   }
   if self.connection is Connected && self.strip is (Home | Delivery) {
     let refresh_home = !same_home || msg is HomeRefreshDue
-    for project in self.projects.unwrap_or([]) {
+    for project in self.feedback_projects() {
       if self.strip is Delivery && Some(project.id) != self.open_id() {
         continue
       }
@@ -641,8 +666,8 @@ fn Model::sync_workbench(
         self.client_nonce == before.client_nonce &&
         self.feedback_return is Some(link) &&
         self.open_id() == Some(link.target) &&
-        self.find(link.source) is Some(_) &&
-        self.find(link.target) is Some(_) {
+        self.feedback_target(link.source) &&
+        self.feedback_target(link.target) {
         self.feedback_return
       } else {
         None

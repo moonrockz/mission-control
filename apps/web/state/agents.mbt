@@ -2368,11 +2368,16 @@ fn Model::ensure_agent_catalog(
     return (self, [])
   }
   let gen = a.generation + 1
-  let effects : Array[Effect] = [
-    Call(ListAgentProviders(gen, { workspace_id, })),
-    Call(ListAgentActions(gen, { workspace_id, })),
-    Call(ListAgentSessions(gen, { workspace_id, })),
-  ]
+  let live = self.demo_project() is None
+  let effects : Array[Effect] = if live {
+    [
+      Call(ListAgentProviders(gen, { workspace_id, })),
+      Call(ListAgentActions(gen, { workspace_id, })),
+      Call(ListAgentSessions(gen, { workspace_id, })),
+    ]
+  } else {
+    [Call(ListAgentSessions(gen, { workspace_id, }))]
+  }
   if !a.archive_cache.iter().any(pair => pair.0 == ws) {
     effects.push(LoadAgentArchive(ws, gen))
   }
@@ -2382,7 +2387,7 @@ fn Model::ensure_agent_catalog(
       agents: {
         ..a,
         generation: gen,
-        providers_loading: true,
+        providers_loading: live,
         providers_error: None,
         sessions_loading: true,
         sessions_error: None,

@@ -511,6 +511,8 @@ pub impl @json.FromJson for FolderState with fn from_json(json, path) {
 /// `name`, `parent` and `path` are display strings supplied by the server.
 #derive(Eq, Debug, ToJson)
 pub(all) struct Project {
+  /// A local sample project. The server verifies ownership separately.
+  demo : Bool
   registration : RegistrationSummary?
   id : ProjectId
   /// The name of the folder or repository.
@@ -535,6 +537,7 @@ pub(all) struct Project {
 ///|
 pub impl @json.FromJson for Project with fn from_json(json, path) {
   {
+    demo: optional_field(json, path, "demo").unwrap_or(false),
     registration: optional_field(json, path, "registration"),
     id: required_field(json, path, "id"),
     name: required_field(json, path, "name"),

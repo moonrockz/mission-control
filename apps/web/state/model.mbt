@@ -701,6 +701,8 @@ pub struct Model {
   products_selection : ProductsSelection
   /// Active Today role perspective on Home (default `Engineer`).
   setup : Setup
+  repository : RepositoryDraft?
+  repository_epoch : Int32
   issues : IssueDesk
   claude : ClaudeSettings
   home_persona : HomePersona
@@ -989,6 +991,8 @@ pub fn Model::Model(
     roadmap: RoadmapState::initial(),
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
+    repository: None,
+    repository_epoch: 0,
     home_persona: Engineer,
     home_view: Today,
     issues: IssueDesk::initial(),
@@ -1903,6 +1907,7 @@ pub(all) enum Msg {
   Governance(GovernanceMsg)
   Improvements(WorkbenchMsg)
   SetupChanged(SetupEvent)
+  RepositoryChanged(RepositoryEvent)
   ScopedReply(Int32, Msg)
   ActivityReply(Int32, Msg)
   DiscoverActivity(@app.ProjectId)
@@ -2753,6 +2758,7 @@ pub(all) enum ServerCall {
   GovernanceCall(Int32, GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  RepositorySetup(Int32, @app.RepositorySetupRequest)
   AssistSetup(Int32, @app.SetupAssistRequest)
   PlanIssue(Int32, @app.IssuePlanRequest)
   ClaudeSettingsCall(Int32, @app.ClaudePreferenceAction)
@@ -4186,7 +4192,19 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
-    SelectStripItem(Process) => (self.show_process(Automation), [])
+    SelectStripItem(Knowledge) if self.demo_project() is Some(_) =>
+      self.do_action(SetKnowledgeView(KnowledgeBase))
+    SelectStripItem(Process) =>
+      (
+        self.show_process(
+          if self.demo_project() is Some(_) {
+            Workflow
+          } else {
+            Automation
+          },
+        ),
+        [],
+      )
     SelectStripItem(item) =>
       match item.perspective(self.delivery_view) {
         // With an open project, the item opens its perspective.
@@ -5730,6 +5748,25 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  // Repository review is read-only. Entering it from a perspective must
+  // not trigger the usual Home reads, which can reconcile registrations.
+  if msg is RepositoryChanged(Cancel) ||
+    (msg is RepositoryChanged(_) && next.repository is Some(_)) {
+    return (next, ReadOnlyArray::from_array(effects))
+  }
+  // Keep the review in place until the server reports completion or recovery.
+  if model.repository is Some({ phase: Applying, .. }) &&
+    !(msg is RepositoryChanged(Reply(_, _))) &&
+    next.connection is Connected &&
+    (
+      next.strip != model.strip ||
+      next.home_view != model.home_view ||
+      next.open_place != model.open_place ||
+      next.settings != model.settings
+    ) {
+    return (model, [])
+  }
+  let next = next.reconcile_repository(model)
   let (next, effects) = next.sync_issue_plan(model, msg, effects)
   let next = if model.settings is Closed &&
     next.settings is Open(_) &&
@@ -5987,6 +6024,7 @@ fn step_alone(
     Governance(gmsg) => step_governance(model, gmsg)
     Improvements(action) => model.workbench_step(action)
     SetupChanged(event) => model.setup_event(event)
+    RepositoryChanged(event) => model.repository_step(event)
     ScopedReply(_, _)
     | ActivityReply(_, _)
     | ProcessesRead(_, _)
@@ -8121,7 +8159,9 @@ fn step_alone(
         )
       }
     TodayProjectChosen(scope) => {
-      guard model.discovery is None && !model.home_scope_locked() else {
+      guard model.discovery is None &&
+        !model.home_scope_locked() &&
+        model.demo_project() is None else {
         (model, [])
       }
       if scope is Some(id) && model.find(id) is None {

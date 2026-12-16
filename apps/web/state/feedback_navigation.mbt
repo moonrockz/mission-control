@@ -56,6 +56,33 @@ pub struct FeedbackLookup {
 }
 
 ///|
+/// A newly opened repository can arrive before the list that identifies it
+/// as a demo. Do not start or continue journal reads during that interval.
+fn Model::feedback_isolated(self : Model) -> Bool {
+  self.demo_project() is Some(_) ||
+  (
+    self.open_id() is Some(id) &&
+    self.today_project == Some(id) &&
+    self.find(id) is None
+  )
+}
+
+///|
+/// Only ordinary projects have feedback journals.
+pub fn Model::feedback_projects(self : Model) -> ReadOnlyArray[@app.Project] {
+  if self.feedback_isolated() {
+    []
+  } else {
+    self.activity_projects()
+  }
+}
+
+///|
+fn Model::feedback_target(self : Model, id : @app.ProjectId) -> Bool {
+  self.find(id) is Some({ demo: false, .. })
+}
+
+///|
 fn Model::feedback_lookup(
   self : Model,
   scope : @app.ProjectId,
@@ -74,8 +101,8 @@ fn Model::feedback_lookup(
     scope,
     target,
     item,
-    remaining: self.projects
-    .unwrap_or([])
+    remaining: self
+    .feedback_projects()
     .filter(p => p.id != scope)
     .map(p => p.id),
   }

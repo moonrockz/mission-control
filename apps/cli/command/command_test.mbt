@@ -308,6 +308,7 @@ impl @command.Launcher for WorkflowProbeLauncher with fn call(
         caption: None,
         name: "w",
         registration: None,
+        demo: false,
         parent: None,
         backend: @app.BackendId::folder(),
         path: "/w",

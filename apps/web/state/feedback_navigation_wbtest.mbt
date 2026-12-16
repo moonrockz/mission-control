@@ -508,3 +508,137 @@ test "refresh drops a decision, release or combination that lost eligibility" {
     s.expect(draft.after_report(moved).verb).to_equal(Accept)
   })
 }
+
+///|
+test "a demo never searches peer journals, including after a refused or late lookup" {
+  let ordinary = registered_project(1, "/work/project")
+  let peer = registered_project(2, "/work/peer")
+  let demo = { ..registered_project(3, "/demos/calendar"), demo: true, }
+  let active = {
+    ..connected_view().model,
+    projects: Some([ordinary, demo, peer]),
+    open_place: ProjectRoute(ordinary.id),
+    strip: Intent,
+  }
+  let subject = "intent:add-calendar-reminder"
+  let calls = (effects : ReadOnlyArray[Effect]) => {
+    effects.iter().filter(e => e is Call(ImprovementCall(_))).count()
+  }
+  let (_, ignored) = step(active, Improvements(Related(demo.id, subject)))
+  let (lookup, _) = step(active, Improvements(Related(ordinary.id, subject)))
+  let prior = lookup.improvements.pending[0]
+  let (searched, _) = step(
+    lookup,
+    Improvements(Returned(prior, Err("Refused"))),
+  )
+  @expect.expect_all(s => {
+    s.expect(calls(ignored)).to_equal(0)
+    s
+    .expect(lookup.improvements.related.map(r => r.remaining))
+    .to_equal(Some([peer.id]))
+    s
+    .expect(searched.improvements.pending.map(r => r.project))
+    .to_equal([peer.id])
+  })
+  // Simulate a pending request from an earlier client state. Even its
+  // failure must not advance to the next private journal.
+  guard @app.improvement_request(demo.id, "workbench/test/1", Overview, [])
+    is Some(refused) else {
+    fail("expected a valid overview")
+  }
+  let historical = {
+    ..lookup.improvements,
+    project: Some(demo.id),
+    pending: [refused],
+    related: Some({
+      scope: demo.id,
+      target: subject,
+      item: None,
+      remaining: [peer.id],
+    }),
+  }
+  for (pending, reply) in [(historical, refused), (lookup.improvements, prior)] {
+    let isolated = {
+      ..lookup,
+      open_place: ProjectRoute(demo.id),
+      improvements: pending,
+      feedback_return: Some({
+        source: ordinary.id,
+        target: demo.id,
+        key: subject,
+        outcome: "private",
+      }),
+    }
+    for
+      action in [
+        WorkbenchMsg::Returned(reply, Err("Refused")),
+        Related(demo.id, subject),
+        Related(ordinary.id, subject),
+        Open(peer.id, None),
+        OpenFeedback(peer.id, "private"),
+        Reload,
+        Send,
+      ] {
+      let (next, effects) = step(isolated, Improvements(action))
+      @expect.expect_all(s => {
+        s.expect(calls(effects)).to_equal(0)
+        s.expect(next.feedback_projects().is_empty()).to_equal(true)
+        s.expect(Action::CaptureFeedback.enabled(next)).to_equal(false)
+        s
+        .expect(next.improvements)
+        .to_equal({ ..Workbench::initial(), serial: pending.serial, })
+        s.expect(next.feedback_return).to_equal(None)
+        s.expect(next.process_view).to_equal(Workflow)
+      })
+    }
+  }
+  let (switched, effects) = step(lookup, HashChanged(ProjectRoute(demo.id)))
+  let (late, more) = step(switched, Improvements(Returned(prior, Err("late"))))
+  @expect.expect_all(s => {
+    s.expect(switched.open_id()).to_equal(Some(demo.id))
+    s.expect(calls(effects) + calls(more)).to_equal(0)
+    s.expect(late.improvements.project).to_equal(None)
+    s.expect(late.improvements.pending.is_empty()).to_equal(true)
+  })
+}
+
+///|
+test "demo setup refuses to discard unsent feedback" {
+  let initial = connected_view().model
+  let edited = {
+    ..initial,
+    open_place: ProjectRoute(id(1)),
+    strip: Home,
+    improvements: {
+      ..Workbench::initial(),
+      project: Some(id(1)),
+      verb: Feedback,
+      fields: [{ name: "text", value: "private draft", }],
+    },
+  }
+  let (start, _) = step(
+    edited,
+    RepositoryChanged(Begin(Demo("example"), "source")),
+  )
+  let (pending, _) = step(start, RepositoryChanged(Preview))
+  let report = sample_repository_report()
+  let (ready, _) = step(
+    pending,
+    RepositoryChanged(Reply(pending.repository_epoch, Ok(report))),
+  )
+  let (retained, effects) = step(ready, RepositoryChanged(Apply))
+  let (cancelled, _) = step(retained, RepositoryChanged(Cancel))
+  @expect.expect_all(s => {
+    s
+    .expect(
+      retained.repository.bind(d => d.switch_warning(retained, report))
+      is Some(_),
+    )
+    .to_equal(true)
+    s
+    .expect(effects.iter().any(e => e is Call(RepositorySetup(_, _))))
+    .to_equal(false)
+    s.expect(cancelled.improvements.fields).to_equal(edited.improvements.fields)
+    s.expect(cancelled.open_id()).to_equal(Some(id(1)))
+  })
+}

@@ -2107,6 +2107,7 @@ async fn App::apply_agent_proposal(
   request : @app.ApplyAgentProposalRequest,
 ) -> @app.ApplyAgentProposalReply {
   let sid = request.session_id
+  require_live_session(sid)
   let tid = @agents_core.TurnId(request.turn_id) catch {
     _ => return NotFound(reason="Invalid turn_id '\{request.turn_id}'.")
   }

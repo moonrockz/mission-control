@@ -973,6 +973,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ["projects", "admin"],
   ),
   internal_spec(
+    repository_setup.name(),
+    "Review or confirm local repository setup.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  internal_spec(
     setup_assist.name(),
     "Inspect setup sources or request advice from a read-only provider.",
     AdminOrControl,

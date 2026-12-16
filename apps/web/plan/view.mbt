@@ -219,6 +219,7 @@ fn zen_card(
 
 ///|
 fn live_plan_card(
+  source : String,
   item : @app.WireIntentItem,
   eval : @app.WireItemEvaluation?,
   selected : Bool,
@@ -245,7 +246,7 @@ fn live_plan_card(
           )
         Unscored => @html.span(class="mc-pill-muted", "No score")
       }
-    None => @html.span(class="mc-pill-good", "Live")
+    None => @html.span(class="mc-pill-good", source)
   }
   let segments = item.packet.documents
     .iter()
@@ -548,6 +549,7 @@ fn mockup_intents_view(
 
 ///|
 fn live_intents_view(
+  source : String,
   items : ReadOnlyArray[@app.WireIntentItem],
   live_sdlc : @app.WorkspaceSdlc?,
   selected_id : String,
@@ -678,7 +680,7 @@ fn live_intents_view(
             )
           Unscored => @html.span(class="mc-pill-muted", "No score")
         }
-      None => @html.span(class="mc-pill-good", "Live")
+      None => @html.span(class="mc-pill-good", source)
     }
     (status_text, status_color, score_badge)
   }
@@ -1478,13 +1480,14 @@ fn live_current_specs_view(
 ///|
 /// Live Plan perspective board displaying real OpenSpec changes from the server.
 pub fn live_view(
-  _project : @app.Project,
+  project : @app.Project,
   _ws : @state.MockupWorkspace,
   intent : @app.WorkspaceIntent,
   model : @state.Model,
   view : @state.PlanView,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
+  let source = if project.demo { "Sample" } else { "Live" }
   let selected_item = model.selected_live_intent_item(intent)
   let selected_id = selected_item.map(i => i.id).unwrap_or("")
   let live_sdlc = model.active_live_sdlc()
@@ -1558,6 +1561,7 @@ pub fn live_view(
             style=["display:flex;flex-direction:column;gap:.5rem"],
             cards.map(item => {
               live_plan_card(
+                source,
                 item,
                 @state.live_eval_for(live_sdlc, item.id),
                 item.id == selected_id,
@@ -1685,6 +1689,7 @@ pub fn live_view(
     }
     Intents =>
       live_intents_view(
+        source,
         intent.items,
         live_sdlc,
         selected_id,

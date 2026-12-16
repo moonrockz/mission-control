@@ -1,8 +1,11 @@
 ///|
 fn workbench_open(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  if model.demo_project() is Some(_) {
+    return @html.nothing
+  }
   let project = match model.open_id() {
     Some(p) => Some(p)
-    None => model.projects.unwrap_or([]).iter().next().map(p => p.id)
+    None => model.feedback_projects().iter().next().map(p => p.id)
   }
   let disabled = project is None ||
     !(model.connection is Connected) ||
@@ -109,8 +112,8 @@ fn workbench_form(
         attrs=@html.Attrs::build().disabled(busy),
         on_change=v => {
           match
-            model.projects
-            .unwrap_or([])
+            model
+            .feedback_projects()
             .iter()
             .find_first(p => p.id.to_string() == v) {
             Some(p) => emit(Improvements(Open(p.id, None)))
@@ -118,7 +121,7 @@ fn workbench_form(
           }
         },
         [
-          for p in model.projects.unwrap_or([]) => {
+          for p in model.feedback_projects() => {
             @html.option(
               value=p.id.to_string(),
               selected=p.id == project,

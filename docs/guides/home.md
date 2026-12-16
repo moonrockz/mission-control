@@ -14,7 +14,9 @@ For a trial decision, look under **Your improvement work** or
 **Waiting on others**. Choose a plan to [review its evidence and
 compare the results](improvement-workbench.md).
 
-![Today in the Engineer persona with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
+![Today in the Engineer persona with actions to create a repository, set up an existing repository or resume setup](/assets/screenshots/home-today.png)
+
+[Set up a repository or explore Orbit Calendar](orbit-calendar.md) from **Today**.
 
 ## Set up from Home
 

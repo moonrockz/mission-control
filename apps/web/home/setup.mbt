@@ -638,6 +638,11 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
+            if step is Repository || welcome {
+              repository_actions(model, emit)
+            } else {
+              @html.nothing
+            },
             ..fields,
             if step is ReviewSetup {
               @html.div([
@@ -722,6 +727,12 @@ pub fn config_records(
   emit : @cmd.Emit[Msg],
   catalog~ : Bool = false,
 ) -> @html.Html {
+  if model.demo_project() is Some(_) {
+    return @html.div(class="mc-setup-entry", [
+      @html.h2("Orbit Calendar · Local demo"),
+      @html.p("Sample product and roadmap"),
+    ])
+  }
   let s = model.setup
   let body : Array[@html.Html] = []
   let first = s.report.map(r => r.first_use).unwrap_or(true) &&

@@ -40,7 +40,7 @@ Press `1` for **Home**. The selected assignment appears beside its details.
 On a narrow screen, select a row to move to the details below the list.
 You can [add a project](#add-a-project) whenever you are ready.
 
-![Home with Today selected, the project filter beside the tabs and the selected Jira assignment linked to its product and capability](/assets/screenshots/home-today.png)
+![Home with Today selected, the project filter beside the tabs and both repository setup actions](/assets/screenshots/home-today.png)
 
 | I want to… | Start here |
 | --- | --- |

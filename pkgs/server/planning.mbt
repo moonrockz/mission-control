@@ -27,12 +27,26 @@ async fn App::list_planning(
     .list_planning_documents(request.workspace) catch {
       Refusal(reason) => return Unavailable(reason)
     }
-  let facts : PlanningFactsResult = match
-    self.load_report_sources(project, Some(request.workspace), request.scope) {
-    Ok(sources) =>
-      sources.planning_facts().map_err(reason => (NotAvailable, reason))
-    Err(Refused(_, reason)) => Err((NotAvailable, reason))
-    Err(Unread(err)) => Err(err.for_person())
+  let facts : PlanningFactsResult = if self.is_demo(project) {
+    // The example has no private or shared ledger. Never look up peers.
+    @workflow_ledger.ReportSourceBundle::PrivateSources(
+      project~,
+      discoveries=[],
+      links=[],
+      published_commit_id=None,
+      published_history=None,
+      pending_conflicts=[],
+    )
+    .planning_facts()
+    .map_err(reason => (NotAvailable, reason))
+  } else {
+    match
+      self.load_report_sources(project, Some(request.workspace), request.scope) {
+      Ok(sources) =>
+        sources.planning_facts().map_err(reason => (NotAvailable, reason))
+      Err(Refused(_, reason)) => Err((NotAvailable, reason))
+      Err(Unread(err)) => Err(err.for_person())
+    }
   }
   Available(
     planning_report(

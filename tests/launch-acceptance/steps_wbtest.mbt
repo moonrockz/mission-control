@@ -6,6 +6,7 @@ fn configure_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   desktop_steps(world, setup)
   output_steps(world, setup)
   project_steps(world, setup)
+  repository_setup_steps(world, setup)
   access_steps(world, setup)
   agent_steps(world, setup)
   extension_steps(world, setup)
@@ -990,7 +991,12 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
       let real = place.path(path)
       @fs.mkdir(real, recursive=true, allow_exist=true)
       let git = async fn(args : Array[String]) -> Unit {
-        let code = @process.run("git", args, cwd=real)
+        let code = @process.run(
+          "git",
+          args,
+          cwd=real,
+          extra_env=place.variables,
+        )
         @expect.expect(code, label=args.join(" ")).to_equal(0)
       }
       git(["init", "-b", "main"])

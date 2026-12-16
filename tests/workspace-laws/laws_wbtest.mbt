@@ -227,6 +227,7 @@ test "law: wire DTOs (ProjectWorkspaces, WorkspaceSet, Position, Project) round-
         } else {
           None
         },
+        demo: false,
         registration: None,
         parent: None,
         path: "/code/demo",

@@ -534,8 +534,12 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   let commands : Array[Action] = [AddProject]
   let workspace_actions : Array[Action] = []
   if model.open_project() is Some(project) {
-    commands.push(RemoveProject(project))
-    if project.backend == @app.BackendId::git() && model.connection is Connected {
+    if !project.demo {
+      commands.push(RemoveProject(project))
+    }
+    if !project.demo &&
+      project.backend == @app.BackendId::git() &&
+      model.connection is Connected {
       commands.push(AddWorkspaceAction(project))
       commands.push(CreateWorkspaceAction(project))
       commands.push(DiscoverAction(project))
@@ -612,11 +616,13 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   if Action::RefreshProblems.enabled(model) {
     commands.push(RefreshProblems)
   }
-  if model.open_project() is Some(_) {
+  if model.open_project() is Some(project) {
     commands.push(OpenAgentSessions)
-    commands.push(EnlistAgent)
-    if model.active_agent_workspace_id() is Some(ws_id) {
-      commands.push(NewRulePackWithAgent(workspace_id=ws_id, trigger_id=None))
+    if !project.demo {
+      commands.push(EnlistAgent)
+      if model.active_agent_workspace_id() is Some(ws_id) {
+        commands.push(NewRulePackWithAgent(workspace_id=ws_id, trigger_id=None))
+      }
     }
   }
   let sidebar = SetPrimarySidebar(model.primary_sidebar.other())
@@ -1074,8 +1080,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     NavigateForward => model.history.can_go_forward()
     CaptureFeedback =>
       model.connection is Connected &&
-      model.projects is Some(ps) &&
-      !ps.is_empty() &&
+      !model.feedback_projects().is_empty() &&
       !model.improvements.busy()
     OpenSettings => true
     OpenConfigEditor(Project | LocalOverride) =>
@@ -1101,8 +1106,11 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     | EnlistFinding(..)
     | EnlistRulePack(..)
     | NewRulePackWithAgent(..) =>
-      model.connection is Connected && model.active_workspace_ref() is Some(_)
+      model.demo_project() is None &&
+      model.connection is Connected &&
+      model.active_workspace_ref() is Some(_)
     EnlistDictionary(graph_id~, ..) =>
+      model.demo_project() is None &&
       model.connection is Connected &&
       model.active_workspace_ref() is Some(_) &&
       dictionary_graph_is_writable(model.active_live_dictionary(), graph_id)

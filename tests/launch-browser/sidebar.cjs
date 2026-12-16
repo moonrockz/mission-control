@@ -54,6 +54,29 @@ async function layout(page) {
 }
 
 module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
+  test("Narrow headers keep the project switcher reachable", async ({ page, machine }) => {
+    const link = machine.link("library");
+    await open(page, link, `#/projects/${machine.projectId("library")}`);
+    const switcher = page.getByRole("button", { name: /^Switch project or workspace / });
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const name of ["Intent", "Delivery"]) {
+        await stripItem(page, name).click();
+        await expect(switcher).toBeVisible();
+        await switcher.focus();
+        await expect(switcher).toBeFocused();
+        await expect(switcher).toBeInViewport({ ratio: 1 });
+        expect(await switcher.evaluate(button => {
+          const box = button.getBoundingClientRect();
+          const label = button.querySelector(".mc-cut");
+          return box.width >= 44 && box.height >= 24 && label.clientWidth > 0 &&
+            label.scrollWidth <= label.clientWidth + 1 &&
+            button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        })).toBe(true);
+      }
+    }
+  });
+
   for (const [scheme, appearanceName, contrast] of [
     ["moonrockz", "light", "standard"], ["moonrockz", "dark", "high"],
     ["halloween", "light", "standard"], ["halloween", "dark", "standard"],

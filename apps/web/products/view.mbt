@@ -1041,7 +1041,7 @@ fn product_detail_view(
                 ],
                 prod.title,
               ),
-              if model.open_id() is Some(p) {
+              if model.open_project() is Some({ id: p, demo: false, .. }) {
                 @rui.button(
                   variant=Ghost,
                   on_click=emit(
@@ -1315,7 +1315,7 @@ fn standalone_component_detail_view(
                 ],
                 comp.title,
               ),
-              if model.open_id() is Some(p) {
+              if model.open_project() is Some({ id: p, demo: false, .. }) {
                 @rui.button(
                   variant=Ghost,
                   on_click=emit(

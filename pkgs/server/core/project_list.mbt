@@ -426,6 +426,7 @@ fn same_title(
 pub fn ProjectList::describe(
   self : ProjectList,
   state_of : (Entry) -> @app.FolderState,
+  demo_area? : FolderPath,
 ) -> Array[@app.Project] {
   let projects = []
   for entry in self.entries {
@@ -441,6 +442,7 @@ pub fn ProjectList::describe(
       name: entry.name(),
       title: entry.title,
       caption: entry.caption,
+      demo: demo_area is Some(area) && area.contains(entry.check_folder()),
       registration: match entry.anchor {
         Folder(_) => None
         Repository(seen~, ..) =>

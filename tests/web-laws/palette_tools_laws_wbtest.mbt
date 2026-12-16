@@ -7,6 +7,7 @@ test "law (PAL-1): all 9 server-backed palette actions resolve in @app.tool_regi
     title: try! @app.ProjectTitle("Demo"),
     caption: None,
     name: "demo",
+    demo: false,
     registration: None,
     parent: None,
     backend: @app.BackendId::git(),

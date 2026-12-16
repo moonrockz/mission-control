@@ -945,8 +945,8 @@ fn Model::reconcile_today_selection(self : Model, msg : Msg) -> Model {
 ///|
 /// The facts of the Today view from the last reply of each project in the list.
 pub fn Model::today(self : Model) -> TodayFacts {
-  let projects = self.projects
-    .unwrap_or([])
+  let projects = self
+    .activity_projects()
     .filter(p => {
       match self.discovery {
         Some(id) => p.id == id
@@ -1421,8 +1421,8 @@ fn Model::ask_home_reviews(
 ///|
 /// Scope belongs to both tabs. Repository discovery only overrides Today.
 fn Model::home_projects(self : Model) -> ReadOnlyArray[@app.Project] {
-  self.projects
-  .unwrap_or([])
+  self
+  .activity_projects()
   .filter(p => self.today_project is None || self.today_project == Some(p.id))
 }
 

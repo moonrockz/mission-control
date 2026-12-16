@@ -43,7 +43,7 @@ fn feedback_form(
     Some((k, v)) => (k.to_owned(), v.to_owned())
     None => ("general", "")
   }
-  let projects = model.projects.unwrap_or([])
+  let projects = model.feedback_projects()
   @html.form(
     class="mc-feedback-form",
     on_submit=emit(Improvements(CaptureSend)),
