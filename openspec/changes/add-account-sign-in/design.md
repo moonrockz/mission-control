@@ -28,6 +28,17 @@ Use distinct parsed IDs for instance, Account, invitation and session. Use a pro
 
 Define Invitation as an offer to join one instance. A directory entry describes a person and an assignment describes work. Neither carries this offer. Add the term to the dictionary and intrinsic Knowledge. Include declared subtypes in invitation queries using the existing RDF type relation. A workspace description has no redemption value. Keep real invitations and all authentication records outside indexed content.
 
+#### Account records
+
+The pure package `pkgs/server/accounts` holds the records and their transitions. It does no I/O and reads no clock. The stored envelope and the wire types stay separate.
+
+- One map gives each login or GitHub subject its one current binding, so two Accounts cannot hold it. Each change of a key advances its generation. The entry stays after removal, so an old review, approval or session cannot match a key that was removed and linked again.
+- A review keeps the instance, the policy revision and the generation that the user saw. The commit compares them with the latest records under the writer lock, then checks that each affected Account keeps a permitted way in.
+- A sign-in attempt keeps the records from its start. The server learns the GitHub subject only after approval, so it then compares the generation of that subject at both moments.
+- A local login has 1 to 64 ASCII letters, digits, `.`, `_` or `-`, starts with a letter or a digit and ignores case. Other alphabets are refused because some letters look the same. An email address is not a login, because nothing here verifies one.
+- Every refused acceptance gives one error. An unverified person cannot learn which term was wrong.
+- The browser session that admits a view keeps its name. The record of a signed-in user is a user session. Its time limits come with task 3.1, and registration without an invitation comes with task 4.3.
+
 ### MOD-1. Establish ownership before admitting users
 
 Default existing instances to personal. At first use of a new personal instance, allocate the owner exactly once under the setup writer lock. Do not require a directory entry. Preserve the current local launch and authorize its private operator session for that one owner. To require sign-in, Sam first proves an enabled local password or GitHub method. Commit the policy and invalidate automatic sessions together.

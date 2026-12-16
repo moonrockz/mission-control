@@ -1,0 +1,222 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/accounts"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ChangeError {
+  StaleReview
+  UnknownAccount
+  MethodTaken
+  MethodMissing
+  MethodNotPermitted
+  LastMethod
+  ModeFixed
+  OfferNotPermitted
+  InvitationClosed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror IdentifierError {
+  InvalidIdentifier(IdentifierKind)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror LocalLoginError {
+  InvalidLocalLogin(LocalLoginRule)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SessionError {
+  SessionEnded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SignInError {
+  SignInRefused
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+type AccessReview
+
+#derive(Eq, @debug.Debug)
+pub struct Account {
+  id : @app.AccountId
+  individual : IndividualId?
+  methods : ReadOnlyArray[AccountMethod]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct AccountMethod {
+  key : MethodKey
+  sign_in : Bool
+  generation : MethodGeneration
+}
+
+#derive(Eq, Hash, @debug.Debug)
+type ClientId
+pub fn ClientId::ClientId(String) -> Self raise IdentifierError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdentifierKind {
+  Instance
+  Individual
+  Invitation
+  InvitationValue
+  Client
+  ServerRun
+  UserSession
+}
+
+#derive(Eq, Hash, @debug.Debug)
+type IndividualId
+pub fn IndividualId::IndividualId(String) -> Self raise IdentifierError
+pub fn IndividualId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+type IndividualRevision
+pub fn IndividualRevision::IndividualRevision(UInt64) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndividualVersion {
+  id : IndividualId
+  revision : IndividualRevision
+}
+
+#derive(Eq, @debug.Debug)
+type Instance
+pub fn Instance::accept_invitation(Self, InvitationDigest, MethodKey, @app.AccountId, IndividualVersion?, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::access(Self) -> InstanceAccess
+pub fn Instance::account(Self, @app.AccountId) -> Account?
+pub fn Instance::accounts(Self) -> ReadOnlyArray[Account]
+pub fn Instance::begin_sign_in(Self, ClientId) -> SignInAttempt
+pub fn Instance::caller(Self, UserSession, client~ : ClientId, server~ : ServerRunId) -> @app.AccountId raise SessionError
+pub fn Instance::commit_access(Self, AccessReview) -> Self raise ChangeError
+pub fn Instance::commit_method(Self, MethodReview, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::id(Self) -> InstanceId
+pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
+pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
+pub fn Instance::owner(Self) -> @app.AccountId
+pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualId) -> Self
+pub fn Instance::review_access(Self, InstanceAccess) -> AccessReview raise ChangeError
+pub fn Instance::review_method(Self, @app.AccountId, MethodKey, MethodChange, now~ : @app.UnixMillis) -> MethodReview raise ChangeError
+pub fn Instance::shared(InstanceId, @app.AccountId, MethodKey, PermittedMethods) -> Self raise ChangeError
+pub fn Instance::sign_in(Self, SignInAttempt, MethodKey, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
+pub fn Instance::withdraw_invitation(Self, InvitationId, now~ : @app.UnixMillis) -> Self raise ChangeError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceAccess {
+  PersonalLaunch
+  PersonalSignIn(PermittedMethods)
+  Shared(PermittedMethods)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+type InstanceId
+pub fn InstanceId::InstanceId(String) -> Self raise IdentifierError
+pub fn InstanceId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Invitation {
+  id : InvitationId
+  issuer : @app.AccountId
+  offer : InvitationOffer
+  state : InvitationState
+}
+
+#derive(Eq, Hash)
+type InvitationDigest
+pub fn InvitationDigest::InvitationDigest(String) -> Self raise IdentifierError
+pub fn InvitationDigest::to_string(Self) -> String
+pub impl @debug.Debug for InvitationDigest
+
+#derive(Eq, Hash, @debug.Debug)
+type InvitationId
+pub fn InvitationId::InvitationId(String) -> Self raise IdentifierError
+pub fn InvitationId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InvitationOffer {
+  digest : InvitationDigest
+  key : MethodKey
+  individual : IndividualVersion?
+  expires : @app.UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InvitationState {
+  Offered
+  Withdrawn
+  Accepted(@app.AccountId)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+type LocalLogin
+pub fn LocalLogin::LocalLogin(String) -> Self raise LocalLoginError
+pub fn LocalLogin::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LocalLoginRule {
+  Length
+  Start
+  Character
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MethodChange {
+  Link
+  EnableSignIn
+  DisableSignIn
+  Replace
+  Remove
+}
+
+#derive(Eq, @debug.Debug)
+type MethodGeneration
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum MethodKey {
+  Password(LocalLogin)
+  GitHub(@app.GitHubUserId)
+}
+
+#derive(Eq, @debug.Debug)
+type MethodReview
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PermittedMethods {
+  PasswordOnly
+  GitHubOnly
+  PasswordOrGitHub
+}
+
+#derive(Eq, @debug.Debug)
+type PolicyRevision
+
+#derive(Eq, Hash, @debug.Debug)
+type ServerRunId
+pub fn ServerRunId::ServerRunId(String) -> Self raise IdentifierError
+
+type SignInAttempt
+pub impl @debug.Debug for SignInAttempt
+
+#derive(Eq, @debug.Debug)
+type UserSession
+pub fn UserSession::id(Self) -> UserSessionId
+
+#derive(Eq, Hash)
+type UserSessionId
+pub fn UserSessionId::UserSessionId(String) -> Self raise IdentifierError
+pub impl @debug.Debug for UserSessionId
+
+// Type aliases
+
+// Traits

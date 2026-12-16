@@ -157,6 +157,23 @@ control request has no body. Each failure has the body `{"error":…}`. After th
 stop starts, a page and a control request get 503, except `POST /control/stop`, and a
 view gets a refusal for each new call except `stop_app`.
 
+## `moonrockz/mission-control-server/accounts`
+
+This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
+holds the private records of one instance: its Accounts, their sign-in methods,
+its invitations and the binding of a user session (design ACC-1, JOIN-1, AUTH-1
+and SES-1 of the OpenSpec change `add-account-sign-in`). The server does not use
+it yet. The caller gives the time, the identifiers and the result of each
+verification, and holds one writer lock from the read through the replacement.
+
+- `Instance::personal` and `Instance::shared` make the records of a new instance.
+- `review_method` and `review_access` keep the facts that a user reviewed.
+  `commit_method` and `commit_access` refuse a review that is no longer current
+  and a change that leaves an Account with no permitted way in.
+- `issue_invitation`, `withdraw_invitation` and `accept_invitation` follow an
+  offer to its end. One accepted offer gives one Account.
+- `begin_sign_in`, `sign_in` and `open_launch` give a `UserSession`. `caller`
+  gives the Account of a session, or `SessionEnded`.
 ## `moonrockz/mission-control-server/runs`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
