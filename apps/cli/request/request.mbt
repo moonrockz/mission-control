@@ -311,6 +311,7 @@ pub(all) enum LedgerEntitySpec {
     source~ : @app.WireSourceAuthorityId,
     source_ref~ : @app.WireSourceRef,
   )
+  Milestone(milestone_id~ : @app.WireMilestoneId)
 }
 
 ///|

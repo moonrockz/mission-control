@@ -1325,7 +1325,7 @@ pub fn Command::description(self : Command) -> String {
     Ledger(List) =>
       "List workflow ledger discoveries for a project with source freshness"
     Ledger(Effort) =>
-      "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind)"
+      "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind)"
     Ledger(Link) =>
       "Add a typed relationship link between two project-qualified ledger entities"
     Ledger(Unlink) =>

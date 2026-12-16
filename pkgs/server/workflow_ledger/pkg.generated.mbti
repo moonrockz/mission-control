@@ -49,7 +49,7 @@ pub fn count_published_facts(@core.History) -> Int32
 
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
 
-pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
+pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
 
 pub fn decode_discovery_key(String) -> DiscoveryId?
 
@@ -204,6 +204,7 @@ pub(all) suberror WorkflowLedgerError {
   InvalidSequence(input~ : Int64, rule~ : String)
   InvalidEventOrder(sequence~ : Int64, reason~ : String)
   InvalidEffortId(input~ : String, rule~ : String)
+  InvalidMilestoneId(input~ : String, rule~ : String)
   InvalidWorkItemKey(input~ : String, rule~ : String)
   InvalidForgeHost(input~ : String, rule~ : String)
   InvalidRepositorySlug(input~ : String, rule~ : String)
@@ -241,6 +242,14 @@ pub(all) struct ArchiveSummaryDigestInput {
   covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
   projection_schema_version : Int32
   retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContributingWork {
+  efforts : ReadOnlyArray[LedgerEntityRef]
+  work_items : ReadOnlyArray[LedgerEntityRef]
+  pull_requests : ReadOnlyArray[LedgerEntityRef]
+  merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
 }
 
 #derive(Eq, @debug.Debug)
@@ -316,6 +325,7 @@ pub(all) enum EffortKind {
   Spree
   FeaturePush
   Campaign
+  Workstream
   Declared(@app.DeclaredEffortKind)
   Unknown(@app.UnknownEffortKind)
 }
@@ -538,6 +548,7 @@ pub(all) enum LedgerEntityRef {
   PullRequest(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, number~ : PullRequestNumber)
   Release(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, tag~ : ReleaseTag)
   Artifact(project~ : @app.ProjectId, source~ : SourceAuthorityId, source_ref~ : SourceRef)
+  Milestone(project~ : @app.ProjectId, milestone_id~ : MilestoneId)
 }
 pub fn LedgerEntityRef::display(Self) -> String
 pub fn LedgerEntityRef::project(Self) -> @app.ProjectId
@@ -551,6 +562,7 @@ pub(all) enum LedgerLinkCommand {
   CorrectFact(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
 }
 pub fn LedgerLinkCommand::effort_kind_names(Self) -> ReadOnlyArray[String]
+pub fn LedgerLinkCommand::milestone(Self) -> MilestoneId?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinkEvent {
@@ -567,6 +579,9 @@ pub(all) enum LedgerLinkRejection {
   EffortAlreadyExists(effort_id~ : EffortId)
   EffortKindMismatch(effort_id~ : EffortId, registered~ : EffortKind, given~ : EffortKind)
   UnknownEffortKind(name~ : String, accepted~ : ReadOnlyArray[String], reason~ : String?)
+  NoNewFeaturePush(effort_id~ : EffortId, accepted~ : ReadOnlyArray[String])
+  InvalidMilestoneLink(reason~ : String)
+  UnknownMilestone(milestone_id~ : MilestoneId, reason~ : String)
   LinkAlreadyExists(link_id~ : LinkId)
   LinkNotFound(link_id~ : LinkId)
   LinkAlreadyRemoved(link_id~ : LinkId)
@@ -582,6 +597,7 @@ pub struct LedgerLinkState {
 pub fn LedgerLinkState::active_links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::apply_checked(Self, StoredLinkEvent) -> Self raise WorkflowLedgerError
 pub fn LedgerLinkState::apply_event(Self, Int64, LedgerLinkEvent) -> Self
+pub fn LedgerLinkState::contributing_work(Self, ReadOnlyArray[LedgerEntityRef]) -> ReadOnlyArray[ContributingWork]
 pub fn LedgerLinkState::corrections(Self) -> ReadOnlyArray[CorrectionRecord]
 pub fn LedgerLinkState::discrepancies(Self) -> ReadOnlyArray[ObservationDiscrepancy]
 pub fn LedgerLinkState::distinct_merged_prs_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
@@ -709,6 +725,27 @@ pub(all) struct MaterializedReportBundle {
   outcomes : @app.WireOutcomeReportView
   history : @app.WireHistoryReportView
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneDocument {
+  id : String
+  name : String
+  archived : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MilestoneDocuments {
+  // private fields
+}
+pub fn MilestoneDocuments::MilestoneDocuments(documents? : ReadOnlyArray[MilestoneDocument], unread? : String) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MilestoneId {
+  // private fields
+}
+pub fn MilestoneId::MilestoneId(String) -> Self raise WorkflowLedgerError
+pub fn MilestoneId::as_str(Self) -> String
+pub impl Show for MilestoneId
 
 #derive(Eq, @debug.Debug)
 pub struct ObservationDiscrepancy {

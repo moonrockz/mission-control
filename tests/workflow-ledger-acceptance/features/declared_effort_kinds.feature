@@ -58,7 +58,7 @@ Feature: Kinds of effort that a project declares
       """
     Then the CLI exits with 1
     And CLI stderr contains "no kind of effort 'Epik'"
-    And CLI stderr contains "Epic, Sprint, Spree, FeaturePush, Campaign, Discovery Track."
+    And CLI stderr contains "Epic, Sprint, Spree, Campaign, Workstream, Discovery Track."
     When I run CLI:
       """
       ledger effort E1 --effort-kind "Platform Suite" --title "Offline Search" --producer pm:alex --rationale "A type of product is not a kind of effort"

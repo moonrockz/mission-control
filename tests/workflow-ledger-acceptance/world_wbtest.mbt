@@ -758,6 +758,19 @@ fn LedgerEnv::parse_jsonl_pub_preview_records(
 }
 
 ///|
+/// Previews and confirms a publication with these options for the selection.
+async fn LedgerEnv::publish(self : LedgerEnv, selection : String) -> Unit {
+  self.run_cli("ledger publish preview \{selection} --format jsonl")
+  guard self.parse_jsonl_pub_preview_records() is [preview] else {
+    fail("expected one publication preview")
+  }
+  let digest = preview.selection_digest.to_string()
+  self.run_cli(
+    "ledger publish confirm --digest \{digest} \{selection} --format jsonl",
+  )
+}
+
+///|
 fn LedgerEnv::parse_jsonl_pub_status_records(
   self : LedgerEnv,
 ) -> Array[@output.WorkflowLedgerPublicationStatusRecord] raise {

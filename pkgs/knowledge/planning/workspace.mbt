@@ -58,14 +58,31 @@ pub fn PlanningWorkspace::bundle_name(
 }
 
 ///|
+/// The short name of the bundle at the root of a mount: `shared` for `shared:.`.
+/// `None` for another bundle, and when a bundle of the workspace has that name.
+fn PlanningWorkspace::mount_name(
+  self : PlanningWorkspace,
+  name : String,
+) -> String? {
+  guard name.strip_suffix(":.") is Some(mount) else { return None }
+  let mount = mount.to_owned()
+  if self.bundles.iter().any(item => item.name == mount) {
+    None
+  } else {
+    Some(mount)
+  }
+}
+
+///|
 /// The text that names a document in a message and that a link can have, such
-/// as `kb/plans:/beta.md` or `shared:auth:/beta.md`.
+/// as `kb/plans:/beta.md`, `shared:auth:/beta.md` or `shared:/beta.md`.
 pub fn PlanningWorkspace::document_name(
   self : PlanningWorkspace,
   bundle : @okf.Bundle,
   doc : @okf.Document,
 ) -> String {
-  "\{self.bundle_name(bundle)}:\{doc.path().to_string()}"
+  let name = self.bundle_name(bundle)
+  "\{self.mount_name(name).unwrap_or(name)}:\{doc.path().to_string()}"
 }
 
 ///|
@@ -81,9 +98,8 @@ pub fn PlanningWorkspace::resolve(
   let text = raw.trim().to_owned()
   for item in self.bundles {
     let { name, bundle: target, .. } = item
-    // `shared:/path.md` is the bundle at the root of the mount `shared`.
-    let names = match name.strip_suffix(":.") {
-      Some(mount) => [name, mount.to_owned()]
+    let names = match self.mount_name(name) {
+      Some(mount) => [name, mount]
       None => [name]
     }
     for name in names {

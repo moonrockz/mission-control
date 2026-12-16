@@ -616,7 +616,7 @@ async test "group 2 ledger links RPCs enforce distinct counts, cross-project bou
     let eff_specs : Array[(String, @app.WireEffortKind, String)] = [
       ("epic-search", Epic, "Offline Search Epic"),
       ("sprint-14", Sprint, "Sprint 14"),
-      ("push-q3", FeaturePush, "Q3 Feature Push"),
+      ("push-q3", Workstream, "Q3 Feature Push"),
       ("camp-offline", Campaign, "Offline Search Campaign"),
     ]
     for spec in eff_specs {
@@ -653,7 +653,7 @@ async test "group 2 ledger links RPCs enforce distinct counts, cross-project bou
     let push_ref = @app.WireLedgerEntityRef::Effort(
       project=proj_a,
       effort_id=@app.WireEffortId("push-q3"),
-      effort_kind=FeaturePush,
+      effort_kind=Workstream,
     )
     let run1_ref = @app.WireLedgerEntityRef::LiveRun(
       project=proj_a,

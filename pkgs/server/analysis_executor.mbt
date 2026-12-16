@@ -5,8 +5,9 @@
 
 ///|
 /// Boundary trait separating hub RPC handlers from the workspace-scaling
-/// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` is no RPC:
-/// the workflow ledger calls it before a decision.
+/// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` and
+/// `list_milestone_documents` are no RPC: the workflow ledger calls them before a
+/// decision.
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
   async fn list_workspace_dictionary(Self, @app.WorkspaceRef) -> @app.WorkspaceDictionary raise Refusal
@@ -22,6 +23,7 @@ priv trait AnalysisExecutor {
   ) raise Refusal
   async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
   async fn resolve_effort_kinds(Self, @core.ResolveEffortKindsRequest) -> @core.ResolvedEffortKinds raise Refusal
+  async fn list_milestone_documents(Self, @app.WorkspaceRef) -> @core.MilestoneDocumentRecords raise Refusal
 }
 
 ///|
@@ -559,6 +561,33 @@ async fn exec_list_products(
     trashed_items~,
     extra_problems=trash_problems,
   )
+}
+
+///|
+/// Runs `list_milestone_documents` with the bundles and the mounts that the
+/// product catalog also uses.
+async fn exec_list_milestone_documents(
+  rt : AnalysisRuntime,
+  workspace : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+) -> @core.MilestoneDocumentRecords noraise {
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
+    rt.machine,
+  )
+  let (loaded, _) = rt.cache.load_workspace_products_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
+  )
+  loaded.milestone_documents()
 }
 
 ///|
@@ -1537,6 +1566,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn resolve_effort_kinds
 }
 
 ///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_milestone_documents(
+  self,
+  target,
+) {
+  let ws_root = self.app.resolve_workspace_root(target)
+  let rt = self.app.in_process_analysis_runtime(target.workspace)
+  exec_list_milestone_documents(rt, target.workspace, ws_root)
+}
+
+///|
 /// Worker-pool implementation of `AnalysisExecutor`: resolves hub-owned
 /// workspace root, startup `HostEnv`, `ProjectExtensions`, limits, and mutation
 /// generation, sends the call over `WorkerPool`, and decodes the wire reply
@@ -1781,6 +1820,20 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn resolve_effort_kinds(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn list_milestone_documents(
+  self,
+  target,
+) {
+  let json = self.dispatch_raw(
+    target,
+    ListMilestoneDocuments,
+    @core.priority_for_op(ListMilestoneDocuments),
+    target.to_json(),
+  )
+  decode_worker_ok(json)
+}
+
+///|
 /// Dispatches one decoded `WorkerCallRequest` inside a worker process using
 /// the worker's long-lived `AnalysisCache` (`in_process_yield = false`).
 async fn dispatch_worker_call(
@@ -1874,6 +1927,11 @@ async fn dispatch_worker_call(
           req.payload,
         )
         let res = exec_resolve_effort_kinds(rt, ws_root, request)
+        Ok(ToJson::to_json(res))
+      }
+      ListMilestoneDocuments => {
+        let target : @app.WorkspaceRef = @json.from_json(req.payload)
+        let res = exec_list_milestone_documents(rt, target.workspace, ws_root)
         Ok(ToJson::to_json(res))
       }
     }

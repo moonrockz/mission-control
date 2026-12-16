@@ -531,9 +531,32 @@ fn configure_ledger_steps(
       })
     },
   )
-  setup.then1(
-    "the published progress report of a second clone contains {string}",
-    (needle : String) => {
+  setup.when1("I publish only the withdrawal of the link {string}", (
+    link : String,
+  ) => {
+    world.step(env => {
+      env.run_cli("ledger links --format jsonl")
+      let found : Array[String] = []
+      for record in env.parse_jsonl_links_records() {
+        for entry in record.links {
+          if entry.link_id.to_string() == link &&
+            entry.lifecycle is Removed(removed_fact_id~, ..) {
+            found.push(removed_fact_id.to_string())
+          }
+        }
+      }
+      guard found is [fact] else {
+        fail("expected one withdrawal of \{link}, got \{found.length()}")
+      }
+      env.publish("--fact \{fact}")
+    })
+  })
+  setup.when("I publish the other records", _ => {
+    world.step(env => env.publish(""))
+  })
+  setup.then2(
+    "the published {word} report of a second clone contains {string}",
+    (report : String, needle : String) => {
       world.step(env => {
         env.with_second_clone(clone => {
           // A report never fetches, so the clone synchronizes first.
@@ -542,7 +565,7 @@ fn configure_ledger_steps(
             Some(0),
           )
           clone.run_cli(
-            "ledger report progress --scope published --format text",
+            "ledger report \{report} --scope published --format text",
           )
           @expect.expect_all(s => {
             s
@@ -1209,6 +1232,9 @@ async test "workflow ledger acceptance scenarios" {
     ),
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/planning.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/milestones.feature",
     ),
   ])
   let scenarios = []

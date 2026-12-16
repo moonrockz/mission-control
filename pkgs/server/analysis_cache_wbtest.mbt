@@ -258,6 +258,11 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       "---\ntype: Concept\ntitle: Mounted Term\ndescription: From user mount\n---\n# Mounted Term\n",
       create_mode=CreateOrTruncate,
     )
+    @fs.write_file(
+      "\{ext_kb}/beta.md",
+      "---\ntype: Milestone\ntitle: Beta\nid: beta\narchived: true\n---\n",
+      create_mode=CreateOrTruncate,
+    )
     // A Windows path has a `\` between each two names, and TOML reads each one
     // as an escape.
     let escaped_ext = ext_kb.replace_all(old="\\", new="\\\\")
@@ -318,6 +323,9 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         names: ["discovery track", "Epik"],
       }
       let in_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
+      let in_milestones = app
+        .analysis_executor()
+        .list_milestone_documents(ws_ref)
 
       // 2. Attach real framed worker loop over @io.pipe() and re-run the operations
       let driver = InMemoryPipeWorkerDriver::{
@@ -348,6 +356,9 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       })
       let wk_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
       let wk_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
+      let wk_milestones = app
+        .analysis_executor()
+        .list_milestone_documents(ws_ref)
 
       assert_eq(wk_intent, in_intent)
       assert_eq(wk_dict, in_dict)
@@ -358,6 +369,10 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       assert_eq(wk_card, in_card)
       assert_eq(wk_plan, in_plan)
       assert_eq(wk_kinds, in_kinds)
+      assert_eq(wk_milestones, in_milestones)
+      assert_eq(wk_milestones.documents.iter().collect(), [
+        { id: "beta", name: "team-kb:/beta.md", archived: true, },
+      ])
       assert_eq(wk_kinds.answers.length(), 1)
       assert_eq(
         wk_kinds.answers[0].kind.map(kind => kind.label()),

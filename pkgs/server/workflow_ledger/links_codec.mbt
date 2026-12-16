@@ -308,6 +308,13 @@ fn encode_entity_ref_json(entity : LedgerEntityRef) -> Json {
           "source_ref": Json::string(source_ref.as_str()),
         }),
       })
+    Milestone(project~, milestone_id~) =>
+      Json::object({
+        "Milestone": Json::object({
+          "project": Json::string(project.to_string()),
+          "milestone_id": Json::string(milestone_id.as_str()),
+        }),
+      })
   }
 }
 
@@ -358,6 +365,12 @@ fn decode_entity_ref_json(
       let source = req_str_ledger(body, "source", s => SourceAuthorityId(s))
       let source_ref = req_str_ledger(body, "source_ref", s => SourceRef(s))
       Artifact(project~, source~, source_ref~)
+    }
+    "Milestone" => {
+      let milestone_id = req_str_ledger(body, "milestone_id", s => {
+        MilestoneId(s)
+      })
+      Milestone(project~, milestone_id~)
     }
     other =>
       raise MalformedEnvelope(reason="unknown entity ref variant '\{other}'")
@@ -796,7 +809,11 @@ pub fn link_rejection_to_wire_code(
   match rejection {
     CrossProjectBoundary(..) => CrossProjectBoundary
     EffortAlreadyExists(..) => EffortAlreadyExists
-    EffortKindMismatch(..) | UnknownEffortKind(..) => InvalidInput
+    EffortKindMismatch(..)
+    | UnknownEffortKind(..)
+    | NoNewFeaturePush(..)
+    | InvalidMilestoneLink(..)
+    | UnknownMilestone(..) => InvalidInput
     LinkAlreadyExists(..) => LinkAlreadyExists
     LinkNotFound(..) => LinkNotFound
     LinkAlreadyRemoved(..) => LinkAlreadyRemoved
@@ -905,6 +922,11 @@ fn wire_entity_ref(
         project~,
         source=@app.WireSourceAuthorityId(source.as_str()),
         source_ref=wire_source_ref(source_ref),
+      )
+    Milestone(project~, milestone_id~) =>
+      Milestone(
+        project~,
+        milestone_id=@app.WireMilestoneId(milestone_id.as_str()),
       )
   }
 }

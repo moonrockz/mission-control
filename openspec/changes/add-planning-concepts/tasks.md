@@ -7,7 +7,7 @@ Epic: moonbase-rig
 Tracker: moonbase-rig.1
 
 - [x] 1.1 Add `mc:Milestone`, `mc:Roadmap`, `mc:Workstream` and the contribution property to the intrinsic vocabulary and the reserved names. Verify the dictionary reply. Verify a class with the same label with a built-in ancestor, a class without one and a SKOS concept, and that recorded efforts keep their kind (finding 9).
-- [ ] 1.2 Add a pure package for the planning documents to `pkgs/knowledge` that reads a milestone, a workstream and a roadmap into typed values. Verify it on all four targets with the document of the spec, with each invalid field, with an own confidence word, and with a declared subtype of each type. Use one set of valid and invalid identifiers for the document, the wire and the ledger (finding 10).
+- [x] 1.2 Add a pure package for the planning documents to `pkgs/knowledge` that reads a milestone, a workstream and a roadmap into typed values. Verify it on all four targets with the document of the spec, with each invalid field, with an own confidence word, and with a declared subtype of each type. Use one set of valid and invalid identifiers for the document, the wire and the ledger (finding 10).
 - [x] 1.3 Add the profile `planning` with its rules and links. Verify each rule with a document that breaks it and one that does not, and verify that `product` and `planning` have no conflict together. Verify the identifier for an archived milestone, a moved file, a restored file and a merge of two branches (finding 2).
 - [x] 1.4 Use the profile in `[kb] use`, in the server and in `mission-control kb validate`. Verify in `tests/cli-acceptance/` that both give the same findings with the profile on and off, also for a `Release Gate`, for a link into a mount and for a duplicate in a mount (finding 6). Verify the report for a pack at the path `planning`, and that `./planning` runs its rules (finding 7).
 - [x] 1.5 Add laws in `tests/okf-laws/`: the order of the files does not change a result, and the order of a roadmap is always the order of its document. Verify that they pass on native and wasm.
@@ -16,13 +16,13 @@ Tracker: moonbase-rig.1
 
 Tracker: moonbase-rig.2
 
-- [ ] 2.1 Add the entity `Milestone` to the ledger types, the stored form, the wire form and the reference text `milestone:<id>`. Verify a round trip for links and outcomes with fixed JSON, and verify that records of v0.18.0 and of declared kinds have the same bytes as before. Verify each row of the table in LED-1 with the released v0.18.0 program and with a build of `125b1c12`, in the private store and in the journal (finding 1).
-- [ ] 2.2 Allow a milestone only as the target of `contributes-to` and as the subject of an outcome. Verify each refused combination in `tests/workflow-ledger-acceptance/`.
-- [ ] 2.3 Check the identifier against the active and the archived documents for each new record, with the profile on and off. Verify a spelling mistake, two documents with one identifier, an identifier of an archived milestone, and a document that a user removes after the link (finding 2).
-- [ ] 2.4 Count the work of a milestone with the walk of an effort. Verify two paths to one pull request, a withdrawn link, a circle and an effort with no registration.
-- [ ] 2.5 Add the kind `workstream`, and the ancestor `Workstream` for declared kinds. Verify a campaign in a workstream and the kind `Platform Stream`.
-- [ ] 2.6 Refuse a new `feature-push`. Verify a repeated registration, a link to a feature push of v0.18.0, a link to an effort that no record has, an effort with links and no registration, and a declared subclass of `mc:FeaturePush` (finding 8).
-- [ ] 2.7 Publish the records of a milestone without the path or the text of its document. Verify the exported bytes and the planning data of a second clone, also for a link that a user published and then withdrew (finding 4). The tracker item for a withdrawal that is published first must be closed before this task.
+- [x] 2.1 Add the entity `Milestone` to the ledger types, the stored form, the wire form and the reference text `milestone:<id>`. Verify a round trip for links and outcomes with fixed JSON, and verify that records of v0.18.0 and of declared kinds have the same bytes as before. Verify each row of the table in LED-1 with the released v0.18.0 program and with a build of `125b1c12`, in the private store and in the journal (finding 1).
+- [x] 2.2 Allow a milestone only as the target of `contributes-to` and as the subject of an outcome. Verify each refused combination in `tests/workflow-ledger-acceptance/`.
+- [x] 2.3 Check the identifier against the active and the archived documents for each new record, with the profile on and off. Verify a spelling mistake, two documents with one identifier, an identifier of an archived milestone, and a document that a user removes after the link (finding 2).
+- [x] 2.4 Count the work of a milestone with the walk of an effort. Verify two paths to one pull request, a withdrawn link, a circle and an effort with no registration.
+- [x] 2.5 Add the kind `workstream`, and the ancestor `Workstream` for declared kinds. Verify a campaign in a workstream and the kind `Platform Stream`.
+- [x] 2.6 Refuse a new `feature-push`. Verify a repeated registration, a link to a feature push of v0.18.0, a link to an effort that no record has, an effort with links and no registration, and a declared subclass of `mc:FeaturePush` (finding 8).
+- [x] 2.7 Publish the records of a milestone without the path or the text of its document. Verify the exported bytes and the planning data of a second clone, also for a link that a user published and then withdrew (finding 4). The tracker item for a withdrawal that is published first must be closed before this task.
 
 ## 3. Planning data and command
 

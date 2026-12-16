@@ -276,7 +276,7 @@ impl @shrink.Shrink for FrameCase with fn shrink(self) {
 
 ///|
 fn op_of_index(idx : UInt32) -> @core.WorkerOp {
-  match (idx % 11U).reinterpret_as_int() {
+  match (idx % 12U).reinterpret_as_int() {
     0 => ListWorkspaceIntent
     1 => ListWorkspaceDictionary
     2 => EvaluateWorkspaceSdlc
@@ -287,7 +287,8 @@ fn op_of_index(idx : UInt32) -> @core.WorkerOp {
     7 => ListProducts
     8 => PreviewProductDraft
     9 => ListWorkspaceProblems
-    _ => ResolveEffortKinds
+    10 => ResolveEffortKinds
+    _ => ListMilestoneDocuments
   }
 }
 

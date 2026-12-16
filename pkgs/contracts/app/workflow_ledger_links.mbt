@@ -111,6 +111,53 @@ pub impl @json.FromJson for WireEffortId with fn from_json(json, path) {
 }
 
 ///|
+/// The identifier that the document of a milestone has (`1..64` ASCII
+/// `[A-Za-z0-9_-]`, starting with `[A-Za-z0-9]`).
+#derive(Eq, Hash, Debug)
+struct WireMilestoneId {
+  text : String
+}
+
+///|
+/// Parses a `WireMilestoneId`.
+pub fn WireMilestoneId::WireMilestoneId(
+  text : String,
+) -> WireMilestoneId raise WorkflowLedgerWireError {
+  if validate_compact_id(text, 64) is Some(reason) {
+    raise InvalidMilestoneId(text~, reason~)
+  }
+  { text, }
+}
+
+///|
+pub fn WireMilestoneId::to_string(self : WireMilestoneId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireMilestoneId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl Compare for WireMilestoneId with fn compare(self, other) {
+  compare_code_points(self.text, other.text)
+}
+
+///|
+pub impl ToJson for WireMilestoneId with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireMilestoneId with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  WireMilestoneId::WireMilestoneId(text) catch {
+    err => raise path.error(err.message())
+  }
+}
+
+///|
 /// Stable work item identifier (`1..96` ASCII `[A-Za-z0-9_.:-]`).
 #derive(Eq, Hash, Debug)
 struct WireWorkItemKey {
@@ -502,6 +549,8 @@ pub(all) enum WireLedgerEntityRef {
     source~ : WireSourceAuthorityId,
     source_ref~ : WireSourceRef,
   )
+  /// A milestone, by the identifier of its document.
+  Milestone(project~ : ProjectId, milestone_id~ : WireMilestoneId)
 }
 
 ///|
@@ -513,7 +562,8 @@ pub fn WireLedgerEntityRef::project(self : WireLedgerEntityRef) -> ProjectId {
     | LiveRun(project~, ..)
     | PullRequest(project~, ..)
     | Release(project~, ..)
-    | Artifact(project~, ..) => project
+    | Artifact(project~, ..)
+    | Milestone(project~, ..) => project
   }
 }
 
@@ -532,6 +582,7 @@ pub fn WireLedgerEntityRef::display(self : WireLedgerEntityRef) -> String {
       "release:\{forge.to_string()}/\{repository.to_string()}@\{tag.to_string()}"
     Artifact(source~, source_ref~, ..) =>
       "artifact:\{source.to_string()}:\{source_ref.to_string()}"
+    Milestone(milestone_id~, ..) => "milestone:\{milestone_id.to_string()}"
   }
 }
 
@@ -601,6 +652,14 @@ pub impl ToJson for WireLedgerEntityRef with fn to_json(self) {
           "source_ref": source_ref.to_json(),
         }),
       )
+    Milestone(project~, milestone_id~) =>
+      union_variant(
+        "Milestone",
+        Json::object({
+          "project": project.to_json(),
+          "milestone_id": milestone_id.to_json(),
+        }),
+      )
   }
 }
 
@@ -650,6 +709,11 @@ pub impl @json.FromJson for WireLedgerEntityRef with fn from_json(json, path) {
         project=required_field(payload, inner, "project"),
         source=required_field(payload, inner, "source"),
         source_ref=required_field(payload, inner, "source_ref"),
+      )
+    "Milestone" =>
+      Milestone(
+        project=required_field(payload, inner, "project"),
+        milestone_id=required_field(payload, inner, "milestone_id"),
       )
     other =>
       raise inner.error("\"\{other}\" is not a valid WireLedgerEntityRef")
@@ -1984,6 +2048,9 @@ pub let show_ledger_links : @proton_contract.Command[
 
 ///|
 pub extend WireEffortId with ToJson::{to_json}
+
+///|
+pub extend WireMilestoneId with ToJson::{to_json}
 
 ///|
 pub extend WireWorkItemKey with ToJson::{to_json}

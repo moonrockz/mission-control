@@ -509,6 +509,7 @@ pub(all) enum LedgerEntitySpec {
   PullRequest(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, number~ : @app.WirePullRequestNumber)
   Release(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, tag~ : @app.WireReleaseTag)
   Artifact(source~ : @app.WireSourceAuthorityId, source_ref~ : @app.WireSourceRef)
+  Milestone(milestone_id~ : @app.WireMilestoneId)
 }
 
 #derive(Eq, @debug.Debug)

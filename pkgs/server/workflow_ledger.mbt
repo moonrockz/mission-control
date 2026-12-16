@@ -1197,6 +1197,11 @@ fn domain_entity_ref(
         source=@workflow_ledger.SourceAuthorityId(source.to_string()),
         source_ref=domain_source_ref(source_ref),
       )
+    Milestone(project~, milestone_id~) =>
+      Milestone(
+        project~,
+        milestone_id=@workflow_ledger.MilestoneId(milestone_id.to_string()),
+      )
   }
 }
 
@@ -1368,6 +1373,40 @@ async fn App::read_effort_kinds(
 }
 
 ///|
+/// Reads the milestone documents of the main folder of the project, when the
+/// command names a milestone. The profile `planning` has no effect on this
+/// answer.
+async fn App::read_milestone_documents(
+  self : App,
+  project : @app.ProjectId,
+  command : @workflow_ledger.LedgerLinkCommand,
+) -> @workflow_ledger.MilestoneDocuments noraise {
+  guard command.milestone() is Some(_) else {
+    return @workflow_ledger.MilestoneDocuments()
+  }
+  let workspace = match self.resolve_ledger_workspace(project, None) {
+    Ok(main) => main.ws_ref
+    Err(reason) => return @workflow_ledger.MilestoneDocuments(unread=reason)
+  }
+  let found = self.analysis_executor().list_milestone_documents(workspace) catch {
+      Refusal(reason) =>
+        return @workflow_ledger.MilestoneDocuments(unread=reason)
+    }
+  @workflow_ledger.MilestoneDocuments(
+    documents=found.documents.map(doc => {
+      id: doc.id,
+      name: doc.name,
+      archived: doc.archived,
+    }),
+    unread?=if found.problems.is_empty() {
+      None
+    } else {
+      Some(found.problems.iter().join(" "))
+    },
+  )
+}
+
+///|
 async fn App::apply_ledger_link_command(
   self : App,
   project : @app.ProjectId,
@@ -1383,13 +1422,14 @@ async fn App::apply_ledger_link_command(
   // The analysis can take some time, so it ends before the ledger takes the
   // lock. The decision in the lock compares the answers with the registration.
   let kinds = self.read_effort_kinds(project, cmd)
+  let milestones = self.read_milestone_documents(project, cmd)
   let outcome : Ref[@app.LedgerLinksReply] = Ref(
     Refused(code=StorageFailure, reason="uninitialized"),
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
     self.workflow_ledger.store.val.with_project_lock(project, () => {
       let current = self.workflow_ledger.load_links_state(project)
-      match @workflow_ledger.decide_links(current, cmd, kinds~) {
+      match @workflow_ledger.decide_links(current, cmd, kinds~, milestones~) {
         Err(rejection) =>
           outcome.val = Refused(
             code=@workflow_ledger.link_rejection_to_wire_code(rejection),
@@ -1427,8 +1467,8 @@ async fn App::apply_ledger_link_command(
 }
 
 ///|
-/// `register_ledger_effort`: registers an epic, sprint, spree, feature push,
-/// campaign, or an effort of a kind that the project declares in the project's
+/// `register_ledger_effort`: registers an epic, sprint, spree, campaign,
+/// workstream, or an effort of a kind that the project declares in the project's
 /// single owning link stream (`g_links`).
 async fn App::register_ledger_effort(
   self : App,

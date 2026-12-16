@@ -109,6 +109,7 @@ fn declared_effort_kind(
     Some(Spree) => Spree
     Some(FeaturePush) => FeaturePush
     Some(Campaign) => Campaign
+    Some(Workstream) => Workstream
     _ => Effort
   }
   Declared(

@@ -463,14 +463,14 @@ test "a run on one bundle looks in the whole workspace" {
   assert_eq(run("shared:auth:/stream.md", "shared:auth"), [
     duplicate("shared:auth"),
   ])
-  assert_eq(run("shared:/stream.md", "shared:."), [duplicate("shared:.")])
+  assert_eq(run("shared:/stream.md", "shared:."), [duplicate("shared")])
   // A mount that is a folder of the workspace has each document one time.
   assert_eq(
     findings(
       [root_index("A"), milestone("shared:/stream.md"), other, root_index("B")],
       workspace=workspace("shared:/stream.md", "shared:.", true),
     ).filter(text => text.has_prefix("planning-duplicate-id")),
-    [duplicate("shared:."), duplicate("kb/A")],
+    [duplicate("shared"), duplicate("kb/A")],
   )
   // The graph of the run has the link when the run has the other bundle.
   let links = (inside : Bool) => {
@@ -548,4 +548,42 @@ test "the profiles `product` and `planning` have no conflict" {
     ]),
     [],
   )
+}
+
+///|
+test "a mount and a folder of the workspace with one name keep different names" {
+  let bundle = (label : String, title : String) => {
+    @okf.load_bundle(
+      @okf.DocumentSet::of_texts([
+        ("\{label}/m.md", "---\ntype: Milestone\ntitle: \{title}\n---\n"),
+      ]),
+      root=@okf.StoreDir(label),
+      label=@okf.BundleLabel(label),
+    )
+  }
+  let entry = (name : String, label : String) => @planning.PlanningBundle::{
+    name,
+    bundle: bundle(label, name),
+    run_root: None,
+    in_run: false,
+  }
+  let names = (workspace : @planning.PlanningWorkspace) => {
+    workspace.concepts().map(pair => workspace.document_name(pair.0, pair.1))
+  }
+  let alone = @planning.PlanningWorkspace([entry("shared:.", "b1")])
+  let both = @planning.PlanningWorkspace([
+    entry("shared:.", "b1"),
+    entry("shared", "b0"),
+  ])
+  assert_eq(names(alone), ["shared:/m.md"])
+  assert_eq(names(both), ["shared:.:/m.md", "shared:/m.md"])
+  // Each name gives its own document.
+  for pair in both.concepts() {
+    let (bundle, doc) = pair
+    let name = both.document_name(bundle, doc)
+    guard both.resolve(bundle, doc, name) is Some((found, _)) else {
+      fail("\{name} gives no document")
+    }
+    assert_eq(found.label().to_string(), bundle.label().to_string())
+  }
 }

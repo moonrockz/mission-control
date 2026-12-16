@@ -156,7 +156,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
         fact_id=@workflow_ledger.FactId("ef-push"),
         project=proj,
         effort_id=push_id,
-        kind=FeaturePush,
+        kind=Workstream,
         title=@workflow_ledger.DiscoveryTitle("Q3 Offline Search Push"),
         provenance=rep_law_prov(6000L),
       ),
@@ -192,7 +192,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
         fact_id=@workflow_ledger.FactId("l-lib-push"),
         link_id=@workflow_ledger.LinkId("l-lib-push"),
         from_ref=Effort(project=proj, effort_id=camp_lib, kind=Campaign),
-        to_ref=Effort(project=proj, effort_id=push_id, kind=FeaturePush),
+        to_ref=Effort(project=proj, effort_id=push_id, kind=Workstream),
         relation=ContributesTo,
         provenance=rep_law_prov(6300L),
       ),
@@ -204,7 +204,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
         fact_id=@workflow_ledger.FactId("l-cli-push"),
         link_id=@workflow_ledger.LinkId("l-cli-push"),
         from_ref=Effort(project=proj, effort_id=camp_cli, kind=Campaign),
-        to_ref=Effort(project=proj, effort_id=push_id, kind=FeaturePush),
+        to_ref=Effort(project=proj, effort_id=push_id, kind=Workstream),
         relation=ContributesTo,
         provenance=rep_law_prov(6400L),
       ),
@@ -252,7 +252,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
       event=LinkAdded(
         fact_id=@workflow_ledger.FactId("l-push-r3"),
         link_id=@workflow_ledger.LinkId("l-push-r3"),
-        from_ref=Effort(project=proj, effort_id=push_id, kind=FeaturePush),
+        from_ref=Effort(project=proj, effort_id=push_id, kind=Workstream),
         to_ref=r3_ref.to_entity_ref(),
         relation=DeliversRevision,
         provenance=rep_law_prov(6800L),
@@ -385,7 +385,7 @@ test "law 4.1 property: N overlapping campaigns sharing one PR never inflate par
             },
             project=proj,
             effort_id=parent_id,
-            kind=FeaturePush,
+            kind=Workstream,
             title=@workflow_ledger.DiscoveryTitle("Parent Push") catch {
               _ => abort("valid title")
             },
@@ -445,7 +445,7 @@ test "law 4.1 property: N overlapping campaigns sharing one PR never inflate par
                 _ => abort("valid lid")
               },
               from_ref=Effort(project=proj, effort_id=child_id, kind=Campaign),
-              to_ref=Effort(project=proj, effort_id=parent_id, kind=FeaturePush),
+              to_ref=Effort(project=proj, effort_id=parent_id, kind=Workstream),
               relation=ContributesTo,
               provenance=p0,
             ),

@@ -121,6 +121,8 @@ A declared subclass of `Workstream` has the same effect, because the record of a
 | Effort of a declared subclass of `Workstream` | Cannot read | Cannot read |
 | Link or outcome for a milestone | Cannot read | Cannot read |
 
+"Cannot read" is for the private records of a project: an earlier version then refuses each ledger command of that project. In the shared journal, an earlier version reads the other records and reports that the coverage is incomplete. Each row was checked on 2026-12-16 with the released program v0.18.0 and with a build of `125b1c12`, in a private ledger and in a second clone of the journal.
+
 When this change is in the same release as #256, only v0.18.0 and earlier have this limit. The upgrade alone changes no record.
 
 A link needs a document at the time of the record, so a spelling mistake does not become a milestone. After that, the ledger does not need the document.

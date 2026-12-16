@@ -880,6 +880,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidMilestoneId(text~ : String, reason~ : String)
   InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
@@ -3318,6 +3319,7 @@ pub(all) enum EffortKindAncestor {
   Spree
   FeaturePush
   Campaign
+  Workstream
 }
 pub fn EffortKindAncestor::all() -> ReadOnlyArray[Self]
 pub fn EffortKindAncestor::name(Self) -> String
@@ -9239,6 +9241,7 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Workstream
   Declared(DeclaredEffortKind)
   Unknown(UnknownEffortKind)
 }
@@ -10136,6 +10139,7 @@ pub(all) enum WireLedgerEntityRef {
   PullRequest(project~ : ProjectId, forge~ : WireForgeHost, repository~ : WireRepositorySlug, number~ : WirePullRequestNumber)
   Release(project~ : ProjectId, forge~ : WireForgeHost, repository~ : WireRepositorySlug, tag~ : WireReleaseTag)
   Artifact(project~ : ProjectId, source~ : WireSourceAuthorityId, source_ref~ : WireSourceRef)
+  Milestone(project~ : ProjectId, milestone_id~ : WireMilestoneId)
 }
 pub fn WireLedgerEntityRef::display(Self) -> String
 pub fn WireLedgerEntityRef::project(Self) -> ProjectId
@@ -10368,6 +10372,16 @@ pub fn WireLowestEntry::to_json(Self) -> @json.Json
 pub fn WireLowestEntry::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WireLowestEntry
 pub impl @json.ToJson for WireLowestEntry
+
+#derive(Eq, Hash, @debug.Debug)
+type WireMilestoneId
+pub fn WireMilestoneId::WireMilestoneId(String) -> Self raise WorkflowLedgerWireError
+pub fn WireMilestoneId::to_json(Self) -> @json.Json
+pub fn WireMilestoneId::to_string(Self) -> String
+pub impl Compare for WireMilestoneId
+pub impl Show for WireMilestoneId
+pub impl @json.FromJson for WireMilestoneId
+pub impl @json.ToJson for WireMilestoneId
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireModelAuditSummary {
