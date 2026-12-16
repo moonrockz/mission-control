@@ -34,6 +34,18 @@ fn put_object_fields(fields : Map[String, Json], value : Json) -> Unit {
 }
 
 ///|
+/// The fields of an item of `planning list`.
+fn[T : ToJson] put_planning(
+  fields : Map[String, Json],
+  record : PlanningRecord[T],
+) -> Unit {
+  fields["project"] = record.workspace.project.to_json()
+  fields["workspace"] = Json::string(record.workspace.workspace.to_string())
+  fields["scope"] = record.scope.to_json()
+  put_object_fields(fields, ToJson::to_json(record.item))
+}
+
+///|
 /// The subject fields of a finding: `subject`, then the fields of that kind.
 fn put_subject(fields : Map[String, Json], subject : Subject) -> Unit {
   match subject {
@@ -607,6 +619,9 @@ pub fn Record::payload(self : Record) -> Json {
         m.written_files.iter().map(Json::string).collect(),
       )
     }
+    PlanningRoadmap(r) => put_planning(fields, r)
+    PlanningMilestone(m) => put_planning(fields, m)
+    PlanningWorkstream(w) => put_planning(fields, w)
     ProductTrash(t) => {
       let e = t.entry
       fields["project"] = t.project.to_json()

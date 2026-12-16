@@ -288,7 +288,7 @@ fn op_of_index(idx : UInt32) -> @core.WorkerOp {
     8 => PreviewProductDraft
     9 => ListWorkspaceProblems
     10 => ResolveEffortKinds
-    _ => ListMilestoneDocuments
+    _ => ListPlanningDocuments
   }
 }
 

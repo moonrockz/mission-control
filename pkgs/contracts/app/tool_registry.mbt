@@ -1300,6 +1300,16 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // The planning data has records of the workflow ledger, which no external tool
+  // can read.
+  internal_spec(
+    list_planning.name(),
+    "List the roadmaps, milestones and workstreams of a workspace with their work and results.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "knowledge"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),

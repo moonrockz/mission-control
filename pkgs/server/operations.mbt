@@ -518,6 +518,7 @@ let operations : ReadOnlyArray[Operation] = [
     _ => @core.priority_for_op(ListProducts),
     App::list_products,
   ),
+  on(@app.list_planning, (app, req) => app.list_planning(req)),
   on_analysis(
     @app.preview_product_draft,
     PreviewProductDraft,

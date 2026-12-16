@@ -83,7 +83,7 @@ pub(all) enum WorkerOp {
   PreviewProductDraft
   ListWorkspaceProblems
   ResolveEffortKinds
-  ListMilestoneDocuments
+  ListPlanningDocuments
 }
 
 ///|
@@ -101,7 +101,7 @@ pub fn WorkerOp::wire_name(self : WorkerOp) -> String {
     PreviewProductDraft => "preview_product_draft"
     ListWorkspaceProblems => "list_workspace_problems"
     ResolveEffortKinds => "resolve_effort_kinds"
-    ListMilestoneDocuments => "list_milestone_documents"
+    ListPlanningDocuments => "list_planning_documents"
   }
 }
 
@@ -120,7 +120,7 @@ pub fn WorkerOp::parse(name : String) -> WorkerOp? {
     "preview_product_draft" => Some(PreviewProductDraft)
     "list_workspace_problems" => Some(ListWorkspaceProblems)
     "resolve_effort_kinds" => Some(ResolveEffortKinds)
-    "list_milestone_documents" => Some(ListMilestoneDocuments)
+    "list_planning_documents" => Some(ListPlanningDocuments)
     _ => None
   }
 }
@@ -128,7 +128,7 @@ pub fn WorkerOp::parse(name : String) -> WorkerOp? {
 ///|
 /// Computes the dispatch priority for a `WorkerOp`. `read_resource_view`,
 /// `list_products`, `preview_product_draft`, `resolve_effort_kinds`,
-/// `list_milestone_documents`, and single-document `read_scorecard` calls get `Interactive` priority; all other
+/// `list_planning_documents`, and single-document `read_scorecard` calls get `Interactive` priority; all other
 /// operations get `Batch` priority.
 pub fn priority_for_op(
   op : WorkerOp,
@@ -139,7 +139,7 @@ pub fn priority_for_op(
     | ListProducts
     | PreviewProductDraft
     | ResolveEffortKinds
-    | ListMilestoneDocuments => Interactive
+    | ListPlanningDocuments => Interactive
     ReadScorecard if is_document_scorecard => Interactive
     _ => Batch
   }

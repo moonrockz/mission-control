@@ -326,11 +326,12 @@ fn trash_entry_row(entry : @app.TrashedProductEntry) -> Array[String] {
 
 ///|
 /// Resolves the target server, project, and default workspace reference for
-/// any `product` CLI subcommand.
+/// any `product` CLI subcommand and for `planning list`.
 async fn resolve_product_target(
   host : Host,
   argument : String?,
   instance : @request.InstanceRequest,
+  subject~ : String = "products",
 ) -> Result[
   (ProjectCommand, ServerInfo, @app.Project, @app.WorkspaceRef),
   Outcome,
@@ -366,7 +367,7 @@ async fn resolve_product_target(
     Empty =>
       return Err(
         command.writer.fail(
-          "the products of \{project.title} are unavailable: no workspace found",
+          "the \{subject} of \{project.title} are unavailable: no workspace found",
         ),
       )
     Unavailable(reason~, remembered~) =>

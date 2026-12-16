@@ -420,6 +420,12 @@ async fn LedgerEnv::with_second_clone(
     fail("origin_dir not initialized")
   }
   let clone = self.temp_root.child("second-clone")
+  let home_root = self.temp_root.child("second-home")
+  for folder in [clone, home_root] {
+    if @fs.exists(folder.to_string()) {
+      @server.remove_tree(folder)
+    }
+  }
   ignore(
     self.git_in(self.temp_root, [
       "clone",
@@ -429,7 +435,6 @@ async fn LedgerEnv::with_second_clone(
       clone.to_string(),
     ]),
   )
-  let home_root = self.temp_root.child("second-home")
   let instance = @core.BaseFolder::of_env(self.platform, {
     "MISSION_CONTROL_HOME": home_root.to_string(),
   }).instance(@app.InstanceName::dev())
@@ -782,6 +787,113 @@ fn LedgerEnv::parse_jsonl_pub_status_records(
     }
   }
   out
+}
+
+///|
+/// Runs each command. Each one but the last must succeed.
+async fn LedgerEnv::run_cli_commands(
+  self : LedgerEnv,
+  commands : String,
+) -> Unit {
+  let lines = commands
+    .split("\n")
+    .map(line => line.trim().to_owned())
+    .filter(line => !line.is_empty())
+    .collect()
+  for i, line in lines {
+    self.run_cli(line)
+    if i < lines.length() - 1 {
+      guard self.last_outcome is Some(outcome) else { fail("no outcome") }
+      @expect.expect(
+        outcome.exit.to_int(),
+        label="\{line}\n\{(try! self.stderr_lines()).join("\n")}",
+      ).to_equal(0)
+    }
+  }
+}
+
+///|
+/// The line without the spaces that align the columns.
+fn single_spaces(line : String) -> String {
+  line
+  .split(" ")
+  .filter(word => !word.is_empty())
+  .map(word => word.to_owned())
+  .collect()
+  .join(" ")
+}
+
+///|
+/// Checks that the messages and then the output have each expected line, in this
+/// order. A line of the output can have more text after the expected one.
+fn LedgerEnv::expect_lines(self : LedgerEnv, expected : String) -> Unit raise {
+  let found = [..self.stderr_lines(), ..self.stdout_lines()]
+  let mut next = 0
+  for raw in expected.split("\n") {
+    let wanted = single_spaces(raw.to_owned())
+    if wanted.is_empty() {
+      continue
+    }
+    while next < found.length() &&
+          !single_spaces(found[next]).has_prefix(wanted) {
+      next += 1
+    }
+    guard next < found.length() else {
+      fail("no line `\{wanted}` in this order in:\n\{found.join("\n")}")
+    }
+    next += 1
+  }
+}
+
+///|
+/// Changes a stored link of the private ledger to a record that no version can
+/// read.
+async fn LedgerEnv::damage_private_links(self : LedgerEnv) -> Unit {
+  let projects = @core.FolderPath(self.instance.path(), self.platform)
+    .child("workflow-ledger")
+    .child("projects")
+  let mut damaged = false
+  for project in @fs.readdir(projects.to_string()) {
+    let streams = projects.child(project).child("streams")
+    guard @fs.exists(streams.to_string()) else { continue }
+    for name in @fs.readdir(streams.to_string()) {
+      let file = streams.child(name).to_string()
+      let text = @fs.read_file(file).text()
+      if text.contains("\"LinkAdded\"") {
+        @fs.write_file(
+          file,
+          text.replace_all(old="\"LinkAdded\"", new="\"LinkLost\""),
+          create_mode=CreateOrTruncate,
+        )
+        damaged = true
+      }
+    }
+  }
+  @expect.expect(damaged, label="a stored link").to_be_true()
+}
+
+///|
+/// Checks that the JSONL records of the last command are the reply of the server.
+async fn LedgerEnv::expect_planning_records(self : LedgerEnv) -> Unit {
+  let workspace = self.main_workspace()
+  guard self.server.call(@app.list_planning, { workspace, scope: Private, })
+    is Available(report) else {
+    fail("no planning data")
+  }
+  let expected : Array[@output.Record] = []
+  for item in report.roadmaps {
+    expected.push(PlanningRoadmap({ workspace, scope: Private, item, }))
+  }
+  for item in report.milestones {
+    expected.push(PlanningMilestone({ workspace, scope: Private, item, }))
+  }
+  for item in report.workstreams {
+    expected.push(PlanningWorkstream({ workspace, scope: Private, item, }))
+  }
+  let found = (try! self.stdout_lines()).map(line => {
+    (try! @output.Line::parse(line)).record()
+  })
+  assert_eq(found, expected)
 }
 
 ///|

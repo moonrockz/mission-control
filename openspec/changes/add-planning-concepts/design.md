@@ -173,6 +173,8 @@ stateDiagram-v2
 
 `PartiallyAchieved` and `NotAchieved` show as text beside Open or Overdue.
 
+The current date is the date of the server in UTC, as for the date of an archived document. The reply has this date, so a person in a different time zone can see why a milestone is overdue. When the ledger cannot give the result, the state is `unknown` and not Open.
+
 ### LED-4. A feature push accepts no new effort
 
 The owner agreed that a feature is a result. The kind `feature-push` mixes the two. The ledger refuses a new effort of this kind and names `epic` and `campaign`.

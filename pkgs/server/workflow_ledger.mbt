@@ -1388,16 +1388,22 @@ async fn App::read_milestone_documents(
     Ok(main) => main.ws_ref
     Err(reason) => return @workflow_ledger.MilestoneDocuments(unread=reason)
   }
-  let found = self.analysis_executor().list_milestone_documents(workspace) catch {
+  let found = self.analysis_executor().list_planning_documents(workspace) catch {
       Refusal(reason) =>
         return @workflow_ledger.MilestoneDocuments(unread=reason)
     }
+  let milestones : Array[@workflow_ledger.MilestoneDocument] = []
+  for milestone in found.milestones {
+    if milestone.id is Some(id) {
+      milestones.push({
+        id,
+        name: milestone.document.name,
+        archived: milestone.archived,
+      })
+    }
+  }
   @workflow_ledger.MilestoneDocuments(
-    documents=found.documents.map(doc => {
-      id: doc.id,
-      name: doc.name,
-      archived: doc.archived,
-    }),
+    documents=ReadOnlyArray::from_array(milestones),
     unread?=if found.problems.is_empty() {
       None
     } else {

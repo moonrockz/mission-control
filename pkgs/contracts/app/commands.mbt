@@ -655,6 +655,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   evaluate_trigger.name(),
   control_trigger.name(),
   list_products.name(),
+  list_planning.name(),
   preview_product_draft.name(),
   save_product_resource.name(),
   archive_product_resource.name(),

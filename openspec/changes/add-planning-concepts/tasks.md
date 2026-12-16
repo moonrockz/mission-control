@@ -28,9 +28,9 @@ Tracker: moonbase-rig.2
 
 Tracker: moonbase-rig.3
 
-- [ ] 3.1 Add the planning query to the contracts and the reader to the server. Verify a milestone on no roadmap, a workstream with no document, a mounted roadmap, a new document with no restart, and a damaged ledger. Verify the private and the shared scope in two clones, with private work and a retraction that is not published (finding 5).
-- [ ] 3.2 Calculate the result and the overdue mark with a clock that the test controls. Verify the day of the target, a target that is a month, a late result, a retracted outcome and merged work with no outcome.
-- [ ] 3.3 Add `mission-control planning list` with `--roadmap`, `--type`, `--scope` and `--format jsonl`, and the published schemas. Verify the scenarios of `cli/planning` with the real command, and verify that the records and the server reply agree. Verify that `--type` with a declared type gives only that exact type (finding 3).
+- [x] 3.1 Add the planning query to the contracts and the reader to the server. Verify a milestone on no roadmap, a workstream with no document, a mounted roadmap, a new document with no restart, and a damaged ledger. Verify the private and the shared scope in two clones, with private work and a retraction that is not published (finding 5).
+- [x] 3.2 Calculate the result and the overdue mark with a clock that the test controls. Verify the day of the target, a target that is a month, a late result, a retracted outcome and merged work with no outcome.
+- [x] 3.3 Add `mission-control planning list` with `--roadmap`, `--type`, `--scope` and `--format jsonl`, and the published schemas. Verify the scenarios of `cli/planning` with the real command, and verify that the records and the server reply agree. Verify that `--type` with a declared type gives only that exact type (finding 3).
 
 ## 4. Roadmap view
 

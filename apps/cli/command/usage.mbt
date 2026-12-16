@@ -442,6 +442,23 @@ fn options_of(
           format,
         ],
       )
+    Planning(List) =>
+      (
+        "[PROJECT] [--roadmap PATH] [--type NAME] [--scope private|published]",
+        [
+          (
+            "--roadmap PATH", "Show only this roadmap and its milestones, such as kb/plans:/q1.md",
+          ),
+          (
+            "--type NAME", "Show only documents of this type: roadmap, milestone, workstream or a declared type",
+          ),
+          (
+            "--scope SCOPE", "Ledger scope that gives the work: private (default) or published",
+          ),
+          instance,
+          format,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])

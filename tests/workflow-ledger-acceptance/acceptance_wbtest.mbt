@@ -67,6 +67,54 @@ fn configure_ledger_steps(
   setup.when1("I run CLI:", (doc : @moonspec.DocString) => {
     world.step(env => env.run_cli(doc.content))
   })
+  setup.when1("I run these CLI commands:", (doc : @moonspec.DocString) => {
+    world.step(env => env.run_cli_commands(doc.content))
+  })
+  setup.then1("the CLI output has these lines:", (doc : @moonspec.DocString) => {
+    world.step(env => env.expect_lines(doc.content))
+  })
+  setup.given("the private links of the project are damaged", _ => {
+    world.step(env => env.damage_private_links())
+  })
+  setup.given("the files of the workspace are on the shared origin", _ => {
+    world.step(env => {
+      ignore(env.git(["add", "."]))
+      ignore(env.git(["commit", "--quiet", "-m", "docs: write the plan"]))
+      ignore(env.git(["push", "--quiet", "origin", "main"]))
+    })
+  })
+  setup.then2("a second clone prints for {string} these lines:", (
+    command : String,
+    doc : @moonspec.DocString,
+  ) => {
+    world.step(env => {
+      env.with_second_clone(clone => {
+        // A command never fetches, so the clone synchronizes first.
+        clone.run_cli_commands("ledger publish sync --format jsonl\n\{command}")
+        clone.expect_lines(doc.content)
+      })
+    })
+  })
+  setup.when("I retract the latest outcome", _ => {
+    world.step(env => {
+      env.run_cli("ledger links --format jsonl")
+      let facts : Array[String] = []
+      for record in env.parse_jsonl_links_records() {
+        for entry in record.observations {
+          if entry.observation is OutcomeAssessed(..) {
+            facts.push(entry.fact_id.to_string())
+          }
+        }
+      }
+      guard facts is [.., latest] else { fail("no outcome") }
+      env.run_cli(
+        "ledger correct \{latest} --resolution retracted --producer pm:alex --rationale \"Not correct\"",
+      )
+    })
+  })
+  setup.then("the planning records have the data of the server", _ => {
+    world.step(env => env.expect_planning_records())
+  })
   setup.when1("I run CLI on the files of the project:", (
     doc : @moonspec.DocString,
   ) => world.step(env => env.run_cli(doc.content, real_files=true)))
@@ -1235,6 +1283,9 @@ async test "workflow ledger acceptance scenarios" {
     ),
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/milestones.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/planning_list.feature",
     ),
   ])
   let scenarios = []

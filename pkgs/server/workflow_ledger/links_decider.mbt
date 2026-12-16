@@ -1106,16 +1106,7 @@ pub fn LedgerLinkState::goal_outcome_for(
   self : LedgerLinkState,
   subject : LedgerEntityRef,
 ) -> GoalOutcomeStatus {
-  let blocked = self.inactive_or_disputed_fact_set()
-  let mut status : GoalOutcomeStatus = Unknown
-  for obs in self.observations {
-    if obs.observation is OutcomeAssessed(subject=s, status=st, ..) &&
-      s == subject &&
-      !blocked.contains(obs.fact_id) {
-      status = st
-    }
-  }
-  status
+  self.latest_outcome(subject).map(outcome => outcome.status).unwrap_or(Unknown)
 }
 
 ///|

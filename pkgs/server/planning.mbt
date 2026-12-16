@@ -1,0 +1,319 @@
+// The planning data of a workspace (`add-planning-concepts`, design SRV-1 and
+// LED-2): the documents of the analysis worker with the work and the results
+// of one scope of the workflow ledger.
+
+///|
+/// What the selected scope of the ledger says about the plan. `Err` has the
+/// reason why the server cannot read it.
+type PlanningFactsResult = Result[@workflow_ledger.PlanningFacts, String]
+
+///|
+/// RPC `list_planning`: the roadmaps, the milestones and the workstreams with
+/// their work and their results. When the ledger cannot be read, the reply has
+/// the documents and the reason.
+async fn App::list_planning(
+  self : App,
+  request : @app.ListPlanningRequest,
+) -> @app.WorkspacePlanning noraise {
+  let project = request.workspace.project
+  if self.ensure_project_registered(project) is Err(reason) {
+    return Unavailable(reason)
+  }
+  let documents = self
+    .analysis_executor()
+    .list_planning_documents(request.workspace) catch {
+      Refusal(reason) => return Unavailable(reason)
+    }
+  let facts : PlanningFactsResult = match
+    self.load_report_source_bundle(
+      project,
+      Some(request.workspace),
+      request.scope,
+    ) {
+    Ok(sources) => sources.planning_facts()
+    Err((_, reason)) => Err(reason)
+  }
+  Available(
+    planning_report(
+      request,
+      documents,
+      facts,
+      today=iso_date_from_unix_millis((self.now)()),
+    ),
+  )
+}
+
+///|
+/// The planning data from the documents and the facts. `today` is the current
+/// date as `YYYY-MM-DD`.
+fn planning_report(
+  request : @app.ListPlanningRequest,
+  documents : @core.PlanningDocuments,
+  facts : PlanningFactsResult,
+  today~ : String,
+) -> @app.PlanningReport {
+  let project = request.workspace.project
+  let roadmaps_of : Map[String, Array[String]] = Map([])
+  let order : Array[String] = []
+  for roadmap in documents.roadmaps {
+    for entry in roadmap.entries {
+      guard entry.milestone.target is Some(target) else { continue }
+      match roadmaps_of.get(target.name) {
+        Some(names) =>
+          if !names.contains(roadmap.document.name) {
+            names.push(roadmap.document.name)
+          }
+        None => {
+          roadmaps_of[target.name] = [roadmap.document.name]
+          order.push(target.name)
+        }
+      }
+    }
+  }
+  let active = documents.milestones
+    .iter()
+    .filter(milestone => !milestone.archived)
+    .collect()
+  let ordered : Array[@core.MilestoneRecord] = []
+  for name in order {
+    if active.iter().find_first(item => item.document.name == name)
+      is Some(milestone) {
+      ordered.push(milestone)
+    }
+  }
+  for milestone in active {
+    if !roadmaps_of.contains(milestone.document.name) {
+      ordered.push(milestone)
+    }
+  }
+  let milestones = ordered.map(milestone => {
+    planning_milestone(
+      project,
+      milestone,
+      documents.same_milestones(milestone),
+      facts,
+      roadmaps=roadmaps_of.get(milestone.document.name).unwrap_or([]),
+      today~,
+    )
+  })
+  {
+    workspace: request.workspace,
+    scope: request.scope,
+    today,
+    ledger: match facts {
+      Ok(facts) =>
+        Read(missing=facts.missing, shared_has_records=facts.shared_has_records)
+      Err(reason) => Unread(reason)
+    },
+    roadmaps: documents.roadmaps,
+    milestones: ReadOnlyArray::from_array(milestones),
+    workstreams: planning_workstreams(documents, facts),
+    subtypes: documents.subtypes,
+    problems: documents.problems,
+  }
+}
+
+///|
+/// The reason why two documents with one identifier have no work.
+fn shared_id_reason(id : String, others : ReadOnlyArray[String]) -> String {
+  "The id \"\{id}\" is also the id of \{others.iter().join(", ")}, so the records of the ledger can be for a different document."
+}
+
+///|
+fn planning_milestone(
+  project : @app.ProjectId,
+  milestone : @core.MilestoneRecord,
+  others : ReadOnlyArray[String],
+  facts : PlanningFactsResult,
+  roadmaps~ : Array[String],
+  today~ : String,
+) -> @app.PlanningMilestone {
+  let entity : @workflow_ledger.LedgerEntityRef? = milestone.id.bind(id => {
+    Some(
+      @workflow_ledger.LedgerEntityRef::Milestone(
+        project~,
+        milestone_id=@workflow_ledger.MilestoneId(id),
+      ),
+    ) catch {
+      _ => None
+    }
+  })
+  let open : @app.MilestoneStatus = if milestone.is_target_passed(today) {
+    Overdue
+  } else {
+    Open
+  }
+  let (status, outcome, work) : (
+    @app.MilestoneStatus,
+    @app.PlanningOutcome?,
+    @app.PlanningWork,
+  ) = match (entity, facts) {
+    // No record can name a milestone with no identifier, so it is not reached.
+    (None, _) =>
+      (
+        open,
+        None,
+        Unknown(
+          "The document has no valid id, so the ledger cannot link work to it.",
+        ),
+      )
+    (Some(_), _) if !others.is_empty() =>
+      (
+        Unknown,
+        None,
+        Unknown(shared_id_reason(milestone.id.unwrap_or(""), others)),
+      )
+    (Some(_), Err(reason)) => (Unknown, None, Unknown(reason))
+    (Some(entity), Ok(facts)) => {
+      let outcome = facts.state.latest_outcome(entity)
+      (
+        if outcome is Some({ status: Achieved, .. }) {
+          Reached
+        } else {
+          open
+        },
+        outcome.map(planning_outcome),
+        Counted(work_counts(facts.state, entity)),
+      )
+    }
+  }
+  {
+    document: milestone.document,
+    id: milestone.id,
+    target: milestone.target,
+    conditions: milestone.conditions,
+    workstream: milestone.workstream,
+    products: milestone.products,
+    roadmaps: ReadOnlyArray::from_array(roadmaps),
+    status,
+    outcome,
+    work,
+  }
+}
+
+///|
+fn planning_outcome(
+  outcome : @workflow_ledger.RecordedOutcome,
+) -> @app.PlanningOutcome {
+  {
+    status: match outcome.status {
+      Unknown => Unknown
+      Achieved => Achieved
+      PartiallyAchieved => PartiallyAchieved
+      NotAchieved => NotAchieved
+    },
+    producer: outcome.provenance.producer().as_str(),
+    recorded_at: outcome.provenance.observed_at(),
+    summary: outcome.summary,
+  }
+}
+
+///|
+/// The distinct work of one entity, with the efforts in the order in which the
+/// ledger finds them.
+fn work_counts(
+  state : @workflow_ledger.LedgerLinkState,
+  entity : @workflow_ledger.LedgerEntityRef,
+) -> @app.PlanningWorkCounts {
+  let work = state.contributing_work([entity])[0]
+  let efforts : Array[@app.PlanningEffort] = []
+  for effort in work.efforts {
+    guard effort is Effort(effort_id~, kind~, ..) else { continue }
+    let id = @app.WireEffortId(effort_id.as_str()) catch { _ => continue }
+    efforts.push({
+      id,
+      kind: kind.to_wire(),
+      title: state.find_effort(effort_id).map(record => record.title().as_str()),
+    })
+  }
+  {
+    efforts: ReadOnlyArray::from_array(efforts),
+    work_items: work.work_items.length(),
+    pull_requests: work.pull_requests.length(),
+    merged_pull_requests: work.merged_pull_requests.length(),
+  }
+}
+
+///|
+/// The workstreams of the documents, then the ones that only the ledger has. A
+/// document and an effort with the same identifier are one workstream.
+fn planning_workstreams(
+  documents : @core.PlanningDocuments,
+  facts : PlanningFactsResult,
+) -> ReadOnlyArray[@app.PlanningWorkstream] {
+  let efforts : Map[String, @workflow_ledger.LedgerEntityRef] = Map([])
+  if facts is Ok(facts) {
+    for entity in facts.state.workstreams() {
+      if entity is Effort(effort_id~, ..) {
+        efforts[effort_id.as_str()] = entity
+      }
+    }
+  }
+  let kind_of = (entity : @workflow_ledger.LedgerEntityRef) => {
+    match entity {
+      Effort(kind~, ..) => Some(kind.to_wire())
+      _ => None
+    }
+  }
+  let out : Array[@app.PlanningWorkstream] = []
+  for workstream in documents.workstreams {
+    guard !workstream.archived else { continue }
+    let others = documents.same_workstreams(workstream)
+    let effort = workstream.id.bind(id => efforts.get(id))
+    let (kind, work) : (@app.WireEffortKind?, @app.PlanningWork) = match
+      (workstream.id, facts) {
+      (None, _) =>
+        (
+          None,
+          Unknown(
+            "The document has no valid id, so the ledger cannot link work to it.",
+          ),
+        )
+      (Some(id), _) if !others.is_empty() =>
+        (None, Unknown(shared_id_reason(id, others)))
+      (Some(_), Err(reason)) => (None, Unknown(reason))
+      (Some(_), Ok(facts)) =>
+        match effort {
+          Some(entity) =>
+            (kind_of(entity), Counted(work_counts(facts.state, entity)))
+          None =>
+            (
+              None,
+              Counted({
+                efforts: [],
+                work_items: 0,
+                pull_requests: 0,
+                merged_pull_requests: 0,
+              }),
+            )
+        }
+    }
+    out.push({
+      title: workstream.document.title,
+      id: workstream.id,
+      document: Some(workstream.document),
+      kind,
+      work,
+    })
+  }
+  if facts is Ok(facts) {
+    for id, entity in efforts {
+      // An archived document hides its effort, as it hides itself.
+      if documents.workstreams.iter().any(item => item.id == Some(id)) {
+        continue
+      }
+      guard entity is Effort(effort_id~, ..) else { continue }
+      out.push({
+        title: facts.state
+        .find_effort(effort_id)
+        .map(record => record.title().as_str())
+        .unwrap_or(id),
+        id: Some(id),
+        document: None,
+        kind: kind_of(entity),
+        work: Counted(work_counts(facts.state, entity)),
+      })
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}

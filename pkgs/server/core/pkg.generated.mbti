@@ -2897,7 +2897,7 @@ pub(all) struct LoadedWorkspaceProducts {
   problems : ReadOnlyArray[String]
   types : @types.TypeIndex
 }
-pub fn LoadedWorkspaceProducts::milestone_documents(Self) -> MilestoneDocumentRecords
+pub fn LoadedWorkspaceProducts::planning_documents(Self) -> PlanningDocuments
 pub fn LoadedWorkspaceProducts::planning_workspace(Self, run_dir~ : (FolderPath) -> @okf.StoreDir?, in_run? : (FolderPath) -> Bool) -> @planning.PlanningWorkspace
 
 #derive(Eq, @debug.Debug)
@@ -3003,19 +3003,23 @@ pub fn MetadataDerivers::MetadataDerivers(ArrayView[&MetadataDeriver]) -> Self
 pub fn MetadataDerivers::folder_only() -> Self
 pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> Inquiry[(@app.ProjectTitle, @app.ProjectCaption?)]
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
-pub(all) struct MilestoneDocumentRecord {
-  id : String
-  name : String
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneRecord {
+  document : @app.PlanningDocument
+  id : String?
   archived : Bool
+  target : String?
+  conditions : ReadOnlyArray[String]
+  workstream : @app.PlanningLink?
+  products : ReadOnlyArray[@app.PlanningLink]
 }
-
-#derive(Eq, @debug.Debug, @json.ToJson)
-pub(all) struct MilestoneDocumentRecords {
-  documents : ReadOnlyArray[MilestoneDocumentRecord]
-  problems : ReadOnlyArray[String]
-}
-pub impl @json.FromJson for MilestoneDocumentRecords
+pub fn MilestoneRecord::equal(Self, Self) -> Bool
+pub fn MilestoneRecord::is_target_passed(Self, String) -> Bool
+pub fn MilestoneRecord::not_equal(Self, Self) -> Bool
+pub fn MilestoneRecord::to_json(Self) -> @json.Json
+pub fn MilestoneRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneRecord
+pub impl @json.ToJson for MilestoneRecord
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MountConfigDiagnostic {
@@ -3293,6 +3297,23 @@ pub(all) enum PlanFile {
 pub fn PlanFile::equal(Self, Self) -> Bool
 pub fn PlanFile::not_equal(Self, Self) -> Bool
 pub fn PlanFile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningDocuments {
+  roadmaps : ReadOnlyArray[@app.PlanningRoadmap]
+  milestones : ReadOnlyArray[MilestoneRecord]
+  workstreams : ReadOnlyArray[WorkstreamRecord]
+  subtypes : ReadOnlyArray[@app.PlanningSubtype]
+  problems : ReadOnlyArray[String]
+}
+pub fn PlanningDocuments::equal(Self, Self) -> Bool
+pub fn PlanningDocuments::not_equal(Self, Self) -> Bool
+pub fn PlanningDocuments::same_milestones(Self, MilestoneRecord) -> ReadOnlyArray[String]
+pub fn PlanningDocuments::same_workstreams(Self, WorkstreamRecord) -> ReadOnlyArray[String]
+pub fn PlanningDocuments::to_json(Self) -> @json.Json
+pub fn PlanningDocuments::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningDocuments
+pub impl @json.ToJson for PlanningDocuments
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Platform {
@@ -4366,7 +4387,7 @@ pub(all) enum WorkerOp {
   PreviewProductDraft
   ListWorkspaceProblems
   ResolveEffortKinds
-  ListMilestoneDocuments
+  ListPlanningDocuments
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool
 pub fn WorkerOp::hash(Self) -> Int32
@@ -4671,6 +4692,19 @@ pub fn WorkspaceWorkflowLedgerRetentionConfig::equal(Self, Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::is_configured(Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::not_equal(Self, Self) -> Bool
 pub fn WorkspaceWorkflowLedgerRetentionConfig::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkstreamRecord {
+  document : @app.PlanningDocument
+  id : String?
+  archived : Bool
+}
+pub fn WorkstreamRecord::equal(Self, Self) -> Bool
+pub fn WorkstreamRecord::not_equal(Self, Self) -> Bool
+pub fn WorkstreamRecord::to_json(Self) -> @json.Json
+pub fn WorkstreamRecord::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkstreamRecord
+pub impl @json.ToJson for WorkstreamRecord
 
 // Type aliases
 pub using @workers {type CallId}

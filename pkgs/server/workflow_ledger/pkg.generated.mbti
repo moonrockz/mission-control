@@ -615,12 +615,14 @@ pub fn LedgerLinkState::initial(@app.ProjectId) -> Self
 pub fn LedgerLinkState::is_disputed_or_retracted(Self, FactId) -> Bool
 pub fn LedgerLinkState::is_pull_request_merged_undisputed(Self, PullRequestRef) -> Bool
 pub fn LedgerLinkState::last_sequence(Self) -> Int64
+pub fn LedgerLinkState::latest_outcome(Self, LedgerEntityRef) -> RecordedOutcome?
 pub fn LedgerLinkState::links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::observations(Self) -> ReadOnlyArray[ObservationRecord]
 pub fn LedgerLinkState::outcomes_for_run(Self, @app.LiveRunId) -> ReadOnlyArray[RunObservedOutcome]
 pub fn LedgerLinkState::project(Self) -> @app.ProjectId
 pub fn LedgerLinkState::references_disputed_fact(Self, EvidenceRef) -> FactId?
 pub fn LedgerLinkState::release_outcomes(Self) -> ReadOnlyArray[ReleaseOutcomeSummary]
+pub fn LedgerLinkState::workstreams(Self) -> ReadOnlyArray[LedgerEntityRef]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerObservationPayload {
@@ -798,6 +800,12 @@ pub fn PlannedExportFact::local_stream(Self) -> String
 pub fn PlannedExportFact::payload(Self) -> ShareableFactPayload
 pub fn PlannedExportFact::payload_bytes(Self) -> Bytes
 
+pub struct PlanningFacts {
+  state : LedgerLinkState
+  missing : ReadOnlyArray[String]
+  shared_has_records : Bool
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PreviewDigest {
   // private fields
@@ -900,6 +908,16 @@ pub fn RecordedDiscovery::title(Self) -> DiscoveryTitle
 pub fn RecordedDiscovery::updated_at(Self) -> @app.UnixMillis
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RecordedOutcome {
+  status : GoalOutcomeStatus
+  summary : String
+  provenance : ObservationProvenance
+}
+pub fn RecordedOutcome::equal(Self, Self) -> Bool
+pub fn RecordedOutcome::not_equal(Self, Self) -> Bool
+pub fn RecordedOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ReleaseOutcomeSummary {
   // private fields
 }
@@ -931,6 +949,7 @@ pub(all) enum ReportSourceBundle {
   PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict])
   PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict], missing_reason~ : String?)
 }
+pub fn ReportSourceBundle::planning_facts(Self) -> Result[PlanningFacts, String]
 pub fn ReportSourceBundle::project(Self) -> @app.ProjectId
 pub fn ReportSourceBundle::scope(Self) -> @app.WireReportScope
 
