@@ -828,3 +828,53 @@ test "intent status, adopt, materialize, and reconcile parse flags and reject in
     Some(Needs("--approve", "--expected-framework-digest")),
   )
 }
+
+///|
+test "Interactive issue planning and Claude preferences have no per-request billing flags" {
+  let url = "https://github.com/example/calendar/issues/42"
+  @expect.expect_all(s => {
+    s
+    .expect(
+      @request.Request::parse(Work(Plan), [url])
+      is Work({ operation: Plan(Inspect(_)), .. }),
+    )
+    .to_equal(true)
+    s
+    .expect(
+      @request.Request::parse(Work(Plan), [])
+      is Work({ operation: Plan(Saved), .. }),
+    )
+    .to_equal(true)
+    s
+    .expect(@request.Request::parse(Config(Claude), []) is ConfigClaude(_))
+    .to_equal(true)
+    for command in [@contracts.Command::Config(Claude), Work(Plan)] {
+      for
+        flag in [
+          "--method", "--usage", "--api-key", "--subscription", "--apply", "--format",
+        ] {
+        s
+        .expect(
+          (Some(@request.Request::parse(command, [flag, "jsonl"])) catch {
+            _ => None
+          })
+          is None,
+          label=flag,
+        )
+        .to_equal(true)
+      }
+    }
+    s
+    .expect(
+      (Some(
+        @request.Request::parse(Work(Plan), [
+          "https://github.com/example/calendar/pull/42",
+        ]),
+      ) catch {
+        _ => None
+      })
+      is None,
+    )
+    .to_equal(true)
+  })
+}

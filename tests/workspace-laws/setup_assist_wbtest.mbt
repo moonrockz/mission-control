@@ -22,6 +22,9 @@ test "law: advice is independent of repeated or foreign picks and cannot change 
       let offer : @app.SetupAssistOffer = {
         report,
         stamp: n.to_string(),
+        guided: false,
+        usage: Some(ApiKey),
+        host: "Linux",
         providers: ["example"],
         readme: [],
         picks: [id],
@@ -54,5 +57,39 @@ test "law: advice is independent of repeated or foreign picks and cannot change 
     count=100,
     max_size=24,
     seed=0x5e7702UL,
+  )
+}
+
+///|
+test "law: a suggestion must cite one of this selection's evidence references" {
+  @expect.for_all(
+    (n : UInt32) => {
+      let selected = "s" + n.to_string()
+      let other = "other" + n.to_string()
+      let sources : ReadOnlyArray[@app.IssueExcerpt] = [
+        { reference: selected, text: "User selected", },
+      ]
+      let value = fn(ref_id : String) -> Json {
+        [
+          {
+            "field": "why",
+            "text": "Selected evidence",
+            "evidence": Json::string(ref_id),
+          },
+        ]
+      }
+      let valid = @app.issue_suggestions(Draft, sources, value(selected))
+      let rejected = (Some(@app.issue_suggestions(Draft, sources, value(other))) catch {
+          _ => None
+        })
+        is None
+      @expect.expect_all(s => {
+        s.expect(valid[0].evidence).to_equal(selected)
+        s.expect(rejected).to_be_true()
+      })
+    },
+    count=100,
+    max_size=24,
+    seed=0x1aa527UL,
   )
 }

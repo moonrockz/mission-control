@@ -285,6 +285,7 @@ test "tracked work and the same pull request from two sources are in the list on
       status: "open",
       source_kind: GitHub,
       external_id: id,
+      github_node: None,
       url,
       assignee: None,
       activity: None,

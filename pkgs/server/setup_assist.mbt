@@ -71,23 +71,75 @@ async fn App::setup_readme(
   self : App,
   root : @core.FolderPath,
   catalog : ReadOnlyArray[@app.SetupProduct],
-) -> ReadOnlyArray[Int32] noraise {
+) -> (ReadOnlyArray[Int32], String?) noraise {
   guard !catalog.is_empty() &&
     self.machine.real_path(root) is Resolved(physical) else {
-    return []
+    return ([], None)
   }
   guard (@async.with_timeout(1000, () => setup_readme_bytes(physical)) catch {
       _ => None
     })
     is Some(bytes) else {
-    return []
+    return ([], None)
   }
-  let text = @utf8.decode(bytes) catch { _ => return [] }
-  setup_readme_products(text, catalog)
+  let text = @utf8.decode(bytes) catch { _ => return ([], None) }
+  (setup_readme_products(text, catalog), Some(@runs.sha256_hex(bytes)))
 }
 
 ///|
 let setup_changed = "Setup changed. Check the sources again."
+
+///|
+/// The setup report projects only the fields used by the editor. Include
+/// each document revision and access level in the private consent digest.
+async fn App::setup_product_revisions(
+  self : App,
+  target : @app.WorkspaceRef,
+  catalog : ReadOnlyArray[@app.SetupProduct],
+) -> Json raise Refusal {
+  if catalog.is_empty() {
+    return Json::array([])
+  }
+  guard self.analysis_executor().list_products(target, FreshSnapshot)
+    is Available(products) else {
+    raise Refusal(setup_changed)
+  }
+  let revisions = []
+  for item in products.products {
+    guard item.kind is Product else { continue }
+    guard catalog.get(revisions.length()) is Some({ source: Some(source), .. }) &&
+      source.bundle == item.bundle_label &&
+      source.document == item.document_path else {
+      raise Refusal(setup_changed)
+    }
+    revisions.push(ToJson::to_json((item.document_fingerprint, item.access)))
+  }
+  guard revisions.length() == catalog.length() else {
+    raise Refusal(setup_changed)
+  }
+  Json::array(revisions)
+}
+
+///|
+/// Read the saved method without probing a provider. A private storage
+/// failure must leave the local setup report available for manual editing.
+async fn App::setup_preferences(self : App) -> @app.ClaudePreferences noraise {
+  self.claude_preferences(ReadPreferences) catch {
+    Refusal(_) =>
+      {
+        usage: None,
+        account_default: None,
+        override_method: None,
+        account_profile_id: None,
+        assist_profile_id: None,
+        guided: false,
+        host: self.assist_host_label(),
+        available: false,
+        notice: "Check Claude Code settings on this host or continue manually.",
+        revision: "",
+      }
+  }
+}
 
 ///|
 /// A stamp binds the order and values behind all selectable IDs to the
@@ -96,12 +148,70 @@ async fn App::setup_snapshot(
   self : App,
   request : @app.SetupAssistRequest,
 ) -> @app.SetupAssistOffer raise Refusal {
+  let offers = self.agents.setup_offers
+  let stamp = match request.action {
+    Inspect => {
+      guard (self.random)(16) is Some(bytes) else {
+        raise Refusal("Cannot start setup assistance.")
+      }
+      @runs.sha256_hex(bytes)
+    }
+    Suggest({ stamp, .. }) | Recheck(stamp) => {
+      guard stamp.length() == 64 && offers.contains(stamp) else {
+        raise Refusal(setup_changed)
+      }
+      stamp
+    }
+    CancelSetupAssist(_) => raise Refusal(setup_changed)
+  }
+  let (offer, digest) = self.read_setup_offer(request, stamp) catch {
+    Refusal(_) => {
+      offers.remove(stamp)
+      raise Refusal(setup_changed)
+    }
+  }
+  if request.action is Inspect {
+    if offers.length() >= 128 && offers.keys().next() is Some(oldest) {
+      offers.remove(oldest)
+    }
+    offers[stamp] = digest
+  } else if offers.get(stamp) != Some(digest) &&
+    offers.get(stamp) != Some("sent:" + digest) {
+    offers.remove(stamp)
+    raise Refusal(setup_changed)
+  }
+  offer
+}
+
+///|
+async fn App::setup_workspace(
+  self : App,
+  target : @app.WorkspaceRef,
+) -> ResolvedWorkspace raise Refusal {
+  guard self.resolve_sync_workspace(target) is Ok(ws) &&
+    self.authorize_sync_workspace(ws, Read) is Allowed else {
+    raise Refusal(setup_changed)
+  }
+  ws
+}
+
+///|
+async fn App::read_setup_offer(
+  self : App,
+  request : @app.SetupAssistRequest,
+  stamp : String,
+) -> (@app.SetupAssistOffer, String) raise Refusal {
+  // An explicit checkout must be readable before the catalog is opened.
+  // With no checkout specified, setup resolves the current one locally.
+  let requested = match (request.project, request.workspace) {
+    (Some(project), Some(workspace)) =>
+      Some(self.setup_workspace({ project, workspace, }))
+    _ => None
+  }
   let report = self.guided_setup(
     { project: request.project, workspace: request.workspace, action: Status, },
     fresh_catalog=true,
-  ) catch {
-    _ => raise Refusal(setup_changed)
-  }
+  )
   if (request.project is Some(id) && report.project.map(p => p.id) != Some(id)) ||
     (
       request.workspace is Some(ws) &&
@@ -109,51 +219,91 @@ async fn App::setup_snapshot(
     ) {
     raise Refusal(setup_changed)
   }
-  let readme : ReadOnlyArray[Int32] = match (report.project, report.workspace) {
-    (Some(p), Some(w)) => {
-      let root = self.resolve_workspace_root({ project: p.id, workspace: w.id, }) catch {
-        _ => raise Refusal(setup_changed)
-      }
-      self.setup_readme(root, report.catalog)
-    }
-    _ => []
+  let workspace = match (requested, report.project, report.workspace) {
+    (Some(ws), _, _) => Some(ws)
+    (None, Some(p), Some(w)) =>
+      Some(self.setup_workspace({ project: p.id, workspace: w.id, }))
+    _ => None
   }
-  let digest = @runs.sha256_hex(
-    @utf8.encode(ToJson::to_json((report, readme)).stringify()),
+  let ((readme, readme_revision), products) = match workspace {
+    Some(ws) =>
+      (
+        self.setup_readme(ws.root, report.catalog),
+        self.setup_product_revisions(ws.ws_ref, report.catalog),
+      )
+    None => (([], None), Json::array([]))
+  }
+  let config = load_agents_config_from_disk(None, self.host_env)
+  let preference = self.setup_preferences()
+  let permitted = restricted_config(
+    config,
+    existing=preference.usage is Some(ExistingConnection),
   )
-  let offers = self.agents.setup_offers
-  let stamp = match request.action {
-    Inspect => {
-      guard (self.random)(16) is Some(bytes) else {
-        raise Refusal("Cannot start setup assistance.")
-      }
-      let id = @runs.sha256_hex(bytes)
-      if offers.length() >= 128 && offers.keys().next() is Some(oldest) {
-        offers.remove(oldest)
-      }
-      offers[id] = digest
-      id
-    }
-    Suggest({ stamp, .. }) | Recheck(stamp) => {
-      guard offers.get(stamp) == Some(digest) else {
-        raise Refusal(setup_changed)
-      }
-      stamp
-    }
-    CancelSetupAssist(_) => raise Refusal(setup_changed)
+  let provider = config.trusted.provider("claude")
+  if workspace is Some(ws) &&
+    self.authorize_sync_workspace(ws, Read) is Denied(..) {
+    raise Refusal(setup_changed)
   }
-  { report, readme, stamp, providers: [], picks: [], notice: None, }
+  let writable = workspace.map(ws => {
+    self.authorize_sync_workspace(ws, Write) is Allowed
+  })
+  let notice = if !preference.available || preference.usage is None {
+    Some(preference.notice)
+  } else if !permitted {
+    Some(AssistUnavailable::UntrustedConfig.notice())
+  } else {
+    None
+  }
+  let binding : Json = {
+    "sources": ToJson::to_json((report, readme, readme_revision, products)),
+    "preference": ToJson::to_json(
+      (
+        preference.revision,
+        preference.usage,
+        preference.host,
+        preference.guided,
+        preference.available,
+      ),
+    ),
+    "permission": ToJson::to_json(
+      (
+        permitted,
+        writable,
+        provider.command,
+        provider.model,
+        provider.env_passthrough,
+        config.trusted.max_mutation_policy,
+        provider.max_mutation_policy,
+        config.trusted.effective_mcp_mode("claude"),
+      ),
+    ),
+  }
+  let offer : @app.SetupAssistOffer = {
+    report,
+    readme,
+    stamp,
+    usage: preference.usage,
+    guided: preference.guided,
+    host: preference.host,
+    providers: if notice is None && !preference.guided {
+      ["claude"]
+    } else {
+      []
+    },
+    picks: [],
+    notice,
+  }
+  (offer, @runs.sha256_hex(@utf8.encode(binding.stringify())))
 }
 
 ///|
 /// A partial answer may retain valid references. Never echo provider text,
 /// unknown keys, arbitrary values or diagnostics to a setup client.
 fn reviewed_setup_picks(
-  outcome : @agents_core.TurnOutcome,
+  outcome : Json,
   candidates : Array[@app.SetupAssistCandidate],
 ) -> (ReadOnlyArray[String], String?) raise Refusal {
-  guard outcome.status() is Completed &&
-    outcome.structured_output() is Some(Object(fields)) &&
+  guard outcome is Object(fields) &&
     fields.length() == 1 &&
     fields.get("picks") is Some(Array(items)) &&
     items.length() <= 256 else {
@@ -185,11 +335,8 @@ async fn App::setup_assist(
   self : App,
   request : @app.SetupAssistRequest,
 ) -> @app.SetupAssistOffer raise Refusal {
-  let active = ActiveAgentTurn::new()
   match request.action {
-    Recheck(_) => self.setup_snapshot(request)
-    Inspect =>
-      self.setup_provider(self.setup_snapshot(request), request, active)
+    Inspect | Recheck(_) => self.setup_snapshot(request)
     CancelSetupAssist(stamp) => {
       guard stamp.length() == 64 else { raise Refusal(setup_changed) }
       self.agents.setup_offers.remove(stamp)
@@ -200,6 +347,9 @@ async fn App::setup_assist(
       // or return any of the user's setup data.
       {
         stamp,
+        host: "Unknown",
+        usage: None,
+        guided: false,
         report: {
           first_use: false,
           verified: None,
@@ -229,18 +379,13 @@ async fn App::setup_assist(
       guard !self.agents.active_turns.contains(id) else {
         raise Refusal("Wait for the previous request or cancel it.")
       }
+      let active = ActiveAgentTurn::new()
       self.agents.active_turns[id] = active
       defer {
         active.mark_finished()
         self.agents.active_turns.remove(id)
       }
-      let result = self.setup_provider(
-        self.setup_snapshot(request),
-        request,
-        active,
-      )
-      ignore(self.setup_snapshot(request))
-      result
+      self.setup_provider(self.setup_snapshot(request), request, active)
     }
   }
 }
@@ -252,6 +397,7 @@ async fn Site::setup_assist_post(
   self : Site,
   request : Request,
   read : async () -> Result[Bytes, Reply],
+  command~ : String = @app.setup_assist.name(),
 ) -> Reply {
   guard self.login.is_program(request) && !self.stop.requested else {
     return Reply(Forbidden)
@@ -267,7 +413,7 @@ async fn Site::setup_assist_post(
   let json = @json.parse(text, reject_duplicate_keys=true) catch {
     _ => return Reply(BadInput)
   }
-  try self.call(@app.setup_assist.name(), json) catch {
+  try self.call(command, json) catch {
     Refusal(reason) => Reply::error(Refused, reason)
     _ => Reply(BadInput)
   } noraise {

@@ -357,7 +357,7 @@ test "nouns list their commands in help order" {
     Kb(Rules(Check)),
     Kb(Rules(Test)),
   ])
-  assert_eq(Noun::Config.commands(), [Config(Show)])
+  assert_eq(Noun::Config.commands(), [Config(Show), Config(Claude)])
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))

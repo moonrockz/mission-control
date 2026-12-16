@@ -188,6 +188,21 @@ pub fn SetupAssistSelection::disclosure(
   self : SetupAssistSelection,
   offer : SetupAssistOffer,
 ) -> SetupDisclosure {
+  let preview = self.manual_disclosure(offer)
+  if self.stamp == offer.stamp && !offer.providers.contains(self.provider) {
+    { ..preview, problem: Some("Choose an available read-only provider."), }
+  } else {
+    preview
+  }
+}
+
+///|
+/// Project the same reviewed local facts for a user-run request. This does
+/// not qualify a provider or authorize any automatic submission.
+pub fn SetupAssistSelection::manual_disclosure(
+  self : SetupAssistSelection,
+  offer : SetupAssistOffer,
+) -> SetupDisclosure {
   let sources = offer.sources()
   let candidates = offer.candidates(self)
   {
@@ -206,9 +221,6 @@ fn SetupAssistSelection::check_sources(
 ) -> String? {
   if self.stamp != offer.stamp {
     return Some("Setup changed. Check the sources again.")
-  }
-  if !offer.providers.contains(self.provider) {
-    return Some("Choose an available read-only provider.")
   }
   let available : Map[String, Bool] = Map([])
   for source in sources {
@@ -426,7 +438,18 @@ pub fn SetupAssistOffer::review(
   self : SetupAssistOffer,
   input : SetupAssistSelection,
 ) -> Array[SetupAdvice] {
-  guard input.problem(self) is None else { return [] }
+  guard self.providers.contains(input.provider) else { return [] }
+  self.manual_review(input)
+}
+
+///|
+/// Resolve manually supplied picks against this exact local selection.
+/// Never accept provider text, new choices or a changed source stamp.
+pub fn SetupAssistOffer::manual_review(
+  self : SetupAssistOffer,
+  input : SetupAssistSelection,
+) -> Array[SetupAdvice] {
+  guard input.manual_disclosure(self).problem is None else { return [] }
   let chosen = self
     .options(input)
     .filter(o => self.picks.contains(o.candidate.id))

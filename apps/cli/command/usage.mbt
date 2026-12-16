@@ -90,6 +90,7 @@ fn options_of(
     Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
     Kb(Profiles(Show)) => ("NAME", [format])
     Kb(Profiles(List)) | Config(Show) => ("", [format])
+    Config(Claude) => ("", [instance])
     Project(Add) =>
       (
         "FOLDER",
@@ -563,6 +564,14 @@ fn options_of(
       )
     Work(verb) => {
       let args = match verb {
+        Plan =>
+          return (
+            "[URL|ITEM]",
+            [
+              ("--workspace WORKSPACE", "Registered project workspace"),
+              instance,
+            ],
+          )
         Inspect => "URL"
         Track => "URL --expect REFERENCE"
         ProjectInspect | ProjectList => "ITEM"

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control · AI-assisted issue to Today</title>
+<!-- Interactive design reference only. All examples are simulated. Preserve the navigation, evidence, decision points and visual hierarchy with Mission Control theme tokens. The top scene switcher and example controls belong only to this mockup. -->
+<style>
+*{box-sizing:border-box}body{margin:0;color-scheme:light dark;font:14px/1.5 "Segoe UI",var(--font-sans,system-ui),sans-serif;color:var(--foreground,light-dark(#172338,#eef3ff))}
+main{--ink:var(--foreground,light-dark(#172338,#eef3ff));--sub:var(--muted-foreground,light-dark(#516482,#a9bbd6));--line:color-mix(in srgb,var(--ink) 16%,transparent);--paper:var(--card,light-dark(#fff,#111e33));--surface:color-mix(in srgb,var(--info,light-dark(#4276bf,#5e94ec)) 7%,var(--paper));--pink:var(--mc-primary,light-dark(#ae165c,#ff8bbe));--pinkbg:color-mix(in srgb,var(--pink) 10%,var(--paper));--blue:color-mix(in srgb,var(--info,light-dark(#22549f,#92bfff)) 53%,var(--ink));--green:var(--success,light-dark(#137251,#66d9ac));--amber:var(--warning,light-dark(#965204,#ffcc73));--rad:var(--radius,10px);max-width:900px;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:22px;line-height:1.25;letter-spacing:-.5px;font-weight:670}h2{font-size:17px;line-height:1.35;letter-spacing:-.2px}h3{font-size:14px}small,.small,.muted,p{font-size:13px;color:var(--sub)}small{font-size:12px}strong,b{font-weight:620}p{margin-top:5px}code,.mono{font:12px/1.6 var(--font-mono,Consolas,monospace);overflow-wrap:anywhere}
+button,input,textarea,select{font:inherit;color:inherit}button,select,summary,input[type=checkbox]{cursor:pointer}button,input,textarea,select{border-radius:7px;border:1px solid var(--line);background:transparent;padding:8px 11px;line-height:1.4}
+input:not([type=checkbox]),textarea,select{width:100%;background:var(--paper);min-width:0}textarea{display:block;resize:vertical;min-height:66px}label{font-size:13px;font-weight:580;display:block;margin:13px 0 0}label>input:not([type=checkbox]),label>textarea,label>select{display:block;margin-top:5px;font-weight:400}input[type=checkbox]{accent-color:var(--pink);margin:0;width:16px;height:16px;flex:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:580;font-size:13px;overflow-wrap:anywhere}
+button:hover,summary:hover{background:var(--pinkbg)}:focus-visible{outline:2px solid var(--blue);outline-offset:3px}h1:focus{outline:0}button:disabled{opacity:.5;cursor:default}svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}svg.sm{width:14px;height:14px}
+.flex,header,footer,.row,.radio,.check,.bar,.status,.crumb{display:flex;align-items:center;gap:8px}.flex,header,.bar,footer,.check{flex-wrap:wrap}.push{margin-left:auto}.right{justify-content:space-between}.ghost,.textbtn{border-color:transparent;padding:5px 6px;color:var(--sub)}.textbtn{color:var(--blue)}.primary{background:var(--pink);color:light-dark(white,#2c0c20);border:1px solid transparent;padding:9px 14px}.primary:hover{background:var(--pink);filter:brightness(1.08)}.full{width:100%}.key{color:var(--pink)}.good{color:var(--green)}.warn{color:var(--amber)}.blue{color:var(--blue)}
+nav{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:17px}nav button{font-size:12px;color:var(--sub);padding:6px 9px;border-color:transparent;gap:6px}nav button[aria-current]{color:var(--pink);background:var(--pinkbg)}nav>svg{color:var(--sub)}.num{font:11px var(--font-mono,monospace);opacity:.9}
+.crumb{color:var(--sub);font-size:12px;margin-bottom:7px;flex-wrap:wrap;gap:6px}.crumb svg{width:14px;height:14px}.crumb b{color:var(--pink)}header{justify-content:space-between;margin-bottom:18px}.repo{color:var(--sub);font-size:12px}
+.panel{padding:17px;border:1px solid var(--line);border-radius:var(--rad);background:var(--paper);min-width:0}.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.09fr);gap:17px;align-items:start}.detail{background:var(--surface);border-radius:var(--rad);padding:16px;min-width:0}.detail h2{margin:9px 0 4px;font-size:18px}.status{font-size:12px;font-weight:620;gap:5px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}.count{padding:1px 7px;font-size:12px;border-radius:5px;color:var(--pink);background:var(--pinkbg)}.cards{margin-top:11px;display:grid;gap:5px}.item{width:100%;text-align:left;align-items:flex-start;justify-content:start;border:1px solid transparent;padding:13px 10px;border-left:3px solid transparent;border-radius:8px;gap:10px;font-weight:400}.item strong{display:block;font-size:14px;line-height:1.4;margin:4px 0}.item[aria-pressed=true]{border-left-color:var(--pink);background:var(--pinkbg)}.item>svg{margin:2px 0;color:var(--pink)}.item small{display:block}.item span{min-width:0}.item .meta{font-size:12px;color:var(--sub)}.items-head{margin:6px 0 12px}.subtle{font-size:12px;color:var(--sub);padding:12px 2px}
+.chain{margin:15px 0}.node{width:100%;position:relative;display:flex;align-items:center;text-align:left;justify-content:flex-start;border:0;background:transparent;padding:8px 3px;gap:11px;font-weight:400}.node span{min-width:0;overflow-wrap:anywhere}.node b,.node small{display:block}.node>svg:first-child{color:var(--pink)}.node>svg:last-child{margin-left:auto;color:var(--sub)}.node:not(:last-child):before{content:"";height:calc(100% - 24px);width:1px;background:var(--line);position:absolute;left:11px;top:calc(50% + 12px)}.node b{font-size:13px;font-weight:570}.node small{line-height:1.45}.node .no{color:var(--sub)}
+.group{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.group button{padding:7px 11px}.group [aria-pressed=true]{background:var(--pinkbg);border-color:var(--pink);color:var(--pink)}
+footer{justify-content:space-between;margin-top:17px}.bar{justify-content:space-between;gap:9px}.rule{border-top:1px solid var(--line);margin:15px 0}.notice{padding:11px 13px;border-radius:7px;background:var(--surface);font-size:13px;margin-top:12px;overflow-wrap:anywhere}.hint{padding:10px 13px;border-left:3px solid var(--amber);font-size:13px;background:color-mix(in srgb,var(--amber) 7%,transparent);margin:13px 0 0}.check{margin:12px 0 0;flex-wrap:nowrap;font-weight:480}.muted{font-weight:400}.row{align-items:flex-start}.row>svg{margin-top:2px}.row>div{min-width:0}.compact{margin:10px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid>*{min-width:0}.path{display:block;margin:6px 0;color:var(--sub);overflow-wrap:anywhere}details{margin-top:12px;font-size:13px}summary{font-weight:580;color:var(--blue);padding:3px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border-radius:7px;padding:12px;font:12px/1.65 var(--font-mono,monospace)}.files{display:grid;gap:6px;margin-top:6px}.file{overflow-wrap:anywhere;font-size:13px;display:flex;align-items:center;gap:6px}.file svg{color:var(--sub)}.tick{width:18px;height:18px;display:grid;place-items:center;color:var(--green)}.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--sub);font-size:11.5px;margin-top:16px;padding-top:8px;border-top:1px solid var(--line)}.foot button{font-size:12px}.link{font-size:12px;color:var(--blue)}.tiny{font-size:12px}#screen{min-height:390px}.bar>*,.row,.item,.detail,.panel,.flex{min-width:0}b,h1,h2,p{overflow-wrap:anywhere}.inline{display:flex;align-items:flex-end;gap:9px}.inline label{margin:0;flex:1;min-width:0}.inline button{min-height:37px}.breadcrumb{font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;color:var(--sub)}.breadcrumb button{padding:2px 4px}
+@media(max-width:620px){.split{grid-template-columns:1fr;gap:12px}.item{padding:9px}.item strong{margin:2px 0}.items-head{margin:0}.panel,.detail{padding:14px}.grid{grid-template-columns:1fr;gap:0}.items .subtle{display:none}.cards{margin-top:6px}nav{justify-content:flex-start;gap:3px}nav>svg,.num{display:none}nav button{font-size:12px;padding:6px 5px}.repo{font-size:11px}.primary{padding:9px 11px}.inline{flex-wrap:wrap}.inline label{flex-basis:100%}.inline button{width:100%}.foot{flex-wrap:wrap}h1{font-size:20px}.chain{margin:9px 0}.node{padding-block:7px}}
+@media(max-width:390px){nav{gap:2px}nav button{padding:5px 4px;font-size:11.5px}.ghost{padding:5px 3px}.foot{font-size:11px}.panel{padding:12px}footer{gap:6px}footer button{font-size:12px}.tight{display:none}}
+@media(forced-colors:active){button[aria-pressed=true],button[aria-current]{outline:2px solid Highlight}.primary,.item[aria-pressed=true]{border:1px solid ButtonText}.node:before{background:CanvasText!important}}
+.answers{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.answers button{font-size:12px;padding:5px 9px}.answers button[aria-pressed=true]{color:var(--pink);border-color:currentColor;background:var(--pinkbg)}.assist{color:var(--pink);background:var(--pinkbg);border-color:transparent}.airow{margin:14px 0 0;display:flex;align-items:center;gap:9px;flex-wrap:wrap}.aititle{margin:12px 0 6px;font-size:18px}.draft{margin-top:14px}.draft .check,.src .check{margin:0;font-weight:610}.draft textarea{margin-top:6px;font-size:14px;line-height:1.5;background:var(--surface)}.draft:has(input:not(:checked)) textarea{color:var(--sub)}.src{border-top:1px solid var(--line);margin-top:13px;padding-top:13px}.src p{color:var(--ink)}#demo{display:flex;gap:4px;flex-wrap:wrap}button[data-a=assist]{font-size:13px}.detail .airow button{width:100%}.foot{flex-wrap:wrap}.notice b{overflow-wrap:anywhere}textarea{field-sizing:content} @media(forced-colors:active){button,.assist,.primary,.item[aria-pressed=true]{border:1px solid ButtonText}button[aria-pressed=true],button[aria-current]{outline:2px solid Highlight}}</style></head>
+<body><main><nav aria-label="Jump to a mockup"></nav><section id="screen"></section><div class="foot"><span>Simulated AI · No live requests</span><div id="demo"></div></div></main>
+<script>
+(()=>{
+const paths={
+issue:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
+branch:'M5 3v12a5 5 0 0 0 5 5h2M6 14Q6 9 13 9h2a4 4 0 0 0 4-4M8 4A3 3 0 1 1 2 4a3 3 0 1 1 6 0M22 4a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 20a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+home:'m3 11 9-8 9 8v10h-6v-7H9v7H3z',book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
+check:'m4 12 5 5L20 6',next:'m9 6 6 6-6 6',arrow:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',plus:'M4 12h16M12 4v16',repo:'M5 18V5q0-2 2-2h12v18H7q-2 0-2-2t2-2h12M9 7h6',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6',target:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.1',
+link:'m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3',person:'M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6v6l4 2',pr:'M5 8v8M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 16V9a4 4 0 0 0-4-4h-3m3-3-3 3 3 3',reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',shield:'M12 2 3 6v6q1 6 9 10 8-4 9-10V6zM8 12l3 3 5-6',folder:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2z'};
+const I=(k,s='')=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="'+s+'"><path d="'+paths[k]+'"/></svg>';
+const B=(k,label,cls='',extra='')=>'<button type="button" data-a="'+k+'" class="'+cls+'" '+extra+'>'+label+'</button>';
+const primary=(k,t)=>B(k,t+I('arrow','sm'),'primary'),back=(k,t)=>B(k,I('back','sm')+t,'ghost'),foot=(l,r)=>'<footer>'+l+r+'</footer>';
+const E=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const status=(t,c='good')=>'<span class="status '+c+'"><i class="dot"></i>'+t+'</span>';
+const nav=['Issue','OpenSpec','Knowledge','Today','Delivery'];
+const title='Keep reminders when events move',url='https://github.com/example/calendar/issues/42',repo='example/calendar',slug='keep-reminders',path='openspec/changes/'+slug+'/',doc='kb/calendar/'+slug+'.md';
+const init=()=>({scene:3,phase:4,existing:false,tracked:true,assigned:true,follow:false,other:false,drift:false,verified:false,checked:true,why:'Moving a meeting can silently drop its reminder.',scope:'Keep the reminder offset when an event is rescheduled.',query:url,issueOpen:true,gate:false,showEvidence:false,blocked:false});
+let a=init();
+const btnrow=(tag,labels,idx)=>'<div class="group" role="group" aria-label="'+tag+'">'+labels.map((v,i)=>B(tag+i,v,'','aria-pressed="'+(i===idx)+'"')).join('')+'</div>';
+function head(icon,area,view,h,act=''){return '<div class="bar"><div class="crumb">'+I(icon)+area+I('next')+'<b>'+view+'</b></div><div class="crumb">'+I('repo')+repo+'</div></div><header><h1 tabindex="-1">'+h+'</h1>'+act+'</header>'}
+const node=(ic,k,n,v)=>B(k,I(ic)+'<span><small>'+n+'</small><b>'+v+'</b></span>'+I('next','sm'),'node');
+const files=names=>'<div class="files">'+names.map(t=>'<div class="file">'+I('file','sm')+'<code>'+t+'</code></div>').join('')+'</div>';
+const ptxt=()=>'<h3>Purpose</h3><p>'+E(a.why)+'</p><h3 style="margin-top:12px">Scope</h3><p>'+E(a.scope)+'</p>';
+const linkBack=()=>a.tracked?back("today","Today"):'';
+const star='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 1V8M15.5 4.5H22.5"/></svg>';
+const prompts=['Find related work','Draft with AI','Check scope','What needs me?','Explain checks','Explain changes'];
+const topics=['Related work','Proposal suggestions','Scope review','Your next step','Delivery checks','Scope changes'];
+const assist=(n)=>B('assist',star+prompts[n],'assist');
+const excerpt='I moved a meeting from 2 to 3. My 15-minute reminder disappeared.';
+let panel='',optional=false,fields=[],picked=[],offline=false;
+let decision='';
+const replies=['Only single events are in scope.','Include individual occurrences in a recurring series.'];
+function sources(){
+const s=a.scene;
+if(s===0)return [['Issue title',title],['Local OpenSpec candidate','Keep reminder offsets when an event is rescheduled. Proposal only.']];
+if(s===1)return [['Issue title',title],['Selected issue excerpt',excerpt]];
+if(s===5||a.drift)return [['KB scope',a.scope],['Proposed scope',a.scope+' Include reminders on every event in the series.']];
+if(s===2)return [['Proposal',a.why+' '+a.scope],['Knowledge · Reminders','Reminder offsets are relative to the event start. Recurring events can have individual exceptions.']];
+let state=a.phase===5?'Merged. Unit tests passed on the merge. Reminder regression '+(a.verified?'passed on the merge.':'passed on a different revision.') : a.phase===4?'Two of four tasks done. Pull request in review.':a.gate?'Awaiting owner approval.':a.phase===3?'Draft intent. Review pending.':a.phase===2?'Proposal without linked product intent.':'Tracked issue without proposal.';
+return [['Work status',state],['GitHub issue',title+' · Open'+(a.assigned?' · Assigned to me':a.follow?' · Following':'')]];
+}
+function generate(){
+decision='';const extra=optional&&a.scene===1;
+fields=extra?['Moving a meeting can remove its reminder.','Keep the original reminder offset when an event moves. For example, a 15-minute reminder should fire at 2:45 for a new 3 pm start.']:['People expect a reminder to stay with an event when it moves.','Preserve reminders when rescheduling an event.'];
+picked=[!a.why.trim(),!a.scope.trim()];panel='review'
+}
+function aiPage(){
+const s=a.scene,src=sources(),hasChoice=s===1;
+let h=head('target',s===3?'Home':s===2||s===5?'Knowledge':s===4?'Delivery':'Intent',s===0?'Issue #42':s===1?'OpenSpec':s===3?'Today':s===4?'Verification':'Calendar',panel==='sources'?'Choose sources':topics[s],B('exitAI',I('back','sm')+'Back','ghost'));
+if(offline)return h+'<section class="panel"><h2>Assistance unavailable</h2><p>No provider meets the read-only requirements on this device. Your draft is intact.</p></section>'+foot('',primary('exitAI','Continue manually'));
+if(panel==='sources'){
+h+='<section class="panel"><div class="bar"><h2 class="flex">'+star+prompts[s]+'</h2>'+status('Claude Code · Read only','blue')+'</div>';
+src.forEach(([name,body],i)=>{let opt=hasChoice&&i===1;h+='<div class="src">'+(opt?'<label class="check"><input type="checkbox" id="opt" '+(optional?'checked':'')+'>'+name+' <small>Optional</small></label>':'<h3>'+name+'</h3>')+'<p>'+E(body)+'</p></div>'});
+h+='<p class="notice" id="summary" aria-live="polite">'+disclose()+'</p></section>';return h+foot(B('exitAI','Continue manually','ghost'),primary('generate','Get suggestions'))
+}
+let evidence=src.filter((_,i)=>!hasChoice||i===0||optional);
+h+='<section class="panel"><div class="bar"><b class="flex">'+star+(s===4?'PR #87':'Calendar #42')+'</b>'+B('rescope',I('file','sm')+evidence.length+(evidence.length===1?' source':' sources'),'textbtn')+'</div>';
+let action=B('exitAI','Return','primary'),secondary=B('exitAI','Back','ghost');
+if(s===1){
+h+='<h2 class="aititle">'+title+'</h2><div class="drafts">';
+fields.forEach((v,i)=>{let name=i?'What changes':'Why';h+='<div class="draft"><div class="bar"><label class="check"><input type="checkbox" data-pick="'+i+'" '+(picked[i]?'checked':'')+'>'+name+'</label><small>'+(optional?'Issue excerpt':'Issue title')+'</small></div><textarea rows="'+(i?3:2)+'" aria-label="'+name+'" data-field="'+i+'">'+E(v)+'</textarea>'+([a.why,a.scope][i]?'<details><summary>Compare with your draft</summary><p>'+E([a.why,a.scope][i])+'</p></details>':'')+'</div>'});
+h+='</div><div class="hint"><b>Open question</b><p>'+(optional?'Should the same rule apply when one event in a recurring series moves?':'Should the reminder move with the event or stay at its original time?')+'</p>'+(optional?'<div class="answers">'+B('answer0','Single events only','','aria-pressed="false"')+B('answer1','Include occurrences','','aria-pressed="false"')+'</div>':'')+'</div>';
+action=B('applyAI','Apply to draft'+I('arrow','sm'),'primary',picked.some(Boolean)?'':'disabled');secondary=B('exitAI','Discard suggestions','ghost')
+}else if(s===0){
+h+='<h2 class="aititle">A proposal may already cover this</h2><div class="notice"><b class="flex">'+I('target')+slug+'</b><p>The proposal covers rescheduling and reminder offsets. The issue title does not say which reminder behavior failed.</p></div><p>Compare the two before creating another change.</p>';
+action=primary('inspectMatch',a.tracked?'Compare existing change':'Track & compare')
+}else if(s===5||a.drift){
+h+='<h2 class="aititle">Recurring events enter scope</h2><p>The new wording includes recurring events. It leaves exceptions within a series unspecified.</p><div class="hint">Clarify whether a single occurrence and the entire series should behave alike before updating the draft.</div>';action=primary('sync','Compare versions')
+}else if(s===2&&a.scope.includes(replies[0])){
+h+='<h2 class="aititle">The draft excludes recurring events</h2><p>The guide describes exceptions within a series. Your draft explicitly covers single events only. Keep those exceptions out of this change.</p><div class="notice"><b>Suggested acceptance check</b><p>Move a single event with a reminder and confirm the offset stays the same.</p></div>';action=primary('exitAI','Return to intent')
+}else if(s===2){
+h+='<h2 class="aititle">Check how recurring events behave</h2><p>The Calendar guide describes exceptions for individual events. '+(/recurring/i.test(a.scope)?'Confirm whether changing one occurrence affects reminders on the rest of the series.':'Confirm whether exceptions belong in this change before adding them.')+'</p><div class="notice"><b>Suggested review question</b><p>When just one occurrence moves, which reminders should follow it?</p></div><p>Review the proposal and Knowledge side by side before changing scope.</p>';action=primary('exitAI','Return to intent')
+}else{
+let merged=a.phase===5,tip=merged?a.verified?['Delivery verified, issue still open','Both checks passed on the merged revision. Review the original report before deciding whether to close it.','issue','View issue']:['One check needs fresh evidence','The reminder regression passed on the branch. The merge still needs its own result. Unit tests already cover the merged revision.','deliver','View evidence']:a.phase===4?['Review is pending','Two of four tasks are complete. Inspect the pull request for reviewer feedback before deciding what to do next.','deliver','View PR #87']:a.gate?['Waiting on product review','Approval is pending. There is no handoff to start yet.','kb','View review']:a.phase>=2?['Review the product intent',a.phase===2?'Preview the destination before importing this proposal.':'Review purpose and scope before requesting approval.','kb','View intent']:['Choose a proposal','Look for a related change before drafting a new one.','spec','Open Plan'];
+h+='<h2 class="aititle">'+tip[0]+'</h2><p>'+tip[1]+'</p>';action=primary(s===4?'exitAI':tip[2],s===4?'Return to delivery':tip[3])
+}
+h+='<details '+(s===1?'':'open')+'><summary>Evidence</summary>'+evidence.map(([name,body])=>'<div class="src"><b>'+name+'</b><p>'+E(body)+'</p></div>').join('')+'</details></section>';
+return h+foot(s===1?secondary:'',action)
+}
+function disclose(){return a.scene===1&&!optional?'Only the issue title will be sent. No comments or files.':'Only the two excerpts shown above will be sent. No other text or files.'}
+function source(){
+let h=head('target','Intent','Plan','Track a GitHub issue',linkBack());
+h+='<div class="panel"><div class="inline"><label>Issue URL<input id="query" type="url" value="'+E(a.query)+'"></label>'+B('inspect','Inspect issue')+'</div>';
+if(!a.checked)return h+'<div class="hint" role="status">This demo uses the Calendar example. '+B('sample','Load issue #42','textbtn')+'</div></div>';
+h+='<div class="rule"></div><div class="flex">'+I('issue')+'<b>calendar #42</b>'+status(a.issueOpen?'Open':'Closed',a.issueOpen?'good':'muted')+'<span class="push small">'+(a.assigned?'Assigned to you':'Unassigned')+'</span></div><h2 style="margin-top:12px">'+title+'</h2><p>Workspace · Calendar / main</p>';
+if(a.tracked)h+='<div class="notice">'+I('link','sm')+' Already tracked in this workspace. '+(a.phase>=2?'The existing change will reopen.':'No duplicate will be created.')+'</div>';
+else h+='<div class="notice">Track the title, state and source locally. GitHub stays unchanged.</div>';
+if(!a.assigned)h+='<label class="check"><input type="checkbox" id="follow" '+(a.follow?'checked':'')+'>Follow privately on Today</label>';
+else h+='<p class="flex" style="margin-top:14px">'+I('home','sm')+' Today already lists your assignment.</p>';
+if(a.phase<2)h+='<div class="airow">'+assist(0)+'</div>';return h+'</div>'+foot(B('track','Track only','ghost',a.tracked?'disabled':''),primary('continue',a.phase>=2?'Open linked change':a.tracked?'Choose OpenSpec change':'Track & continue'))
+}
+function change(){
+const made=a.phase>=2;
+let h=head('target','Intent','Plan',made?'OpenSpec change':'Connect an OpenSpec change',linkBack());
+h+='<div class="panel"><div class="bar"><span class="flex">'+I('issue')+'<b>calendar #42</b></span>'+status(a.phase>=5?'Merged':a.phase>=4?'Handed off':made?'Draft':'Tracked locally',a.phase>=4?'good':'blue')+'</div>';
+if(!made)h+=btnrow('mode',['New change','Link existing'],a.existing?1:0);
+if(!made&&a.existing)h+='<label>Available change<select aria-label="Available change"><option>keep-reminders · Calendar</option></select></label><p>Unlinked proposal in this workspace. Existing files will be preserved.</p>';
+if(!made&&!a.existing)h+='<div class="bar"><h2>'+title+'</h2>'+assist(1)+'</div><label>Why<textarea id="why">'+E(a.why)+'</textarea></label><label>What changes<textarea id="scope">'+E(a.scope)+'</textarea></label><p>'+(a.applied?'Applied to draft. Review your text before creating the file.':'Enter the scope yourself or draft it from selected sources.')+'</p>';
+else h+='<h2 style="margin:12px 0">'+title+'</h2>'+(a.existing&&!made?'<h3>Purpose</h3><p>'+init().why+'</p><h3 style="margin-top:12px">Scope</h3><p>'+init().scope+'</p>':ptxt());
+h+='<div class="rule"></div><b class="flex">'+I('folder')+'<code>'+path+'</code></b>';
+if(!made&&!a.existing)h+='<p>Creates a proposal only. No handoff or run starts.</p>'+files(['proposal.md']);
+else h+=files(a.phase>=4?['proposal.md','design.md','specs/calendar/reminders/spec.md','tasks.md']:['proposal.md']);
+if(a.phase>=3)h+=node('book','kb','Product intent',doc);
+return h+'</div>'+foot(back('issue','Issue #42'),primary('connect',a.phase>=3?'Open in Knowledge':made?'Import to Knowledge':a.existing?'Link change':'Create draft'))
+}
+function knowledge(){
+const saved=a.phase>=3,ready=a.phase>=4;
+let h=head('book','Knowledge','Calendar',saved?'Product intent':'Import into Knowledge',linkBack());
+h+='<div class="panel"><div class="bar"><h2>'+title+'</h2>'+status(ready?'Ready · r2':saved?a.revised?'Draft · r2':'Draft · r1':'Draft preview',ready?'good':'blue')+'</div>';
+if(!saved)h+='<label>Product knowledge bundle<select><option>Calendar · kb/calendar</option></select></label>';
+h+='<code class="path">'+doc+'</code><div class="rule"></div>'+ptxt();
+h+='<div class="airow">'+assist(a.drift?5:2)+'</div>';if(!saved)h+='<details><summary>What will change?</summary><p>Create one Product Intent document. Record its source and link the same OpenSpec change. Leave the issue and proposal text unchanged.</p></details>';
+if(a.drift)h+='<div class="hint"><b>Proposal changed since import</b><p>The KB still describes the last reviewed version.</p><p>Proposed addition · Include reminders on every event in the series.</p>' + '</div>';
+h+='<div class="rule"></div>'+node('issue','issue','Source','calendar #42')+node('target','spec','OpenSpec',slug);
+if(saved&&!a.drift)h+='<p class="flex good">'+I('check','sm')+'In sync</p>';
+if(a.gate&&saved&&!ready&&!a.drift)h+='<div class="notice"><b>Waiting for product owner review</b><p>Handoff will use the approved revision and the existing proposal. Required checks · Unit tests and reminder regression.</p></div>';
+h+='</div>';
+return h+foot(back('spec','OpenSpec'),!saved?primary('save','Create KB draft & link'):a.drift?primary('sync','Compare versions'):!ready&&!a.gate?primary('gate','Request handoff review'):primary('today','Show on Today'))
+}
+function compare(){
+return head('book','Knowledge','Compare','Review changes',linkBack())+'<section class="panel"><h2>'+title+'</h2><div class="grid"><div><h3 style="margin-top:16px">Knowledge · r1</h3><p>'+E(a.scope)+'</p></div><div><h3 style="margin-top:16px">OpenSpec · latest</h3><p>'+E(a.scope)+'</p><p class="good">+ Include reminders on every event in the series.</p></div></div><div class="airow">'+assist(5)+'</div><div class="hint">Reviewing a difference does not change the approved scope or reassign work.</div></section>'+foot(back('kb','Keep pending'),primary('resolve','Update KB draft'))
+}
+function today(){
+const on=a.assigned||a.follow,closed=a.phase>=5,verified=a.verified,needs=!a.assigned?(a.phase>=4?'View delivery':a.phase>=2?'View intent':'View change options'):a.drift?'Review differences':a.phase===0?'Track issue':a.phase===1?'Choose a change':a.phase===2?'Import to Knowledge':a.phase===3?a.gate?'Awaiting approval':'Review product intent':a.phase===4?'View PR #87':verified?'View evidence':'Verify delivery';
+const choice=a.drift?'sync':a.phase===0?'issue':a.phase===1?'spec':a.phase===2||a.phase===3?'kb':'deliver';
+const line=a.assigned?'Assigned to you':'Following privately';
+const desc=a.drift?'The proposal changed after the KB draft was saved.':a.phase<=1?'Decide whether this report needs an OpenSpec change.':a.phase===2?'The proposal has no product intent yet.':a.phase===3?a.gate?'Waiting for product owner approval.':'Check the proposed scope before handoff.':a.phase===4?'The pull request is awaiting review.':verified?'Both required checks passed on the merged revision.':'The merge is recorded. One required check still lacks evidence.';
+let h=head('home','Home','Engineer','Today',B('start',I('plus')+'Track issue'));
+h+='<div class="split"><div class="items"><div class="flex items-head"><h2>Action items</h2><b class="count">'+(a.assigned&&!verified&&!a.gate?2:1)+'</b></div><div class="cards">';
+if(a.assigned&&!verified&&!a.gate)h+=B('first',I('issue')+'<span><span class="meta">GitHub · #42</span><strong>'+title+'</strong><small>'+line+'</small></span>','item','aria-pressed="'+!a.other+'"');
+h+=B('other',I('pr')+'<span><span class="meta">Pull request · #76</span><strong>Export a shared calendar</strong><small>Assigned to you</small></span>','item','aria-pressed="'+(on?a.other:true)+'"');
+if(on&&(!a.assigned||verified||a.gate))h+='<h3 class="small" style="margin-top:11px">'+(verified?'Recently verified':!a.assigned?'Following':'Waiting on others')+'</h3>'+B('first',I('issue')+'<span><span class="meta">GitHub · #42</span><strong>'+title+'</strong><small>'+needs+'</small></span>','item','aria-pressed="'+!a.other+'"');
+h+='</div>';
+if(!on)h+='<div class="notice">Issue #42 is tracked in Plan. '+B('follow','Follow on Today','textbtn')+'</div>';
+else h+='<div class="subtle flex">'+I('repo','sm')+'Calendar · main</div>';
+h+='</div><div class="detail">';
+if(a.other||!on){h+=status('Assigned to you','blue')+'<h2>Export a shared calendar</h2><p>GitHub · #76</p><div class="rule"></div><p>Update the export format for shared calendars.</p>'+node('repo','first','Calendar',on?'Return to issue #42':'View tracked issue #42 in Plan')}
+else{
+h+='<div class="bar">'+status(a.drift?'Out of sync':verified?'Verified':closed?'Evidence missing':a.phase===4?'In review':a.gate?'Awaiting approval':a.phase===3?'Draft':a.phase===2?'Proposal':'Open',a.drift||closed&&!verified?'warn':verified?'good':'blue')+'<small>Calendar</small></div><h2>'+title+'</h2><p>'+desc+'</p><div class="chain">'+node('issue','issue','GitHub issue','#42 · '+(a.issueOpen?'Open':'Closed'));
+if(a.phase>=2)h+=node('target','spec','OpenSpec · '+(a.phase>=5?'4/4 tasks':a.phase===4?'2/4 tasks':'Proposal'),slug);
+if(a.phase>=3)h+=node('book','kb','Knowledge · '+(a.phase>=4?'Ready · r2':a.revised?'Draft · r2':'Draft · r1'),'Calendar / Reminders');
+if(a.phase>=4)h+=node('pr','deliver','Delivery',closed?'#87 · Merged · '+(verified?'Verified':'Evidence missing'):'#87 · In review');
+h+='</div>'+B(choice,(a.gate?'View review':needs)+I('arrow','sm'),'primary full');
+h+='<div class="airow">'+assist(3)+'</div>';if(!a.assigned)h+=B('unfollow','Stop following','ghost tiny');
+}
+return h+'</div></div>'
+}
+function delivery(){
+let merged=a.phase>=5;return head('branch','Delivery','Calendar','Delivery evidence',back('today','Today'))+
+'<div class="panel"><div class="bar"><h2>'+title+'</h2>'+status(merged?'Merged':'In review',merged?'good':'blue')+'</div><p>Pull request #87 · '+(merged?'main · 81bee64':'keep-reminders → main')+'</p><div class="rule"></div>'+
+'<div class="flex">'+I('target')+'<b>'+slug+'</b><span class="push small">'+(merged?'4':'2')+' of 4 tasks</span></div><div class="rule"></div>'+
+(merged?'<div class="bar"><h3 class="flex">'+I('shield')+'Verification</h3>'+status(a.verified?'Verified':'Pending evidence',a.verified?'good':'warn')+'</div><div class="bar compact"><span>Unit tests</span><span class="good">Passed · 81bee64</span></div><div class="bar compact"><span>Reminder regression</span><span class="'+(a.verified?'good':'warn')+'">'+(a.verified?'Passed · 81bee64':'No result for 81bee64')+'</span></div>'+(a.verified?'<div class="notice">Both checks cover the merge. GitHub issue #42 is still open.</div>':'<div class="hint">The last run tested the branch. Record the regression result on the merged commit.</div>'):'<h3>Awaiting review</h3><p>Changing an event should keep the original reminder offset.</p><div class="notice">No merge has been recorded.</div>')+
+'<div class="airow">'+assist(4)+'</div><div class="rule"></div>'+node('book','kb','Handoff · revision 2','Calendar / Reminders')+node('issue','issue','GitHub · Open','Issue #42')+'</div>'+foot(back('spec','OpenSpec'),primary('today','Return to Today'))
+}
+function stage(n){if(n===0||n===1){a.why='';a.scope=''}a.scene=n;a.other=false;a.gate=false;a.drift=false;a.verified=false;a.phase=[0,1,2,4,5][n];a.tracked=n!==0;a.query=url;a.checked=true;a.assigned=true;a.follow=false;a.existing=false;a.revised=false}
+function paint(focus=true){
+const n=a.scene;
+document.querySelector('nav').innerHTML=nav.map((t,i)=>B('jump'+i,'<span class="num">0'+(i+1)+'</span>'+t,'',i===(n===5?2:n)?'aria-current="step"':'')).join(I('next','sm'));
+document.getElementById('screen').innerHTML=panel?aiPage():[source,change,knowledge,today,delivery,compare][n]();
+let options=[];
+if(n===0)options.push([a.assigned?'unassign':'assign',a.assigned?'Try unassigned':'Try assigned']);
+if(n===2&&a.phase===3&&!a.drift&&!a.revised)options.push(['drift','Proposal changes'],['approved','After approval']);
+if(((n===3&&a.phase===3)||(n===2&&a.phase===3&&a.revised))&&!a.drift)options.push(['approved','After approval']);
+if((n===3||n===4)&&a.phase===4)options.push(['merge','After merge']);
+if((n===3||n===4)&&a.phase===5&&!a.verified)options.push(['pass','After checks pass']);
+if(n===3&&a.phase>=3&&!a.drift)options.push(['start','Start at issue']);
+if(n===1&&a.phase>=2)options.push(['fresh','Try another path']);
+if(!options.length)options.push(['start','Start at issue']);
+if(panel)options=[['offline',offline?'Try available provider':'Try no provider'],['start','Start at issue']];document.getElementById('demo').innerHTML=options.map(o=>B(o[0],o[1]+I('next','sm'),'textbtn')).join('');
+if(focus)document.querySelector('h1').focus({preventScroll:true});
+}
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='opt'){optional=t.checked;document.getElementById('summary').textContent=disclose()}
+if(t.hasAttribute('data-pick')){picked[+t.dataset.pick]=t.checked;document.querySelector('[data-a="applyAI"]').disabled=!picked.some(Boolean)}
+if(t.hasAttribute('data-field')){fields[+t.dataset.field]=t.value;t.setCustomValidity('');if(t.dataset.field==='1'&&decision&&!fields[1].endsWith(decision)){decision='';document.querySelectorAll('.answers button').forEach(e=>e.setAttribute('aria-pressed','false'))}}
+if(['scope','why','query'].includes(t.id)){a[t.id]=t.value;if(t.setCustomValidity)t.setCustomValidity('');if(t.id==='query'){a.checked=false;document.querySelectorAll('button[data-a="continue"],button[data-a="track"]').forEach(b=>b.disabled=true)}}if(t.id==='follow')a.follow=t.checked});
+document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(!b)return;let k=b.dataset.a;
+if(k==='offline'){offline=!offline;panel='sources';paint();return}
+if(k==='assist'||k==='rescope'){panel='sources';if(k==='assist')optional=false;paint();return}
+if(k==='generate'){generate();paint();return}
+if(k==='exitAI'){panel='';paint(false);document.querySelector('[data-a="assist"]')?.focus();return}
+if(k==='answer0'||k==='answer1'){
+let val=replies[Number(k.at(-1))],box=document.querySelector('[data-field="1"]');
+let next=decision===val?'':val;
+if(decision&&fields[1].endsWith(decision))fields[1]=fields[1].slice(0,-decision.length).trimEnd();
+decision=next;if(decision&&!fields[1].endsWith(decision))fields[1]=fields[1].trimEnd()+' '+decision;
+box.value=fields[1];box.style.height='auto';box.style.height=(box.scrollHeight+4)+'px';box.setCustomValidity('');picked[1]=true;document.querySelector('[data-pick="1"]').checked=true;document.querySelector('[data-a="applyAI"]').disabled=false;
+replies.forEach((v,i)=>document.querySelector('[data-a="answer'+i+'"]').setAttribute('aria-pressed',String(v===decision)));return}
+if(k==='applyAI'){
+if(!picked.some(Boolean))return;
+for(let i=0;i<2;i++)if(picked[i]&&!fields[i].trim()){let el=document.querySelector('[data-field="'+i+'"]');el.setCustomValidity('Enter text or clear the checkbox.');el.reportValidity();return}
+if(picked[0])a.why=fields[0];if(picked[1])a.scope=fields[1];
+a.applied=true;panel='';paint();return
+}
+if(k==='inspectMatch'){a.tracked=true;a.phase=1;a.scene=1;a.existing=true;panel='';paint();return}
+panel='';
+if(k.startsWith('jump')){a=init();stage(Number(k.at(-1)))}else switch(k){
+case 'start':a=init();stage(0);break;
+case 'fresh':a=init();stage(1);break;
+case 'sample':a.query=url;a.checked=true;break;
+case 'inspect':a.checked=a.query.trim()===url;break;
+case 'unassign':a.assigned=false;a.follow=false;break;
+case 'assign':a.assigned=true;a.follow=false;break;
+case 'continue':case 'track':if(!a.checked)return;a.tracked=true;a.phase=Math.max(a.phase,1);a.scene=k==='track'?0:1;break;
+case 'mode0':case 'mode1':a.existing=k==='mode1';break;
+case 'issue':a.scene=0;break;
+case 'spec':a.scene=1;break;
+case 'connect':if(a.existing&&a.phase<2){a.why=init().why;a.scope=init().scope}if(!a.existing&&a.phase<2){for(let id of ['why','scope']){let el=document.getElementById(id);if(!a[id].trim()){el.setCustomValidity('Add a short description.');el.reportValidity();return}}}a.phase=Math.max(2,a.phase);a.scene=2;break;
+case 'kb':a.scene=2;break;
+case 'save':a.phase=3;a.scene=2;break;
+case 'gate':a.gate=true;break;
+case 'today':a.scene=3;a.other=false;break;
+case 'first':if(!a.assigned&&!a.follow)a.scene=0;a.other=false;break;
+case 'other':a.other=true;break;
+case 'follow':a.other=false;a.follow=true;break;
+case 'unfollow':a.follow=false;break;
+case 'deliver':a.scene=4;break;
+case 'merge':a.phase=5;a.other=false;break;
+case 'pass':a.verified=true;a.other=false;break;
+case 'approved':a.phase=4;a.scene=3;a.other=false;a.gate=false;break;
+case 'drift':a.drift=true;a.gate=false;break;
+case 'sync':a.scene=5;break;
+case 'resolve':a.scope+=' Include reminders on every event in the series.';a.revised=true;a.drift=false;a.scene=2;break;
+}
+paint();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel){document.querySelector('[data-a="exitAI"]')?.click()}});
+stage(1);optional=true;generate();paint(false);
+})();</script></body></html>

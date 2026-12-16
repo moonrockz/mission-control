@@ -52,8 +52,9 @@ on the same instance. Both clients show your saved choices.
 ### Assist setup
 
 For optional help, choose **Assist setup** at the first persona prompt or
-from the checklist. Check the source list and read-only provider. You can
-describe your responsibilities before choosing **Suggest answers**.
+from the checklist. Review the sources and [saved Claude Code connection](assist-setup.md#choose-your-claude-code-connection).
+Describe your responsibilities before choosing **Suggest answers** or
+reviewing a guided handoff.
 [See what the provider receives](assist-setup.md#request-and-review-suggestions). In an interactive
 native terminal, press Enter while waiting to cancel the request.
 

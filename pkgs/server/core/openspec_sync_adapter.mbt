@@ -1068,3 +1068,21 @@ pub extend OpenSpecSyncAdapter with @intent.IntentSyncAdapter::{
   plan_materialize,
   plan_reconcile,
 }
+
+///|
+/// Show the same reviewed section that the OpenSpec adapter adopts.
+pub fn issue_section(text : String, heading : String) -> String {
+  extract_md_section_body(text, heading)
+}
+
+///|
+/// Replace the two reviewed sections in the Product Intent. Keep the proposal
+/// and all other sections of the Product Intent unchanged.
+pub fn revise_issue_sections(
+  product : String,
+  purpose~ : String,
+  scope~ : String,
+) -> String {
+  let revised = replace_md_section_body(product, "Purpose", purpose)
+  replace_md_section_body(revised, "Scope", scope)
+}

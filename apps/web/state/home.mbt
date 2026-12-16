@@ -295,6 +295,7 @@ pub fn WorkResource::title(self : WorkResource, model : Model) -> String {
 #derive(Eq, Debug)
 pub struct HomeWorkItem {
   project : @app.Project
+  issue : SavedIssue?
   workspace : @app.WorkspaceId
   item : @app.WorkItem
   resources : ReadOnlyArray[WorkResource]
@@ -494,6 +495,7 @@ pub extend ActionItem with @debug.Debug::{to_repr}
 /// can change the workspace that supplies the title.
 #derive(Eq, Debug)
 pub(all) enum TodayKey {
+  Issue(@app.WorkspaceRef, String)
   Work(@app.WorkSourceKind, String)
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)
@@ -510,6 +512,11 @@ pub extend TodayKey with @debug.Debug::{to_repr}
 /// Identify the action across refreshes and changes of perspective.
 pub fn ActionItem::key(self : ActionItem) -> TodayKey {
   match self {
+    ConnectedWork({ issue: Some(issue), .. }) => issue.key()
+    ConnectedWork(hw) if hw.item.kind is Issue &&
+      hw.item.source_kind is GitHub &&
+      hw.item.github_node is Some(node) =>
+      Issue({ project: hw.project.id, workspace: hw.workspace, }, node)
     ConnectedWork(hw) => Work(hw.item.source_kind, hw.item.external_id)
     ReviewPullRequest(project, pr) => Pull(project.id, pr.number)
     TriggerDecision(project, run, row) =>
@@ -582,6 +589,8 @@ pub struct TodayFacts {
   /// `ParkedRun::compare`. No number counts them (spec "Four numbers").
   parked : ReadOnlyArray[HomeParkedRun]
   action_items : ReadOnlyArray[ActionItem]
+  following : ReadOnlyArray[SavedIssue]
+  selected_follow : SavedIssue?
   /// Whether at least one project configures a personal work source in `[work]`.
   work_configured : Bool
   /// Deduplicated connected personal work items across loaded projects.
@@ -721,6 +730,16 @@ fn Model::ask_home_work(
           .with_work_epoch(pid, seq)
           .with_work_load(pid, WorkWaiting(seq, prev_report))
         effects.push(Call(ReadWorkspaceWork(ws_ref, seq)))
+        if next.workspace_load(pid) is Some(Ready(Populated(set))) {
+          for workspace in set.workspaces() {
+            let (asked, more) = next.list_issues({
+              project: pid,
+              workspace: workspace.id,
+            })
+            next = asked
+            effects.push(more)
+          }
+        }
       }
       None =>
         if next.workspace_load(pid) is None &&
@@ -775,6 +794,11 @@ fn merge_home_work_item(
   docs.sort_by((x, y) => x.lexical_compare(y))
   let merged_item : @app.WorkItem = {
     ..primary,
+    github_node: if primary.github_node is None {
+      secondary.github_node
+    } else {
+      primary.github_node
+    },
     url: match primary.url {
       Some(_) => primary.url
       None => secondary.url
@@ -915,10 +939,7 @@ fn Model::reconcile_today_selection(self : Model, msg : Msg) -> Model {
     ) if id == project => ()
     _ => return self
   }
-  {
-    ..self,
-    today_selection: self.today().selected_action.map(action => action.key()),
-  }
+  { ..self, today_selection: self.today().selection(), }
 }
 
 ///|
@@ -944,10 +965,17 @@ pub fn Model::today(self : Model) -> TodayFacts {
   let mut waiting = false
   let mut work_configured = false
   let dedup_work : Array[HomeWorkItem] = []
+  let following : Array[SavedIssue] = []
   let work_outages : Array[(@app.Project, String, String)] = []
   let work_read_only_notices : Array[(@app.Project, String)] = []
   let work_actors : Array[(@app.Project, @app.WorkActorSummary)] = []
   for project in projects {
+    let saved = self.issues.saved_for(project.id)
+    for issue in saved {
+      if issue.row.followed {
+        following.push(issue)
+      }
+    }
     match self.work_load(project.id) {
       Some(load) => {
         if load is WorkFailed(_, reason, _) {
@@ -967,8 +995,15 @@ pub fn Model::today(self : Model) -> TodayFacts {
             }
           }
           for item in work_report.items {
+            let issue = saved
+              .iter()
+              .find_first(i => i.assigned_by(work_report.workspace, item))
+            if issue is Some(i) {
+              following.retain(other => i.key() != other.key())
+            }
             let incoming : HomeWorkItem = {
               project,
+              issue,
               workspace: work_report.workspace,
               resources: work_resources(
                 { project: project.id, workspace: work_report.workspace, },
@@ -979,8 +1014,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
             let mut merged_into = false
             for i in 0..<dedup_work.length() {
               let existing = dedup_work[i]
-              if existing.item.source_kind == item.source_kind &&
-                existing.item.external_id == item.external_id {
+              if ConnectedWork(existing).key() == ConnectedWork(incoming).key() {
                 dedup_work[i] = merge_home_work_item(existing, incoming)
                 merged_into = true
                 break
@@ -1078,9 +1112,13 @@ pub fn Model::today(self : Model) -> TodayFacts {
       )
     })
   }
+  let selected_follow = following
+    .iter()
+    .find_first(i => Some(i.key()) == self.today_selection)
   let selected_action = match
     action_items.iter().find_first(a => Some(a.key()) == self.today_selection) {
     Some(action) => Some(action)
+    None if selected_follow is Some(_) => None
     None => action_items.get(0)
   }
   let recent : Array[RecentEvent] = [..merges]
@@ -1103,6 +1141,12 @@ pub fn Model::today(self : Model) -> TodayFacts {
     work_configured,
     work_items: ReadOnlyArray::from_array(dedup_work),
     selected_action,
+    selected_follow: if selected_action is None && selected_follow is None {
+      following.get(0)
+    } else {
+      selected_follow
+    },
+    following: ReadOnlyArray::from_array(following),
     work_outages: ReadOnlyArray::from_array(work_outages),
     work_read_only_notices: ReadOnlyArray::from_array(work_read_only_notices),
     work_actors: ReadOnlyArray::from_array(work_actors),

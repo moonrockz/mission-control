@@ -1254,6 +1254,37 @@ pub fn BrandTitle::parse(String) -> Self?
 pub fn BrandTitle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ClaudeEvent {
+  Read
+  Edit(ConnectionScope)
+  Restore
+  Choose(@app.ClaudeMethod?)
+  Cancel
+  Check
+  CheckDefault
+  Save
+  Diagnose(@app.ClaudeStage, @app.ClaudeReason)
+  EditSummary(String)
+  Discard
+  Reply(Int32, Result[@app.ClaudePreferences, String])
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ClaudeSettings {
+  report : @app.ClaudePreferences?
+  checked : @app.ClaudeMethod?
+  inspected : Bool
+  account_check : @app.ClaudePreferences?
+  editor : ConnectionScope?
+  status : String?
+  pending : (Int32, @app.ClaudePreferenceAction)?
+  problem : String?
+  diagnostic : ConnectionDiagnostic?
+  // private fields
+}
+pub fn ClaudeSettings::can_save(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ClauseChange {
   Added
   Modified(previous~ : String)
@@ -1501,6 +1532,19 @@ pub(all) enum ConfigFilesLoad {
 pub fn ConfigFilesLoad::equal(Self, Self) -> Bool
 pub fn ConfigFilesLoad::not_equal(Self, Self) -> Bool
 pub fn ConfigFilesLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ConnectionDiagnostic {
+  stage : @app.ClaudeStage
+  reason : @app.ClaudeReason
+  text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConnectionScope {
+  Account
+  Assistance
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ConnectionState {
@@ -2475,6 +2519,7 @@ pub fn HomeView::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct HomeWorkItem {
   project : @app.Project
+  issue : SavedIssue?
   workspace : @app.WorkspaceId
   item : @app.WorkItem
   resources : ReadOnlyArray[WorkResource]
@@ -2551,6 +2596,143 @@ pub fn Interaction::begin(Int32) -> Self
 pub fn Interaction::host_reply(Self, Int32, Result[Unit, String]) -> Self
 pub fn Interaction::permitted(Self, Int32) -> Self
 pub fn Interaction::stop(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct IssueAdvice {
+  field : IssueField?
+  text : String
+  source : String
+  picked : Bool
+  original : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IssueAssist {
+  Closed
+  Choosing(IssueChoice)
+  Consent(IssueConsent)
+  External(IssueConsent, String, String)
+  Suggestions(IssueConsent, ReadOnlyArray[IssueAdvice], String)
+}
+pub fn IssueAssist::decision(Self) -> @app.IssueDecision?
+
+#derive(Eq, @debug.Debug)
+pub struct IssueChoice {
+  decision : @app.IssueDecision
+  excerpt : String
+  include_text : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct IssueConsent {
+  choice : IssueChoice
+  context : @app.IssueContext
+  offer : @app.IssuePlanReply
+  sources : ReadOnlyArray[@app.IssueExcerpt]
+  stamp : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct IssueDesk {
+  plan : IssuePlan?
+  // private fields
+}
+pub fn IssueDesk::problem(Self, @app.WorkspaceRef) -> String?
+pub fn IssueDesk::saved_for(Self, @app.ProjectId) -> Array[SavedIssue]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IssueEvent {
+  Start(@app.WorkspaceRef)
+  InspectWork(@app.WorkspaceRef, String, String)
+  Visit(SavedIssue, IssuePage)
+  VisitAssist(SavedIssue)
+  Page(IssuePage)
+  Today
+  Leave
+  Edit(IssueField, String)
+  Existing(Bool)
+  Inspect
+  Refresh
+  Track(IssuePage)
+  Follow(Bool)
+  Preview
+  RecordReview
+  Handoff
+  Confirm
+  Back
+  Assist(@app.IssueDecision)
+  ChooseExcerpt
+  ShowSources
+  Preferences
+  Returned(String)
+  ReadReturn
+  Ask
+  Select(Int32)
+  Revise(Int32, String)
+  AnswerScope
+  Apply
+  EndAssist
+  Reply(Int32, @app.WorkspaceRef, Result[@app.IssuePlanReply, String])
+  MarkReady
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IssueField {
+  Url
+  Slug
+  Why
+  Changes
+  Examples
+  Questions
+  Purpose
+  Scope
+  Bundle
+  Producer
+  Evidence
+  Checks
+  Candidate
+  Excerpt
+  Answer
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IssuePage {
+  Intake
+  Proposal
+  IntentDraft
+  Compare
+  Evidence
+}
+
+#derive(Eq, @debug.Debug)
+pub struct IssuePlan {
+  target : @app.WorkspaceRef
+  page : IssuePage
+  url : String
+  expected_node : String?
+  row : @app.IssuePlanRow?
+  retry : @app.WorkItemRef?
+  candidates : ReadOnlyArray[String]
+  bundles : ReadOnlyArray[String]
+  existing : Bool
+  candidate : String
+  proposal : @app.IssueProposal
+  intent : @app.IssueImport
+  evidence : String
+  checks : String
+  preview : IssuePreview?
+  assist : IssueAssist
+  pending : (Int32, @app.IssuePlanAction)?
+  notice : String?
+  problem : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct IssuePreview {
+  edit : @app.IssueEdit
+  text : String
+  stamp : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum KbDocId {
@@ -2930,6 +3112,8 @@ pub struct Model {
   roadmap : RoadmapState
   products_selection : ProductsSelection
   setup : Setup
+  issues : IssueDesk
+  claude : ClaudeSettings
   home_persona : HomePersona
   home_view : HomeView
   work_loads : ReadOnlyArray[(@app.ProjectId, WorkLoad)]
@@ -3064,6 +3248,7 @@ pub fn Model::is_live_inspector_open(Self) -> Bool
 pub fn Model::is_open_multi_workspace(Self, @app.ProjectId) -> Bool
 pub fn Model::is_over(Self) -> Bool
 pub fn Model::is_project_collapsed(Self, @app.ProjectId) -> Bool
+pub fn Model::issue_workspaces(Self) -> Array[(@app.WorkspaceRef, String)]
 pub fn Model::item_scorecard_load(Self, @app.WorkspaceId, String) -> ScorecardLoad?
 pub fn Model::knowledge_load(Self, @app.WorkspaceId) -> KnowledgeLoad
 pub fn Model::known_rule_plan(Self) -> @app.WorkspaceRulePlan?
@@ -3331,6 +3516,8 @@ pub(all) enum Msg {
   WorkFailed(@app.ProjectId, Int32, String)
   TodayProjectChosen(@app.ProjectId?)
   TodayActionChosen(TodayKey)
+  IssuePlan(IssueEvent)
+  ClaudePreference(ClaudeEvent)
   TodayRunsRequested
   TodayOpenWorkProduct(@app.ProjectId, @app.WorkspaceId, String, String)
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
@@ -4981,6 +5168,14 @@ pub fn RunsReply::not_equal(Self, Self) -> Bool
 pub fn RunsReply::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct SavedIssue {
+  target : @app.WorkspaceRef
+  issue : @app.IssueSnapshot
+  row : @app.IssuePlanRow
+}
+pub fn SavedIssue::key(Self) -> TodayKey
+
+#derive(Eq, @debug.Debug)
 pub struct SavedLinks {
   target : MilestoneRef
   change : @app.MilestoneWorkChange
@@ -5115,6 +5310,8 @@ pub(all) enum ServerCall {
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   AssistSetup(Int32, @app.SetupAssistRequest)
+  PlanIssue(Int32, @app.IssuePlanRequest)
+  ClaudeSettingsCall(Int32, @app.ClaudePreferenceAction)
   GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
@@ -5206,6 +5403,7 @@ pub fn SettingsSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SettingsTab {
+  ClaudeCode
   Workflow
   Studio
   Adapters
@@ -5252,6 +5450,9 @@ pub(all) enum SetupAssistEvent {
   Work(String)
   Title(String)
   Ask
+  Preferences
+  Response(String)
+  ReadReturn
   ShowSources
   Include(Int32)
   Change(Int32, @app.SetupChoice)
@@ -5357,9 +5558,12 @@ pub(all) enum SetupEvent {
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupPanel {
   Closed
-  Inspecting
-  Unavailable
+  Inspecting(@app.SetupAssistSelection?)
+  Unavailable(@app.SetupAssistSelection?)
   Sources(SetupReview)
+  Preparing(SetupReview)
+  External(SetupReview, String, String)
+  Returning(SetupReview, String, String)
   Asking(SetupReview)
   Suggestions(SetupReview)
   Preview(SetupReview)
@@ -5386,6 +5590,7 @@ pub struct SetupReview {
   offer : @app.SetupAssistOffer
   input : @app.SetupAssistSelection
   rows : ReadOnlyArray[@app.SetupAdvice]
+  sent : Bool
   prior : ReadOnlyArray[@app.SetupAdvice]
 }
 
@@ -5737,6 +5942,8 @@ pub struct TodayFacts {
   runs : ReadOnlyArray[HomeRun]
   parked : ReadOnlyArray[HomeParkedRun]
   action_items : ReadOnlyArray[ActionItem]
+  following : ReadOnlyArray[SavedIssue]
+  selected_follow : SavedIssue?
   work_configured : Bool
   work_items : ReadOnlyArray[HomeWorkItem]
   selected_action : ActionItem?
@@ -5756,10 +5963,12 @@ pub struct TodayFacts {
 }
 pub fn TodayFacts::equal(Self, Self) -> Bool
 pub fn TodayFacts::not_equal(Self, Self) -> Bool
+pub fn TodayFacts::selection(Self) -> TodayKey?
 pub fn TodayFacts::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TodayKey {
+  Issue(@app.WorkspaceRef, String)
   Work(@app.WorkSourceKind, String)
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)

@@ -116,6 +116,12 @@ pub(all) enum StopOutcome {
 /// The servers, the browser and the desktop app of the machine. The shell gives the real ones, and tests
 /// give a launcher in memory.
 pub(open) trait Launcher {
+  /// Wait for a confirmed suggestion, or return None on terminal cancellation.
+  async fn wait_for_issue(
+    Self,
+    async () -> @app.IssuePlanReply raise LaunchFailure,
+    (async () -> StdinLine?)?,
+  ) -> @app.IssuePlanReply? raise LaunchFailure = _
   /// The interactive terminal can cancel a pending setup request. Scripted
   /// clients leave their next answer in the input stream until review.
   async fn wait_for_setup(
@@ -276,5 +282,10 @@ pub extend ToolPostReply with @debug.Debug::{to_repr}
 
 ///|
 impl Launcher with fn wait_for_setup(_, send, _) {
+  Some(send())
+}
+
+///|
+impl Launcher with fn wait_for_issue(_, send, _) {
   Some(send())
 }
