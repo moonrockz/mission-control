@@ -1,0 +1,52 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Front page keeps the way to each part
+The front page SHALL have a link to the documentation, to the API reference, to the guide of each library that the site publishes, and to the guides of the web UI, the desktop app, the project commands, the knowledge checks and the OpenSpec tools. Each link to a page of the site SHALL stay in the version that the visitor reads.
+
+#### Scenario: Find a library from the front page
+- **WHEN** a visitor opens the front page of a version of the site
+- **THEN** the page has a link to the guide of each package in the site configuration, and each link opens a page of the same version
+
+#### Scenario: A link to a tool is missing
+- **WHEN** a contributor removes the link to the guide of the knowledge checks
+- **THEN** the browser test of the site fails and names the guide
+
+#### Scenario: A new library has no link
+- **WHEN** a contributor adds a package to the site configuration and adds no link to the front page
+- **THEN** the browser test of the site fails and names the package
+
+### Requirement: Front page marks a feature that the version does not have
+Each step of the story on the front page SHALL have a link to a guide of the same version that describes its feature. IF the version has no such guide, or the guide has the status `proposed`, THEN the front page SHALL show the text "Not released yet" beside the name of the step and SHALL have no link to the guide.
+
+#### Scenario: Describe a planned feature
+- **WHEN** the story has a step for a feature, and the version has no guide for it
+- **THEN** the name of the step has the mark "Not released yet"
+
+#### Scenario: The feature arrives
+- **WHEN** the version has a guide for the feature, and the guide is not proposed
+- **THEN** the step has a link to that guide and no mark
+
+#### Scenario: A step has neither
+- **WHEN** a step has no link to a guide and no mark
+- **THEN** the browser test of the site fails and names the step
+
+### Requirement: Front page is open to each visitor
+The front page SHALL show all its text and links without JavaScript, SHALL give each link a visible focus by keyboard, SHALL show text with a contrast of at least 4.5:1 in the light theme and the dark theme, and SHALL fit a width of 390 CSS pixels without a horizontal scroll. WHERE a visitor prefers reduced motion, the front page SHALL not animate.
+
+#### Scenario: Read without a script
+- **WHEN** a visitor opens the front page with JavaScript off
+- **THEN** each step of the story, each picture for the active theme and each link is available
+
+#### Scenario: Use only the keyboard
+- **WHEN** a visitor moves through the page with the Tab key
+- **THEN** the focus goes to each link in reading order, and each focused link has a visible outline
+
+#### Scenario: Prefer reduced motion
+- **WHEN** the system of the visitor asks for reduced motion and the visitor scrolls the page
+- **THEN** no part of the page moves or fades
+
+#### Scenario: Read on a phone
+- **WHEN** the page is 390 CSS pixels wide
+- **THEN** the page has no horizontal scroll, and the record of each step is below the text of that step
