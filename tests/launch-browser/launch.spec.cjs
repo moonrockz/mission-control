@@ -6803,6 +6803,9 @@ transitions:
   await card.press("Enter");
   await expect(card).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
+  // The card keeps focus while its inspector is open. Wait for the close, which
+  // focuses the card again and could otherwise take the next key.
+  await expect(card).toHaveAttribute("aria-expanded", "false");
   await expect(card).toBeFocused();
   const route = new URL(page.url()).hash;
   await workflow.press("Enter");
