@@ -163,6 +163,8 @@ fn Model::github_reply(
       }
       let problem = if s.draft.github is Busy(Token) {
         "Could not verify the token. Check that it is valid and GitHub is reachable. Try again or approve on GitHub."
+      } else if s.draft.github is (Busy(Device) | Approval(_, _)) {
+        "GitHub approval did not finish. The code may have expired, the request was denied or the connection was lost. Choose Approve on GitHub for a new code or continue locally."
       } else {
         github_retry
       }

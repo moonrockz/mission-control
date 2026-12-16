@@ -18,6 +18,8 @@ pub fn client_session_nonce() -> String
 
 pub fn copy_code_text(String, String) -> Unit
 
+pub fn copy_github_code(@state.GitHubCopy) -> Unit
+
 pub fn diagram_host() -> @diagrams.DiagramHost
 
 pub fn focus_element_cmd(String) -> @cmd.Cmd
@@ -63,6 +65,8 @@ pub fn read_source_selection_cmd(String, (@ui.SourceSelectionPoints?) -> @cmd.Cm
 pub fn redeem_token_js(String, () -> Unit, (String) -> Unit) -> Unit
 
 pub fn replace_hash_cmd(String) -> @cmd.Cmd
+
+pub fn retire_github_copy() -> Unit
 
 pub fn scroll_to_source_line_cmd(Int32, root_id? : String) -> @cmd.Cmd
 
