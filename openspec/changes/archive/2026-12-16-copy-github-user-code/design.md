@@ -2,7 +2,7 @@
 
 ## Context
 
-GitHub supplies a short user code for display and a separate device credential held by the server. The [Account requirements](../../specs/app/account/spec.md) limit display to the initiating view. The same prompt serves linking and selected repository checks.
+GitHub supplies a short user code for display and a separate device credential held by the server. The [Account requirements](../../../specs/app/account/spec.md) limit display to the initiating view. The same prompt serves linking and selected repository checks.
 
 ## Goals / Non-Goals
 
