@@ -3,14 +3,14 @@
 pub struct GitHubClientSession {
   priv server : RunningServer
   priv client : String
-  priv mut review : String
+  priv mut review : @app.GitHubReviewHandle
 }
 
 ///|
 async fn RunningServer::account_post(
   self : RunningServer,
   client : String,
-  review : String?,
+  review : @app.GitHubReviewHandle?,
   body : Json,
 ) -> Json {
   @async.with_timeout(30000, () => {
@@ -19,7 +19,7 @@ async fn RunningServer::account_post(
       "X-Mission-Control-Client": client,
     }
     if review is Some(key) {
-      headers["X-Mission-Control-Review"] = key
+      headers["X-Mission-Control-Review"] = key.header()
     }
     let http = @http.Client(self.address(), headers~)
     defer http.close()
@@ -49,13 +49,9 @@ pub async fn RunningServer::github_review(
 ) -> GitHubClientSession {
   guard @env.rand(32) is Some(bytes) else { raise NoRandomBytes }
   let client = @runs.sha256_hex(bytes)
-  guard self.account_post(client, None, { "operation": "start" })
-    is { "handle": String(review), .. } &&
-    review.length() == 43 &&
-    review
-    .iter()
-    .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_')) else {
-    raise Refusal("Cannot start a private Account review.")
+  let start = self.account_post(client, None, { "operation": "start" })
+  let review = @app.GitHubReviewHandle::parse(start) catch {
+    _ => raise Refusal("Cannot start a private Account review.")
   }
   { server: self, client, review, }
 }
@@ -79,7 +75,7 @@ pub async fn GitHubClientSession::send(
     return Cancelled
   }
   if action is Reselect {
-    let (handle, selection) = @app.GitHubAnswer::reselection(reply, self.review)
+    let (handle, selection) = self.review.reselect(reply)
     self.review = handle
     return selection
   }

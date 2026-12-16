@@ -42,8 +42,11 @@ fn Model::github_call(
   }
   let epoch = s.epoch + 1
   let draft = { ..s.draft, github: Busy(intent), }
+  // Confirmation can commit even if navigation retires the private channel
+  // before its reply arrives. Only a fresh read can restore Account details.
+  let report = if intent is Confirm(..) { None } else { s.report }
   (
-    { ..self, setup: { ..s, epoch, draft, problem: None, }, },
+    { ..self, setup: { ..s, epoch, draft, report, problem: None, }, },
     [Call(GitHub(epoch, intent))],
   )
 }

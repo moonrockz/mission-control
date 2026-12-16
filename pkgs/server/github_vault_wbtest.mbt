@@ -220,10 +220,11 @@ async test "Back invalidates an outstanding confirmation without renewing the pr
     let first = site.github.live.values().to_array()[0]
     let back = @app.GitHubIntent::Reselect.body()
     let result = site.account_test_call(back, handle=original)
-    let (handle, selection) = @app.GitHubAnswer::reselection(
-      assert_private_github_reply(result),
-      original,
-    )
+    let old = @app.GitHubReviewHandle::parse({
+      "handle": Json::string(original),
+    })
+    let (next, selection) = old.reselect(assert_private_github_reply(result))
+    let handle = next.header()
     assert_true(selection is Select({ identity: { id: "11", .. }, .. }))
     let second = site.github.live.values().to_array()[0]
     assert_eq(second.deadline, first.deadline)

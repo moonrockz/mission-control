@@ -3444,7 +3444,6 @@ pub(all) enum GitHubAnswer {
   Cancelled
 }
 pub fn GitHubAnswer::parse(@json.Json) -> Self raise
-pub fn GitHubAnswer::reselection(@json.Json, String) -> (String, Self) raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubConfirmation {
@@ -3479,6 +3478,15 @@ pub(all) enum GitHubIntent {
   Cancel
 }
 pub fn GitHubIntent::body(Self) -> @json.Json
+
+#derive(Eq)
+pub struct GitHubReviewHandle {
+  // private fields
+}
+pub fn GitHubReviewHandle::header(Self) -> String
+pub fn GitHubReviewHandle::parse(@json.Json) -> Self raise
+pub fn GitHubReviewHandle::reselect(Self, @json.Json) -> (Self, GitHubAnswer) raise
+pub impl @debug.Debug for GitHubReviewHandle
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubSelection {

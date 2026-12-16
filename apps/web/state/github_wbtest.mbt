@@ -57,6 +57,28 @@ test "A lost GitHub confirmation and failed refresh retry status alone" {
     opened,
     SetupChanged(GitHub(Confirm(existing=false, remember=false))),
   )
+  assert_true(saving.setup.report is None)
+  let (away, retire) = step(saving, SetupChanged(Go(Teams)))
+  assert_true(retire[0] is Call(GitHub(_, Cancel)))
+  let (back, _) = step(away, SetupChanged(Go(Profile)))
+  let (late, ignored) = step(
+    back,
+    SetupChanged(GitHubReply(saving.setup.epoch, Some(Finished("Linked")))),
+  )
+  assert_true(ignored.is_empty())
+  assert_true(late.setup.report is None)
+  let (_, blocked) = step(late, SetupChanged(GitHub(Device)))
+  assert_true(blocked.is_empty())
+  let (refresh, retry_status) = step(
+    late,
+    SetupChanged(Save(Status, Some(Profile))),
+  )
+  assert_true(retry_status[0] is Call(GuidedSetup(_, { action: Status, .. })))
+  let (current, _) = step(
+    refresh,
+    SetupChanged(Loaded(refresh.setup.epoch, Status, Ok(report))),
+  )
+  assert_true(current.setup.report is Some(_))
   let (reading, effects) = step(
     saving,
     SetupChanged(GitHubReply(saving.setup.epoch, None)),
