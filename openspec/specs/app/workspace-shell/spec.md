@@ -7,7 +7,7 @@ Give users one calm adaptive workspace shell that moves cleanly across Plan, Bui
 ## Requirements
 
 ### Requirement: Activity perspectives
-WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intent` (`Plan`), `Delivery` (`Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `7` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the top bar SHALL show a switch between `Build` and `Review` that Left/Right arrow keys can move.
+WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intent` (`Plan`), `Delivery` (`Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `8` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the top bar SHALL show a switch between `Build` and `Review` that Left/Right arrow keys can move.
 
 #### Scenario: Switch from Plan to Review
 - **WHEN** a user opens a project in `Intent`, selects a workflow item, selects `Delivery` and then `Review` in its switch
@@ -18,8 +18,8 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 - **THEN** the `Build` pipeline reflects the updated scorecard and gate state for that item
 
 #### Scenario: Perspective keyboard shortcuts
-- **WHEN** no dialog or text input has focus and a user presses a key from `1` to `7`
-- **THEN** the UI selects the strip item at that position from the top: `Home`, `Products`, `Intent`, `Delivery`, `Knowledge`, `Agents` or `Process`
+- **WHEN** no dialog or text input has focus and a user presses a key from `1` to `8`
+- **THEN** the UI selects the strip item at that position from the top: `Home`, `Config DB`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process` or `People`
 
 #### Scenario: Arrow-key navigation inside the perspective tablist
 - **WHEN** focus is on the active tab of the `Delivery` switch and the user presses `ArrowRight` or `ArrowLeft`
@@ -349,11 +349,11 @@ WHEN a user opens the `Review` perspective for a live workspace without jumping 
 - **THEN** the UI returns to the Review landing page and collapses empty navigation and inspector dock slots
 
 ### Requirement: Left strip of icons
-The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Products`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents` and `Process`, and at its bottom `Settings`, which opens the Settings overlay, and the account item. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
+The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Config DB`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents`, `Process` and `People`, and at its bottom `Settings`, which opens the Settings overlay, and the account item. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
 
 #### Scenario: Items and divider
 - **WHEN** a user opens Mission Control
-- **THEN** the strip shows seven items with a divider after `Delivery`, and `Settings` at the bottom
+- **THEN** the strip shows eight items with a divider after `Delivery`, and `Settings` at the bottom
 
 #### Scenario: Settings at the bottom
 - **WHEN** a user selects `Settings` at the bottom of the strip
@@ -364,15 +364,15 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open Today for Home, Products for Products, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL open Automation.
+WHEN a user selects a strip item, the UI SHALL open Today for Home, the product catalog for Config DB, the shared directory for People, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL open Automation.
 
 #### Scenario: Intent opens Plan
 - **WHEN** a project is open and a user selects `Intent`
 - **THEN** the main area shows the `Plan` perspective of that project
 
 #### Scenario: Products opens the Products view
-- **WHEN** a project is open and a user selects `Products` or presses `2`
-- **THEN** the strip marks `Products` and the main area opens the Products view instead of a placeholder
+- **WHEN** a project is open and a user selects `Config DB` or presses `2`
+- **THEN** the strip marks `Config DB` and the main area opens the Products view instead of a placeholder
 
 #### Scenario: Placeholder
 - **WHEN** the user selects `Agents` or `Process`

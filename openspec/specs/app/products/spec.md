@@ -63,7 +63,7 @@ WHEN a declared product, suite, or component lacks a charter, or a workspace con
 - **THEN** `list_products` returns that component in `standalone_components` with its charter, its requirements, and the `component-missing-product` warning
 
 ### Requirement: Products strip view
-WHILE `Products` is selected and a project is open, the UI SHALL request `list_products`, SHALL show catalog search and kind filters, `Landscape Graph`, active suites, products, and standalone components keyed by `(bundle_label, document_path)`, `Archive` and `Recycle bin` navigation, a `+ New` menu, and contextual authoring controls alongside metadata, attributes, charter, requirements, children, and findings.
+WHILE the Product catalog section of Config DB is selected and a project is open, the UI SHALL request `list_products`, SHALL show catalog search and kind filters, `Landscape Graph`, active suites, products, and standalone components keyed by `(bundle_label, document_path)`, `Archive` and `Recycle bin` navigation, a `+ New` menu, and contextual authoring controls alongside metadata, attributes, charter, requirements, children, and findings.
 
 #### Scenario: Inspect a declared product suite with custom attributes
 - **WHEN** a user selects `Microsoft Office` in the `Products` list column
@@ -89,15 +89,15 @@ WHILE `Products` is selected and the workspace has declared products or componen
 - **THEN** the main area renders an SVG diagram of `Billing`'s components and their labeled connections (including any external component or product targets outside `Billing`) alongside an accessible `Connections` table
 
 ### Requirement: Products empty and no-project states
-WHILE `Products` is selected and the workspace has no active products or standalone components, the UI SHALL show an empty state with `Create product`, `Create product suite`, and `Create component` actions while keeping `Archive` and `Recycle bin` reachable. WHILE `Products` is selected and no project is open, the UI SHALL show the project list and SHALL ask the user to select a project.
+WHILE the Product catalog section of Config DB is selected and the workspace has no active products or standalone components, the UI SHALL show an empty state with `Create product`, `Create product suite`, and `Create component` actions while keeping `Archive` and `Recycle bin` reachable. WHILE the Product catalog section of Config DB is selected and no project is open, the UI SHALL show the project list and SHALL ask the user to select a project.
 
 #### Scenario: Workspace has no declared products
-- **WHEN** a user selects `Products` in a workspace with zero declared products or components and no OKF bundle yet
+- **WHEN** a user selects Product catalog in a workspace with zero declared products or components and no OKF bundle yet
 - **THEN** the main area explains that no products are declared yet and provides `Create product`, `Create product suite`, and `Create component` actions that open the in-place studio ready to bootstrap a bundle
 
 #### Scenario: No open project in Products
-- **WHEN** no project is open and a user selects `Products` or presses `2`
-- **THEN** the strip marks `Products`, the list column shows the project list, and the main area asks the user to select a project
+- **WHEN** no project is open and a user selects Product catalog or presses `2`
+- **THEN** the strip marks Config DB, the list column shows the project list, and the main area asks the user to select a project
 
 ### Requirement: Product draft preview
 WHEN a client invokes `preview_product_draft` for a workspace, the server SHALL execute it through `AnalysisExecutor`, SHALL generate or losslessly patch the draft Markdown in memory, SHALL overlay it onto the loaded workspace knowledge graph without writing any file, and SHALL return the exact Markdown text and `ProductProfile` validation findings.
