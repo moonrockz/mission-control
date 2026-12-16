@@ -68,12 +68,14 @@ impl @command.Launcher for MachineLauncher with fn github(self, info) {
   {
     prompt: device_prompt,
     send: async fn(action) raise @command.LaunchFailure {
-      guard !(action is (Device | Token)) || interactive_account() else {
+      guard !(action
+        is (Device | Token | PrepareReads({ credential: Pat | Device, .. }))) ||
+        interactive_account() else {
         raise Refused(
           "Use the native CLI in an interactive terminal or open Account in your browser.",
         )
       }
-      let token = if action is Token {
+      let token = if action is (Token | PrepareReads({ credential: Pat, .. })) {
         guard protected_input() is Some(value) else {
           raise Refused("Protected input cancelled or unavailable.")
         }

@@ -2209,6 +2209,9 @@ pub fn GateTab::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubPanel {
   Methods
+  ReadForm
+  ReviewReads(@app.GitHubIdentity, @app.GitHubReadPlan)
+  ReadResult(@app.GitHubReadReport)
   Password
   Busy(@app.GitHubIntent)
   Approval(@app.GitHubUserCode, Int32)
@@ -2219,6 +2222,14 @@ pub(all) enum GitHubPanel {
   Retry
 }
 pub fn GitHubPanel::active(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubReadDraft {
+  user : @app.GitHubIdentity
+  repository : String
+  lists : ReadOnlyArray[@app.GitHubList]
+  credential : @app.GitHubReadMethod
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GovernanceLoad[T] {
@@ -4304,6 +4315,16 @@ pub fn ReadDoc::not_equal(Self, Self) -> Bool
 pub fn ReadDoc::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReadEvent {
+  FromWork(@app.WireRepositorySlug, @app.GitHubList)
+  Start(@app.GitHubIdentity)
+  Name(String)
+  Toggle(@app.GitHubList)
+  Credential(@app.GitHubReadMethod)
+  Change
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReadMode {
   Structured
   Preview
@@ -5005,6 +5026,8 @@ pub(all) enum SetupDestination {
 #derive(Eq, @debug.Debug)
 pub(all) struct SetupDraft {
   github : GitHubPanel
+  reading : GitHubReadDraft?
+  source_read : (@app.WireRepositorySlug, @app.GitHubList)?
   remember : Bool
   role : HomePersona
   path : String
@@ -5060,6 +5083,7 @@ pub(all) enum SetupEvent {
   GitHub(@app.GitHubIntent)
   GitHubReply(Int32, @app.GitHubAnswer?)
   ShowToken
+  RepositoryRead(ReadEvent)
   Remember(Bool)
   Browse(PeopleSection)
   Resume

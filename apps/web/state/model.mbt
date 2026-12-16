@@ -5697,6 +5697,8 @@ pub fn step(
     let draft = {
       ..next.setup.draft,
       github: Methods,
+      reading: None,
+      source_read: None,
       remember: false,
       phase: Start,
     }

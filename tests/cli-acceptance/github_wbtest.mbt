@@ -2,6 +2,7 @@
 async fn account_answers(
   answers : Array[String],
   actions : Array[@app.GitHubIntent],
+  linked~ : Bool = false,
   records~ : ReadOnlyArray[@app.PartyLink] = [],
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
@@ -34,6 +35,20 @@ async fn account_answers(
             remember,
             disconnect: false,
           })
+        PrepareReads(plan) => ReadReview(identity, plan)
+        CheckReads => {
+          guard actions[0] is PrepareReads(plan) else {
+            raise Refused("No review")
+          }
+          ReadResult({
+            identity,
+            repository: plan.repository,
+            checked: @app.UnixMillis::zero(),
+            issues: Readable,
+            discussions: Disabled,
+            pulls: Omitted,
+          })
+        }
         Confirm(..) => Finished("Identity linked.")
         Cancel => Cancelled
         _ => raise Refused("Unexpected fixture request.")
@@ -57,6 +72,14 @@ async fn account_answers(
       machine: Machine::linux(),
     },
     github_session=session,
+    linked_account?=if linked {
+      Some({
+        person: { kind: Individual, name: "Sam", identifier: None, },
+        identities: [identity],
+      })
+    } else {
+      None
+    },
   )
   let output : Array[String] = []
   let lines = answers.iter()
@@ -74,6 +97,22 @@ async fn account_answers(
   output.append(stdout_lines(result))
   output.push(stderr_text(result))
   output.join("\n")
+}
+
+///|
+async test "CLI Account checks only the two selected lists after review and supports cancellation" {
+  let answers = ["6", "7", "org/demo", "y", "y", "", "1"]
+  let calls = []
+  let output = account_answers([..answers, "y", ""], calls, linked=true)
+  assert_true(output.contains("Check selected reads?"))
+  assert_true(output.contains("Issues · Readable"))
+  assert_true(output.contains("Discussions · Disabled"))
+  assert_true(output.contains("Pull requests · Not checked"))
+  let plan = @app.GitHubReadPlan("123", "org/demo", [Issues, Discussions], Pat)
+  assert_eq(calls, [PrepareReads(plan), CheckReads])
+  let cancelled = []
+  ignore(account_answers([..answers, "", ""], cancelled, linked=true))
+  assert_eq(cancelled, [PrepareReads(plan), Cancel])
 }
 
 ///|
