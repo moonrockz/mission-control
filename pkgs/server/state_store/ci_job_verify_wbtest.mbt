@@ -1701,3 +1701,205 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
   )
   assert_eq(proj_v0_waived.ignored_warnings.length(), 0)
 }
+
+///|
+test "synchronous release.yml smoke evidence unlocks direct Stable and Linux progressive flags" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "b".repeat(64)
+  let v = @contracts.Version::Version("1.0.0")
+  let run_json =
+    #|{"id":6666,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/release.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_json =
+    #|{"jobs":[{"id":801,"run_id":6666,"name":"Smoke (linux-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":802,"run_id":6666,"name":"Smoke (linux-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":803,"run_id":6666,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":805,"run_id":6666,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
+  let make_sync_att = (
+    id : String,
+    platform : SmokePlatform,
+    job_id : String,
+    job_name : String,
+  ) => {
+    Attestation::with_signature(
+      AttestationBody(
+        id=AttestationId(id),
+        actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+        authority_role=CiVerifier,
+        target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+        scope=SmokePlatform(platform~),
+        disposition=Verified,
+        policy_context=Production,
+        rationale=AttestationRationale("synchronous release.yml smoke"),
+        evidence_refs=[],
+        issued_at_ms=1_780_272_000_000L,
+        expires_at_ms=None,
+      ),
+      CiRunJobRef(
+        workflow_run_id=NonEmptyText("6666", field="workflow_run_id"),
+        job_id=NonEmptyText(job_id, field="job_id"),
+        job_name=NonEmptyText(job_name, field="job_name"),
+        workflow_ref=NonEmptyText(
+          ".github/workflows/release.yml",
+          field="workflow_ref",
+        ),
+        expected_platform=platform,
+      ),
+    )
+  }
+  let att_linux = make_sync_att(
+    "att-ci-release-v1.0.0-linux-801",
+    Linux,
+    "801",
+    "Smoke (linux-x64)",
+  )
+  let att_linux_arm = make_sync_att(
+    "att-ci-release-v1.0.0-linux-arm64-802",
+    LinuxArm64,
+    "802",
+    "Smoke (linux-arm64)",
+  )
+  let att_mac = make_sync_att(
+    "att-ci-release-v1.0.0-macos-803",
+    Macos,
+    "803",
+    "Verify macOS (darwin-arm64)",
+  )
+  let att_win = make_sync_att(
+    "att-ci-release-v1.0.0-windows-805",
+    Windows,
+    "805",
+    "Verify Windows (windows-x64)",
+  )
+  let flag_key = FlagKey("progressive.sync-release")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Stable],
+    platforms=Some([LinuxX64, LinuxArm64, DarwinArm64, WindowsX64]),
+    min_version=None,
+    require_verified_release=true,
+  )
+  let flag_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-flag-sync-stable"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=None),
+      scope=FeatureFlag(
+        flag_key~,
+        rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+      ),
+      disposition=Approved,
+      policy_context=Production,
+      rationale=AttestationRationale("enable on verified stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+  let atts : ReadOnlyArray[Attestation] = [
+    att_linux, att_linux_arm, att_mac, att_win, flag_att,
+  ]
+  let proofs : Map[AttestationId, AttestationRejectionReason?] = Map([])
+  let ci_ts : Map[AttestationId, Int64] = Map([])
+  for att in atts {
+    match att.signature() {
+      CiRunJobRef(..) =>
+        match
+          verify_ci_run_job_response_with_timestamp(
+            run_json,
+            jobs_json,
+            att~,
+            expected_repo=Some("moonrockz/mission-control"),
+          ) {
+          Ok(ts) => {
+            proofs[att.id()] = None
+            ci_ts[att.id()] = ts
+          }
+          Err(r) => proofs[att.id()] = Some(r)
+        }
+      _ => proofs[att.id()] = None
+    }
+  }
+  // Exact ledger emitted by direct Stable release.yml publication (no post-release-verify.yml run):
+  let rel_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Stable,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=true,
+        published_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Linux,
+        outcome=Passed,
+        attestation_id=att_linux.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=LinuxArm64,
+        outcome=Passed,
+        attestation_id=att_linux_arm.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=att_mac.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Windows,
+        outcome=Passed,
+        attestation_id=att_win.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    evidence_timestamp_ms=att => ci_ts.get(att.id()),
+  )
+  assert_eq(rel_proj.ignored_warnings.length(), 0)
+  assert_eq(
+    resolve_effective_channel(rel_proj, version=v),
+    (Stable, Production),
+  )
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=flag_rule,
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_272_000_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+  )
+  for plat in [TargetPlatform::LinuxX64, LinuxArm64, DarwinArm64, WindowsX64] {
+    let ev = evaluate_feature_flag(
+      key=flag_key,
+      version=v,
+      platform=plat,
+      release_projection=rel_proj,
+      flag_projection=flag_proj,
+      attestations=atts,
+      local_overrides=Map([]),
+      now_ms=1_780_272_100_000L,
+      verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    )
+    assert_true(ev is Enabled(effective_channel=Stable, ..))
+  }
+}

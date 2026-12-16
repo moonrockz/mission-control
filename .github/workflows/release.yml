@@ -1150,9 +1150,11 @@ jobs:
             mise run release:github -- "$RELEASE_VERSION" "$SITE_ASSET"
           fi
 
-      - name: Record ChannelReleasePublished in release/ledger on __mission-control__
+      - name: Record ChannelReleasePublished and synchronous smoke verifications on __mission-control__
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_CHANNEL: ${{ needs.plan.outputs.channel }}
           COMMIT_SHA: ${{ needs.plan.outputs.commit-sha }}
@@ -1164,6 +1166,7 @@ jobs:
           "$COMMIT_SHA"
           dist/checksums.txt
           "$PUBLISH_MOONCAKES"
+          "$GITHUB_RUN_ID"
 
       - name: Dispatch asynchronous cross-OS verification for NonProduction release
         if: needs.plan.outputs.channel-grade == 'NonProduction'

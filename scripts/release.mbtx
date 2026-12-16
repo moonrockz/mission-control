@@ -58,7 +58,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///   release.mbtx status               check that main, the tags, the GitHub release and mooncakes.io agree
 
 ///|
-let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-channel-release <version> <channel> <commit_sha> <checksums_path> <mooncakes_published> | record-post-release <version> <commit_sha> <run_id> | status"
+let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-channel-release <version> <channel> <commit_sha> <checksums_path> <mooncakes_published> [<run_id>] | record-post-release <version> <commit_sha> <run_id> | status"
 
 ///|
 let initial_version : String = "v0.0.1"
@@ -4112,13 +4112,16 @@ async fn run_promote(version_str : String, attestation_id : String) -> Unit {
 }
 
 ///|
-/// Maps a `post-release-verify.yml` job display name to `(WireSmokePlatform, slug)`.
+/// Maps a `release.yml` or `post-release-verify.yml` smoke job display name
+/// to `(WireSmokePlatform, slug)`.
 fn post_release_job_platform(job_name : String) -> (String, String)? {
   match job_name {
     "Verify macOS (darwin-arm64)" => Some(("Macos", "macos"))
     "Smoke (darwin-x64)" => Some(("DarwinX64", "darwin-x64"))
     "Verify Windows (windows-x64)" => Some(("Windows", "windows"))
     "Smoke (windows-arm64)" => Some(("WindowsArm64", "windows-arm64"))
+    "Smoke (linux-x64)" => Some(("Linux", "linux"))
+    "Smoke (linux-arm64)" => Some(("LinuxArm64", "linux-arm64"))
     _ => None
   }
 }
@@ -4168,6 +4171,11 @@ fn parse_post_release_inputs(
 /// Builds deterministic `CiRunJobRef` `WireAttestation` records (for `attest/<YYYY>`)
 /// and `WireReleaseLedgerEvent::PostReleaseVerificationRecorded` records (for
 /// `release/ledger`) plus a Markdown summary table from `gh api .../actions/runs/<id>/jobs`.
+///
+/// Used both by `post-release-verify.yml` (`workflow_ref=".github/workflows/post-release-verify.yml"`,
+/// `skip_unrun_jobs=false`) and by synchronous `release.yml` publication
+/// (`workflow_ref=".github/workflows/release.yml"`, `skip_unrun_jobs=true`,
+/// skipping intentionally deferred/skipped jobs).
 fn build_post_release_records(
   repo~ : String,
   version~ : Version,
@@ -4175,6 +4183,9 @@ fn build_post_release_records(
   run_id~ : String,
   jobs_json~ : String,
   now_ms~ : Int64,
+  workflow_ref~ : String = ".github/workflows/post-release-verify.yml",
+  skip_unrun_jobs~ : Bool = false,
+  id_prefix~ : String = "att-ci-post-release",
 ) -> (Array[(String, String)], Array[(String, String)], String, Array[String]) raise AttestationCheckError {
   let (valid_sha, valid_run_id) = parse_post_release_inputs(commit_sha, run_id)
   let parsed = @json.parse(jobs_json) catch {
@@ -4190,8 +4201,9 @@ fn build_post_release_records(
   let failed_jobs : Array[String] = []
   let mut matched_jobs = 0
   let md = StringBuilder()
-  md.write_string("## Post-release cross-OS verification (v\{version})\n\n")
+  md.write_string("## Release smoke verification (v\{version})\n\n")
   md.write_string("- Commit SHA: `\{valid_sha}`\n")
+  md.write_string("- Workflow: `\{workflow_ref}`\n")
   md.write_string("- Workflow Run ID: `\{valid_run_id}`\n\n")
   md.write_string("| Job | Job ID | Status | Conclusion |\n")
   md.write_string("| --- | --- | --- | --- |\n")
@@ -4211,10 +4223,13 @@ fn build_post_release_records(
     guard post_release_job_platform(name) is Some((wire_platform, slug)) else {
       continue
     }
+    if skip_unrun_jobs && (status != "completed" || conclusion == "skipped") {
+      continue
+    }
     matched_jobs += 1
     md.write_string("| \{name} | \{job_id} | \{status} | \{conclusion} |\n")
     let passed = status == "completed" && conclusion == "success"
-    let att_id = "att-ci-post-release-v\{version}-\{slug}-\{job_id}"
+    let att_id = "\{id_prefix}-v\{version}-\{slug}-\{job_id}"
     if !passed {
       failed_jobs.push("\{name}: \{conclusion}")
     }
@@ -4246,7 +4261,7 @@ fn build_post_release_records(
       (
         "rationale",
         Json::string(
-          "Asynchronous post-release smoke verification for v\{version} (\{name}): \{conclusion}",
+          "Release smoke verification for v\{version} (\{name}): \{conclusion}",
         ),
       ),
       (
@@ -4266,9 +4281,7 @@ fn build_post_release_records(
         "expected_platform": Json::string(wire_platform),
         "job_id": Json::string(job_id),
         "job_name": Json::string(name),
-        "workflow_ref": Json::string(
-          ".github/workflows/post-release-verify.yml",
-        ),
+        "workflow_ref": Json::string(workflow_ref),
         "workflow_run_id": Json::string(valid_run_id),
       }),
     })
@@ -4294,7 +4307,7 @@ fn build_post_release_records(
     }).stringify()
     release_events.push((rel_ev_id, rel_event_json))
   }
-  if matched_jobs == 0 {
+  if matched_jobs == 0 && !skip_unrun_jobs {
     raise InvalidAttestationJson(
       "no post-release smoke jobs found in run \{valid_run_id}",
     )
@@ -4875,14 +4888,19 @@ async fn push_eventing_git_events_to_branch(
 
 ///|
 /// Persists a `ChannelReleasePublished` lifecycle event to `release/ledger` on
-/// `__mission-control__` immediately after GitHub Release creation (before
-/// dispatching `post-release-verify.yml`).
+/// `__mission-control__` immediately after GitHub Release creation, together
+/// with `CiRunJobRef` attestations (`attest/<YYYY>`) and
+/// `PostReleaseVerificationRecorded` events for every completed synchronous
+/// smoke job in the `release.yml` workflow run (`Linux`, `LinuxArm64`, and on
+/// direct `Production`/`Stable` releases also `Macos`, `DarwinX64`, `Windows`,
+/// `WindowsArm64`).
 async fn run_record_channel_release(
   version_str : String,
   channel_str : String,
   commit_sha_raw : String,
   checksums_path : String,
   mooncakes_published_str : String,
+  run_id_opt~ : String? = None,
 ) -> Unit {
   let version = match parse_version(version_str) {
     Ok(v) => v
@@ -4933,16 +4951,73 @@ async fn run_record_channel_release(
     mooncakes_published~,
     published_at_ms=now_ms,
   )
+  let attest_events : Array[(String, String)] = []
+  let release_events : Array[(String, String)] = [pub_ev]
+  let raw_run_id = match run_id_opt {
+    Some(s) if s.trim() != "" => s.trim().to_owned()
+    _ => @env.get_env_var("GITHUB_RUN_ID").unwrap_or("").trim().to_owned()
+  }
+  if raw_run_id != "" {
+    let repo = @env.get_env_var("GITHUB_REPOSITORY")
+      .unwrap_or("")
+      .trim()
+      .to_owned()
+    if repo == "" {
+      fail_with(
+        "GITHUB_REPOSITORY is required when recording synchronous release smoke jobs for run \{raw_run_id}",
+      )
+      return
+    }
+    let (jobs_code, jobs_out, jobs_err) = collect_cmd("gh", [
+      "api",
+      "repos/\{repo}/actions/runs/\{raw_run_id}/jobs?per_page=100",
+    ])
+    if jobs_code != 0 {
+      fail_with(
+        "failed fetching release workflow jobs for run \{raw_run_id}: \{jobs_err}",
+      )
+      return
+    }
+    let (sync_atts, sync_rels, _, failed_jobs) = build_post_release_records(
+      repo~,
+      version~,
+      commit_sha~,
+      run_id=raw_run_id,
+      jobs_json=jobs_out,
+      now_ms~,
+      workflow_ref=".github/workflows/release.yml",
+      skip_unrun_jobs=true,
+      id_prefix="att-ci-release",
+    ) catch {
+      err => {
+        fail_with(err.message())
+        return
+      }
+    }
+    if !failed_jobs.is_empty() {
+      fail_with(
+        "synchronous release smoke jobs failed in run \{raw_run_id}: " +
+        failed_jobs.join(", "),
+      )
+      return
+    }
+    for ev in sync_atts {
+      attest_events.push(ev)
+    }
+    for ev in sync_rels {
+      release_events.push(ev)
+    }
+  }
   let branch = @env.get_env_var("STATE_STORE_BRANCH").unwrap_or(
     "__mission-control__",
   )
   let ok = push_eventing_git_events_to_branch(
     branch~,
     attest_stream_name="attest/\{utc_year_from_unix_ms(now_ms)}",
-    attest_events=[],
-    release_events=[pub_ev],
+    attest_events~,
+    release_events~,
     batch_suffix="publish-v\{version}-\{channel.name()}",
-    commit_message="record ChannelReleasePublished for v\{version} (\{channel.name()})",
+    commit_message="record ChannelReleasePublished and synchronous smoke evidence for v\{version} (\{channel.name()})",
     already_recorded_message="ChannelReleasePublished for v\{version} (\{channel.name()}) already recorded on \{branch}.",
     recorded_message="Recorded ChannelReleasePublished for v\{version} (\{channel.name()}, \{artifact_digest}) on \{branch}",
   )
@@ -6289,6 +6364,23 @@ async fn main {
     ] =>
       run_record_channel_release(
         version, channel, commit_sha, checksums_path, mooncakes_published,
+      )
+    [
+      "record-channel-release",
+      version,
+      channel,
+      commit_sha,
+      checksums_path,
+      mooncakes_published,
+      run_id,
+    ] =>
+      run_record_channel_release(
+        version,
+        channel,
+        commit_sha,
+        checksums_path,
+        mooncakes_published,
+        run_id_opt=Some(run_id),
       )
     ["record-post-release", version, commit_sha, run_id] =>
       run_record_post_release(version, commit_sha, run_id)
@@ -8792,4 +8884,158 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     s.expect(err_reissued_old_pass is Err(_)).to_equal(true)
     s.expect(err_linux_arm64_failed is Err(_)).to_equal(true)
   })
+}
+
+///|
+test "synchronous release.yml smoke jobs emit verified evidence for direct Stable and Linux Preview releases" {
+  let sha = "f".repeat(40)
+  let version : Version = { major: 1, minor: 0, patch: 0, }
+  let now_ms = 1_780_272_000_000L
+  let stable_jobs = Json::object({
+    "jobs": Json::array([
+      Json::object({
+        "id": Json::number(801.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (linux-x64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(802.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (linux-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(803.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Verify macOS (darwin-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(804.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (darwin-x64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(805.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Verify Windows (windows-x64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(806.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (windows-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+    ]),
+  }).stringify()
+  let (stable_atts, stable_rels, _, stable_failed) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version~,
+    commit_sha=sha,
+    run_id="6666",
+    jobs_json=stable_jobs,
+    now_ms~,
+    workflow_ref=".github/workflows/release.yml",
+    skip_unrun_jobs=true,
+    id_prefix="att-ci-release",
+  )
+  @expect.expect(stable_atts.length()).to_equal(6)
+  @expect.expect(stable_rels.length()).to_equal(6)
+  @expect.expect(stable_failed.length()).to_equal(0)
+  let run_json = Json::object({
+    "id": Json::number(6666.0),
+    "head_sha": Json::string(sha),
+    "path": Json::string(".github/workflows/release.yml"),
+  }).stringify()
+  let expected_stable = [
+    (801L, "Linux"),
+    (802L, "LinuxArm64"),
+    (803L, "Macos"),
+    (804L, "DarwinX64"),
+    (805L, "Windows"),
+    (806L, "WindowsArm64"),
+  ]
+  for idx, pair in expected_stable {
+    let (jid, plat) = pair
+    @expect.expect(stable_atts[idx].1.contains(".github/workflows/release.yml")).to_equal(
+      true,
+    )
+    let ts = verify_ci_run_job_json(
+      run_json,
+      stable_jobs,
+      expected_commit_sha=sha,
+      expected_workflows=[
+        ".github/workflows/post-release-verify.yml",
+        ".github/workflows/release.yml",
+      ],
+      expected_job_id=jid,
+      expected_platform=plat,
+    )
+    @expect.expect(ts).to_equal(1_780_272_000_000L)
+  }
+  // Preview release: Linux jobs run synchronously while macOS/Windows are skipped ->
+  // emits ONLY Linux + LinuxArm64 records and ZERO failed records!
+  let preview_jobs = Json::object({
+    "jobs": Json::array([
+      Json::object({
+        "id": Json::number(801.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (linux-x64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(802.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Smoke (linux-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:00:00Z"),
+      }),
+      Json::object({
+        "id": Json::number(803.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Verify macOS (darwin-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("skipped"),
+      }),
+      Json::object({
+        "id": Json::number(805.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string("Verify Windows (windows-x64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("skipped"),
+      }),
+    ]),
+  }).stringify()
+  let (prev_atts, prev_rels, _, prev_failed) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version={ major: 0, minor: 19, patch: 0, },
+    commit_sha=sha,
+    run_id="6666",
+    jobs_json=preview_jobs,
+    now_ms~,
+    workflow_ref=".github/workflows/release.yml",
+    skip_unrun_jobs=true,
+    id_prefix="att-ci-release",
+  )
+  @expect.expect(prev_atts.length()).to_equal(2)
+  @expect.expect(prev_rels.length()).to_equal(2)
+  @expect.expect(prev_failed.length()).to_equal(0)
 }
