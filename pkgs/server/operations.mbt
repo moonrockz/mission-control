@@ -218,7 +218,6 @@ fn App::App(
   diagnostic_now~ : (() -> @app.UnixMillis)? = None,
   random~ : (Int32) -> Bytes? = @env.rand,
   github_vault~ : GitHubVault = GitHubVault(),
-  password_hasher~ : &@passwords.PasswordHasher = @passwords.Argon2id::{ },
   replace_setup~ : async (String, String) -> Unit nocancel = write_private,
   search_limits~ : SearchLimits = standard_search_limits,
 ) -> App {
@@ -287,7 +286,7 @@ fn App::App(
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
     github_vault,
-    passwords: PasswordGate(password_hasher),
+    passwords: PasswordGate(),
     replace_setup,
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),

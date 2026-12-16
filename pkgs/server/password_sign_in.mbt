@@ -19,7 +19,9 @@ const NO_PASSWORDS : String = "Password sign-in is not available in this build. 
 ///|
 /// The hash function and the attempts of this run of the server.
 priv struct PasswordGate {
-  hasher : &@passwords.PasswordHasher
+  /// A test replaces it before the first use. It is not a parameter of `App`,
+  /// because the compiler cannot link a longer `App::App` for native.
+  mut hasher : &@passwords.PasswordHasher
   /// The result of the probe. The first use of a password makes it, so a start
   /// without passwords does not pay for it.
   mut probe : Result[@passwords.ReadyHasher, @passwords.HasherError]?
@@ -27,10 +29,12 @@ priv struct PasswordGate {
 }
 
 ///|
-fn PasswordGate::PasswordGate(
-  hasher : &@passwords.PasswordHasher,
-) -> PasswordGate {
-  { hasher, probe: None, limits: @passwords.AttemptLimits(), }
+fn PasswordGate::PasswordGate() -> PasswordGate {
+  {
+    hasher: @passwords.Argon2id::{ },
+    probe: None,
+    limits: @passwords.AttemptLimits(),
+  }
 }
 
 ///|

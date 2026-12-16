@@ -30,22 +30,21 @@ async fn with_setup_app(
   now~ : () -> @app.UnixMillis = case.app.now,
 ) -> Unit {
   @async.with_task_group(group => {
-    run(
-      App(
-        case.app.folder,
-        case.app.version,
-        @core.ProjectList::empty(),
-        states=FolderStates(group, check=folder_state),
-        machine=FakeMachine::FakeMachine() as &Machine,
-        now~,
-        random~,
-        replace_setup=replace,
-        password_hasher=hasher,
-        publish=(_, _) => (),
-        has_view=_ => false,
-        stop=() => (),
-      ),
+    let app = App(
+      case.app.folder,
+      case.app.version,
+      @core.ProjectList::empty(),
+      states=FolderStates(group, check=folder_state),
+      machine=FakeMachine::FakeMachine() as &Machine,
+      now~,
+      random~,
+      replace_setup=replace,
+      publish=(_, _) => (),
+      has_view=_ => false,
+      stop=() => (),
     )
+    app.passwords.hasher = hasher
+    run(app)
   })
 }
 
