@@ -360,6 +360,15 @@ pub fn verify_ci_run_job_response(
       _ => ""
     }
     match att.body().disposition() {
+      Verified =>
+        if status != "completed" || conclusion != "success" {
+          return Some(
+            CiJobNotSucceeded(
+              job_name=job_name_str,
+              detail="job `\{job_name_str}` status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
+            ),
+          )
+        }
       Failed =>
         if status != "completed" || conclusion == "" || conclusion == "success" {
           return Some(
@@ -369,15 +378,7 @@ pub fn verify_ci_run_job_response(
             ),
           )
         }
-      _ =>
-        if status != "completed" || conclusion != "success" {
-          return Some(
-            CiJobNotSucceeded(
-              job_name=job_name_str,
-              detail="job `\{job_name_str}` status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
-            ),
-          )
-        }
+      Waived | Approved | Revoked(..) => return Some(DispositionMismatch)
     }
     return None
   }

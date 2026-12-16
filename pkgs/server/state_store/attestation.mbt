@@ -1253,7 +1253,23 @@ pub fn verify_attestation_authenticity(
       }
       verify_proof(att)
     }
-    CiRunJobRef(..) => verify_proof(att)
+    CiRunJobRef(..) => {
+      if att.body.authority_role != CiVerifier {
+        return Some(
+          AuthorityInsufficient(
+            required=CiVerifier,
+            actual=att.body.authority_role,
+          ),
+        )
+      }
+      if !(att.body.scope is SmokePlatform(..)) {
+        return Some(ScopeMismatch)
+      }
+      match att.body.disposition {
+        Verified | Failed => verify_proof(att)
+        Waived | Approved | Revoked(..) => Some(DispositionMismatch)
+      }
+    }
   }
 }
 
@@ -1283,11 +1299,14 @@ pub fn evaluate_attestation_log(
     auth_results[att.id()] = rejection
     first_records.push(att)
     if rejection is None && att.body.disposition is Revoked(replaces~) {
+      let revocation_authorized = att.signature is SshSig(..) &&
+        att.body.authority_role
+        is (RepoAdmin | ReleaseManager | SecurityOfficer)
       let expired = match att.body.expires_at_ms {
         Some(exp) => now_ms >= exp
         None => false
       }
-      if !expired && !revocations.contains(replaces) {
+      if revocation_authorized && !expired && !revocations.contains(replaces) {
         revocations[replaces] = att.id()
       }
     }

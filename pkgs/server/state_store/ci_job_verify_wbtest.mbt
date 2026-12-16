@@ -549,3 +549,242 @@ test "require_verified_release demands exact architecture verification without s
   assert_true(windows_x64 is Enabled(..))
   assert_true(windows_arm64 is Disabled(..))
 }
+
+///|
+test "CiRunJobRef cannot prove Revoked/Waived/Approved dispositions or revoke an owner kill-switch attestation" {
+  let sha = "a".repeat(40)
+  let v = @contracts.Version::Version("0.19.0")
+  let flag_key = FlagKey("desktop.kill-protected")
+  let kill_rule : FlagRule = Disabled(
+    reason=NonEmptyText("incident kill switch"),
+  )
+  let owner_kill_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-owner-kill-1"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=FeatureFlag(
+        flag_key~,
+        rule_digest=Some(flag_rule_digest(flag_key, kill_rule)),
+      ),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("emergency kill switch"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+  let ci_sig = AttestationSignature::CiRunJobRef(
+    workflow_run_id=NonEmptyText("5555", field="workflow_run_id"),
+    job_id=NonEmptyText("101", field="job_id"),
+    job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+    workflow_ref=NonEmptyText(
+      ".github/workflows/post-release-verify.yml",
+      field="workflow_ref",
+    ),
+    expected_platform=Macos,
+  )
+  // Forged revocation referencing a real passing CI smoke job:
+  let forged_ci_revoke = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-forged-ci-revoke"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Revoked(replaces=owner_kill_att.id()),
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("forged revoke via passing smoke job"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_050_000L,
+      expires_at_ms=None,
+    ),
+    ci_sig,
+  )
+  let run_ok =
+    #|{"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_ok =
+    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+  // 1. Direct CI job verifier rejects Revoked disposition!
+  assert_eq(
+    verify_ci_run_job_response(
+      run_ok,
+      jobs_ok,
+      att=forged_ci_revoke,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    Some(DispositionMismatch),
+  )
+  // 2. evaluate_attestation_log rejects forged_ci_revoke AND keeps owner_kill_att Active!
+  let statuses = evaluate_attestation_log(
+    [owner_kill_att, forged_ci_revoke],
+    now_ms=1_780_272_100_000L,
+    verify_proof=_ => None,
+  )
+  assert_eq(statuses.get(owner_kill_att.id()), Some(Active))
+  assert_eq(
+    statuses.get(forged_ci_revoke.id()),
+    Some(Rejected(reason=DispositionMismatch)),
+  )
+}
+
+///|
+test "fold_release_ledger rejects replayed superseded Passed verification after a newer Failed result" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  let pass_att_1 = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Macos,
+    workflow_run_id="5555",
+    job_id="101",
+    job_name="Verify macOS (darwin-arm64)",
+  )
+  let fail_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-fail-macos-2"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Failed,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("post-release smoke failed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_060_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("5556", field="workflow_run_id"),
+      job_id=NonEmptyText("102", field="job_id"),
+      job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Macos,
+    ),
+  )
+  let pass_att_2 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-pass-macos-3"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("post-release smoke rerun passed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_120_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("5557", field="workflow_run_id"),
+      job_id=NonEmptyText("103", field="job_id"),
+      job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Macos,
+    ),
+  )
+  let atts : ReadOnlyArray[Attestation] = [pass_att_1, fail_att, pass_att_2]
+  // Sequence: Passed (old) -> Failed (newer) -> Replayed old Passed -> MUST stay Failed!
+  let replayed_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_1.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Failed(detail="job failed"),
+        attestation_id=fail_att.id(),
+        recorded_at_ms=1_780_272_060_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_1.id(),
+        recorded_at_ms=1_780_272_200_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_300_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(
+    replayed_proj.versions.get(v).unwrap().verifications.get(Macos).unwrap().outcome
+    is Failed(..),
+  )
+  assert_eq(replayed_proj.ignored_warnings.length(), 1)
+
+  // Genuinely newer Passed attestation (`pass_att_2`, issued after `fail_att`) succeeds!
+  let recovered_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_1.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Failed(detail="job failed"),
+        attestation_id=fail_att.id(),
+        recorded_at_ms=1_780_272_060_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=pass_att_2.id(),
+        recorded_at_ms=1_780_272_120_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_300_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(
+    recovered_proj.versions.get(v).unwrap().verifications.get(Macos).unwrap().outcome
+    is Passed,
+  )
+  assert_eq(recovered_proj.ignored_warnings.length(), 0)
+}

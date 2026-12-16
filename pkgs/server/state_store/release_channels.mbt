@@ -344,7 +344,19 @@ pub fn fold_release_ledger(
   verify_proof~ : (Attestation) -> AttestationRejectionReason?,
 ) -> ReleaseLedgerProjection {
   let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
+  let att_by_id : Map[AttestationId, Attestation] = Map([])
+  for att in attestations {
+    if !att_by_id.contains(att.id()) {
+      att_by_id[att.id()] = att
+    }
+  }
   let versions : Map[@contracts.Version, ReleaseVersionProjection] = Map([])
+  let active_verif_issued : Map[(@contracts.Version, SmokePlatform), Int64] = Map([],
+  )
+  let consumed_verif : Map[
+    (@contracts.Version, SmokePlatform, AttestationId),
+    Bool,
+  ] = Map([])
   let warnings : Array[String] = []
   for ev in events {
     match ev {
@@ -392,6 +404,32 @@ pub fn fold_release_ledger(
                 platform,
                 outcome,
               ) {
+              guard att_by_id.get(attestation_id) is Some(att) else { continue }
+              let att_issued = att.body().issued_at_ms()
+              if consumed_verif.contains((version, platform, attestation_id)) {
+                let is_same_active = match rel.verifications.get(platform) {
+                  Some(cur) =>
+                    cur.attestation_id == attestation_id &&
+                    cur.outcome == outcome
+                  None => false
+                }
+                if !is_same_active {
+                  warnings.push(
+                    "ignored replayed PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): attestation '\{attestation_id.as_str()}' was already superseded",
+                  )
+                  continue
+                }
+              }
+              if active_verif_issued.get((version, platform))
+                is Some(prev_issued) &&
+                att_issued < prev_issued {
+                warnings.push(
+                  "ignored stale PostReleaseVerificationRecorded for \{version.to_string()} (\{@debug.to_string(platform)}): attestation '\{attestation_id.as_str()}' predates active verification",
+                )
+                continue
+              }
+              consumed_verif[(version, platform, attestation_id)] = true
+              active_verif_issued[(version, platform)] = att_issued
               rel.verifications[platform] = {
                 platform,
                 outcome,
