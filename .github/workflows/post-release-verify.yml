@@ -230,6 +230,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Checkout exact release tag
         uses: actions/checkout@v6
@@ -244,8 +245,7 @@ jobs:
       - name: Record CiRunJobRef attestations and release/ledger verifications on __mission-control__
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          mise run release:record-post-release --
-          "${{ inputs.version }}"
-          "${{ inputs.commit_sha || github.sha }}"
-          "${{ github.run_id }}"
+          VERSION: ${{ inputs.version }}
+          COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: mise run release:record-post-release -- "$VERSION" "$COMMIT_SHA" "$RUN_ID"

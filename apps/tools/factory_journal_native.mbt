@@ -30,10 +30,9 @@ fn format_journal_core_error(err : @journal.JournalError) -> String {
 ///|
 fn open_native_factory_journal(
   repo_root : String,
-  branch_name : @factory.BranchName,
+  branch_name : JournalBranchName,
 ) -> @eventing_git.Journal raise FactoryJournalError {
   let raw = branch_name.as_string()
-  validate_factory_journal_branch(raw)
   let branch = @eventing_git.Branch(raw) catch {
     err =>
       raise InvalidBranch(
@@ -44,13 +43,13 @@ fn open_native_factory_journal(
 }
 
 ///|
-/// Combines published `eventing-git` history with locally queued pending batches
-/// so offline/unpushed writes in `--storage journal` mode are immediately visible
-/// to subsequent `brief`, `summary`, `health`, and `can-attempt` reads.
-async fn factory_journal_effective_history(
+/// Reads the effective journal history (published revision + conflict-checked
+/// locally pending batches) and archive footprint (`archive_count`, `archive_bytes`).
+/// Fails closed if pending batches conflict with the published revision (`P1-4`).
+async fn factory_journal_effective_state(
   repo_root : String,
-  branch_name : @factory.BranchName,
-) -> @journal.History raise FactoryJournalError {
+  branch_name : JournalBranchName,
+) -> (@journal.History, Int32, Int64) raise FactoryJournalError {
   let journal = open_native_factory_journal(repo_root, branch_name)
   let rev = journal.published() catch {
     err =>
@@ -59,6 +58,11 @@ async fn factory_journal_effective_history(
           @debug.to_string(err),
       )
   }
+  let mut archive_bytes : Int64 = 0L
+  for arch in rev.archives {
+    archive_bytes += @utf8.encode(arch.encode()).length().to_int64()
+  }
+  let archive_count = rev.archives.length()
   let pending = journal.pending() catch {
     err =>
       raise JournalFailure(
@@ -67,48 +71,62 @@ async fn factory_journal_effective_history(
       )
   }
   if pending.is_empty() {
-    return rev.history
+    return (rev.history, archive_count, archive_bytes)
   }
-  let planned = rev.history.plan(pending, replay=(batch, remote) => {
-    let existing : Map[String, Bytes] = Map([])
-    for entry in remote {
-      for ev in entry.batch.events {
-        existing[ev.id.as_string()] = ev.payload
-      }
-    }
-    for ev in batch.events {
-      match existing.get(ev.id.as_string()) {
-        Some(old_payload) if old_payload != ev.payload =>
-          return @journal.Decision::RejectReplay
-        _ => ()
-      }
-    }
-    @journal.Decision::AcceptReplay
-  }) catch {
+  let planned = rev.history.plan(
+    pending,
+    replay=factory_journal_replay_decision,
+  ) catch {
     err =>
       raise JournalFailure(
         detail="failed folding pending factory journal batches: " +
           format_journal_core_error(err),
       )
   }
-  planned.history
+  if !planned.conflicts.is_empty() {
+    raise JournalFailure(
+      detail="pending factory journal batches have \{planned.conflicts.length()} conflict(s) against published revision",
+    )
+  }
+  (planned.history, archive_count, archive_bytes)
+}
+
+///|
+/// Combines published `eventing-git` history with locally queued pending batches
+/// so offline/unpushed writes in `--storage journal` mode are immediately visible
+/// to subsequent `brief`, `summary`, `health`, and `can-attempt` reads.
+async fn factory_journal_effective_history(
+  repo_root : String,
+  branch_name : JournalBranchName,
+) -> @journal.History raise FactoryJournalError {
+  let (history, _, _) = factory_journal_effective_state(repo_root, branch_name)
+  history
 }
 
 ///|
 /// Appends quarterly `factory/<YYYY>-q<1..4>` event groups to the local
-/// `eventing-git@0.6.1` journal after enforcing non-governance quotas, skipping
-/// already-present `EventId`s idempotently. Returns `(appended_events, skipped_events)`.
+/// `eventing-git@0.6.1` journal after enforcing cumulative non-governance quotas
+/// across ALL planned streams before mutating ANY local pending ref (`P2-2`),
+/// chunking batches to `<= 4096` events / `<= 4 MiB`, and skipping already-present
+/// `EventId`s idempotently. Returns `(appended_events, skipped_events)`.
 async fn factory_journal_append_stream_events(
   repo_root : String,
-  branch_name : @factory.BranchName,
+  branch_name : JournalBranchName,
   stream_events : Map[String, Array[(@eventing.EventId, Bytes)]],
   batch_id_prefix : String,
 ) -> (Int32, Int32) raise FactoryJournalError {
   let journal = open_native_factory_journal(repo_root, branch_name)
-  let mut history = factory_journal_effective_history(repo_root, branch_name)
+  let (initial_history, archive_count, archive_bytes) = factory_journal_effective_state(
+    repo_root, branch_name,
+  )
   let stream_names = stream_events.keys().collect()
   stream_names.sort()
-  let mut appended : Int32 = 0
+  // Phase 1: Deduplicate, compute exact deltas, and enforce cumulative quota
+  // across ALL streams BEFORE calling `journal.append` on any batch (P2-2).
+  let planned_streams : Array[
+    (@eventing.StreamId, String, Array[@journal.Event]),
+  ] = []
+  let planned_deltas : Array[(@eventing.StreamId, Int32)] = []
   let mut skipped : Int32 = 0
   for sname in stream_names {
     guard stream_events.get(sname) is Some(items) else { continue }
@@ -120,13 +138,12 @@ async fn factory_journal_append_stream_events(
         )
     }
     let existing_ids : Map[String, Bytes] = Map([])
-    for entry in history.read(sid) {
+    for entry in initial_history.read(sid) {
       for ev in entry.batch.events {
         existing_ids[ev.id.as_string()] = ev.payload
       }
     }
     let to_write : Array[@journal.Event] = []
-    let new_id_strs : Array[String] = []
     let mut delta_bytes_i64 : Int64 = 0L
     for pair in items {
       let (ev_id, payload) = pair
@@ -144,7 +161,6 @@ async fn factory_journal_append_stream_events(
         None => ()
       }
       to_write.push(@journal.Event(ev_id, payload))
-      new_id_strs.push(id_str)
       delta_bytes_i64 += payload.length().to_int64()
     }
     if to_write.is_empty() {
@@ -155,49 +171,66 @@ async fn factory_journal_append_stream_events(
     } else {
       delta_bytes_i64.to_int()
     }
-    check_factory_journal_non_governance_quota(
-      history~,
-      target_stream=sid,
-      delta_bytes~,
-    )
-    let batch_id = deterministic_journal_batch_id(
-      prefix=batch_id_prefix,
-      stream_name=sname,
-      event_ids=new_id_strs,
-    )
-    let base = history.tail(sid)
-    let batch = @journal.Batch(batch_id, sid, base, to_write) catch {
-      err =>
-        raise JournalFailure(
-          detail="failed creating batch for '\{sname}': " +
-            format_journal_core_error(err),
-        )
+    planned_deltas.push((sid, delta_bytes))
+    planned_streams.push((sid, sname, to_write))
+  }
+  if planned_streams.is_empty() {
+    return (0, skipped)
+  }
+  check_factory_journal_plan_quota(
+    history=initial_history,
+    planned_deltas~,
+    archive_count~,
+    archive_bytes~,
+  )
+  // Phase 2: Chunk and append every batch after full cumulative admission passed.
+  let mut history = initial_history
+  let mut appended : Int32 = 0
+  for entry in planned_streams {
+    let (sid, sname, to_write) = entry
+    let chunks = chunk_journal_events(to_write)
+    for chunk in chunks {
+      let id_strs = chunk.map(ev => ev.id.as_string())
+      let batch_id = deterministic_journal_batch_id(
+        prefix=batch_id_prefix,
+        stream_name=sname,
+        event_ids=id_strs,
+      )
+      let base = history.tail(sid)
+      let batch = @journal.Batch(batch_id, sid, base, chunk) catch {
+        err =>
+          raise JournalFailure(
+            detail="failed creating batch for '\{sname}': " +
+              format_journal_core_error(err),
+          )
+      }
+      let _ = journal.append(batch) catch {
+        err =>
+          raise JournalFailure(
+            detail="failed appending batch to '\{sname}': " +
+              @debug.to_string(err),
+          )
+      }
+      history = history.append(batch) catch {
+        err =>
+          raise JournalFailure(
+            detail="failed advancing in-memory history for '\{sname}': " +
+              format_journal_core_error(err),
+          )
+      }
+      appended += chunk.length()
     }
-    let _ = journal.append(batch) catch {
-      err =>
-        raise JournalFailure(
-          detail="failed appending batch to '\{sname}': " +
-            @debug.to_string(err),
-        )
-    }
-    history = history.append(batch) catch {
-      err =>
-        raise JournalFailure(
-          detail="failed advancing in-memory history for '\{sname}': " +
-            format_journal_core_error(err),
-        )
-    }
-    appended += to_write.length()
   }
   (appended, skipped)
 }
 
 ///|
 /// Synchronizes pending `factory/` journal batches with `origin` via
-/// `eventing-git@0.6.1`, refusing conflicting event ID replays.
+/// `eventing-git@0.6.1`, refusing conflicting event ID or `(change_id, version)`
+/// replays (`P1-4`).
 async fn factory_journal_sync(
   repo_root : String,
-  branch_name : @factory.BranchName,
+  branch_name : JournalBranchName,
   remote : @factory.BranchName,
 ) -> JournalSyncSummary raise FactoryJournalError {
   if remote.as_string() != "origin" {
@@ -209,40 +242,25 @@ async fn factory_journal_sync(
   let attempts = @eventing_git.Attempts(4) catch {
     _ => @eventing_git.Attempts::default()
   }
-  let res = journal.sync(attempts~, replay=(batch, remote_entries) => {
-    let existing : Map[String, Bytes] = Map([])
-    for entry in remote_entries {
-      for ev in entry.batch.events {
-        existing[ev.id.as_string()] = ev.payload
-      }
-    }
-    for ev in batch.events {
-      match existing.get(ev.id.as_string()) {
-        Some(old_payload) if old_payload != ev.payload =>
-          return @journal.Decision::RejectReplay
-        _ => ()
-      }
-    }
-    @journal.Decision::AcceptReplay
-  }) catch {
+  let res = journal.sync(attempts~, replay=factory_journal_replay_decision) catch {
     err =>
       raise JournalFailure(
         detail="journal sync failed for '\{branch_name}': " +
           @debug.to_string(err),
       )
   }
-  let outcome = match res.outcome {
-    Confirmed => "Confirmed"
-    Deferred => "Deferred"
-    Conflicted(_) => "Conflicted"
+  let outcome : JournalSyncOutcome = match res.outcome {
+    Confirmed => Confirmed
+    Deferred => Deferred
+    Conflicted(_) => Conflicted
   }
-  {
-    branch: branch_name.as_string(),
-    remote: remote.as_string(),
-    outcome,
-    pending_batches: res.pending.length(),
-    commit_id: res.revision.commit_id(),
-  }
+  JournalSyncSummary(
+    branch=branch_name,
+    remote~,
+    outcome~,
+    pending_batches=res.pending.length(),
+    commit_id=res.revision.commit_id(),
+  )
 }
 
 ///|

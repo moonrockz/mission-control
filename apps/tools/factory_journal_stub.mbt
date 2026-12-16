@@ -12,7 +12,7 @@ let wasm_journal_unavailable_detail : String = "factory --storage journal and fa
 #warnings("-unused_async")
 async fn factory_journal_effective_history(
   _repo_root : String,
-  _branch_name : @factory.BranchName,
+  _branch_name : JournalBranchName,
 ) -> @journal.History raise FactoryJournalError {
   raise AdapterUnavailable(detail=wasm_journal_unavailable_detail)
 }
@@ -21,7 +21,7 @@ async fn factory_journal_effective_history(
 #warnings("-unused_async")
 async fn factory_journal_append_stream_events(
   _repo_root : String,
-  _branch_name : @factory.BranchName,
+  _branch_name : JournalBranchName,
   _stream_events : Map[String, Array[(@eventing.EventId, Bytes)]],
   _batch_id_prefix : String,
 ) -> (Int32, Int32) raise FactoryJournalError {
@@ -32,7 +32,7 @@ async fn factory_journal_append_stream_events(
 #warnings("-unused_async")
 async fn factory_journal_sync(
   _repo_root : String,
-  _branch_name : @factory.BranchName,
+  _branch_name : JournalBranchName,
   _remote : @factory.BranchName,
 ) -> JournalSyncSummary raise FactoryJournalError {
   raise AdapterUnavailable(detail=wasm_journal_unavailable_detail)

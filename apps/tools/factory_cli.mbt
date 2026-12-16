@@ -7,7 +7,7 @@
 /// Storage backend mode selected on the command line for `factory` commands.
 pub(all) enum FactoryStorageOption {
   Branch(branch_name~ : @factory.BranchName)
-  Journal(branch_name~ : @factory.BranchName)
+  Journal(branch_name~ : JournalBranchName)
   Local(path~ : @extension.RepositoryPath)
   InTree(path~ : @extension.RepositoryPath)
 }
@@ -149,7 +149,7 @@ pub(all) enum FactoryAction {
   Sync(remote~ : @factory.BranchName, format~ : Format)
   Migrate(
     from_branch~ : @factory.BranchName,
-    to_branch~ : @factory.BranchName,
+    to_branch~ : JournalBranchName,
     format~ : Format,
   )
 }
@@ -307,12 +307,9 @@ fn parse_context(flags : ParsedFlags) -> FactoryContext raise UsageError {
       let branch_raw = flags.singles
         .get("--branch")
         .unwrap_or("__mission-control__")
-      validate_factory_journal_branch(branch_raw) catch {
+      let branch_name = JournalBranchName(branch_raw) catch {
         err =>
           raise InvalidFactoryArgument(field="--branch", message=err.message())
-      }
-      let branch_name = @factory.BranchName(branch_raw) catch {
-        err => raise InvalidFactoryArgument(field="--branch", message="\{err}")
       }
       Journal(branch_name~)
     }
@@ -1701,12 +1698,12 @@ pub fn parse_factory(
         "migrate" => {
           let flags = parse_flag_set(
             rest,
-            common_single_opts(["--from-branch", "--to-branch"]),
+            ["--repo", "--from-branch", "--to-branch"],
             [],
             ["--json"],
             0,
           )
-          let context = parse_context(flags)
+          let repo = repository(flags.singles.get("--repo"))
           let from_raw = flags.singles
             .get("--from-branch")
             .unwrap_or("factory-ledger")
@@ -1720,19 +1717,16 @@ pub fn parse_factory(
                 message="\{err}",
               )
           }
-          validate_factory_journal_branch(to_raw) catch {
+          let to_branch = JournalBranchName(to_raw) catch {
             err =>
               raise InvalidFactoryArgument(
                 field="--to-branch",
                 message=err.message(),
               )
           }
-          let to_branch = @factory.BranchName(to_raw) catch {
-            err =>
-              raise InvalidFactoryArgument(
-                field="--to-branch",
-                message="\{err}",
-              )
+          let context : FactoryContext = {
+            repository: repo,
+            storage: Journal(branch_name=to_branch),
           }
           {
             context,

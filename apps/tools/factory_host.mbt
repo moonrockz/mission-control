@@ -174,7 +174,7 @@ priv struct ResolvedStorage {
   repo_root : String
   store_root : String
   worktree : LedgerWorktree?
-  journal_branch : @factory.BranchName?
+  journal_branch : JournalBranchName?
   exclude_rel : String?
 }
 
@@ -481,7 +481,7 @@ async fn git_rev_parse_optional(
 async fn execute_factory_migrate(
   repo_root : String,
   from_branch : @factory.BranchName,
-  to_branch : @factory.BranchName,
+  to_branch : JournalBranchName,
   owner_policy : @factory.OwnerPolicy,
   clean_env : Map[String, String],
   format : Format,
@@ -639,76 +639,92 @@ async fn execute_factory_migrate(
   let (events_migrated, events_skipped) = factory_journal_append_stream_events(
     repo_root, to_branch, stream_events, "mig",
   )
+  fn verify_target_projections(
+    target_history : @journal.History,
+  ) -> Unit raise FactoryJournalError {
+    let target_by_change = decode_factory_journal_history(target_history)
+    let dst_health_streams : Array[ReadOnlyArray[@factory.FactoryEvent]] = []
+    for item in legacy_changes {
+      let (change_id, _, _) = item
+      let cid_str = change_id.as_string()
+      let dst_identified = match target_by_change.get(cid_str) {
+        Some(list) => list
+        None =>
+          raise MigrationMismatch(
+            detail="migrated target journal missing change '\{cid_str}'",
+          )
+      }
+      let dst_state = match
+        @factory.validate_change_stream(dst_identified, owner_policy~) {
+        Ok(s) => s
+        Err(conflict) =>
+          raise MigrationMismatch(
+            detail="migrated change '\{cid_str}' failed validation: \{format_merge_conflict(conflict)}",
+          )
+      }
+      let inputs = resolve_current_inputs(
+        dst_state,
+        @factory.RequiredCheckSet::empty(),
+        zero_digest,
+        empty_overrides,
+      )
+      let dst_brief = @factory.project_resume_brief(
+        dst_state,
+        inputs,
+        now_ms=verify_now_ms,
+      )
+      let dst_summary = @factory.project_pr_summary(
+        dst_state,
+        inputs,
+        now_ms=verify_now_ms,
+      )
+      if src_briefs.get(cid_str) != Some(dst_brief) {
+        raise MigrationMismatch(
+          detail="ResumeBrief projection mismatch after migrating '\{cid_str}'",
+        )
+      }
+      if src_summaries.get(cid_str) != Some(dst_summary) {
+        raise MigrationMismatch(
+          detail="PrSummary projection mismatch after migrating '\{cid_str}'",
+        )
+      }
+      dst_health_streams.push(dst_identified.map(e => e.event()))
+    }
+    let dst_health = @factory.fold_factory_health(
+      ReadOnlyArray::from_array(dst_health_streams),
+    )
+    if src_health != dst_health {
+      raise MigrationMismatch(
+        detail="FactoryHealth projection mismatch after migration",
+      )
+    }
+  }
+
+  // Verify exact projection equivalence (`ResumeBrief`, `PrSummary`, `FactoryHealth`)
+  // locally BEFORE pushing to `origin` so remote state is never mutated on mismatch (P2-3).
+  verify_target_projections(
+    factory_journal_effective_history(repo_root, to_branch),
+  )
   let mut synced_to_origin = false
   if factory_journal_has_origin_remote(repo_root, clean_env) {
     let origin = @factory.BranchName("origin") catch {
       _ => abort("origin branch name must be valid")
     }
     let sync_res = factory_journal_sync(repo_root, to_branch, origin)
-    if sync_res.outcome == "Conflicted" {
-      raise MigrationMismatch(
-        detail="journal sync reported conflicts while migrating to '\{to_branch}'",
-      )
-    }
-    synced_to_origin = sync_res.outcome == "Confirmed"
-  }
-  // Read back from target journal and verify exact projection equivalence
-  // (`ResumeBrief`, `PrSummary`, `FactoryHealth`) BEFORE reporting success.
-  let target_history = factory_journal_effective_history(repo_root, to_branch)
-  let target_by_change = decode_factory_journal_history(target_history)
-  let dst_health_streams : Array[ReadOnlyArray[@factory.FactoryEvent]] = []
-  for item in legacy_changes {
-    let (change_id, _, _) = item
-    let cid_str = change_id.as_string()
-    let dst_identified = match target_by_change.get(cid_str) {
-      Some(list) => list
-      None =>
+    match sync_res.outcome() {
+      Confirmed => synced_to_origin = true
+      Deferred =>
         raise MigrationMismatch(
-          detail="migrated target journal missing change '\{cid_str}'",
+          detail="journal sync to origin was deferred while migrating to '\{to_branch}'; retry migration once remote contention clears",
+        )
+      Conflicted =>
+        raise MigrationMismatch(
+          detail="journal sync reported conflicts while migrating to '\{to_branch}'",
         )
     }
-    let dst_state = match
-      @factory.validate_change_stream(dst_identified, owner_policy~) {
-      Ok(s) => s
-      Err(conflict) =>
-        raise MigrationMismatch(
-          detail="migrated change '\{cid_str}' failed validation: \{format_merge_conflict(conflict)}",
-        )
-    }
-    let inputs = resolve_current_inputs(
-      dst_state,
-      @factory.RequiredCheckSet::empty(),
-      zero_digest,
-      empty_overrides,
-    )
-    let dst_brief = @factory.project_resume_brief(
-      dst_state,
-      inputs,
-      now_ms=verify_now_ms,
-    )
-    let dst_summary = @factory.project_pr_summary(
-      dst_state,
-      inputs,
-      now_ms=verify_now_ms,
-    )
-    if src_briefs.get(cid_str) != Some(dst_brief) {
-      raise MigrationMismatch(
-        detail="ResumeBrief projection mismatch after migrating '\{cid_str}'",
-      )
-    }
-    if src_summaries.get(cid_str) != Some(dst_summary) {
-      raise MigrationMismatch(
-        detail="PrSummary projection mismatch after migrating '\{cid_str}'",
-      )
-    }
-    dst_health_streams.push(dst_identified.map(e => e.event()))
-  }
-  let dst_health = @factory.fold_factory_health(
-    ReadOnlyArray::from_array(dst_health_streams),
-  )
-  if src_health != dst_health {
-    raise MigrationMismatch(
-      detail="FactoryHealth projection mismatch after migration",
+    // Re-verify projections against the synced journal history.
+    verify_target_projections(
+      factory_journal_effective_history(repo_root, to_branch),
     )
   }
   let from_local_after = git_rev_parse_optional(

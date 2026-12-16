@@ -381,15 +381,16 @@ pub fn table() -> Array[CommandRow] {
       [value("--remote", "NAME"), flag("--json")],
       arguments=[],
     ),
-    ledger(
-      "migrate",
+    row(
+      ["factory", "migrate"],
+      FactoryLedger,
       "Verify and migrate legacy factory-ledger streams into __mission-control__ quarterly streams",
-      [
+      options=[
+        value("--repo", "DIR"),
         value("--from-branch", "BRANCH"),
         value("--to-branch", "BRANCH"),
         flag("--json"),
       ],
-      arguments=[],
     ),
     row(["standards", "help"], Standards, "Print this help"),
     row(

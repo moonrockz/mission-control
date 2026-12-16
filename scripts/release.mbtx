@@ -1056,9 +1056,15 @@ fn verify_attestation_record_json(
   let scope_matches = match expected_scope {
     "smoke:macos" =>
       scope_json is { "SmokePlatform": { "platform": String("Macos"), .. }, .. }
+    "smoke:darwin-x64" =>
+      scope_json
+      is { "SmokePlatform": { "platform": String("DarwinX64"), .. }, .. }
     "smoke:windows" =>
       scope_json
       is { "SmokePlatform": { "platform": String("Windows"), .. }, .. }
+    "smoke:windows-arm64" =>
+      scope_json
+      is { "SmokePlatform": { "platform": String("WindowsArm64"), .. }, .. }
     "channel:stable" =>
       scope_json is { "ChannelPromotion": { "to": String("Stable"), .. }, .. }
     "gate:mooncakes-publish" =>
@@ -1169,7 +1175,11 @@ fn verify_ci_run_job_json(
     Array(arr) => arr
     _ => raise CiRunJobRejected("jobs JSON missing jobs array")
   }
-  let plat_token = expected_platform.to_lower()
+  let plat_token = match expected_platform.to_lower() {
+    "darwinx64" => "darwin-x64"
+    "windowsarm64" => "windows-arm64"
+    other => other
+  }
   for item in jobs_arr {
     guard item is Object(job) else { continue }
     guard json_int64_field(job, "id") is Some(jid) && jid == expected_job_id else {
@@ -2830,6 +2840,31 @@ fn utc_year_from_unix_ms(unix_ms : Int64) -> Int64 {
 }
 
 ///|
+/// Validates a 40-char lowercase hexadecimal Git commit SHA and positive numeric
+/// GitHub Actions run ID for `record-post-release` (closing P1-3).
+fn parse_post_release_inputs(
+  commit_sha : String,
+  run_id : String,
+) -> (String, String) raise AttestationCheckError {
+  let clean_sha = commit_sha.trim().to_owned()
+  guard clean_sha.length() == 40 &&
+    clean_sha.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+    raise InvalidAttestationJson(
+      "commit_sha must be a 40-character lowercase hex SHA, got '\{clean_sha}'",
+    )
+  }
+  let clean_run = run_id.trim().to_owned()
+  guard !clean_run.is_empty() &&
+    clean_run.iter().all(c => c is ('0'..<='9')) &&
+    clean_run != "0" else {
+    raise InvalidAttestationJson(
+      "run_id must be a positive integer, got '\{clean_run}'",
+    )
+  }
+  (clean_sha, clean_run)
+}
+
+///|
 /// Builds deterministic `CiRunJobRef` `WireAttestation` records (for `attest/<YYYY>`)
 /// and `WireReleaseLedgerEvent::PostReleaseVerificationRecorded` records (for
 /// `release/ledger`) plus a Markdown summary table from `gh api .../actions/runs/<id>/jobs`.
@@ -2841,6 +2876,7 @@ fn build_post_release_records(
   jobs_json~ : String,
   now_ms~ : Int64,
 ) -> (Array[(String, String)], Array[(String, String)], String, Array[String]) raise AttestationCheckError {
+  let (valid_sha, valid_run_id) = parse_post_release_inputs(commit_sha, run_id)
   let parsed = @json.parse(jobs_json) catch {
     err => raise InvalidAttestationJson("invalid jobs JSON: \{err}")
   }
@@ -2852,10 +2888,11 @@ fn build_post_release_records(
   let attest_events : Array[(String, String)] = []
   let release_events : Array[(String, String)] = []
   let failed_jobs : Array[String] = []
+  let mut matched_jobs = 0
   let md = StringBuilder()
   md.write_string("## Post-release cross-OS verification (v\{version})\n\n")
-  md.write_string("- Commit SHA: `\{commit_sha}`\n")
-  md.write_string("- Workflow Run ID: `\{run_id}`\n\n")
+  md.write_string("- Commit SHA: `\{valid_sha}`\n")
+  md.write_string("- Workflow Run ID: `\{valid_run_id}`\n\n")
   md.write_string("| Job | Job ID | Status | Conclusion |\n")
   md.write_string("| --- | --- | --- | --- |\n")
   for job in jobs {
@@ -2874,68 +2911,68 @@ fn build_post_release_records(
     guard post_release_job_platform(name) is Some((wire_platform, slug)) else {
       continue
     }
+    matched_jobs += 1
     md.write_string("| \{name} | \{job_id} | \{status} | \{conclusion} |\n")
-    let passed = conclusion == "success"
-    if !passed {
+    let passed = status == "completed" && conclusion == "success"
+    let att_id = "att-ci-post-release-v\{version}-\{slug}-\{job_id}"
+    if passed {
+      let body_fields : Map[String, Json] = Map([
+        ("schema_version", Json::number(1.0)),
+        ("id", Json::string(att_id)),
+        ("actor", Json::string(actor)),
+        ("authority_role", Json::string("CiVerifier")),
+        (
+          "target",
+          Json::object({
+            "Commit": Json::object({
+              "commit_sha": Json::string(valid_sha),
+              "version": Json::string("\{version}"),
+            }),
+          }),
+        ),
+        (
+          "scope",
+          Json::object({
+            "SmokePlatform": Json::object({
+              "platform": Json::string(wire_platform),
+            }),
+          }),
+        ),
+        ("disposition", Json::string("Verified")),
+        ("policy_context", Json::string(policy_ctx)),
+        (
+          "rationale",
+          Json::string(
+            "Asynchronous post-release smoke verification for v\{version} (\{name}): \{conclusion}",
+          ),
+        ),
+        (
+          "evidence_refs",
+          Json::array([
+            Json::string(
+              "https://github.com/\{repo}/actions/runs/\{valid_run_id}/job/\{job_id}",
+            ),
+          ]),
+        ),
+        ("issued_at_ms", Json::string(now_ms.to_string())),
+      ])
+      let digest = recompute_attestation_digest(body_fields)
+      body_fields["canonical_digest"] = Json::string(digest)
+      body_fields["signature"] = Json::object({
+        "CiRunJobRef": Json::object({
+          "expected_platform": Json::string(wire_platform),
+          "job_id": Json::string(job_id),
+          "job_name": Json::string(name),
+          "workflow_ref": Json::string(
+            ".github/workflows/post-release-verify.yml",
+          ),
+          "workflow_run_id": Json::string(valid_run_id),
+        }),
+      })
+      attest_events.push((att_id, Json::object(body_fields).stringify()))
+    } else {
       failed_jobs.push("\{name}: \{conclusion}")
     }
-    let att_id = "att-ci-post-release-v\{version}-\{slug}-\{job_id}"
-    let body_fields : Map[String, Json] = Map([
-      ("schema_version", Json::number(1.0)),
-      ("id", Json::string(att_id)),
-      ("actor", Json::string(actor)),
-      ("authority_role", Json::string("CiVerifier")),
-      (
-        "target",
-        Json::object({
-          "Commit": Json::object({
-            "commit_sha": Json::string(commit_sha),
-            "version": Json::string("\{version}"),
-          }),
-        }),
-      ),
-      (
-        "scope",
-        Json::object({
-          "SmokePlatform": Json::object({
-            "platform": Json::string(wire_platform),
-          }),
-        }),
-      ),
-      (
-        "disposition",
-        Json::string(if passed { "Verified" } else { "Rejected" }),
-      ),
-      ("policy_context", Json::string(policy_ctx)),
-      (
-        "rationale",
-        Json::string(
-          "Asynchronous post-release smoke verification for v\{version} (\{name}): \{conclusion}",
-        ),
-      ),
-      (
-        "evidence_refs",
-        Json::array([
-          Json::string(
-            "https://github.com/\{repo}/actions/runs/\{run_id}/job/\{job_id}",
-          ),
-        ]),
-      ),
-      ("issued_at_ms", Json::string(now_ms.to_string())),
-    ])
-    let digest = recompute_attestation_digest(body_fields)
-    body_fields["canonical_digest"] = Json::string(digest)
-    body_fields["signature"] = Json::object({
-      "CiRunJobRef": Json::object({
-        "expected_platform": Json::string(wire_platform),
-        "job_id": Json::string(job_id),
-        "run_id": Json::string(run_id),
-        "workflow_ref": Json::string(
-          ".github/workflows/post-release-verify.yml",
-        ),
-      }),
-    })
-    attest_events.push((att_id, Json::object(body_fields).stringify()))
     let outcome_json : Json = if passed {
       Json::string("Passed")
     } else {
@@ -2957,9 +2994,9 @@ fn build_post_release_records(
     }).stringify()
     release_events.push((rel_ev_id, rel_event_json))
   }
-  if attest_events.is_empty() {
+  if matched_jobs == 0 {
     raise InvalidAttestationJson(
-      "no post-release smoke jobs found in run \{run_id}",
+      "no post-release smoke jobs found in run \{valid_run_id}",
     )
   }
   (attest_events, release_events, md.to_string(), failed_jobs)
@@ -2991,26 +3028,44 @@ fn append_post_release_to_eventing_tree(
         err => raise InvalidAttestationJson("invalid manifest.json: \{err}")
       }
       guard parsed
-        is { "format": Number(fmt, ..), "streams": Array(streams_arr), .. } &&
+        is {
+          "format": Number(fmt, ..),
+          "branch": String(manifest_branch),
+          "streams": Array(streams_arr),
+          ..
+        } &&
         fmt.to_int() == 1 else {
         raise InvalidAttestationJson("unsupported manifest.json format")
       }
+      if manifest_branch != branch {
+        raise InvalidAttestationJson(
+          "manifest.json branch '\{manifest_branch}' does not match expected '\{branch}'",
+        )
+      }
+      let expected_files : Map[String, Bool] = Map([("manifest.json", true)])
       if parsed is { "archives": Array(arch_arr), .. } {
         for a in arch_arr {
-          if a is String(id) {
-            archives.push(id)
+          guard a is String(id) else {
+            raise InvalidAttestationJson(
+              "malformed archive entry in manifest.json",
+            )
           }
+          archives.push(id)
+          expected_files["a-\{id}.json"] = true
         }
       }
       for entry in streams_arr {
         guard entry is Array([String(stream_name), String(_digest)]) else {
-          continue
+          raise InvalidAttestationJson(
+            "malformed stream entry in manifest.json",
+          )
         }
         let sid = @eventing.StreamId(stream_name) catch {
           _ =>
             raise InvalidAttestationJson("invalid stream id '\{stream_name}'")
         }
         let fname = @journal.file_name(sid)
+        expected_files[fname] = true
         match existing_files.get(fname) {
           Some(raw) => {
             let batches = @journal.decode(raw) catch {
@@ -3029,8 +3084,25 @@ fn append_post_release_to_eventing_tree(
             )
         }
       }
+      if existing_files.length() != expected_files.length() {
+        raise InvalidAttestationJson(
+          "unexpected files in \{branch} tree: expected \{expected_files.length()}, found \{existing_files.length()}",
+        )
+      }
+      for k, _ in existing_files {
+        if !expected_files.contains(k) {
+          raise InvalidAttestationJson(
+            "unexpected file '\{k}' in \{branch} tree not listed in manifest.json",
+          )
+        }
+      }
     }
-    None => ()
+    None =>
+      if !existing_files.is_empty() {
+        raise InvalidAttestationJson(
+          "non-empty \{branch} tree is missing manifest.json",
+        )
+      }
   }
   let mut history = @journal.History::from_committed(all_batches) catch {
     _ => raise InvalidAttestationJson("invalid journal history")
@@ -3042,6 +3114,9 @@ fn append_post_release_to_eventing_tree(
     events : Array[(String, String)],
     batch_id_str : String,
   ) -> (@journal.History, Bool) raise AttestationCheckError {
+    if events.is_empty() {
+      return (h, false)
+    }
     let sid = @eventing.StreamId(stream_name) catch {
       _ => raise InvalidAttestationJson("invalid stream id '\{stream_name}'")
     }
@@ -3122,6 +3197,26 @@ fn append_post_release_to_eventing_tree(
     "archives": Json::array(archives.map(Json::string)),
   }).stringify()
   out_files["manifest.json"] = manifest_json
+  if out_files.length() > 1024 {
+    raise InvalidAttestationJson(
+      "eventing-git tree file count (\{out_files.length()}) exceeds 1024 limit",
+    )
+  }
+  let mut total_bytes : Int64 = 0L
+  for fname, content in out_files {
+    let size = @utf8.encode(content).length().to_int64()
+    if size > 8388608L {
+      raise InvalidAttestationJson(
+        "eventing-git blob '\{fname}' (\{size} bytes) exceeds 8 MiB limit",
+      )
+    }
+    total_bytes += size
+    if total_bytes > 33554432L {
+      raise InvalidAttestationJson(
+        "eventing-git total tree size (\{total_bytes} bytes) exceeds 32 MiB limit",
+      )
+    }
+  }
   (out_files, changed)
 }
 
@@ -3145,12 +3240,23 @@ async fn git_stdin_output(
     err => return (1, "", "\{err}")
   }
   let input_path = "\{tmp_dir}/stdin.txt"
-  @fs.write_file(
-    input_path,
-    @utf8.encode(stdin_text),
-    create_mode=CreateOrTruncate,
+  let write_res : Result[Unit, String] = Ok(
+    @fs.write_file(
+      input_path,
+      @utf8.encode(stdin_text),
+      create_mode=CreateOrTruncate,
+    ),
   ) catch {
-    _ => ()
+    err => Err("\{err}")
+  }
+  match write_res {
+    Err(msg) => {
+      @fs.rmdir(tmp_dir, recursive=true) catch {
+        _ => ()
+      }
+      return (1, "", "failed writing git stdin temp file: \{msg}")
+    }
+    Ok(_) => ()
   }
   let stdin_file = @process.redirect_from_file(input_path) catch {
     err => {
@@ -3182,7 +3288,8 @@ async fn git_stdin_output(
 /// Appends verified post-release `CiRunJobRef` attestations (`attest/<YYYY>`)
 /// and `PostReleaseVerificationRecorded` events (`release/ledger`) to the
 /// consolidated `__mission-control__` orphan branch with bounded fast-forward
-/// retries, writes `$GITHUB_STEP_SUMMARY`, and fails if any platform job failed.
+/// retries, binding `commit_sha` to `refs/tags/v<version>^{commit}`, writing
+/// `$GITHUB_STEP_SUMMARY`, and failing if any platform job failed.
 async fn run_record_post_release(
   version_str : String,
   expected_sha : String,
@@ -3199,15 +3306,36 @@ async fn run_record_post_release(
     .unwrap_or("")
     .trim()
     .to_owned()
-  if expected_sha != "" && actual_sha != "" && actual_sha != expected_sha {
+  let raw_sha = if expected_sha.trim() != "" {
+    expected_sha
+  } else {
+    actual_sha
+  }
+  let (commit_sha, valid_run_id) = parse_post_release_inputs(raw_sha, run_id) catch {
+    err => {
+      fail_with(err.message())
+      return
+    }
+  }
+  if actual_sha != "" && actual_sha != commit_sha {
     fail_with(
-      "post-release-verify must run at exact release commit \{expected_sha} (got \{actual_sha})",
+      "post-release-verify must run at exact release commit \{commit_sha} (got \{actual_sha})",
     )
     return
   }
-  let commit_sha = if expected_sha != "" { expected_sha } else { actual_sha }
-  if commit_sha == "" {
-    fail_with("missing commit SHA (set GITHUB_SHA or pass commit_sha)")
+  let tag_ref = "refs/tags/v\{version}^{commit}"
+  let (tag_code, tag_out, tag_err) = collect_cmd("git", [
+    "rev-parse", "--verify", tag_ref,
+  ])
+  if tag_code != 0 {
+    fail_with("failed resolving release tag \{tag_ref}: \{tag_err}")
+    return
+  }
+  let tag_sha = tag_out.trim().to_owned()
+  if tag_sha != commit_sha {
+    fail_with(
+      "release tag v\{version} resolves to \{tag_sha}, which does not match commit_sha \{commit_sha}",
+    )
     return
   }
   let repo = @env.get_env_var("GITHUB_REPOSITORY")
@@ -3220,10 +3348,12 @@ async fn run_record_post_release(
   }
   let (jobs_code, jobs_out, jobs_err) = collect_cmd("gh", [
     "api",
-    "repos/\{repo}/actions/runs/\{run_id}/jobs",
+    "repos/\{repo}/actions/runs/\{valid_run_id}/jobs?per_page=100",
   ])
   if jobs_code != 0 {
-    fail_with("failed fetching workflow jobs for run \{run_id}: \{jobs_err}")
+    fail_with(
+      "failed fetching workflow jobs for run \{valid_run_id}: \{jobs_err}",
+    )
     return
   }
   let now_ms = current_unix_ms() catch {
@@ -3236,7 +3366,7 @@ async fn run_record_post_release(
     repo~,
     version~,
     commit_sha~,
-    run_id~,
+    run_id=valid_run_id,
     jobs_json=jobs_out,
     now_ms~,
   ) catch {
@@ -3266,19 +3396,32 @@ async fn run_record_post_release(
   for attempt in 1..<=4 {
     let ref_name = "refs/heads/\{branch}"
     let fetch_ref = "refs/remotes/origin/\{branch}"
-    let (fetch_code, _, _) = collect_cmd("git", [
-      "fetch",
-      "--quiet",
-      "origin",
-      "+\{ref_name}:\{fetch_ref}",
+    let (lsr_code, lsr_out, lsr_err) = collect_cmd("git", [
+      "ls-remote", "--refs", "origin", ref_name,
     ])
-    let parent_oid : String? = if fetch_code == 0 {
-      let (rev_code, rev_out, _) = collect_cmd("git", ["rev-parse", fetch_ref])
-      if rev_code == 0 && rev_out.trim() != "" {
-        Some(rev_out.trim().to_owned())
-      } else {
-        None
+    if lsr_code != 0 {
+      fail_with("failed checking remote \{branch}: \{lsr_err}")
+      return
+    }
+    let parent_oid : String? = if lsr_out.trim() != "" {
+      let (fetch_code, _, fetch_err) = collect_cmd("git", [
+        "fetch",
+        "--quiet",
+        "origin",
+        "+\{ref_name}:\{fetch_ref}",
+      ])
+      if fetch_code != 0 {
+        fail_with("failed fetching remote \{branch}: \{fetch_err}")
+        return
       }
+      let (rev_code, rev_out, rev_err) = collect_cmd("git", [
+        "rev-parse", fetch_ref,
+      ])
+      if rev_code != 0 || rev_out.trim() == "" {
+        fail_with("failed resolving \{fetch_ref}: \{rev_err}")
+        return
+      }
+      Some(rev_out.trim().to_owned())
     } else {
       None
     }
@@ -3321,7 +3464,7 @@ async fn run_record_post_release(
       attest_stream_name~,
       attest_events~,
       release_events~,
-      batch_suffix="v\{version}-run-\{run_id}",
+      batch_suffix="v\{version}-run-\{valid_run_id}",
     ) catch {
       err => {
         fail_with(err.message())
@@ -3330,7 +3473,7 @@ async fn run_record_post_release(
     }
     if !changed {
       println(
-        "Post-release verification records for v\{version} (run \{run_id}) already recorded on \{branch}.",
+        "Post-release verification records for v\{version} (run \{valid_run_id}) already recorded on \{branch}.",
       )
       pushed = true
       break
@@ -3356,8 +3499,9 @@ async fn run_record_post_release(
       return
     }
     let commit_args : Array[String] = [
-      "-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit-tree", tree_oid,
+      "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=github-actions[bot]",
+      "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit-tree",
+      tree_oid,
     ]
     match parent_oid {
       Some(p_oid) => {
@@ -3368,7 +3512,7 @@ async fn run_record_post_release(
     }
     commit_args.push("-m")
     commit_args.push(
-      "record post-release smoke verification for v\{version} (run \{run_id})",
+      "record post-release smoke verification for v\{version} (run \{valid_run_id})",
     )
     let (cc, commit_oid, ce) = collect_cmd("git", commit_args)
     if cc != 0 {
@@ -5194,15 +5338,120 @@ test "post-release verification records round-trip through eventing-git@0.6.1 tr
     files1.get(att_file).unwrap(),
   )
   @expect.expect(decoded_atts.length()).to_equal(4)
-  // Recomputed digest matches stored canonical_digest on every generated attestation!
-  for payload in decoded_atts {
+  // Recomputed digest, verify_attestation_record_json, AND verify_ci_run_job_json
+  // ALL pass across all 4 platforms (`Macos`, `DarwinX64`, `Windows`, `WindowsArm64`)!
+  let run_meta_json = Json::object({
+    "head_sha": Json::string(sha),
+    "path": Json::string(".github/workflows/post-release-verify.yml"),
+  }).stringify()
+  let expected_scopes = [
+    ("smoke:macos", 901L, "Macos"),
+    ("smoke:darwin-x64", 902L, "DarwinX64"),
+    ("smoke:windows", 903L, "Windows"),
+    ("smoke:windows-arm64", 904L, "WindowsArm64"),
+  ]
+  for idx, payload in decoded_atts {
     guard @json.parse(payload) is Object(obj) else { fail("expected object") }
     let stored = match obj.get("canonical_digest") {
       Some(String(d)) => d
       _ => ""
     }
     @expect.expect(recompute_attestation_digest(obj)).to_equal(stored)
+    let (exp_scope, exp_job_id, exp_plat) = expected_scopes[idx]
+    let (_actor, _dig, _sig) = verify_attestation_record_json(
+      payload,
+      revoked_ids=[],
+      expected_target=CommitTarget(commit_sha=sha, version~),
+      expected_scope=exp_scope,
+      now_ms~,
+      require_pre1_for_waiver=false,
+    )
+    verify_ci_run_job_json(
+      run_meta_json,
+      jobs_json,
+      expected_commit_sha=sha,
+      expected_workflows=[".github/workflows/post-release-verify.yml"],
+      expected_job_id=exp_job_id,
+      expected_platform=exp_plat,
+    )
   }
+  // Failed jobs do NOT emit invalid "Rejected" attestations into attest/<YYYY> (P1-2).
+  let failing_jobs_json = Json::object({
+    "jobs": Json::array([
+      Json::object({
+        "id": Json::number(905.0),
+        "name": Json::string("Verify macOS (darwin-arm64)"),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("failure"),
+      }),
+    ]),
+  }).stringify()
+  let (fail_atts, fail_rels, _fail_md, fail_list) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version~,
+    commit_sha=sha,
+    run_id="5556",
+    jobs_json=failing_jobs_json,
+    now_ms~,
+  )
+  @expect.expect(fail_atts.length()).to_equal(0)
+  @expect.expect(fail_rels.length()).to_equal(1)
+  @expect.expect(fail_list.length()).to_equal(1)
+  // Invalid commit_sha and run_id fail closed (P1-3).
+  let bad_sha : Result[(String, String), String] = Ok(
+    parse_post_release_inputs("not-a-sha", "5555"),
+  ) catch {
+    e => Err(e.message())
+  }
+  let bad_run : Result[(String, String), String] = Ok(
+    parse_post_release_inputs(sha, "0"),
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect(bad_sha is Err(_)).to_equal(true)
+  @expect.expect(bad_run is Err(_)).to_equal(true)
+  // Wrong manifest.branch and stray tree files fail closed (P2-1).
+  let wrong_branch_res : Result[Bool, String] = Ok(
+    append_post_release_to_eventing_tree(
+      branch="__mission-control__",
+      existing_manifest_json=Some(
+        "{\"format\":1,\"branch\":\"other\",\"streams\":[],\"archives\":[]}",
+      ),
+      existing_files=Map([
+        (
+          "manifest.json", "{\"format\":1,\"branch\":\"other\",\"streams\":[],\"archives\":[]}",
+        ),
+      ]),
+      attest_stream_name="attest/2026",
+      attest_events=[],
+      release_events=[],
+      batch_suffix="x",
+    ).1,
+  ) catch {
+    e => Err(e.message())
+  }
+  let stray_file_res : Result[Bool, String] = Ok(
+    append_post_release_to_eventing_tree(
+      branch="__mission-control__",
+      existing_manifest_json=Some(
+        "{\"format\":1,\"branch\":\"__mission-control__\",\"streams\":[],\"archives\":[]}",
+      ),
+      existing_files=Map([
+        (
+          "manifest.json", "{\"format\":1,\"branch\":\"__mission-control__\",\"streams\":[],\"archives\":[]}",
+        ),
+        ("stray.txt", "oops"),
+      ]),
+      attest_stream_name="attest/2026",
+      attest_events=[],
+      release_events=[],
+      batch_suffix="x",
+    ).1,
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect(wrong_branch_res is Err(_)).to_equal(true)
+  @expect.expect(stray_file_res is Err(_)).to_equal(true)
   // Replay with the exact same events is idempotent (changed == false).
   let (_files2, changed2) = append_post_release_to_eventing_tree(
     branch="__mission-control__",

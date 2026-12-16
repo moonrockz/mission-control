@@ -67,7 +67,7 @@ async fn run_factory_cli_ok(args : Array[String]) -> Outcome {
 async test "two-clone idempotent factory migrate preserves factory-ledger and replicates __mission-control__ journal" {
   let tmp = @async_fs.realpath(@async_fs.tmpdir(prefix="mc-fac-mig-"))
   defer (@async.protect_from_cancel(async fn() {
-    @async_fs.rmdir(tmp, recursive=true) catch {
+    @host.remove_tree(@extension.RepositoryPath(tmp)) catch {
       _ => ()
     }
   }) catch {
@@ -325,4 +325,76 @@ async test "two-clone idempotent factory migrate preserves factory-ledger and re
     fail("unexpected health JSON: \{health_after}")
   }
   @expect.expect(tc.to_int()).to_equal(4)
+
+  // P1-4: Concurrent offline writes on the SAME change (`add-delta`, version 2)
+  // report `Conflicted` on sync without corrupting subsequent journal reads,
+  // while concurrent offline writes on DISJOINT changes in the same quarter merge cleanly!
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-disjoint-a", "--repo", clone_a, "--storage", "journal", "--base-branch",
+      "main",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-disjoint-b", "--repo", clone_b, "--storage", "journal", "--base-branch",
+      "main",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_b, "--storage", "journal", "--json",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  let health_disjoint = @json.parse(
+    run_factory_cli_ok([
+      "health", "--repo", clone_a, "--storage", "journal", "--json",
+    ]).stdout[0],
+  )
+  guard health_disjoint is { "total_changes": Number(tc_disjoint, ..), .. } else {
+    fail("expected total_changes after disjoint merge")
+  }
+  @expect.expect(tc_disjoint.to_int()).to_equal(6)
+
+  // Now both clones concurrently append version 2 to the SAME change `add-delta` offline.
+  ignore(
+    run_factory_cli_ok([
+      "close", "add-delta", "--repo", clone_a, "--storage", "journal", "--abandoned",
+      "closed on clone A",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "close", "add-delta", "--repo", clone_b, "--storage", "journal", "--abandoned",
+      "closed on clone B",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  let conflict_sync = execute_factory(
+    parse_factory(["sync", "--repo", clone_b, "--storage", "journal", "--json"]),
+  )
+  @expect.expect(conflict_sync.exit_code is Failure).to_equal(true)
+  @expect.expect(conflict_sync.stdout[0].contains("\"Conflicted\"")).to_equal(
+    true,
+  )
+  // Published journal on clone_a remains 100% healthy and readable!
+  ignore(
+    run_factory_cli_ok([
+      "health", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
 }

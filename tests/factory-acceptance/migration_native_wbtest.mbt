@@ -47,7 +47,7 @@ async fn run_acc_git_ok(
 async test "two-clone __mission-control__ factory quarterly stream preserves ResumeBrief, PrSummary, and FactoryHealth" {
   let tmp = @async_fs.realpath(@async_fs.tmpdir(prefix="mc-fac-acc-"))
   defer (@async.protect_from_cancel(async fn() {
-    @async_fs.rmdir(tmp, recursive=true) catch {
+    @host.remove_tree(@extension.RepositoryPath(tmp)) catch {
       _ => ()
     }
   }) catch {
@@ -109,6 +109,7 @@ async test "two-clone __mission-control__ factory quarterly stream preserves Res
       "version": ver.to_string(),
       "timestamp_ms": "1790812800000",
       "event_type": enc.event_type().as_string(),
+      "event_schema_version": enc.schema_version().to_int().to_double(),
       "payload": p,
     }
     @utf8.encode(j.stringify())

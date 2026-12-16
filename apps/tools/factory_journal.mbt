@@ -5,33 +5,47 @@
 ///
 /// Maps factory change events into quarterly `factory/<YYYY>-q<1..4>` streams
 /// on `__mission-control__`, enforces the consolidated state store reserved
-/// governance quota (`<= 960` non-governance files, `<= 28 MiB` non-governance
-/// bytes, `<= 8 MiB` single blob, `<= 1024` total files, `<= 32 MiB` total tree),
-/// and assigns deterministic `EventId`s for idempotent verified migration from
-/// legacy `factory-ledger`.
+/// governance quota (`<= 960` non-governance files including `manifest.json`
+/// and archive blobs, `<= 28 MiB` non-governance bytes, `<= 8 MiB` single blob,
+/// `<= 1024` total files, `<= 32 MiB` total tree), enforces per-change
+/// contiguous version conflict rejection on replay, and assigns deterministic
+/// `EventId`s for idempotent verified migration from legacy `factory-ledger`.
 
 ///|
-/// Hard `moonrockz/eventing-git` branch limits and consolidated state store
-/// non-governance caps (`STORE-2`).
+/// Maximum total tree files permitted by `moonrockz/eventing-git` (`tree.mbt:10`).
 pub let factory_journal_max_total_files : Int32 = 1024
 
 ///|
+/// Maximum single blob size (`8 MiB`) permitted by `moonrockz/eventing-git` (`tree.mbt:4`).
 pub let factory_journal_max_blob_bytes : Int32 = 8388608
 
 ///|
+/// Maximum total tree size (`32 MiB`) permitted by `moonrockz/eventing-git` (`tree.mbt:7`).
 pub let factory_journal_max_total_bytes : Int32 = 33554432
 
 ///|
+/// Tree file slots reserved exclusively for governance streams (`attest/`, `flags/`, `release/`).
 pub let factory_journal_reserved_gov_files : Int32 = 64
 
 ///|
+/// Tree bytes (`4 MiB`) reserved exclusively for governance streams (`attest/`, `flags/`, `release/`).
 pub let factory_journal_reserved_gov_bytes : Int32 = 4194304
 
 ///|
+/// Maximum non-governance tree files (`wf/` + `factory/` + `manifest.json` + archives) so `64` governance slots remain strictly reserved.
 pub let factory_journal_max_non_gov_files : Int32 = 960
 
 ///|
+/// Maximum non-governance tree bytes (`28 MiB`) so `4 MiB` remain strictly reserved for governance.
 pub let factory_journal_max_non_gov_bytes : Int32 = 29360128
+
+///|
+/// Maximum events per `eventing-git` batch (`core/model.mbt`).
+pub let factory_journal_max_batch_events : Int32 = 4096
+
+///|
+/// Maximum payload bytes (`4 MiB`) per `eventing-git` batch (`core/model.mbt`).
+pub let factory_journal_max_batch_bytes : Int32 = 4194304
 
 ///|
 /// Typed error for `--storage journal` and `factory migrate`.
@@ -57,12 +71,19 @@ pub fn FactoryJournalError::message(self : FactoryJournalError) -> String {
 }
 
 ///|
-/// Validates a consolidated state store journal branch name (permits leading `_`
-/// such as `__mission-control__`, refuses leading `-`, reserved code branches,
-/// legacy `factory-ledger`, and non-portable characters).
-pub fn validate_factory_journal_branch(
+/// Smart-constructed domain type for a consolidated state store journal branch
+/// name (permits leading `_` such as `__mission-control__`, refuses leading `-`,
+/// reserved code branches, legacy `factory-ledger`, and non-portable chars).
+#derive(Eq, Compare, Hash, @debug.Debug)
+pub struct JournalBranchName {
+  priv value : String
+}
+
+///|
+/// Parse and construct a valid `JournalBranchName`.
+pub fn JournalBranchName::JournalBranchName(
   name : String,
-) -> Unit raise FactoryJournalError {
+) -> JournalBranchName raise FactoryJournalError {
   guard name.length() >= 1 && name.length() <= 128 else {
     raise InvalidBranch(
       detail="journal branch name '\{name}' must be 1..128 ASCII characters",
@@ -97,6 +118,37 @@ pub fn validate_factory_journal_branch(
         detail="journal branch name '\{name}' is reserved and cannot be used for consolidated journal storage",
       )
     _ => ()
+  }
+  { value: name, }
+}
+
+///|
+/// Return the canonical string representation of this `JournalBranchName`.
+pub fn JournalBranchName::as_string(self : JournalBranchName) -> String {
+  self.value
+}
+
+///|
+pub impl Show for JournalBranchName with fn output(self, logger) {
+  logger.write_string(self.value)
+}
+
+///|
+/// Closed outcome enum for `factory sync --storage journal`.
+#derive(Eq, @debug.Debug)
+pub(all) enum JournalSyncOutcome {
+  Confirmed
+  Deferred
+  Conflicted
+}
+
+///|
+/// Canonical wire label for a `JournalSyncOutcome`.
+pub fn JournalSyncOutcome::label(self : JournalSyncOutcome) -> String {
+  match self {
+    Confirmed => "Confirmed"
+    Deferred => "Deferred"
+    Conflicted => "Conflicted"
   }
 }
 
@@ -167,7 +219,7 @@ fn sha256_hex_lowercase(data : Bytes) -> String {
 ///|
 /// Encodes one factory change event into a quarterly `factory/<YYYY>-q<1..4>`
 /// journal event payload preserving `change_id`, per-change `version`,
-/// `timestamp_ms`, `event_type`, `schema_version`, and JSON payload.
+/// `timestamp_ms`, `event_type`, `event_schema_version`, and JSON payload.
 pub fn encode_factory_journal_envelope(
   change_id~ : @factory.ChangeId,
   version~ : Int64,
@@ -209,6 +261,64 @@ pub struct DecodedJournalFactoryEvent {
   version : Int64
   timestamp_ms : Int64
   identified : @factory.IdentifiedEvent
+}
+
+///|
+/// Extracts `(change_id, version)` from a raw journal envelope payload without
+/// full domain decoding, for conflict-checking replay callbacks (`P1-4`).
+pub fn extract_factory_envelope_change_version(
+  payload : Bytes,
+) -> (String, Int64)? {
+  let text = @utf8.decode(payload) catch { _ => return None }
+  let parsed = @json.parse(text) catch { _ => return None }
+  guard parsed is { "change_id": String(cid), "version": String(ver_raw), .. } else {
+    return None
+  }
+  let ver = @string.parse_int64(ver_raw) catch { _ => return None }
+  Some((cid, ver))
+}
+
+///|
+/// Pure conflict-safe `eventing-git` replay decision for quarterly `factory/`
+/// streams (`P1-4`):
+/// - Rejects any `EventId` with a different payload.
+/// - Rejects any `(change_id, version)` collision with an already-committed
+///   remote event (preventing duplicate per-change versions from bricking reads
+///   when two clones concurrently mutate the same change offline).
+/// - Accepts disjoint `change_id` writes within the same quarterly stream.
+pub fn factory_journal_replay_decision(
+  batch : @journal.Batch,
+  remote : ReadOnlyArray[@journal.Entry],
+) -> @journal.Decision {
+  let existing_by_id : Map[String, Bytes] = Map([])
+  let existing_change_ver : Map[String, String] = Map([])
+  for entry in remote {
+    for ev in entry.batch.events {
+      let id_str = ev.id.as_string()
+      existing_by_id[id_str] = ev.payload
+      if extract_factory_envelope_change_version(ev.payload) is Some((cid, ver)) {
+        existing_change_ver["\{cid}#\{ver}"] = id_str
+      }
+    }
+  }
+  for ev in batch.events {
+    let id_str = ev.id.as_string()
+    match existing_by_id.get(id_str) {
+      Some(old_payload) if old_payload != ev.payload =>
+        return @journal.Decision::RejectReplay
+      _ => ()
+    }
+    match extract_factory_envelope_change_version(ev.payload) {
+      Some((cid, ver)) =>
+        match existing_change_ver.get("\{cid}#\{ver}") {
+          Some(existing_id) if existing_id != id_str =>
+            return @journal.Decision::RejectReplay
+          _ => ()
+        }
+      None => return @journal.Decision::RejectReplay
+    }
+  }
+  @journal.Decision::AcceptReplay
 }
 
 ///|
@@ -341,36 +451,68 @@ pub fn decode_factory_journal_history(
 }
 
 ///|
-/// Enforces consolidated state store limits and the reserved governance quota
-/// (`64` files / `4 MiB` reserved for `attest/`, `flags/`, `release/`;
-/// `960` files / `28 MiB` cap for non-governance `wf/` + `factory/`) BEFORE
-/// appending a `factory/<YYYY>-q<1..4>` batch (`STORE-2`).
-pub fn check_factory_journal_non_governance_quota(
-  history~ : @journal.History,
-  target_stream~ : @eventing.StreamId,
-  delta_bytes~ : Int32,
-) -> Unit raise FactoryJournalError {
-  let target_name = target_stream.as_string()
-  guard is_factory_quarter_stream(target_name) else {
-    raise JournalFailure(
-      detail="factory journal may only write quarterly factory/<YYYY>-q<1..4> streams, got '\{target_name}'",
-    )
+/// Splits a list of journal events into `eventing-git`-safe chunks respecting
+/// `factory_journal_max_batch_events` (`4096`) and `factory_journal_max_batch_bytes`
+/// (`4 MiB`) (`P2-2`).
+pub fn chunk_journal_events(
+  events : Array[@journal.Event],
+) -> Array[Array[@journal.Event]] raise FactoryJournalError {
+  let chunks : Array[Array[@journal.Event]] = []
+  let mut cur : Array[@journal.Event] = []
+  let mut cur_bytes : Int64 = 0L
+  for ev in events {
+    let ev_len = ev.payload.length().to_int64()
+    if ev_len > factory_journal_max_batch_bytes.to_int64() {
+      raise QuotaExceeded(
+        detail="single event '\{ev.id}' (\{ev_len} bytes) exceeds 4 MiB eventing-git batch limit",
+      )
+    }
+    if !cur.is_empty() &&
+      (
+        cur.length() >= factory_journal_max_batch_events ||
+        cur_bytes + ev_len > factory_journal_max_batch_bytes.to_int64()
+      ) {
+      chunks.push(cur)
+      cur = []
+      cur_bytes = 0L
+    }
+    cur.push(ev)
+    cur_bytes += ev_len
   }
-  let mut ng_files : Int64 = 0L
-  let mut ng_bytes : Int64 = 0L
+  if !cur.is_empty() {
+    chunks.push(cur)
+  }
+  chunks
+}
+
+///|
+/// Enforces consolidated state store limits and the reserved governance quota
+/// (`64` files / `4 MiB` reserved exclusively for `attest/`, `flags/`, `release/`;
+/// `960` files / `28 MiB` cap for non-governance `wf/` + `factory/` + `manifest.json`
+/// + archives) cumulatively across a multi-stream write plan BEFORE appending
+/// any batch (`STORE-2`, `P2-2`).
+pub fn check_factory_journal_plan_quota(
+  history~ : @journal.History,
+  planned_deltas~ : Array[(@eventing.StreamId, Int32)],
+  archive_count~ : Int32 = 0,
+  archive_bytes~ : Int64 = 0L,
+) -> Unit raise FactoryJournalError {
+  let existing_stream_sizes : Map[String, Int64] = Map([])
+  // Reserve 1 non-governance file slot and conservative manifest bytes for `manifest.json`,
+  // plus any sealed archive blobs (`a-*.json`), so 64 files / 4 MiB remain strictly reserved
+  // for `attest/`, `flags/`, and `release/`.
+  let mut ng_files : Int64 = 1L + archive_count.to_int64()
+  let mut ng_bytes : Int64 = 128L + archive_bytes
   let mut gov_files : Int64 = 0L
   let mut gov_bytes : Int64 = 0L
-  let mut existing_target_bytes : Int64 = 0L
-  let mut target_exists = false
   for sid in history.streams() {
     let sname = sid.as_string()
     let entries = history.read(sid)
     let batches = entries.iter().map(e => e.batch).collect()
     let encoded_len = @utf8.encode(@journal.encode(batches)).length().to_int64()
-    if sid == target_stream {
-      target_exists = true
-      existing_target_bytes = encoded_len
-    }
+    existing_stream_sizes[sname] = encoded_len
+    // Account for this stream's entry in manifest.json (~80 bytes per stream).
+    ng_bytes += 80L + sname.length().to_int64()
     if is_governance_stream_name(sname) {
       gov_files += 1L
       gov_bytes += encoded_len
@@ -379,39 +521,75 @@ pub fn check_factory_journal_non_governance_quota(
       ng_bytes += encoded_len
     }
   }
-  // Account for base64 + JSON framing overhead (~4/3 + 256 bytes per batch)
-  // conservatively so writes cannot slip past the hard 8 MiB / 28 MiB caps.
-  let framed_delta : Int64 = (delta_bytes.to_int64() * 4L + 2L) / 3L + 256L
-  let projected_blob = existing_target_bytes + framed_delta
-  let next_ng_files = ng_files + (if target_exists { 0L } else { 1L })
-  let next_ng_bytes = ng_bytes + framed_delta
-  let next_total_files = next_ng_files + gov_files + 1L // +1 for manifest.json
-  let next_total_bytes = next_ng_bytes + gov_bytes
-  if projected_blob > factory_journal_max_blob_bytes.to_int64() {
+  let projected_sizes : Map[String, Int64] = Map([])
+  for k, v in existing_stream_sizes {
+    projected_sizes[k] = v
+  }
+  for item in planned_deltas {
+    let (target_stream, delta_bytes) = item
+    let target_name = target_stream.as_string()
+    guard is_factory_quarter_stream(target_name) else {
+      raise JournalFailure(
+        detail="factory journal may only write quarterly factory/<YYYY>-q<1..4> streams, got '\{target_name}'",
+      )
+    }
+    guard delta_bytes >= 0 else {
+      raise QuotaExceeded(
+        detail="negative delta_bytes (\{delta_bytes}) is forbidden for stream '\{target_name}'",
+      )
+    }
+    let framed_delta : Int64 = (delta_bytes.to_int64() * 4L + 2L) / 3L + 256L
+    let prev_size = match projected_sizes.get(target_name) {
+      Some(s) => s
+      None => {
+        ng_files += 1L
+        ng_bytes += 80L + target_name.length().to_int64()
+        0L
+      }
+    }
+    let next_blob = prev_size + framed_delta
+    projected_sizes[target_name] = next_blob
+    ng_bytes += framed_delta
+    if next_blob > factory_journal_max_blob_bytes.to_int64() {
+      raise QuotaExceeded(
+        detail="stream '\{target_name}' projected blob (\{next_blob} bytes) exceeds 8 MiB limit",
+      )
+    }
+  }
+  let total_files = ng_files + gov_files
+  let total_bytes = ng_bytes + gov_bytes
+  if ng_files > factory_journal_max_non_gov_files.to_int64() {
     raise QuotaExceeded(
-      detail="stream '\{target_name}' projected blob (\{projected_blob} bytes) exceeds 8 MiB limit",
+      detail="non-governance file count (\{ng_files}) exceeds 960-file cap (64 files reserved for governance)",
     )
   }
-  if next_ng_files > factory_journal_max_non_gov_files.to_int64() {
+  if ng_bytes > factory_journal_max_non_gov_bytes.to_int64() {
     raise QuotaExceeded(
-      detail="non-governance file count (\{next_ng_files}) exceeds 960-file cap (64 files reserved for governance)",
+      detail="non-governance size (\{ng_bytes} bytes) exceeds 28 MiB cap (4 MiB reserved for governance)",
     )
   }
-  if next_ng_bytes > factory_journal_max_non_gov_bytes.to_int64() {
+  if total_files > factory_journal_max_total_files.to_int64() {
     raise QuotaExceeded(
-      detail="non-governance size (\{next_ng_bytes} bytes) exceeds 28 MiB cap (4 MiB reserved for governance)",
+      detail="total tree entries (\{total_files}) exceeds 1024-file eventing-git limit",
     )
   }
-  if next_total_files > factory_journal_max_total_files.to_int64() {
+  if total_bytes > factory_journal_max_total_bytes.to_int64() {
     raise QuotaExceeded(
-      detail="total tree entries (\{next_total_files}) exceeds 1024-file eventing-git limit",
+      detail="total tree size (\{total_bytes} bytes) exceeds 32 MiB eventing-git limit",
     )
   }
-  if next_total_bytes > factory_journal_max_total_bytes.to_int64() {
-    raise QuotaExceeded(
-      detail="total tree size (\{next_total_bytes} bytes) exceeds 32 MiB eventing-git limit",
-    )
-  }
+}
+
+///|
+/// Convenience single-stream wrapper around `check_factory_journal_plan_quota`.
+pub fn check_factory_journal_non_governance_quota(
+  history~ : @journal.History,
+  target_stream~ : @eventing.StreamId,
+  delta_bytes~ : Int32,
+) -> Unit raise FactoryJournalError {
+  check_factory_journal_plan_quota(history~, planned_deltas=[
+    (target_stream, delta_bytes),
+  ])
 }
 
 ///|
@@ -487,55 +665,68 @@ pub fn decode_jsonl_bytes_with_timestamps(
 
 ///|
 /// Structured result returned by `factory sync --storage journal`.
-pub(all) struct JournalSyncSummary {
-  branch : String
-  remote : String
-  outcome : String
-  pending_batches : Int32
-  commit_id : String?
+pub struct JournalSyncSummary {
+  priv branch : JournalBranchName
+  priv remote : @factory.BranchName
+  priv outcome : JournalSyncOutcome
+  priv pending_batches : Int32
+  priv commit_id : String?
 }
 
 ///|
+/// Construct a typed `JournalSyncSummary`.
+pub fn JournalSyncSummary::JournalSyncSummary(
+  branch~ : JournalBranchName,
+  remote~ : @factory.BranchName,
+  outcome~ : JournalSyncOutcome,
+  pending_batches~ : Int32,
+  commit_id~ : String?,
+) -> JournalSyncSummary {
+  { branch, remote, outcome, pending_batches, commit_id, }
+}
+
+///|
+/// Return the typed sync outcome.
+pub fn JournalSyncSummary::outcome(
+  self : JournalSyncSummary,
+) -> JournalSyncOutcome {
+  self.outcome
+}
+
+///|
+/// Render this `JournalSyncSummary` as a CLI `Outcome` in text or JSON format.
 pub fn JournalSyncSummary::to_outcome(
   self : JournalSyncSummary,
   format : Format,
 ) -> Outcome {
+  let exit_code : ExitCode = match self.outcome {
+    Conflicted => Failure
+    Confirmed | Deferred => Success
+  }
   match format {
     Text => {
       let tip = self.commit_id.unwrap_or("none")
       {
         stdout: [
-          "factory sync (journal): branch=\{self.branch} remote=\{self.remote} outcome=\{self.outcome} pending=\{self.pending_batches} commit=\{tip}",
+          "factory sync (journal): branch=\{self.branch} remote=\{self.remote} outcome=\{self.outcome.label()} pending=\{self.pending_batches} commit=\{tip}",
         ],
         stderr: [],
-        exit_code: if self.outcome == "Conflicted" {
-          Failure
-        } else {
-          Success
-        },
+        exit_code,
       }
     }
     JsonReport => {
       let json : Json = {
         "storage": "journal",
-        "branch": self.branch,
-        "remote": self.remote,
-        "outcome": self.outcome,
+        "branch": self.branch.as_string(),
+        "remote": self.remote.as_string(),
+        "outcome": self.outcome.label(),
         "pending_batches": self.pending_batches.to_double(),
         "commit_id": match self.commit_id {
           Some(c) => Json::string(c)
           None => Json::null()
         },
       }
-      {
-        stdout: [json.stringify()],
-        stderr: [],
-        exit_code: if self.outcome == "Conflicted" {
-          Failure
-        } else {
-          Success
-        },
-      }
+      { stdout: [json.stringify()], stderr: [], exit_code, }
     }
   }
 }
@@ -554,6 +745,7 @@ pub struct MigrationSummary {
 }
 
 ///|
+/// Render this `MigrationSummary` as a CLI `Outcome` in text or JSON format.
 pub fn MigrationSummary::to_outcome(
   self : MigrationSummary,
   format : Format,
