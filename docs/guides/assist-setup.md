@@ -55,19 +55,35 @@ manually. Assist setup never switches providers on its own.
 
 ## Which providers can I use?
 
-Use a trusted Claude Code installation outside the repository on unmanaged
-macOS or Linux. The running server needs `ANTHROPIC_API_KEY` in its
-environment. Leave `ANTHROPIC_BASE_URL` unset, even for the default endpoint.
-Never paste a key into setup. The provider must allow
-read-only requests without extra arguments, environment passthrough or a
-required MCP connection. Setup checks that the CLI can turn off tools,
-automatic discovery and session storage. It rejects detected local managed
-policies. Check your organization's provider policy separately.
+For an API request, install native Claude Code outside your repository
+on the **provider host** shown in setup. This is where the Mission Control
+server runs, even when you open Home on another computer. Use a trusted
+account and keep `ANTHROPIC_API_KEY` in the server environment. Leave
+`ANTHROPIC_BASE_URL` unset. Never paste a key into setup.
 
-Codex's read-only shell can still read files. Setup leaves it unavailable
-to protect unselected sources. On Windows and WSL, use manual setup because
-the policy checks are unavailable. A provider turn can run for up to 40
-seconds. After cancellation, check the sources again.
+The server checks the installed version and its available options before a
+request. It needs [bare mode](https://code.claude.com/docs/en/cli-reference),
+a read-only configuration, disabled tools and discovery, and no session
+storage. Extra arguments, environment passthrough or a required MCP connection
+prevent the request. A read-only Codex shell can still read files, so it
+cannot protect unselected sources.
+
+| Provider host | What the server needs to check |
+| --- | --- |
+| Windows | A native `claude.exe` and Windows PowerShell in the standard system folder on drive C. The server checks both machine and user registry policy, Program Files and ProgramData. |
+| WSL | A Linux executable, readable kernel information, Linux policy and Windows policy. The Windows C drive must be mounted at `/mnt/c` and Windows interop must work. |
+| Linux | Readable kernel information and the system policy location under `/etc/claude-code`. |
+| macOS | Managed Preferences and the ClaudeCode folder under Library ▶ Application Support. |
+
+If the server finds [managed settings](https://code.claude.com/docs/en/managed-settings)
+or cannot check local policy, choose **Continue manually**. Check remote
+account restrictions with your administrator. The local check cannot verify
+them. Keep your organization's policies in place.
+
+A provider turn can run for up to 40 seconds. Choose **Cancel** in Home or
+press Enter in an interactive terminal to stop it. Check the selected
+sources before asking again. A failed or cancelled request leaves your
+saved answers unchanged.
 
 ## Next steps
 

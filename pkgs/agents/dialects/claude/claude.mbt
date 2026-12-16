@@ -36,11 +36,12 @@ pub fn build_args(
     "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
     "--restricted", "--strict-mcp-config", "--disable-slash-commands",
   ]
-  let setup = request.context().action_id().as_string() == "assist-setup"
+  let restricted = request.context().action_id().as_string()
+    is ("assist-setup" | "assist-restricted")
   match request.mutation_policy() {
     ReadOnly => {
       args.push("--tools")
-      if setup {
+      if restricted {
         args.push("")
         args.push("--bare")
         args.push("--no-session-persistence")
@@ -70,7 +71,13 @@ pub fn build_args(
   }
   let sys_ctx = request.context().system_context()
   if !sys_ctx.trim().is_empty() {
-    args.push(if setup { "--system-prompt" } else { "--append-system-prompt" })
+    args.push(
+      if restricted {
+        "--system-prompt"
+      } else {
+        "--append-system-prompt"
+      },
+    )
     args.push(sys_ctx)
   }
   if request.effort() is Some(level) {

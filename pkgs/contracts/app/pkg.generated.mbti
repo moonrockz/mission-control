@@ -7340,6 +7340,7 @@ pub(all) struct SetupAssistOffer {
 pub fn SetupAssistOffer::can_create(Self) -> Bool
 pub fn SetupAssistOffer::candidates(Self, SetupAssistSelection) -> Array[SetupAssistCandidate]
 pub fn SetupAssistOffer::initial_selection(Self) -> SetupAssistSelection
+pub fn SetupAssistOffer::manual_review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::sources(Self) -> Array[SetupAssistSource]
 pub impl @json.FromJson for SetupAssistOffer
@@ -7360,6 +7361,7 @@ pub(all) struct SetupAssistSelection {
   title : String
 }
 pub fn SetupAssistSelection::disclosure(Self, SetupAssistOffer) -> SetupDisclosure
+pub fn SetupAssistSelection::manual_disclosure(Self, SetupAssistOffer) -> SetupDisclosure
 pub fn SetupAssistSelection::problem(Self, SetupAssistOffer) -> String?
 pub fn SetupAssistSelection::toggle(Self, String) -> Self
 pub impl @json.FromJson for SetupAssistSelection

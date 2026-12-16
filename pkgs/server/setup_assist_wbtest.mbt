@@ -92,49 +92,156 @@ async test "Assist setup skips oversized, linked and nonregular README evidence"
 }
 
 ///|
-async test "Assist setup refuses managed policy, Windows registry and WSL" {
+async test "Assist setup refuses each managed policy file or directory" {
   with_folder("setup-policy-", async fn(dir) {
-    let path = @core.FolderPath(dir, test_platform()).child(
-      "managed-settings.json",
-    )
-    let absent = setup_policy_absent(path)
-    @fs.write_file(path.to_string(), "{}")
-    let present = setup_policy_absent(path)
-    let windows = setup_unmanaged_host(@core.HostEnv::empty(Windows))
-    let wsl = setup_unmanaged_host({
-      ..@core.HostEnv::empty(Linux),
-      env_vars: [("WSL_DISTRO_NAME", "example")],
-    })
-    @expect.expect_all(s => {
-      s.expect(absent).to_be_true()
-      s.expect(present).to_be_false()
-      s.expect(windows).to_be_false()
-      s.expect(wsl).to_be_false()
-    })
+    let root = @core.FolderPath(dir, test_platform())
+    let empty = assist_policy_files_absent(root)
+    @expect.expect(empty).to_be_true()
+    for
+      name in [
+        "managed-settings.json", "managed-mcp.json", "managed-settings.d",
+      ] {
+      let path = root.child(name).to_string()
+      if name == "managed-settings.d" {
+        @fs.mkdir(path)
+      } else {
+        @fs.write_file(path, "{}")
+      }
+      let absent = assist_policy_files_absent(root)
+      @expect.expect(absent).to_be_false()
+      if name == "managed-settings.d" {
+        @fs.rmdir(path)
+      } else {
+        @fs.remove(path)
+      }
+    }
   })
 }
 
 ///|
-async test "Assist setup does not start a session or submit credentials, paths, deselected sources or existing answers" {
-  // This fixture is a POSIX executable. Provider-independent tests also run on Windows.
-  if test_platform() is Windows {
-    return
+test "Assist setup requires consistent kernel identity even without WSL markers" {
+  let wsl = "6.6.87.2-microsoft-standard-WSL2"
+  let linux = "6.8.0-52-generic"
+  let build = "Linux version " + linux + " (test)"
+  @expect.expect_all(s => {
+    s
+    .expect(linux_assist_host(linux, build, false) is Some(NativeLinux))
+    .to_be_true()
+    s.expect(linux_assist_host(linux, build, true) is Some(Wsl)).to_be_true()
+    s
+    .expect(
+      linux_assist_host(wsl, "Linux version " + wsl + " (test)", false)
+      is Some(Wsl),
+    )
+    .to_be_true()
+    s
+    .expect(linux_assist_host(linux, build + " Microsoft", false) is Some(Wsl))
+    .to_be_true()
+    for invalid in ["", "unknown", "6.12", wsl] {
+      s.expect(linux_assist_host(invalid, build, false) is None).to_be_true()
+    }
+    s.expect(linux_assist_host(linux, "", true) is None).to_be_true()
+  })
+}
+
+///|
+test "Assist setup requires the actual Windows drive and an unambiguous policy probe" {
+  let drive = "22 18 0:42 / /mnt/c rw - 9p drvfs rw,aname=drvfs;path=C:\\;uid=1000"
+  @expect.expect_all(s => {
+    s.expect(assist_windows_mount(drive)).to_be_true()
+    for other in ["/mnt/C", "/MNT/c"] {
+      let other_mount = drive.replace_all(old="/mnt/c", new=other)
+      s.expect(assist_windows_mount(other_mount)).to_be_false()
+      s.expect(assist_windows_mount(other_mount + "\n" + drive)).to_be_false()
+    }
+    s
+    .expect(assist_windows_mount("22 18 0:42 / /mnt/c rw - drvfs C:\\ rw"))
+    .to_be_true()
+    s
+    .expect(assist_windows_mount("22 18 0:42 / /mnt/c rw - ext4 /dev/loop0 rw"))
+    .to_be_false()
+    s
+    .expect(
+      assist_windows_mount(
+        drive + "\n22 18 0:42 / /mnt/c/Windows rw - tmpfs tmpfs rw",
+      ),
+    )
+    .to_be_false()
+    s
+    .expect(assist_windows_absent(Some((0, "policy-absent-v1", ""))))
+    .to_be_true()
+    for
+      failure in [
+        None,
+        Some((0, "", "")),
+        Some((0, "policy-absent-v1", "warning")),
+        Some((1, "policy-absent-v1", "")),
+        Some((0, "policy-absent-v1\n", "")),
+      ] {
+      s.expect(assist_windows_absent(failure)).to_be_false()
+    }
+  })
+}
+
+///|
+test "Assist setup blocks wrappers and Windows interop for the provider" {
+  @expect.expect_all(s => {
+    s.expect(assist_native_image(Linux, "claude", b"\x7fELF")).to_be_true()
+    s
+    .expect(assist_native_image(MacOs, "claude", b"\xcf\xfa\xed\xfe"))
+    .to_be_true()
+    s.expect(assist_native_image(Windows, "claude.exe", b"MZxx")).to_be_true()
+    s.expect(assist_native_image(Windows, "claude.cmd", b"MZxx")).to_be_false()
+    s.expect(assist_native_image(Linux, "claude.exe", b"MZxx")).to_be_false()
+    for platform in [@core.Platform::MacOs, Linux, Windows] {
+      s.expect(assist_native_image(platform, "claude", b"#!/b")).to_be_false()
+    }
+  })
+}
+
+///|
+async fn offline_assist_provider(bin : String) -> String {
+  let platform = test_platform()
+  let dir = @core.FolderPath(bin, platform)
+  let exe = dir
+    .child(if platform is Windows { "claude.exe" } else { "claude" })
+    .to_string()
+  guard @agent_common.find_executable(
+      "bun",
+      @agent_common.host_env_map(),
+      agent_host_platform(platform),
+    )
+    is Some(bun) else {
+    fail("The test needs the pinned Bun compiler")
   }
+  let source = "tests/launch-browser/fixtures/assist-provider.js"
+  let cwd = @core.FolderPath(@env.current_dir().unwrap_or(""), platform)
+  let fixture = if @fs.exists(source) { source } else { "../../" + source }
+  let content = @fs.read_file(
+    @core.FolderPath::resolve(fixture, cwd).to_string(),
+  ).binary()
+  @fs.write_file(dir.child("fixture.js").to_string(), content)
+  let tmp = dir.child("tmp")
+  @fs.mkdir(tmp.to_string())
+  let (code, _, err) = @process.collect_output(
+    bun.as_string(),
+    [
+      "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+      "fixture.js", "--outfile", exe,
+    ],
+    inherit_env=false,
+    extra_env=restricted_env(tmp),
+    cwd=bin,
+    no_console_window=true,
+  )
+  guard code == 0 else { fail("Cannot compile test double: " + err.text()) }
+  exe
+}
+
+///|
+async test "Assist setup native host does not start a session or submit credentials, paths, deselected sources or existing answers" {
   with_folder("setup-provider-", async fn(bin) {
-    let exe = below(bin, "claude")
-    let script =
-      #|#!/bin/sh
-      #|case "$1" in
-      #|  --version) echo 'claude 2-test'; exit 0 ;;
-      #|  --help) echo '--restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --json-schema --bare --no-session-persistence --system-prompt'; exit 0 ;;
-      #|esac
-      #|printf '%s\n' "$@" > "$0.args"
-      #|/usr/bin/env > "$0.env"
-      #|pwd > "$0.cwd"
-      #|/bin/cat > "$0.stdin"
-      #|if [ -f "$0.wait" ]; then echo active > "$0.started"; exec /bin/sleep 90; fi
-      #|echo '{"type":"result","subtype":"success","is_error":false,"session_id":"setup","result":"Discard this reply","structured_output":{"picks":["product-0","owner-0","owner-0","invalid","repository"]}}'
-    @fs.write_file(exe, script, permission=0o755)
+    let exe = offline_assist_provider(bin)
     with_workspace_app("private-checkout", setup_assist_workspace, async fn(
       original,
       ws,
@@ -145,7 +252,10 @@ async test "Assist setup does not start a session or submit credentials, paths, 
         host_env: {
           ..original.host_env,
           env_vars: [
-            ("PATH", bin + ":" + root),
+            (
+              "PATH",
+              bin + (if test_platform() is Windows { ";" } else { ":" }) + root,
+            ),
             ("ANTHROPIC_API_KEY", "synthetic-for-offline-test"),
             ("OPENAI_API_KEY", "other-provider"),
             ("MISSION_CONTROL_HOME", "private-instance"),
@@ -198,7 +308,14 @@ async test "Assist setup does not start a session or submit credentials, paths, 
         s.expect(args.contains("--mcp-config")).to_be_false()
         s.expect(args.contains("--system-prompt\n")).to_be_true()
         s.expect(args.contains("--append-system-prompt")).to_be_false()
-        s.expect(env.contains("PATH=/usr/bin:/bin\n")).to_be_true()
+        if test_platform() is Windows {
+          s.expect(env.contains("PATH=C:\\Windows\\System32\n")).to_be_true()
+          s.expect(env.contains("APPDATA=" + cwd)).to_be_true()
+        } else {
+          s.expect(env.contains("PATH=/usr/bin:/bin\n")).to_be_true()
+        }
+        s.expect(env.contains("OPENAI_API_KEY")).to_be_false()
+        s.expect(env.contains("SENTINEL")).to_be_false()
         s.expect(args.contains("product-0")).to_be_false()
         s.expect(input.contains("product-0")).to_be_true()
         s.expect(cwd.contains("assist-scratch")).to_be_true()
@@ -216,17 +333,48 @@ async test "Assist setup does not start a session or submit credentials, paths, 
         s.expect(app.agents.store.val is None).to_be_true()
         s.expect(scratch_exists).to_be_false()
       })
-      @fs.write_file(
-        exe,
-        script.replace_all(
-          old="--system-prompt",
-          new="--system-prompt-snapshot",
-        ),
-        permission=0o755,
+      for
+        name in [
+          "--system-prompt", "--tools", "--bare", "--no-session-persistence", "--strict-mcp-config",
+        ] {
+        @fs.write_file(exe + ".missing", name)
+        let missing_flag = app.setup_assist(request)
+        @expect.expect(missing_flag.providers.is_empty()).to_be_true()
+      }
+      @fs.remove(exe + ".missing")
+      @fs.write_file(exe + ".failure", "billing_error")
+      let billing = app.restricted_assist_result(
+        Some(ws),
+        ActiveAgentTurn::new(),
+        Some(setup_input([], selected)),
+        () => (),
       )
-      let missing_flag = app.setup_assist(request)
-      @expect.expect(missing_flag.providers.is_empty()).to_be_true()
-      @fs.write_file(exe, script, permission=0o755)
+      @expect.expect(billing is Err(Billing)).to_be_true()
+      @fs.remove(exe + ".failure")
+      @fs.write_file(exe + ".exit", "")
+      let failed = app.restricted_assist_result(
+        Some(ws),
+        ActiveAgentTurn::new(),
+        Some(setup_input([], selected)),
+        () => (),
+      )
+      @expect.expect(failed is Err(ProviderFailed)).to_be_true()
+      @fs.remove(exe + ".exit")
+      for name in ["Read", "orphan-delta", "StructuredOutput"] {
+        @fs.write_file(exe + ".tool", name)
+        let result = app.restricted_assist_result(
+          Some(ws),
+          ActiveAgentTurn::new(),
+          Some(setup_input([], selected)),
+          () => (),
+        )
+        if name == "StructuredOutput" {
+          @expect.expect(result is Ok(Some(_))).to_be_true()
+        } else {
+          @expect.expect(result is Err(ProviderFailed)).to_be_true()
+        }
+      }
+      @fs.remove(exe + ".tool")
       let separate = app.setup_assist(request)
       @fs.write_file(exe + ".wait", "")
       @async.with_task_group(group => {
@@ -429,5 +577,118 @@ async test "Assist setup requests fresh pooled product reads without consuming p
         s.expect(app.in_process_cache.stats.product_bundle_loads).to_equal(0)
       })
     })
+  })
+}
+
+///|
+test "Assist setup rejects trusted configuration that widens access" {
+  let config : @core.AgentsConfigResult = {
+    trusted: @core.AgentsTrustedConfig::default(),
+    advisory: @core.AgentsAdvisoryConfig::empty(),
+    diagnostics: [],
+    problems: [],
+  }
+  let provider = @core.AgentProviderConfig::default()
+  @expect.expect_all(s => {
+    s.expect(restricted_config(config)).to_be_true()
+    for
+      invalid in [
+        { ..provider, enabled: false, },
+        { ..provider, extra_args: ["--resume"], },
+        { ..provider, env_passthrough: ["NODE_OPTIONS"], },
+        { ..provider, mcp_mode: Some(Required), },
+      ] {
+      s
+      .expect(
+        restricted_config({
+          ..config,
+          trusted: { ..config.trusted, providers: [("claude", invalid)], },
+        }),
+      )
+      .to_be_false()
+    }
+  })
+}
+
+///|
+async test "Assist setup refuses endpoint overrides, missing keys and storage in the checkout before a request" {
+  with_workspace_app("setup-refusal", setup_assist_workspace, async fn(
+    app,
+    ws,
+    root,
+  ) {
+    let endpoint = {
+      ..app,
+      host_env: {
+        ..app.host_env,
+        env_vars: [("Anthropic_Base_Url", "https://private.example.invalid")],
+      },
+    }
+    let unavailable = endpoint.restricted_assist_result(
+      Some(ws),
+      ActiveAgentTurn::new(),
+      None,
+      () => (),
+    )
+    let empty = { ..app, host_env: { ..app.host_env, env_vars: [], }, }
+    let missing = empty.restricted_assist_result(
+      Some(ws),
+      ActiveAgentTurn::new(),
+      None,
+      () => (),
+    )
+    let path = @core.FolderPath(root, test_platform())
+    let storage = verify_assist_storage_and_scratch_on_machine(
+      app.machine,
+      path.child("store").to_string(),
+      path,
+      Map([]),
+      [path],
+    )
+    @expect.expect_all(s => {
+      s.expect(unavailable is Err(UnsupportedEndpoint)).to_be_true()
+      s.expect(missing is Err(MissingCredential)).to_be_true()
+      s.expect(storage is Err(_)).to_be_true()
+      s
+      .expect(
+        AssistUnavailable::UnsupportedEndpoint
+        .notice()
+        .contains("private.example"),
+      )
+      .to_be_false()
+    })
+  })
+}
+
+///|
+async test "Assist setup native host protects a new Windows directory and refuses a permissive parent" {
+  // Only Windows has NTFS ACLs and ignores the requested 0700 mode.
+  guard test_platform() is Windows else { return }
+  with_folder("assist-acl-", async fn(bin) {
+    let parent = @core.FolderPath(bin, Windows).child("parent")
+    let child = parent.child("new")
+    @fs.mkdir(parent.to_string())
+    @fs.mkdir(child.to_string())
+    let secured = restrict_assist_directory(child, [])
+    @expect.expect(secured).to_be_true()
+    let expose_parent =
+      #|$ErrorActionPreference='Stop'
+      #|$path=$env:MC_ASSIST_SCRATCH
+      #|$all=[Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+      #|$acl=[IO.Directory]::GetAccessControl($path)
+      #|$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($all,'DeleteSubdirectoriesAndFiles','Allow'))
+      #|[IO.Directory]::SetAccessControl($path,$acl)
+      #|[Console]::Write('exposed')
+    let exposed = assist_windows_command(
+      NativeWindows,
+      [],
+      expose_parent,
+      Some(parent),
+    )
+    guard exposed is Some((0, "exposed", "")) else {
+      fail("Could not exercise an unsafe parent")
+    }
+    let refused = !restrict_assist_directory(child, [])
+    @expect.expect(refused).to_be_true()
   })
 }

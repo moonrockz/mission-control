@@ -5917,34 +5917,32 @@ test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigu
 });
 
 
-// Local CLI double with the same transport as Studio Assist form. It never
-// opens a network connection or receives credentials from the test machine.
+// Compile a native offline double for the same process contract on every OS.
+// The test never gives the server credentials or settings from the developer.
+const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
 function setupProvider(machine) {
   const bin = path.join(machine.root, "assist-bin");
   const home = path.join(machine.root, "assist-home");
-  const calls = path.join(machine.root, "setup-requests");
+  const exe = setupExecutable(machine.root);
   fs.mkdirSync(bin);
   fs.mkdirSync(home);
   for (const key of Object.keys(machine.env)) {
     if (/^(ANTHROPIC|CLAUDE|OPENAI|CODEX)_/i.test(key)) delete machine.env[key];
   }
   machine.setEnv("HOME", home);
+  machine.setEnv("USERPROFILE", home);
   machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
   machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
-  machine.setEnv("PATH", [bin, "/usr/bin", "/bin"].join(path.delimiter));
-  const result = JSON.stringify({
-    type: "result", subtype: "success", is_error: false, session_id: "offline",
-    result: "Reviewed", structured_output: { picks: ["product-0", "owner-0", "foreign"] },
-  });
-  fs.writeFileSync(path.join(bin, "claude"), [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then echo "claude 2.1.345-test"; exit 0; fi',
-    'if [ "$1" = "--help" ]; then echo "claude --restricted --bare --no-session-persistence --system-prompt --json-schema --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"; exit 0; fi',
-    'cat >> "$(dirname "$0")/../setup-requests"',
-    "echo '" + result + "'",
-    "",
-  ].join("\n"), { mode: 0o755 });
-  return calls;
+  const tools = process.platform === "win32"
+    ? [path.join(process.env.SystemRoot, "System32"), path.join(process.env.ProgramFiles, "Git", "cmd")]
+    : ["/usr/bin", "/bin"];
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  return exe + ".stdin";
 }
 
 function moonbaseSetup(machine) {
@@ -5965,22 +5963,18 @@ function moonbaseSetup(machine) {
 
 for (const codexOnly of [true, false]) {
   test("Assist setup keeps manual answers with " + (codexOnly ? "only Codex" : "no provider"), async ({ page, machine }) => {
-    test.skip(process.platform === "win32", "POSIX provider double");
     const calls = setupProvider(machine);
-    const bin = path.join(machine.root, "assist-bin");
-    fs.unlinkSync(path.join(bin, "claude"));
+    const exe = setupExecutable(machine.root);
     if (codexOnly) {
-      fs.writeFileSync(path.join(bin, "codex"), [
-        "#!/bin/sh",
-        'echo unexpected >> "$(dirname "$0")/../setup-requests"',
-        "exit 1",
-      ].join("\n"), { mode: 0o755 });
+      fs.renameSync(exe, path.join(path.dirname(exe), process.platform === "win32" ? "codex.exe" : "codex"));
+    } else {
+      fs.unlinkSync(exe);
     }
     const repo = moonbaseSetup(machine);
     const file = path.join(machine.instance, "setup.json");
     const before = fs.readFileSync(file, "utf8");
     const log = machine.runWithInput("9\n", "setup");
-    expect(log).toContain("Setup needs a provider with all tools disabled");
+    expect(log).toContain("Install native Claude Code outside the repository");
     expect(log).toContain("Setup checklist");
     await open(page, machine.link(), "#/home");
     await page.locator("#mc-open-setup").click();
@@ -5989,7 +5983,7 @@ for (const codexOnly of [true, false]) {
     await setup.getByRole("button", { name: /Create a product/ }).click();
     await setup.getByLabel("Product name").fill("Keep this draft");
     await setup.getByRole("button", { name: "Assist setup" }).click();
-    await expect(setup).toContainText("Setup needs a provider with all tools disabled");
+    await expect(setup).toContainText("Install native Claude Code outside the repository");
     await expect(setup.getByRole("button", { name: "Suggest answers" })).toBeDisabled();
     await setup.getByRole("button", { name: "Continue manually" }).click();
     await expect(setup.getByLabel("Product name")).toHaveValue("Keep this draft");
@@ -5999,8 +5993,66 @@ for (const codexOnly of [true, false]) {
   });
 }
 
+test("Assist setup refuses a failed process and cancels a pending web request without saving", async ({ page, machine }) => {
+  const calls = setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".exit", "");
+  const log = machine.runWithInput("9\n1\n", "setup");
+  expect(log).toContain("continue manually");
+  expect(log).not.toMatch(/Discard this reply|Private provider diagnostic|Review setup suggestions/);
+  expect(fs.existsSync(calls)).toBe(true);
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Assist setup").click();
+  await expect(setup).toContainText("Provider host");
+  await button("Suggest answers").click();
+  await expect(setup).toContainText("could not finish");
+  await expect(setup).not.toContainText("Discard this reply");
+  await button("Continue manually").click();
+  fs.unlinkSync(exe + ".exit");
+  fs.writeFileSync(exe + ".wait", "");
+  await button("Assist setup").click();
+  await button("Suggest answers").click();
+  await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+  await button("Cancel").click();
+  await expect(setup).toContainText("Request cancelled");
+  await button("Continue manually").click();
+  await expect(setup).not.toContainText("Review setup suggestions");
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+});
+
+test("Assist setup cancels a pending provider from an interactive terminal", async ({ machine }) => {
+  test.skip(process.platform === "win32", "The console test needs a POSIX pseudo-terminal. Windows runs the same provider and cancellation through the server.");
+  setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".wait", "");
+  const term = require("node:child_process").spawn("bun", [path.join(__dirname, "fixtures", "assist-terminal.js"), cli], {
+    cwd: machine.root, env: { ...machine.env, SETUP_PATH: machine.env.PATH, PATH: process.env.PATH },
+  });
+  let output = "";
+  term.stdout.on("data", chunk => { output += chunk.toString(); });
+  term.stderr.resume();
+  try {
+    await expect.poll(() => output.includes("waiting")).toBe(true);
+    await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+    term.stdin.write("\n");
+    await expect.poll(() => output.includes("cancelled")).toBe(true);
+    await expect.poll(() => term.exitCode).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  } finally {
+    term.stdin.end();
+  }
+});
+
 test("Assist setup in the CLI reviews only permitted sources and keeps a draft across manual return", async ({ machine }) => {
-  test.skip(process.platform === "win32", "POSIX provider double");
   const calls = setupProvider(machine);
   const repo = moonbaseSetup(machine);
   const file = path.join(machine.instance, "setup.json");
@@ -6018,7 +6070,6 @@ test("Assist setup in the CLI reviews only permitted sources and keeps a draft a
 });
 
 test("Assist setup reviews Moonbase without saving and resumes a deliberate link in the CLI", async ({ page, machine }) => {
-  test.skip(process.platform === "win32", "POSIX provider double");
   const calls = setupProvider(machine);
   const repo = moonbaseSetup(machine);
   const before = machine.git(repo, "status", "--porcelain");

@@ -161,6 +161,15 @@ runs:
         moon test tests/tools-bundle-acceptance apps/openspec-ext/package_data --deny-warn --target native
         moon test tests/products-acceptance/standards_wbtest.mbt --deny-warn --target native
 
+    - name: Test native assistance isolation with the offline provider
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MISE_LOCKFILE: '0'
+        MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
+      run: |
+        moon test pkgs/server/setup_assist_wbtest.mbt --deny-warn --target native -f 'Assist setup native host*'
+
     - name: Test workspace comment files, path spelling and links
       if: ${{ !cancelled() }}
       shell: bash

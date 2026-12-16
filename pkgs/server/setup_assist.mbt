@@ -149,11 +149,10 @@ async fn App::setup_snapshot(
 /// A partial answer may retain valid references. Never echo provider text,
 /// unknown keys, arbitrary values or diagnostics to a setup client.
 fn reviewed_setup_picks(
-  outcome : @agents_core.TurnOutcome,
+  outcome : Json,
   candidates : Array[@app.SetupAssistCandidate],
 ) -> (ReadOnlyArray[String], String?) raise Refusal {
-  guard outcome.status() is Completed &&
-    outcome.structured_output() is Some(Object(fields)) &&
+  guard outcome is Object(fields) &&
     fields.length() == 1 &&
     fields.get("picks") is Some(Array(items)) &&
     items.length() <= 256 else {
@@ -239,7 +238,6 @@ async fn App::setup_assist(
         request,
         active,
       )
-      ignore(self.setup_snapshot(request))
       result
     }
   }
