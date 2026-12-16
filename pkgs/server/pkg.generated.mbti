@@ -44,6 +44,8 @@ pub fn decode_release_events_from_journal_history(@moonrockz/eventing-git/core.H
 
 pub fn default_backends() -> @moonrockz/mission-control-server/core.Backends
 
+pub fn default_ci_run_job_verifier() -> &CiRunJobVerifier
+
 pub fn default_derivers() -> @moonrockz/mission-control-server/core.MetadataDerivers
 
 pub fn default_ssh_attestation_signer() -> &SshAttestationSigner
@@ -158,6 +160,14 @@ pub fn AttestationStoreError::equal(Self, Self) -> Bool
 pub fn AttestationStoreError::message(Self) -> String
 pub fn AttestationStoreError::not_equal(Self, Self) -> Bool
 pub fn AttestationStoreError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror CiRunJobFetchError {
+  Unavailable(detail~ : String)
+  RemoteNotGitHub(detail~ : String)
+  ApiFailed(detail~ : String)
+}
+pub fn CiRunJobFetchError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror FindError {
@@ -767,6 +777,11 @@ pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
 
+pub struct StubCiRunJobVerifier {
+}
+pub fn StubCiRunJobVerifier::StubCiRunJobVerifier() -> Self
+pub impl CiRunJobVerifier for StubCiRunJobVerifier
+
 pub struct StubSshAttestationSigner {
   // private fields
 }
@@ -1049,6 +1064,10 @@ pub async fn WorkflowTrials::report(Self, @app.ProjectId, &@authorization.Access
 // Type aliases
 
 // Traits
+pub(open) trait CiRunJobVerifier {
+  async fn fetch_run_and_jobs(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, workflow_run_id~ : String) -> (String, String, String?) raise CiRunJobFetchError
+}
+
 pub(open) trait FeedbackProvider {
   fn supports(Self, @app.ProjectId, @moonrockz/mission-control-contracts/improvements.Reference) -> Bool
   async fn handoff(Self, FeedbackPacket) -> DeliveryEvidence?

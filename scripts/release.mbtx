@@ -58,7 +58,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///   release.mbtx status               check that main, the tags, the GitHub release and mooncakes.io agree
 
 ///|
-let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-post-release <version> <commit_sha> <run_id> | status"
+let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-channel-release <version> <channel> <commit_sha> <checksums_path> <mooncakes_published> | record-post-release <version> <commit_sha> <run_id> | status"
 
 ///|
 let initial_version : String = "v0.0.1"
@@ -492,6 +492,17 @@ fn ReleaseChannel::name(self : ReleaseChannel) -> String {
     Insiders => "insiders"
     Preview => "preview"
     Stable => "stable"
+  }
+}
+
+///|
+fn ReleaseChannel::wire_name(self : ReleaseChannel) -> String {
+  match self {
+    Dev => "Dev"
+    Nightly => "Nightly"
+    Insiders => "Insiders"
+    Preview => "Preview"
+    Stable => "Stable"
   }
 }
 
@@ -3143,15 +3154,82 @@ async fn run_verify_waiver(
 /// downloaded asset (closes P1-1, P1-4, P1-6, P2-6), plus any `CiRunJobRef`
 /// post-release verification records via GitHub Actions per-job API.
 /// Returns the verified `commit_sha`.
-async fn run_verify_promotion(
+///|
+/// Extracts the `from` `ReleaseChannel` of a verified `ChannelPromotion`
+/// attestation JSON (`scope: {"ChannelPromotion": {"from": "Preview", ...}}`),
+/// defaulting to `Preview` if a legacy string scope was used.
+fn extract_promotion_from_channel(record_text : String) -> ReleaseChannel {
+  let parsed = @json.parse(record_text) catch { _ => return Preview }
+  match parsed {
+    {
+      "scope": { "ChannelPromotion": { "from": String(raw_from), .. }, .. },
+      ..,
+    } => ReleaseChannel::parse(raw_from) catch { _ => Preview }
+    _ => Preview
+  }
+}
+
+///|
+/// Builds a deterministic `WireReleaseLedgerEvent::ChannelReleasePublished`
+/// `(event_id, payload_json)` record for `release/ledger` on `__mission-control__`.
+fn build_channel_release_published_event(
+  version~ : Version,
+  channel~ : ReleaseChannel,
+  commit_sha~ : String,
+  artifact_digest~ : String,
+  mooncakes_published~ : Bool,
+  published_at_ms~ : Int64,
+) -> (String, String) {
+  let ev_id = "release-pub:v\{version}:\{channel.name()}"
+  let payload = Json::object({
+    "ChannelReleasePublished": Json::object({
+      "artifact_digest": Json::string(artifact_digest),
+      "channel": Json::string(channel.wire_name()),
+      "commit_sha": Json::string(commit_sha),
+      "mooncakes_published": Json::boolean(mooncakes_published),
+      "published_at_ms": Json::number(published_at_ms.to_double()),
+      "version": Json::string("\{version}"),
+    }),
+  }).stringify()
+  (ev_id, payload)
+}
+
+///|
+/// Builds a deterministic `WireReleaseLedgerEvent::ReleasePromoted`
+/// `(event_id, payload_json)` record for `release/ledger` on `__mission-control__`.
+fn build_release_promoted_event(
+  version~ : Version,
+  from~ : ReleaseChannel,
+  to~ : ReleaseChannel,
+  attestation_id~ : String,
+  mooncakes_published~ : Bool,
+  promoted_at_ms~ : Int64,
+) -> (String, String) {
+  let ev_id = "release-promote:v\{version}:\{to.name()}:\{attestation_id}"
+  let payload = Json::object({
+    "ReleasePromoted": Json::object({
+      "attestation_id": Json::string(attestation_id),
+      "from": Json::string(from.wire_name()),
+      "mooncakes_published": Json::boolean(mooncakes_published),
+      "promoted_at_ms": Json::number(promoted_at_ms.to_double()),
+      "to": Json::string(to.wire_name()),
+      "version": Json::string("\{version}"),
+    }),
+  }).stringify()
+  (ev_id, payload)
+}
+
+///|
+/// Verifies promotion attestation and assets, returning `(commit_sha, from_channel)`.
+async fn run_verify_promotion_detail(
   version_str : String,
   attestation_id : String,
-) -> String {
+) -> (String, ReleaseChannel) {
   let version = match parse_version(version_str) {
     Ok(v) => v
     Err(message) => {
       fail_with(message)
-      return ""
+      return ("", Preview)
     }
   }
   let tag = "v\{version}"
@@ -3167,7 +3245,7 @@ async fn run_verify_promotion(
   let dl_dir = @fs.tmpdir(prefix="mc-promote-\{version}-") catch {
     err => {
       fail_with("cannot create temp directory for promotion download: \{err}")
-      return ""
+      return ("", Preview)
     }
   }
   run_or_fail("gh", ["release", "download", tag, "--dir", dl_dir])
@@ -3181,7 +3259,7 @@ async fn run_verify_promotion(
     _ => {
       ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
       fail_with("checksums.txt is not valid UTF-8")
-      return ""
+      return ("", Preview)
     }
   }
   // Pure cross-platform SHA-256 over `checksums.txt` AND every downloaded asset!
@@ -3190,7 +3268,7 @@ async fn run_verify_promotion(
     e => {
       ignore(@fs.rmdir(dl_dir, recursive=true) catch { _ => () })
       fail_with(e.message())
-      return ""
+      return ("", Preview)
     }
   }
   let actual_hashes : Map[String, String] = Map([])
@@ -3210,12 +3288,13 @@ async fn run_verify_promotion(
   verify_checksums_manifest(checksums_text, actual_hashes) catch {
     e => {
       fail_with(e.message())
-      return ""
+      return ("", Preview)
     }
   }
   let (record_text, revoked_ids, ci_smoke_records) = load_attestation_and_revocations(
     attestation_id, state_branch, repo,
   )
+  let from_channel = extract_promotion_from_channel(record_text)
   let now_ms = current_unix_ms()
   let (actor, digest, sig) = verify_attestation_record_json(
     record_text,
@@ -3227,7 +3306,7 @@ async fn run_verify_promotion(
   ) catch {
     e => {
       fail_with(e.message())
-      return ""
+      return ("", Preview)
     }
   }
   match sig {
@@ -3269,7 +3348,7 @@ async fn run_verify_promotion(
           ])
           let (jc, jout) = stdout_of("gh", [
             "api",
-            "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs",
+            "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs?per_page=100",
           ])
           if rc != 0 || jc != 0 {
             fail_with(
@@ -3288,7 +3367,7 @@ async fn run_verify_promotion(
           ) catch {
             e => {
               fail_with(e.message())
-              return ""
+              return ("", Preview)
             }
           }
         }
@@ -3299,12 +3378,23 @@ async fn run_verify_promotion(
   println(
     "Verified signed promotion attestation `\{attestation_id}` by `\{actor}` for \{tag} (\{commit_sha}, \{artifact_digest})",
   )
+  (commit_sha, from_channel)
+}
+
+///|
+async fn run_verify_promotion(
+  version_str : String,
+  attestation_id : String,
+) -> String {
+  let (commit_sha, _) = run_verify_promotion_detail(version_str, attestation_id)
   commit_sha
 }
 
 ///|
 async fn run_promote(version_str : String, attestation_id : String) -> Unit {
-  let _ = run_verify_promotion(version_str, attestation_id)
+  let (_, from_channel) = run_verify_promotion_detail(
+    version_str, attestation_id,
+  )
   let version = match parse_version(version_str) {
     Ok(v) => v
     Err(message) => {
@@ -3314,6 +3404,37 @@ async fn run_promote(version_str : String, attestation_id : String) -> Unit {
   }
   let tag = "v\{version}"
   run_or_fail("gh", ["release", "edit", tag, "--prerelease=false", "--latest"])
+  let now_ms = current_unix_ms() catch {
+    err => {
+      fail_with("\{err}")
+      return
+    }
+  }
+  let promo_ev = build_release_promoted_event(
+    version~,
+    from=from_channel,
+    to=Stable,
+    attestation_id~,
+    mooncakes_published=true,
+    promoted_at_ms=now_ms,
+  )
+  let state_branch = @env.get_env_var("STATE_STORE_BRANCH").unwrap_or(
+    "__mission-control__",
+  )
+  let ok = push_eventing_git_events_to_branch(
+    branch=state_branch,
+    attest_stream_name="attest/\{utc_year_from_unix_ms(now_ms)}",
+    attest_events=[],
+    release_events=[promo_ev],
+    batch_suffix="promote-v\{version}-\{attestation_id}",
+    commit_message="record release promotion for \{tag} to stable (\{attestation_id})",
+    already_recorded_message="ReleasePromoted for \{tag} (\{attestation_id}) already recorded on \{state_branch}.",
+    recorded_message="Recorded ReleasePromoted for \{tag} (\{from_channel.name()} -> stable) on \{state_branch}",
+  )
+  if !ok {
+    fail_with("failed recording ReleasePromoted for \{tag} on \{state_branch}")
+    return
+  }
   println(
     "Promoted GitHub Release \{tag} to latest (Production/stable) without rebuilding artifacts.",
   )
@@ -3897,153 +4018,21 @@ async fn run_record_post_release(
     _ => ()
   }
   println(summary_md)
-  let branch = "__mission-control__"
+  let branch = @env.get_env_var("STATE_STORE_BRANCH").unwrap_or(
+    "__mission-control__",
+  )
   let year = utc_year_from_unix_ms(now_ms)
   let attest_stream_name = "attest/\{year}"
-  let mut pushed = false
-  for attempt in 1..<=4 {
-    let ref_name = "refs/heads/\{branch}"
-    let fetch_ref = "refs/remotes/origin/\{branch}"
-    let (lsr_code, lsr_out, lsr_err) = collect_cmd("git", [
-      "ls-remote", "--refs", "origin", ref_name,
-    ])
-    if lsr_code != 0 {
-      fail_with("failed checking remote \{branch}: \{lsr_err}")
-      return
-    }
-    let parent_oid : String? = if lsr_out.trim() != "" {
-      let (fetch_code, _, fetch_err) = collect_cmd("git", [
-        "fetch",
-        "--quiet",
-        "origin",
-        "+\{ref_name}:\{fetch_ref}",
-      ])
-      if fetch_code != 0 {
-        fail_with("failed fetching remote \{branch}: \{fetch_err}")
-        return
-      }
-      let (rev_code, rev_out, rev_err) = collect_cmd("git", [
-        "rev-parse", fetch_ref,
-      ])
-      if rev_code != 0 || rev_out.trim() == "" {
-        fail_with("failed resolving \{fetch_ref}: \{rev_err}")
-        return
-      }
-      Some(rev_out.trim().to_owned())
-    } else {
-      None
-    }
-    let existing_files : Map[String, String] = Map([])
-    let mut existing_manifest : String? = None
-    match parent_oid {
-      Some(p_oid) => {
-        let (ls_code, ls_out, ls_err) = collect_cmd("git", [
-          "ls-tree", "--name-only", p_oid,
-        ])
-        if ls_code != 0 {
-          fail_with("failed listing \{branch} tree: \{ls_err}")
-          return
-        }
-        for line in ls_out.split("\n") {
-          let fname = line.trim().to_owned()
-          if fname == "" {
-            continue
-          }
-          let (show_code, show_out, show_err) = collect_cmd("git", [
-            "show",
-            "\{p_oid}:\{fname}",
-          ])
-          if show_code != 0 {
-            fail_with("failed reading \{p_oid}:\{fname}: \{show_err}")
-            return
-          }
-          existing_files[fname] = show_out
-          if fname == "manifest.json" {
-            existing_manifest = Some(show_out)
-          }
-        }
-      }
-      None => ()
-    }
-    let (updated_files, changed) = append_post_release_to_eventing_tree(
-      branch~,
-      existing_manifest_json=existing_manifest,
-      existing_files~,
-      attest_stream_name~,
-      attest_events~,
-      release_events~,
-      batch_suffix="v\{version}-run-\{valid_run_id}",
-    ) catch {
-      err => {
-        fail_with(err.message())
-        return
-      }
-    }
-    if !changed {
-      println(
-        "Post-release verification records for v\{version} (run \{valid_run_id}) already recorded on \{branch}.",
-      )
-      pushed = true
-      break
-    }
-    let fnames = updated_files.keys().collect()
-    fnames.sort_by(jcs_compare_utf16)
-    let mktree_in = StringBuilder()
-    for fname in fnames {
-      guard updated_files.get(fname) is Some(content) else { continue }
-      let (hc, blob_oid, he) = git_stdin_output(
-        ["hash-object", "-w", "--stdin"],
-        content,
-      )
-      if hc != 0 {
-        fail_with("git hash-object failed for \{fname}: \{he}")
-        return
-      }
-      mktree_in.write_string("100644 blob \{blob_oid}\t\{fname}\n")
-    }
-    let (tc, tree_oid, te) = git_stdin_output(["mktree"], mktree_in.to_string())
-    if tc != 0 {
-      fail_with("git mktree failed: \{te}")
-      return
-    }
-    let commit_args : Array[String] = [
-      "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=github-actions[bot]",
-      "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit-tree",
-      tree_oid,
-    ]
-    match parent_oid {
-      Some(p_oid) => {
-        commit_args.push("-p")
-        commit_args.push(p_oid)
-      }
-      None => ()
-    }
-    commit_args.push("-m")
-    commit_args.push(
-      "record post-release smoke verification for v\{version} (run \{valid_run_id})",
-    )
-    let (cc, commit_oid, ce) = collect_cmd("git", commit_args)
-    if cc != 0 {
-      fail_with("git commit-tree failed: \{ce}")
-      return
-    }
-    let (pc, _, pe) = collect_cmd("git", [
-      "push",
-      "origin",
-      "\{commit_oid.trim()}:\{ref_name}",
-    ])
-    if pc == 0 {
-      println(
-        "Recorded \{attest_events.length()} CiRunJobRef attestations and release/ledger verifications on \{branch} (\{commit_oid.trim()}).",
-      )
-      pushed = true
-      break
-    }
-    if attempt == 4 {
-      fail_with("failed pushing \{branch} after 4 attempts: \{pe}")
-      return
-    }
-  }
+  let pushed = push_eventing_git_events_to_branch(
+    branch~,
+    attest_stream_name~,
+    attest_events~,
+    release_events~,
+    batch_suffix="v\{version}-run-\{valid_run_id}",
+    commit_message="record post-release smoke verification for v\{version} (run \{valid_run_id})",
+    already_recorded_message="Post-release verification records for v\{version} (run \{valid_run_id}) already recorded on \{branch}.",
+    recorded_message="Recorded \{attest_events.length()} CiRunJobRef attestations and release/ledger verifications on \{branch}",
+  )
   if !pushed {
     fail_with(
       "failed updating \{branch} with post-release verification records",
@@ -4060,6 +4049,235 @@ async fn run_record_post_release(
   println(
     "All post-release cross-OS smoke jobs passed for v\{version} (\{commit_sha}).",
   )
+}
+
+///|
+/// Appends `attest/` and/or `release/ledger` events to an `eventing-git` orphan
+/// branch (`__mission-control__`) and pushes with up to 4 compare-and-swap retries.
+async fn push_eventing_git_events_to_branch(
+  branch~ : String,
+  attest_stream_name~ : String,
+  attest_events~ : Array[(String, String)],
+  release_events~ : Array[(String, String)],
+  batch_suffix~ : String,
+  commit_message~ : String,
+  already_recorded_message~ : String,
+  recorded_message~ : String,
+) -> Bool {
+  for attempt in 1..<=4 {
+    let ref_name = "refs/heads/\{branch}"
+    let fetch_ref = "refs/remotes/origin/\{branch}"
+    let (lsr_code, lsr_out, lsr_err) = collect_cmd("git", [
+      "ls-remote", "--refs", "origin", ref_name,
+    ])
+    if lsr_code != 0 {
+      fail_with("failed checking remote \{branch}: \{lsr_err}")
+      return false
+    }
+    let parent_oid : String? = if lsr_out.trim() != "" {
+      let (fetch_code, _, fetch_err) = collect_cmd("git", [
+        "fetch",
+        "--quiet",
+        "origin",
+        "+\{ref_name}:\{fetch_ref}",
+      ])
+      if fetch_code != 0 {
+        fail_with("failed fetching remote \{branch}: \{fetch_err}")
+        return false
+      }
+      let (rev_code, rev_out, rev_err) = collect_cmd("git", [
+        "rev-parse", fetch_ref,
+      ])
+      if rev_code != 0 || rev_out.trim() == "" {
+        fail_with("failed resolving \{fetch_ref}: \{rev_err}")
+        return false
+      }
+      Some(rev_out.trim().to_owned())
+    } else {
+      None
+    }
+    let existing_files : Map[String, String] = Map([])
+    let mut existing_manifest : String? = None
+    match parent_oid {
+      Some(p_oid) => {
+        let (ls_code, ls_out, ls_err) = collect_cmd("git", [
+          "ls-tree", "--name-only", p_oid,
+        ])
+        if ls_code != 0 {
+          fail_with("failed listing \{branch} tree: \{ls_err}")
+          return false
+        }
+        for line in ls_out.split("\n") {
+          let fname = line.trim().to_owned()
+          if fname == "" {
+            continue
+          }
+          let (show_code, show_out, show_err) = collect_cmd("git", [
+            "show",
+            "\{p_oid}:\{fname}",
+          ])
+          if show_code != 0 {
+            fail_with("failed reading \{p_oid}:\{fname}: \{show_err}")
+            return false
+          }
+          existing_files[fname] = show_out
+          if fname == "manifest.json" {
+            existing_manifest = Some(show_out)
+          }
+        }
+      }
+      None => ()
+    }
+    let (updated_files, changed) = append_post_release_to_eventing_tree(
+      branch~,
+      existing_manifest_json=existing_manifest,
+      existing_files~,
+      attest_stream_name~,
+      attest_events~,
+      release_events~,
+      batch_suffix~,
+    ) catch {
+      err => {
+        fail_with(err.message())
+        return false
+      }
+    }
+    if !changed {
+      println(already_recorded_message)
+      return true
+    }
+    let fnames = updated_files.keys().collect()
+    fnames.sort_by(jcs_compare_utf16)
+    let mktree_in = StringBuilder()
+    for fname in fnames {
+      guard updated_files.get(fname) is Some(content) else { continue }
+      let (hc, blob_oid, he) = git_stdin_output(
+        ["hash-object", "-w", "--stdin"],
+        content,
+      )
+      if hc != 0 {
+        fail_with("git hash-object failed for \{fname}: \{he}")
+        return false
+      }
+      mktree_in.write_string("100644 blob \{blob_oid}\t\{fname}\n")
+    }
+    let (tc, tree_oid, te) = git_stdin_output(["mktree"], mktree_in.to_string())
+    if tc != 0 {
+      fail_with("git mktree failed: \{te}")
+      return false
+    }
+    let commit_args : Array[String] = [
+      "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=github-actions[bot]",
+      "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit-tree",
+      tree_oid,
+    ]
+    match parent_oid {
+      Some(p_oid) => {
+        commit_args.push("-p")
+        commit_args.push(p_oid)
+      }
+      None => ()
+    }
+    commit_args.push("-m")
+    commit_args.push(commit_message)
+    let (cc, commit_oid, ce) = collect_cmd("git", commit_args)
+    if cc != 0 {
+      fail_with("git commit-tree failed: \{ce}")
+      return false
+    }
+    let (pc, _, pe) = collect_cmd("git", [
+      "push",
+      "origin",
+      "\{commit_oid.trim()}:\{ref_name}",
+    ])
+    if pc == 0 {
+      println("\{recorded_message} (\{commit_oid.trim()}).")
+      return true
+    }
+    if attempt == 4 {
+      fail_with("failed pushing \{branch} after 4 attempts: \{pe}")
+      return false
+    }
+  }
+  false
+}
+
+///|
+/// Persists a `ChannelReleasePublished` lifecycle event to `release/ledger` on
+/// `__mission-control__` immediately after GitHub Release creation (before
+/// dispatching `post-release-verify.yml`).
+async fn run_record_channel_release(
+  version_str : String,
+  channel_str : String,
+  commit_sha_raw : String,
+  checksums_path : String,
+  mooncakes_published_str : String,
+) -> Unit {
+  let version = match parse_version(version_str) {
+    Ok(v) => v
+    Err(message) => {
+      fail_with(message)
+      return
+    }
+  }
+  let channel = ReleaseChannel::parse(channel_str) catch {
+    err => {
+      fail_with(err.message())
+      return
+    }
+  }
+  let commit_sha = commit_sha_raw.trim().to_owned()
+  guard commit_sha.length() == 40 &&
+    commit_sha.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+    fail_with(
+      "commit_sha must be a 40-character lowercase hex SHA, got '\{commit_sha}'",
+    )
+    return
+  }
+  let mooncakes_published = match mooncakes_published_str.trim().to_lower() {
+    "true" => true
+    "false" => false
+    other => {
+      fail_with("mooncakes_published must be true or false, got '\{other}'")
+      return
+    }
+  }
+  if !@fs.exists(checksums_path) {
+    fail_with("checksums file not found: \{checksums_path}")
+    return
+  }
+  let checksums_bytes = @fs.read_file(checksums_path).binary()
+  let artifact_digest = "sha256:" + sha256_hex_bytes(checksums_bytes)
+  let now_ms = current_unix_ms() catch {
+    err => {
+      fail_with("\{err}")
+      return
+    }
+  }
+  let pub_ev = build_channel_release_published_event(
+    version~,
+    channel~,
+    commit_sha~,
+    artifact_digest~,
+    mooncakes_published~,
+    published_at_ms=now_ms,
+  )
+  let branch = @env.get_env_var("STATE_STORE_BRANCH").unwrap_or(
+    "__mission-control__",
+  )
+  let ok = push_eventing_git_events_to_branch(
+    branch~,
+    attest_stream_name="attest/\{utc_year_from_unix_ms(now_ms)}",
+    attest_events=[],
+    release_events=[pub_ev],
+    batch_suffix="publish-v\{version}-\{channel.name()}",
+    commit_message="record ChannelReleasePublished for v\{version} (\{channel.name()})",
+    already_recorded_message="ChannelReleasePublished for v\{version} (\{channel.name()}) already recorded on \{branch}.",
+    recorded_message="Recorded ChannelReleasePublished for v\{version} (\{channel.name()}, \{artifact_digest}) on \{branch}",
+  )
+  if !ok {
+    fail_with("failed recording ChannelReleasePublished for v\{version}")
+  }
 }
 
 ///|
@@ -5390,6 +5608,17 @@ async fn main {
     ["verify-promotion", version, attestation_id] =>
       ignore(run_verify_promotion(version, attestation_id))
     ["promote", version, attestation_id] => run_promote(version, attestation_id)
+    [
+      "record-channel-release",
+      version,
+      channel,
+      commit_sha,
+      checksums_path,
+      mooncakes_published,
+    ] =>
+      run_record_channel_release(
+        version, channel, commit_sha, checksums_path, mooncakes_published,
+      )
     ["record-post-release", version, commit_sha, run_id] =>
       run_record_post_release(version, commit_sha, run_id)
     ["status"] => status()
@@ -7227,5 +7456,91 @@ test "release gate parses NEEDS, checks input/plan parity, and enforces expected
         "plan output `skip-macos-smoke` (`false`) disagrees with workflow_dispatch input (`true`)",
       ),
     )
+  })
+}
+
+///|
+test "ChannelReleasePublished and ReleasePromoted builders emit canonical release/ledger events idempotently" {
+  let v : Version = { major: 0, minor: 19, patch: 0, }
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "b".repeat(64)
+  let (pub_id, pub_json) = build_channel_release_published_event(
+    version=v,
+    channel=Preview,
+    commit_sha=sha,
+    artifact_digest=dig,
+    mooncakes_published=false,
+    published_at_ms=1780272000000L,
+  )
+  let promo_att =
+    #|{"scope":{"ChannelPromotion":{"from":"Nightly","to":"Stable"}}}
+  let from_ch = extract_promotion_from_channel(promo_att)
+  let (promo_id, promo_json) = build_release_promoted_event(
+    version=v,
+    from=from_ch,
+    to=Stable,
+    attestation_id="att-promo-1",
+    mooncakes_published=true,
+    promoted_at_ms=1780272500000L,
+  )
+  let (files1, changed1) = append_post_release_to_eventing_tree(
+    branch="__mission-control__",
+    existing_manifest_json=None,
+    existing_files=Map([]),
+    attest_stream_name="attest/2026",
+    attest_events=[],
+    release_events=[(pub_id, pub_json)],
+    batch_suffix="publish-v0.19.0-preview",
+  )
+  let (_files1_dup, changed1_dup) = append_post_release_to_eventing_tree(
+    branch="__mission-control__",
+    existing_manifest_json=files1.get("manifest.json"),
+    existing_files=files1,
+    attest_stream_name="attest/2026",
+    attest_events=[],
+    release_events=[(pub_id, pub_json)],
+    batch_suffix="publish-v0.19.0-preview",
+  )
+  let (files2, changed2) = append_post_release_to_eventing_tree(
+    branch="__mission-control__",
+    existing_manifest_json=files1.get("manifest.json"),
+    existing_files=files1,
+    attest_stream_name="attest/2026",
+    attest_events=[],
+    release_events=[(promo_id, promo_json)],
+    batch_suffix="promote-v0.19.0-att-promo-1",
+  )
+  let (_files2_dup, changed2_dup) = append_post_release_to_eventing_tree(
+    branch="__mission-control__",
+    existing_manifest_json=files2.get("manifest.json"),
+    existing_files=files2,
+    attest_stream_name="attest/2026",
+    attest_events=[],
+    release_events=[(promo_id, promo_json)],
+    batch_suffix="promote-v0.19.0-att-promo-1",
+  )
+  @expect.expect_all(s => {
+    s.expect(pub_id).to_equal("release-pub:v0.19.0:preview")
+    s
+    .expect(
+      pub_json.contains("\"ChannelReleasePublished\"") &&
+      pub_json.contains("\"channel\":\"Preview\"") &&
+      pub_json.contains("\"mooncakes_published\":false"),
+    )
+    .to_equal(true)
+    s.expect(from_ch.wire_name()).to_equal("Nightly")
+    s.expect(promo_id).to_equal("release-promote:v0.19.0:stable:att-promo-1")
+    s
+    .expect(
+      promo_json.contains("\"ReleasePromoted\"") &&
+      promo_json.contains("\"from\":\"Nightly\"") &&
+      promo_json.contains("\"to\":\"Stable\"") &&
+      promo_json.contains("\"mooncakes_published\":true"),
+    )
+    .to_equal(true)
+    s.expect(changed1).to_equal(true)
+    s.expect(changed1_dup).to_equal(false)
+    s.expect(changed2).to_equal(true)
+    s.expect(changed2_dup).to_equal(false)
   })
 }

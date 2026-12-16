@@ -28,7 +28,7 @@ let repository_pack_paths : ReadOnlyArray[String] = [
 let delivery_kind_names : ReadOnlyArray[String] = [
   "requirements-specification", "proposal", "design", "task-list", "wave-plan", "code",
   "test", "documentation", "pull-request", "check-result", "review-verdict", "approval",
-  "owner-approval", "security-sign-off", "issue", "release",
+  "owner-approval", "security-sign-off", "issue", "release", "attestation",
 ]
 
 ///|

@@ -105,6 +105,8 @@ options(
     "attestation_ssh_native.mbt": [ "native" ],
     "attestation_ssh_stub.mbt": [ "wasm" ],
     "attestation_ssh_wbtest.mbt": [ "native" ],
+    "attestation_ci_native.mbt": [ "native" ],
+    "attestation_ci_stub.mbt": [ "wasm" ],
     "attestations_publication_wbtest.mbt": [ "native" ],
   },
 )

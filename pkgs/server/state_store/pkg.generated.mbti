@@ -22,6 +22,8 @@ pub let capacity_warning_percent : Int32
 
 pub fn compute_attestation_selection_digest(String, ReadOnlyArray[Attestation], Map[String, Int64]) -> Sha256Digest raise AttestationError
 
+pub let default_ci_verification_workflows : ReadOnlyArray[String]
+
 pub fn detect_private_path(String) -> String?
 
 pub fn domain_flag_ledger_event(@app.WireFlagLedgerEvent) -> FlagLedgerEvent raise AttestationError
@@ -56,9 +58,13 @@ pub let governance_reserved_bytes : Int32
 
 pub let governance_reserved_files : Int32
 
+pub fn is_positive_numeric_id(String) -> Bool
+
 pub let non_governance_max_bytes : Int32
 
 pub let non_governance_max_files : Int32
+
+pub fn parse_github_repo_slug_from_remote_url(String) -> String?
 
 pub fn plan_attestation_publication(branch~ : String, local_attestations~ : ReadOnlyArray[Attestation], published_ids~ : Map[AttestationId, Sha256Digest], observed_stream_versions~ : Map[String, Int64], selected_ids? : ReadOnlyArray[AttestationId]?, allow_unsigned? : Bool) -> AttestationPublishPreview raise AttestationError
 
@@ -69,6 +75,8 @@ pub fn resolve_effective_channel(ReleaseLedgerProjection, version~ : @mission-co
 pub fn utc_year_from_unix_ms(Int64) -> Int32
 
 pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?
+
+pub fn verify_ci_run_job_response(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> AttestationRejectionReason?
 
 pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey) -> Bool
 

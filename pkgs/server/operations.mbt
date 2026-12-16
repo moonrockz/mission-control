@@ -151,6 +151,8 @@ priv struct App {
   live_runs : LiveRunService
   /// Private event-sourced workflow ledger service (`add-workflow-ledger`).
   workflow_ledger : WorkflowLedgerService
+  /// Online GitHub Actions per-job verifier for `CiRunJobRef` attestations.
+  ci_job_verifier : Ref[&CiRunJobVerifier]
   agent_feedback : Ref[ImprovementService?]
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
@@ -315,6 +317,7 @@ fn App::App(
       git_journal=workflow_ledger_git_journal,
       report_index=workflow_ledger_report_index,
     ),
+    ci_job_verifier: Ref(default_ci_run_job_verifier()),
     agent_feedback: Ref(None),
     trigger_session,
     registered_roots: initial_roots,

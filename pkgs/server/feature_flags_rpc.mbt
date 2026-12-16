@@ -167,6 +167,7 @@ async fn App::load_flag_projection(
     project,
   )
   let events : Array[@state_store.FlagLedgerEvent] = []
+  let published_counts : Map[String, Int32] = Map([])
   let warnings : Array[String] = rel_warnings.iter().collect()
   let mut health : @state_store.StateStoreHealth = Healthy
   match self.resolve_ledger_workspace(project, None) {
@@ -185,6 +186,11 @@ async fn App::load_flag_projection(
                 )
                 for e in pub_evs {
                   events.push(e)
+                  let key = @state_store.wire_flag_ledger_event(e)
+                    .to_json()
+                    .stringify()
+                  published_counts[key] = published_counts.get(key).unwrap_or(0) +
+                    1
                 }
                 for w in pub_w {
                   warnings.push(w)
@@ -211,7 +217,13 @@ async fn App::load_flag_projection(
   }
   let local_evs = self.feature_flag_store().read_all(project)
   for e in local_evs {
-    events.push(e)
+    let key = @state_store.wire_flag_ledger_event(e).to_json().stringify()
+    let seen = published_counts.get(key).unwrap_or(0)
+    if seen > 0 {
+      published_counts[key] = seen - 1
+    } else {
+      events.push(e)
+    }
   }
   let now_ms = (self.now)().to_int64()
   let flag_proj = @state_store.fold_flag_ledger(

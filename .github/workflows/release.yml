@@ -1114,6 +1114,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install mise and the pinned toolchain
         uses: ./.github/actions/setup
@@ -1147,6 +1149,21 @@ jobs:
           else
             mise run release:github -- "$RELEASE_VERSION" "$SITE_ASSET"
           fi
+
+      - name: Record ChannelReleasePublished in release/ledger on __mission-control__
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.plan.outputs.channel }}
+          COMMIT_SHA: ${{ needs.plan.outputs.commit-sha }}
+          PUBLISH_MOONCAKES: ${{ needs.plan.outputs.publish-mooncakes }}
+        run: >-
+          mise run release:record-channel-release --
+          "$RELEASE_VERSION"
+          "$RELEASE_CHANNEL"
+          "$COMMIT_SHA"
+          dist/checksums.txt
+          "$PUBLISH_MOONCAKES"
 
       - name: Dispatch asynchronous cross-OS verification for NonProduction release
         if: needs.plan.outputs.channel-grade == 'NonProduction'

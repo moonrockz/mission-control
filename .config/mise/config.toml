@@ -373,6 +373,10 @@ run = "moonx scripts/release.mbtx verify-promotion"
 description = "Verify attested assets and promote a NonProduction GitHub prerelease to latest without rebuilding (args: X.Y.Z ATTESTATION_ID)"
 run = "moonx scripts/release.mbtx promote"
 
+[tasks."release:record-channel-release"]
+description = "Record ChannelReleasePublished in release/ledger on __mission-control__ (args: X.Y.Z CHANNEL COMMIT_SHA CHECKSUMS_PATH MOONCAKES_PUBLISHED)"
+run = "moonx scripts/release.mbtx record-channel-release"
+
 [tasks."release:record-post-release"]
 description = "Record post-release cross-OS CiRunJobRef attestations and release/ledger events on __mission-control__ (args: X.Y.Z COMMIT_SHA RUN_ID)"
 run = "moonx scripts/release.mbtx record-post-release"

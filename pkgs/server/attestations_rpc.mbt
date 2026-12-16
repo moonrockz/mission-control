@@ -221,14 +221,20 @@ async fn App::verify_attestation_proofs(
   atts : ReadOnlyArray[@state_store.Attestation],
 ) -> Map[@state_store.AttestationId, @state_store.AttestationRejectionReason?] noraise {
   let signer = default_ssh_attestation_signer()
-  let signers_res : Result[String, String] = match
+  let ws_res : Result[@core.FolderPath, String] = match
     self.resolve_ledger_workspace(project, None) {
-    Ok(ws) =>
-      Ok(signer.read_origin_main_signers(repo_dir=ws.root)) catch {
+    Ok(ws) => Ok(ws.root)
+    Err(reason) => Err(reason)
+  }
+  let signers_res : Result[String, String] = match ws_res {
+    Ok(repo_dir) =>
+      Ok(signer.read_origin_main_signers(repo_dir~)) catch {
         err => Err(err.message())
       }
     Err(reason) => Err(reason)
   }
+  let ci_run_cache : Map[String, Result[(String, String, String?), String]] = Map([],
+  )
   let cache : Map[
     @state_store.AttestationId,
     @state_store.AttestationRejectionReason?,
@@ -247,13 +253,40 @@ async fn App::verify_attestation_proofs(
               err => Some(SignatureVerificationFailed(detail=err.message()))
             }
         }
-      CiRunJobRef(job_name~, ..) =>
-        Some(
-          CiJobNotSucceeded(
-            job_name=job_name.as_str(),
-            detail="CiRunJobRef requires online GitHub Actions per-job verification",
-          ),
-        )
+      CiRunJobRef(workflow_run_id~, job_name~, ..) =>
+        match ws_res {
+          Err(detail) =>
+            Some(CiJobNotSucceeded(job_name=job_name.as_str(), detail~))
+          Ok(repo_dir) => {
+            let run_id_key = workflow_run_id.as_str()
+            let fetched = match ci_run_cache.get(run_id_key) {
+              Some(cached) => cached
+              None => {
+                let res : Result[(String, String, String?), String] = Ok(
+                  self.ci_job_verifier.val.fetch_run_and_jobs(
+                    repo_dir~,
+                    workflow_run_id=run_id_key,
+                  ),
+                ) catch {
+                  err => Err(err.message())
+                }
+                ci_run_cache[run_id_key] = res
+                res
+              }
+            }
+            match fetched {
+              Err(detail) =>
+                Some(CiJobNotSucceeded(job_name=job_name.as_str(), detail~))
+              Ok((run_json, jobs_json, expected_repo)) =>
+                @state_store.verify_ci_run_job_response(
+                  run_json,
+                  jobs_json,
+                  att~,
+                  expected_repo~,
+                )
+            }
+          }
+        }
     }
     cache[att.id()] = verdict
   }
