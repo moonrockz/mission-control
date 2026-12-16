@@ -92,6 +92,20 @@ html { scrollbar-gutter:auto !important; }
   .mc-grade-score { display:none; }
   .mc-shell-bar-right { grid-column:2; grid-row:1; }
 }
+/* On a phone, the branch is in the list of runs, and the title needs its space. */
+@container (max-width:27rem) {
+  .mc-shell-bar .mc-ws-pill { display:none; }
+}
+/* At 320 px, the eleven buttons do not fit on one line. */
+@container (max-width:20rem) {
+  .mc-shell-bar:not(.mc-home-bar) {
+    grid-template-columns:auto minmax(0,1fr);
+    > .mc-shell-bar-left { grid-area:1 / 1; }
+    > .mc-shell-bar-crumb { grid-area:1 / 2; justify-content:flex-end; }
+    > .mc-shell-bar-persp { grid-area:2 / 1 / auto / span 2; justify-content:flex-start; }
+    > .mc-shell-bar-right { grid-area:3 / 1 / auto / span 2; justify-content:flex-start; }
+  }
+}
 @container (max-width:52rem) {
   .mc-settings-label { display:none; }
 }
@@ -255,7 +269,7 @@ html { scrollbar-gutter:auto !important; }
 .mc-review-canvas .mc-read-btn { min-height:1.5rem; }
 .mc-review-canvas .mc-read-btn:not(.active,:hover) { border-color:transparent; background:none; color:var(--rui-muted-foreground); }
 .mc-grade-score { white-space:pre; }
-.mc-gate-passed { color:var(--mc-good-fg); font-weight:600; }
+.mc-gate-passed { color:var(--rui-muted-foreground); font-weight:600; }
 .mc-review-tools .mc-comments-entry-btn { height:100%; }
 .mc-review-tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:0.75rem; }
 .mc-review-file-notice, .mc-review-file-controls { display:flex; flex-wrap:wrap; gap:0.625rem; align-items:center; margin:0.875rem 0; font-size:0.875rem; overflow-wrap:anywhere; }
@@ -440,7 +454,7 @@ button.mc-change-trigger[aria-expanded="true"] { border-color:var(--mc-brand); b
 .mc-landing-section-toggle:focus-visible { outline:2px solid var(--rui-ring); outline-offset:2px; }
 @media (max-width:48rem) {
   .mc-kb-landing { padding:1rem 1rem 2rem; }
-  .mc-kb-bundle-grid { grid-template-columns:1fr; }
+  .mc-kb-bundle-grid { grid-template-columns:minmax(0,1fr); }
 }
 .mc-md-quote { margin:0; padding:0.5rem 0.875rem; border-left:3px solid var(--mc-brand-border); background:var(--rui-muted); border-radius:0 0.375rem 0.375rem 0; font-size:0.875rem; line-height:1.65; color:var(--rui-muted-foreground); }
 .mc-md-hr { border:0; border-top:1px solid var(--rui-border); margin:0.5rem 0; }
@@ -1023,7 +1037,7 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-comments-entry-btn:hover { border-color:var(--mc-brand-border); }
 .mc-comments-entry-title { display:inline-flex; align-items:center; gap:0.4rem; font-size:0.9375rem; font-weight:650; }
 .mc-comments-entry-detail { font-size:0.78rem; line-height:1.45; color:var(--rui-muted-foreground); }
-.mc-comments-entry-counts { display:flex; flex-wrap:wrap; gap:0.3rem; }
+.mc-comments-entry-counts { display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem; }
 .mc-comments-surface { max-width:52rem; gap:1rem; }
 .mc-comments-surface-head { display:flex; align-items:center; gap:0.4rem; }
 .mc-comments-surface-sep { font-size:0.6875rem; color:var(--rui-muted-foreground); }
@@ -1712,9 +1726,10 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-decision-surface { display:flex; flex-direction:column; gap:0.85rem; width:100%; max-width:74rem; margin:0 auto; padding:0; box-sizing:border-box; min-width:0; }
 .mc-decision-topbar { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; }
 .mc-decision-crumbs { display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; font-size:0.8125rem; color:var(--rui-muted-foreground); }
+.mc-decision-back { max-width:24rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mc-decision-crumb-sep { color:var(--rui-muted-foreground); opacity:0.65; }
 .mc-decision-header { display:flex; flex-direction:column; gap:0.35rem; min-width:0; }
-.mc-decision-title { margin:0; font-size:1.45rem; font-weight:700; letter-spacing:-0.015em; color:var(--rui-foreground); line-height:1.25; }
+.mc-decision-title { margin:0; overflow-wrap:anywhere; font-size:1.45rem; font-weight:700; letter-spacing:-0.015em; color:var(--rui-foreground); line-height:1.25; }
 .mc-decision-question { margin:0 0 0.4rem; font-size:0.875rem; color:var(--rui-muted-foreground); }
 .mc-decision-tabs { display:flex; align-items:center; gap:0.25rem; width:100%; border-bottom:1px solid var(--rui-border); overflow-x:auto; }
 .mc-decision-tab { appearance:none; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--rui-muted-foreground); padding:0.5rem 0.85rem; font:inherit; font-size:0.875rem; font-weight:550; cursor:pointer; white-space:nowrap; }

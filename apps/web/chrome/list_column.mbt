@@ -327,7 +327,6 @@ fn runs_list_column(
       @rui.button(
         variant=Ghost,
         size=Sm,
-        class="mc-list-more",
         on_click=emit(DiscoverActivity(project.id)),
         "Discover repository activity",
       )

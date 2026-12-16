@@ -6338,21 +6338,12 @@ fn step_alone(
       )
     ReviewChangeQueryTyped(query) =>
       ({ ..model, review_change_query: query, }, [])
-    ReviewSurfaceChosen(review_surface) => {
-      let next = { ..model, review_surface, sidebar_hover: None, }
-      match (review_surface, next.open_id(), next.active_workspace_id()) {
-        (ReviewDecision, Some(project_id), Some(ws_id)) => {
-          let opened = {
-            ..model.opening_delivery_checks(ws_id),
-            review_surface,
-            sidebar_hover: None,
-          }
-          let (loaded, fx) = opened.ensure_workspace_decision(project_id, ws_id)
-          (loaded, fx.iter().collect())
-        }
-        _ => (next, [])
+    ReviewSurfaceChosen(review_surface) =>
+      match (review_surface, model.open_id(), model.active_workspace_id()) {
+        (ReviewDecision, Some(project_id), Some(ws_id)) =>
+          model.open_delivery_checks(project_id, ws_id)
+        _ => ({ ..model, review_surface, sidebar_hover: None, }, [])
       }
-    }
     ReviewLandingQueryChanged(review_landing_query) =>
       ({ ..model, review_landing_query, }, [])
     ReviewLandingDomainSelected(review_landing_domain) =>
@@ -8254,22 +8245,21 @@ fn step_alone(
       }
     }
     TodayOpenWorkDecision(project_id, workspace_id, work_id, sub_tab) => {
-      let desired_item = match
+      let opened = { ..model.decision, sub_tab, from_document: false, }
+      let next_dec = match
         model.decision_load(workspace_id).bind(DecisionLoad::report) {
-        Some(rep) =>
+        // Without a change for the work item, the last selected change stays.
+        Some(report) =>
           match
-            rep.items
+            report.items
             .iter()
             .find_first(i => i.slug == work_id || i.item_id == work_id) {
-            Some(matched) => matched.slug
-            None => work_id
+            Some(matched) =>
+              opened.with_selected_item(workspace_id, Some(matched.slug))
+            None => opened
           }
-        None => work_id
+        None => opened.with_selected_item(workspace_id, Some(work_id))
       }
-      let next_dec = { ..model.decision, sub_tab, }.with_selected_item(
-        workspace_id,
-        Some(desired_item),
-      )
       let base = {
         ..model,
         open_place: WorkspaceRoute(project_id, workspace_id),

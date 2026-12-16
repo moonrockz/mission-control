@@ -385,12 +385,12 @@ test "TodayOpenWorkDecision cold navigation preserves non-first requested item u
     view_slug.model.selected_decision_item_slug(),
     Some("second-change"),
   )
-  match view_slug.model.active_decision_item(rep1) {
-    Some(item) => {
+  match view_slug.model.decision_subject(rep1) {
+    ChangeResult(item) => {
       assert_eq(item.slug, "second-change")
       assert_true(item.replay.allow)
     }
-    None => fail("expected second-change item to be selected")
+    _ => fail("expected second-change item to be selected")
   }
 
   // 2. Requested by canonical item_id before any decision report is loaded
@@ -407,12 +407,12 @@ test "TodayOpenWorkDecision cold navigation preserves non-first requested item u
   let rep2 = sample_decision_report(ws2.id, allow=false)
   view_id.send(DecisionLoaded(ws2.id, 1, rep2))
   assert_eq(view_id.model.selected_decision_item_slug(), Some("second-change"))
-  match view_id.model.active_decision_item(rep2) {
-    Some(item) => {
+  match view_id.model.decision_subject(rep2) {
+    ChangeResult(item) => {
       assert_eq(item.slug, "second-change")
       assert_true(item.replay.allow)
     }
-    None => fail("expected second-change item to resolve from item_id")
+    _ => fail("expected second-change item to resolve from item_id")
   }
 }
 
@@ -461,43 +461,111 @@ test "disconnect clears pending decision loads so reconnecting on another surfac
 }
 
 ///|
+/// The reader of Review with one document for each change.
+fn decision_intent(
+  ws : @app.WorkspaceId,
+  slugs : Array[String],
+) -> @app.WorkspaceIntent {
+  let intent = comments_intent(ws)
+  let template = intent.items[0]
+  {
+    ..intent,
+    items: ReadOnlyArray::from_array(
+      slugs.map(slug => {
+        ..template,
+        id: "urn:mc:intent:\{slug}",
+        slug,
+        title: "Title of \{slug}",
+      }),
+    ),
+  }
+}
+
+///|
 test "Delivery checks opens at Results, and for the change of the open document" {
   let (view, ws) = decision_test_view()
-  let intent = comments_intent(ws.id)
-  let template = intent.items[0]
-  let change = (slug : String) => {
-    ..template,
-    id: "urn:mc:intent:\{slug}",
-    slug,
-  }
   let first = "explain-and-replay-decisions"
   view.send(
-    IntentListed(ws.id, {
-      ..intent,
-      items: [change(first), change("second-change")],
-    }),
+    IntentListed(ws.id, decision_intent(ws.id, [first, "second-change"])),
   )
   view.send(ReviewSurfaceChosen(ReviewDecision))
   view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
+  assert_true(view.model.decision_document() is None)
 
   // The reader has the second change open, and the screen had the first one last.
   view.send(DecisionItemSelected(Some(first)))
   view.send(DecisionSubTabChosen(CompareSource))
   view.send(LivePacketOpened("urn:mc:intent:second-change", 0))
-  view.send(ReviewSurfaceChosen(ReviewDecision))
-  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
-  assert_eq(view.model.decision.sub_tab, Results)
+  let (opened, effects) = step(view.model, ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(opened.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(opened.decision.sub_tab, Results)
+  assert_true(opened.decision_document() is Some({ title: "Add thing", .. }))
+  // The document can be newer than the report, and the title takes the focus.
+  assert_true(effects.iter().any(e => e is Call(ReadWorkspaceDecision(_, 2))))
+  assert_true(effects.iter().any(e => e == FocusElementId(decision_title_id)))
 
   // The landing page has no open document, so the last change stays.
+  view.send(ReviewSurfaceChosen(ReviewDecision))
   view.send(DecisionSubTabChosen(RepeatedCode))
   view.send(ReviewSurfaceChosen(ReviewLanding))
   view.send(ReviewSurfaceChosen(ReviewDecision))
   assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
   assert_eq(view.model.decision.sub_tab, Results)
+  assert_true(view.model.decision_document() is None)
 
-  // A current specification belongs to no change.
+  // A current specification belongs to no change, and it has a way back.
   view.send(DecisionItemSelected(Some(first)))
   view.send(LiveSpecOpened(0))
   view.send(ReviewSurfaceChosen(ReviewDecision))
   assert_eq(view.model.selected_decision_item_slug(), Some(first))
+  assert_true(view.model.decision_document() is Some({ title: "Commands", .. }))
+}
+
+///|
+test "a change without a result never shows the result of a different change" {
+  let (view, ws) = decision_test_view()
+  view.send(IntentListed(ws.id, decision_intent(ws.id, ["new-change"])))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  let report = sample_decision_report(ws.id)
+  view.send(DecisionLoaded(ws.id, 1, report))
+  view.send(LivePacketOpened("urn:mc:intent:new-change", 0))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  let no_result = DecisionSubject::NoResult(title="Title of new-change")
+  assert_eq(view.model.decision_subject(report), no_result)
+  // The new report does not have the change either.
+  view.send(DecisionLoaded(ws.id, 2, report))
+  assert_eq(view.model.decision_subject(report), no_result)
+  // The user can still look at a different change.
+  view.send(DecisionItemSelected(Some("second-change")))
+  assert_eq(view.model.decision_subject(report), ChangeResult(report.items[1]))
+}
+
+///|
+test "a work item without a change keeps the last selected change" {
+  let (view, ws) = decision_test_view()
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
+  view.send(DecisionItemSelected(Some("second-change")))
+  view.send(TodayOpenWorkDecision(id(1), ws.id, "NW-42", RepeatedCode))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.decision.sub_tab, RepeatedCode)
+}
+
+///|
+test "Delivery checks opens at Results in a different workspace" {
+  let (view, ws) = decision_test_view()
+  let other = sample_workspace(2, "ws-2", "/code/p1-2", branch="feat/other")
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(@app.WorkspaceSet([ws, other], default_id=ws.id)),
+    ),
+  )
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  view.send(DecisionSubTabChosen(CompareSource))
+  view.send(HashChanged(WorkspaceRoute(id(1), other.id)))
+  view.send(ReviewSurfaceChosen(ReviewLanding))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.active_workspace_id(), Some(other.id))
+  assert_eq(view.model.decision.sub_tab, Results)
 }

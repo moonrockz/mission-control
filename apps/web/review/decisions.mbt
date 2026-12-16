@@ -14,10 +14,21 @@ fn decision_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let (detail, pills) : (String, Array[@html.Html]) = match
     model.active_decision_load() {
     Some(DecisionReady(_, report)) => {
-      let verdict_pill = if report.workspace_replay.allow {
-        @html.span(class="mc-pill-good", "Allow")
-      } else {
-        @html.span(class="mc-pill-warn", "Hold")
+      let verdict_pill = match report.items.length() {
+        0 => verdict_badge(report.workspace_replay.allow)
+        1 => verdict_badge(report.items[0].replay.allow)
+        all => {
+          // Several changes have several results, so the entry counts them.
+          let held = report.items.iter().filter(i => !i.replay.allow).count()
+          if held == 0 {
+            verdict_badge(true)
+          } else {
+            @html.span(
+              class="mc-pill-warn",
+              "\{held} of \{all} changes on hold",
+            )
+          }
+        }
       }
       let repeated_code = match report.dry_report {
         Some(dry) if dry.change_score is None =>
@@ -157,17 +168,22 @@ fn verdict_badge(allow : Bool) -> @html.Html {
 }
 
 ///|
-/// The DRY score with its words, as the first use of `DRY` in a tab.
-fn dry_score_block(dry_opt : @app.DryDecisionSummary?) -> @html.Html {
-  let (value, note) : (String, String) = match dry_opt {
-    Some({ change_score: Some(score), coverage, .. }) =>
-      ("\{score} out of 100", "Advice only. Reference coverage: \{coverage}.")
-    Some({ change_score: None, .. }) =>
+/// The words of `DRY`. Each tab has them at its first use.
+let dry_words = "DRY, do not repeat yourself"
+
+///|
+fn dry_score_block(title : String, dry : @app.DryDecisionSummary) -> @html.Html {
+  let (value, note) : (String, String) = match dry.change_score {
+    Some(score) =>
+      (
+        "\{score} out of 100",
+        "Advice only. Reference coverage: \{dry.coverage}.",
+      )
+    None =>
       ("Incomplete", "Advice only. A check that the score needs is missing.")
-    None => ("No score", "This workspace has no snapshot to check.")
   }
   @html.div(class="mc-decision-score-block", [
-    @html.span(class="mc-kicker", "DRY score (do not repeat yourself)"),
+    @html.span(class="mc-kicker", title),
     @html.div(class="mc-decision-score-value", value),
     @html.span(class="mc-decision-score-sub", note),
   ])
@@ -193,7 +209,10 @@ fn repeated_code_summary(
     class="mc-decision-summary-card",
     attrs=@html.Attrs::build().data_set("decision-summary", "true"),
     [
-      dry_score_block(dry_opt),
+      match dry_opt {
+        Some(dry) => dry_score_block("Score (\{dry_words})", dry)
+        None => @html.nothing
+      },
       @html.fragment(meters),
       @html.div(class="mc-decision-verdict-row", [
         @html.span("Result of the required checks"),
@@ -520,7 +539,7 @@ fn compare_source_tab_view(
       ),
       @html.p(
         class="mc-decision-finding-desc",
-        "This tab compares the two sources of a finding. The snapshot of this workspace has no finding, or no snapshot is configured. Repeated code tells which.",
+        "This tab shows the two sources of a finding, and this workspace has no finding. The tab Repeated code says why.",
       ),
     ])
   }
@@ -616,7 +635,11 @@ fn results_tab_view(
         @html.h3(class="mc-decision-finding-title", "Advice"),
         @html.span(
           class="mc-decision-score-sub",
-          "It never changes Allow or Hold.",
+          if report.dry_report is None {
+            "It never changes Allow or Hold."
+          } else {
+            "About repeated code (\{dry_words}). It never changes Allow or Hold."
+          },
         ),
       ]),
       if report.dry_report is None {
@@ -711,13 +734,63 @@ fn dry_scorecard(dry : @app.DryDecisionSummary) -> @html.Html {
     class="mc-decision-summary-card",
     attrs=@html.Attrs::build().data_set("rubric-scorecard", "true"),
     [
-      dry_score_block(Some(dry)),
+      dry_score_block("DRY score", dry),
       @html.div(class="mc-decision-check-list", rows),
       @html.p(
         class="mc-decision-advisory-foot",
         "Rules of the score: \{dry.rubric.version}.",
       ),
     ],
+  )
+}
+
+///|
+fn crumb_separator() -> @html.Html {
+  @html.span(
+    class="mc-decision-crumb-sep",
+    attrs=@html.Attrs::build().aria_hidden("true"),
+    "/",
+  )
+}
+
+///|
+fn notice_card(text : String) -> @html.Html {
+  @html.div(class="mc-surface-card mc-decision-empty-card", [
+    @html.p(
+      class="mc-decision-finding-desc",
+      attrs=@html.Attrs::build().role("status"),
+      text,
+    ),
+  ])
+}
+
+///|
+/// The other changes of the workspace, each with its result.
+fn change_picker(
+  report : @app.WorkspaceDecisionReport,
+  shown : @state.DecisionSubject,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let only_this = report.items.length() == 1 && shown is ChangeResult(_)
+  if report.items.is_empty() || only_this {
+    return @html.nothing
+  }
+  @html.div(
+    class="mc-decision-chip-row",
+    attrs=@html.Attrs::build().role("group").aria_label("Select a change"),
+    report.items
+    .iter()
+    .map(item => {
+      let selected = shown == ChangeResult(item)
+      @html.button(
+        type_="button",
+        class=if selected { "mc-chip-btn active" } else { "mc-chip-btn" },
+        attrs=@html.Attrs::build().aria_pressed(selected.to_string()),
+        on_click=emit(DecisionItemSelected(Some(item.slug))),
+        "\{item.title} (\{if item.replay.allow { "Allow" } else { "Hold" }})",
+      )
+    })
+    .collect(),
   )
 }
 
@@ -738,11 +811,20 @@ pub fn live_decision_surface(
         on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
         "Review",
       ),
-      @html.span(
-        class="mc-decision-crumb-sep",
-        attrs=@html.Attrs::build().aria_hidden("true"),
-        "/",
-      ),
+      crumb_separator(),
+      match model.decision_document() {
+        Some(doc) =>
+          @html.fragment([
+            @html.button(
+              type_="button",
+              class="mc-kb-crumb-btn mc-decision-back",
+              on_click=emit(ReviewSurfaceChosen(ReviewReader)),
+              doc.title,
+            ),
+            crumb_separator(),
+          ])
+        None => @html.nothing
+      },
       @html.span("Delivery checks"),
     ]),
     @rui.button(
@@ -757,36 +839,50 @@ pub fn live_decision_surface(
     ),
   ])
 
-  let body : Array[@html.Html] = [top_bar]
-  match load {
-    Some(DecisionFailed(_, msg, None)) =>
-      body.push(
-        @html.div(class="mc-surface-card mc-decision-empty-card", [
-          @html.h3(class="mc-decision-finding-title", "The checks did not run"),
-          @html.p(class="mc-decision-finding-desc", msg),
-        ]),
-      )
-    None | Some(DecisionWaiting(_, None)) =>
-      body.push(
-        @html.div(class="mc-surface-card mc-decision-empty-card", [
-          @html.p(
-            class="mc-decision-finding-desc",
-            attrs=@html.Attrs::build().role("status"),
-            "The checks are running…",
-          ),
-        ]),
-      )
-    Some(DecisionReady(_, report))
-    | Some(DecisionWaiting(_, Some(report)))
-    | Some(DecisionFailed(_, _, Some(report))) => {
-      if load is Some(DecisionFailed(_, msg, Some(_))) {
-        body.push(
-          @html.div(
-            class="mc-decision-problem-banner",
-            "The refresh failed, so these are the earlier results: \{msg}",
-          ),
-        )
+  let subject = load
+    .bind(@state.DecisionLoad::report)
+    .map(report => (report, model.decision_subject(report)))
+  let title = match subject {
+    Some((_, ChangeResult(item))) => item.title
+    Some((_, NoResult(title~))) => title
+    Some((_, WholeWorkspace)) => "The whole workspace"
+    None => "Delivery checks"
+  }
+  let body : Array[@html.Html] = [
+    top_bar,
+    @html.div(class="mc-decision-header", [
+      @html.h2(
+        id=@state.decision_title_id,
+        class="mc-decision-title",
+        attrs=@html.Attrs::build().tabindex(-1),
+        title,
+      ),
+      @html.p(class="mc-decision-question", delivery_question),
+      match subject {
+        Some((report, shown)) => change_picker(report, shown, emit)
+        None => @html.nothing
+      },
+    ]),
+  ]
+  if load is Some(DecisionFailed(_, msg, last)) {
+    body.push(
+      @html.div(
+        class="mc-decision-problem-banner",
+        attrs=@html.Attrs::build().role("alert"),
+        if last is None {
+          "The checks did not run: \{msg}"
+        } else {
+          "The refresh failed, so these are the earlier results: \{msg}"
+        },
+      ),
+    )
+  }
+  match subject {
+    None =>
+      if !(load is Some(DecisionFailed(_, _, _))) {
+        body.push(notice_card("The checks are running…"))
       }
+    Some((report, shown)) => {
       if !report.problems.is_empty() {
         body.push(
           @html.div(class="mc-decision-problem-banner", [
@@ -795,56 +891,40 @@ pub fn live_decision_surface(
           ]),
         )
       }
-      let active_item = model.active_decision_item(report)
-      let (subject_title, active_replay) : (String, @app.DecisionReplayEvidence) = match
-        active_item {
-        Some(it) => (it.title, it.replay)
-        None => ("The whole workspace", report.workspace_replay)
+      let replay = match shown {
+        ChangeResult(item) => Some(item.replay)
+        WholeWorkspace => Some(report.workspace_replay)
+        NoResult(..) => None
       }
-      let item_picker = if report.items.length() > 1 {
-        @html.div(
-          class="mc-decision-chip-row",
-          attrs=@html.Attrs::build().role("group").aria_label("Select a change"),
-          report.items
-          .iter()
-          .map(it => {
-            let sel = active_item.map(a => a.slug == it.slug).unwrap_or(false)
-            @html.button(
-              type_="button",
-              class=if sel { "mc-chip-btn active" } else { "mc-chip-btn" },
-              attrs=@html.Attrs::build().aria_pressed(sel.to_string()),
-              on_click=emit(DecisionItemSelected(Some(it.slug))),
-              "\{it.title} (\{if it.replay.allow { "Allow" } else { "Hold" }})",
-            )
-          })
-          .collect(),
-        )
-      } else {
-        @html.nothing
+      match replay {
+        Some(replay) => {
+          body.push(decision_sub_tabs(model.decision.sub_tab, emit))
+          body.push(
+            @html.div(
+              class="mc-decision-panel",
+              attrs=@html.Attrs::build()
+                .role("tabpanel")
+                .aria_labelledby(model.decision.sub_tab.tab_id()),
+              match model.decision.sub_tab {
+                Results => results_tab_view(report, replay)
+                RepeatedCode =>
+                  repeated_code_tab_view(model, report, replay, emit)
+                CompareSource => compare_source_tab_view(model, report, emit)
+              },
+            ),
+          )
+        }
+        None =>
+          body.push(
+            notice_card(
+              if waiting {
+                "The checks are running…"
+              } else {
+                "The checks have no result for this change."
+              },
+            ),
+          )
       }
-      body.push(
-        @html.div(class="mc-decision-header", [
-          @html.h2(class="mc-decision-title", subject_title),
-          @html.p(class="mc-decision-question", delivery_question),
-          item_picker,
-          decision_sub_tabs(model.decision.sub_tab, emit),
-        ]),
-      )
-      let panel = match model.decision.sub_tab {
-        Results => results_tab_view(report, active_replay)
-        RepeatedCode =>
-          repeated_code_tab_view(model, report, active_replay, emit)
-        CompareSource => compare_source_tab_view(model, report, emit)
-      }
-      body.push(
-        @html.div(
-          class="mc-decision-panel",
-          attrs=@html.Attrs::build()
-            .role("tabpanel")
-            .aria_labelledby(model.decision.sub_tab.tab_id()),
-          panel,
-        ),
-      )
     }
   }
   @ui.PerspectiveView::of_canvas(

@@ -62,3 +62,10 @@ WHEN a user opens the landing page of Review for a workspace that has active cha
 #### Scenario: Comments without active changes
 - **WHEN** a workspace has no active change and no specification
 - **THEN** the landing page still shows the entries `Delivery checks` and `Comments`
+
+### Requirement: Reading mode needs a document
+WHILE Review shows its landing page, `Comments` or `Delivery checks`, the UI SHALL NOT show the switch of the reading modes `Structured`, `Preview` and `Source`.
+
+#### Scenario: Switch on the screen of a document only
+- **WHEN** a user opens the landing page of Review and then a document
+- **THEN** the project header has no reading mode switch at first, and it has the switch while the document is open

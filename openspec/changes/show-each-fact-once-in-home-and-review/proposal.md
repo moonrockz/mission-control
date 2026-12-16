@@ -17,6 +17,8 @@ The owner of the product said that these views are busy and cluttered. Pictures 
 - Home shows the persona above the question, and `Resume setup` has no row of its own.
 - The title of a requirement stays readable on a narrow screen, and the names of the inspector tabs are complete at the default width.
 - The top bar shows the complete grade on a phone. At 320 px it was cut off.
+- A run with the name of its branch shows this name once. The number of requirements for each pattern shows for two or more requirements, and the reading mode only while a document is open.
+- `Discover repository activity` is a quiet button, because few people need it each day.
 - The screen `Decision & DRY` has the name `Delivery checks`. The tabs are `Results`, `Repeated code` and `Compare source`. From Review it opens with the results of the change that the reader has open.
 
 No control and no setting goes away. The commands, the configuration and the wire format keep their names. The design lists where each fact goes, and the two facts that go away.

@@ -210,7 +210,10 @@ repeat existing code? Earlier versions called this screen **Decision & DRY**.
 You can also open it from the first page of Review. In **Today**, the actions
 **Find reusable code**, **Compare source** and **Explain the score** of a work item open
 the tab that fits. If no change has the name of the work item, the screen shows the last
-change that you selected, and you can select a different change below the title.
+change that you selected, or the first one. With several changes, you can select a
+different one below the title.
+
+To go back to the document, select its name above the title.
 
 | Tab | What you learn |
 | --- | --- |

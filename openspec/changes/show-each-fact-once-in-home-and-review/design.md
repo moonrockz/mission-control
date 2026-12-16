@@ -30,6 +30,9 @@ For each label we asked which decision or action it supports. A label that repea
 | Status of the change | `Metadata` | `Metadata` |
 | Number of lines of a current specification | `Metadata` | `Source` mode, which numbers the lines |
 | What a persona looks at first | A sentence above the action items of Home | None. The question above it asks the same. `Assigned to you` stays. |
+| Branch of a run | Below the name of each run | Below the name when it differs from it |
+| Number of requirements for each EARS pattern | A card beside the document | The same card for two or more requirements. One requirement has its pattern on its own card. |
+| Reading mode | Project header, on each page of Review | Project header, while a document is open. Elsewhere it left the page without a word. |
 | `Live OpenSpec` | Document header | None. It names the program that read the file. |
 
 The number in each packet row keeps the color of the document kind, and the document header has the kind in words. So color is not the only signal.
@@ -38,13 +41,13 @@ We also considered a setting for a compact view. A setting leaves the problem fo
 
 ### CALM-2. Color means attention
 
-The score floor had the warning color although nothing was wrong, and five green badges hid the one gate that can be open. Passed gates become text. An open gate keeps its badge.
+The score floor had the warning color although nothing was wrong, and five green badges hid the one gate that can be open. Passed gates become text in a neutral color. An open gate keeps its badge.
 
 ### CALM-3. The grade stays in the top bar
 
 `app/workspace-shell` and `app/scorecards-and-sdlc` require the grade in the top bar, also on a narrow screen. So the project header loses its copy, and the score moves to the top bar as `A · 98`.
 
-On a narrow screen, the top bar did not obey this rule. At 320 px, the buttons left no space for the project, and the bar cut the complete grade off. The launch check did not see it, because Playwright calls an element visible when a parent cuts it off. The project switcher now goes to the second line, beside the `Delivery` switch. The check compares the box of the grade with the box of each parent that cuts.
+On a narrow screen, the top bar did not obey this rule. At 320 px, the buttons left no space for the project, and the bar cut the complete grade off. The launch check did not see it, because Playwright calls an element visible when a parent cuts it off. The project switcher now goes to the second line, beside the `Delivery` switch. Below 432 px the bar hides the branch, which the list of runs has too. At 320 px the buttons of the bar need a line of their own. The check compares the box of the grade with the box of each parent that cuts.
 
 ### CALM-4. A title gets its line before its badges
 
@@ -75,6 +78,10 @@ The tabs follow the question. `Results` (before: `Scoring rules`) is first, beca
 ### CALM-7. The screen opens for the change that the reader has open
 
 The screen kept the last tab and the last change. From a document of one change, a reader could get the `Allow` of a different change. The name of the screen now asks about this change, so the document selects its change. Each entry in Review starts at `Results`, and each action in Today at its own tab.
+
+A document can be newer than the last report. So the screen reads the results again when it opens from a document, and a change without a result says so. Before, it showed the first change of the report. The name of the document above the title is the way back.
+
+The landing page does not know which change the reader means. With several changes, its entry counts the changes on hold, because one `Hold` for the whole workspace can contradict the screen behind it.
 
 ## Risks / Trade-offs
 

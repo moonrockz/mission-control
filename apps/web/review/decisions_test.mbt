@@ -37,7 +37,7 @@ fn decision_view_report(
     ],
     advisory_checks: [
       {
-        name: "dry.advisory",
+        name: "DRY Review Decision Requested",
         rego_rule: "data.mc.decisions.dry_advisory",
         passed: true,
         mandatory: false,
@@ -300,12 +300,13 @@ test "Results has the checks that did not pass, the other checks, the advice and
     "Scorecard Floor",
     "Pass",
     "Advice",
-    "dry.advisory",
+    "DRY, do not repeat yourself",
+    "DRY Review Decision Requested",
     "Decision replay",
     "mc.decisions/0.1.0",
     "sha256:00009999",
     "sha256:aaaa1111",
-    "DRY score (do not repeat yourself)",
+    "DRY score",
     "96 out of 100",
     "Change reuse",
     "96 / 100",
@@ -315,6 +316,78 @@ test "Results has the checks that did not pass, the other checks, the advice and
   ])
   // The row has the reason, so no list repeats it.
   assert_eq(times(html, check.detail), 1)
+}
+
+///|
+test "each tab has the words of DRY at its first use" {
+  let report = decision_view_report(configured_dry=true, allow=false)
+  for tab in [@state.DecisionSubTab::Results, RepeatedCode] {
+    let html = checks_html(report, tab)
+    guard html.find("DRY") is Some(at) else { fail("no DRY in \{tab.label()}") }
+    assert_true(html[at:].has_prefix("DRY, do not repeat yourself"))
+  }
+}
+
+///|
+test "a snapshot that did not load is not called a missing snapshot" {
+  let report = {
+    ..decision_view_report(configured_dry=false, allow=true),
+    configured_dry: true,
+    problems: ["fixtures/dry-snapshot.json: not found"],
+  }
+  let html = checks_html(report, RepeatedCode)
+  assert_true(html.contains("The snapshot could not be loaded"))
+  assert_false(html.contains("not checked in this workspace"))
+  assert_true(
+    checks_html(report, Results).contains("The snapshot could not be loaded"),
+  )
+}
+
+///|
+test "a failed load is announced below the name of the screen" {
+  let mut model = decision_view_model(
+    decision_view_report(configured_dry=true, allow=true),
+  )
+  guard model.active_workspace_id() is Some(ws) else { fail("no workspace") }
+  for
+    msg in [
+      @state.DecisionRefreshRequested,
+      DecisionFailed(ws, 2, "the server stopped"),
+    ] {
+    model = @state.step(model, msg).0
+  }
+  let html = whole_html(@review.live_decision_surface(model, decision_no_emit))
+  assert_in_order(html, [
+    "Invoice cleanup", "role=\"alert\"", "the server stopped", "Required checks",
+  ])
+}
+
+///|
+test "the landing entry counts the changes on hold when there are several" {
+  let held = decision_view_report(configured_dry=true, allow=false)
+  let item = held.items[0]
+  let allowed = {
+    ..item,
+    slug: "other",
+    item_id: "urn:mc:intent:other",
+    replay: { ..item.replay, allow: true, },
+  }
+  let entry = (items : ReadOnlyArray[@app.ItemDecisionReplay]) => {
+    whole_html(
+      @review.live_view(
+        @state.step(
+          decision_view_model({ ..held, items, }),
+          ReviewSurfaceChosen(ReviewLanding),
+        ).0,
+        { workspace: held.workspace, items: [], specs: [], diagnostics: [], },
+        Structured,
+        decision_no_emit,
+      ),
+    )
+  }
+  assert_true(entry([item, allowed]).contains("1 of 2 changes on hold"))
+  assert_true(entry([item]).contains(">Hold<"))
+  assert_true(entry([allowed, allowed]).contains(">Allow<"))
 }
 
 ///|
@@ -337,7 +410,7 @@ test "Repeated code shows the finding, its confidence and factors, and that the 
   assert_in_order(html, [
     "Reuse existing invoice formatter", "pkgs/billing/new_fmt.mbt", "pkgs/shared/money.mbt",
     "How the confidence was counted", "Exact rounding sequence", "45 / 45", "Compare source",
-    "DRY score (do not repeat yourself)", "96 out of 100", "Advice only", "Match confidence",
+    "DRY, do not repeat yourself", "96 out of 100", "Advice only", "Match confidence",
     "91/100", "Reuse confidence", "88/100", "Result of the required checks", "Hold",
     "Explain the score",
   ])
@@ -365,7 +438,6 @@ test "a workspace without a DRY snapshot has complete results and no score" {
   ])
   let repeated = checks_html(report, RepeatedCode)
   assert_true(repeated.contains("Repeated code is not checked"))
-  assert_true(repeated.contains("No score"))
   for html in [results, repeated] {
     assert_false(html.contains("out of 100"))
   }

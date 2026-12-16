@@ -260,7 +260,7 @@ Select the run count to jump to **Work in flight**.
 
 | Section | What to look for |
 | --- | --- |
-| **Work in flight** | Each active run’s name, branch, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
+| **Work in flight** | Each active run’s name, its branch if that has a different name, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
 | **Parked (N)** | Expand the folder with `Enter` or `Space` to see the branch, reason and time since the last commit. Parked runs do not count toward active runs. The folder stays open or closed across Home and Delivery. |
 | **Recent** | Up to 10 events, newest first. The list combines merges from the last 24 hours with the latest commits of active runs. |
 
@@ -296,9 +296,9 @@ The server parks two kinds of runs to keep active work easy to find.
 ### Runs in Delivery
 
 In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home, each with its name, its branch (or **On the base** for a
-change with no branch), its kind and its health, and then the folder
-**Parked (N)** of Home. Two runs of one change have the same name, and their
+in the order of Home, each with its name, its branch if that has a different name
+(or **On the base** for a change with no branch), its kind and its health, and then
+the folder **Parked (N)** of Home. Two runs of one change have the same name, and their
 branches tell them apart. Select a run to open the peer
 workspace of its branch. When no workspace has the branch, the page marks the
 run and shows its numbers above the view, and the open workspace does not

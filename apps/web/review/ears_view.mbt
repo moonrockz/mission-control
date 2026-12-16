@@ -475,11 +475,13 @@ fn render_ears_pattern_breakdown_from_view(
   let mut optional_feat = 0
   let mut unwanted = 0
   let mut complex = 0
+  let mut requirements = 0
   for part in trusted.outline().all_parts() {
     let target = @view.Target::Part(part.key())
     if trusted.has_fact(target, type_key, "Requirement") &&
       trusted.value_of(target, name_key) is Some(n) &&
       !n.trim().is_empty() {
+      requirements += 1
       match trusted.value_of(target, pattern_key).map(String::to_lower) {
         Some("ubiquitous") => ubiquitous += 1
         Some("event-driven") => event_driven += 1
@@ -517,7 +519,7 @@ fn render_ears_pattern_breakdown_from_view(
   add_row("unwanted-behaviour", unwanted)
   add_row("complex", complex)
   // One requirement shows its pattern on its card, so a count adds nothing.
-  if counted <= 1 {
+  if requirements <= 1 || counted == 0 {
     return @html.nothing
   }
   @html.div(

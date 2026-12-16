@@ -1529,6 +1529,12 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
     await expect(tabs).toBeVisible();
     await expect(switcher.locator(".mc-grade")).toBeVisible();
     await expectNotCut(switcher.locator(".mc-grade"), `the grade at ${width} px`);
+    // The title keeps the space of a short word, and a narrow bar hides the branch first.
+    const shown = await switcher.locator(".mc-cut").first().evaluate(el => Math.min(el.clientWidth, el.parentElement.clientWidth));
+    expect(shown, `the width of the title at ${width} px`).toBeGreaterThan(40);
+    await expect(switcher.locator(".mc-ws-pill")).toBeVisible({ visible: width >= 1000 });
+    for (const button of await bar.locator(".mc-shell-bar-left button, .mc-shell-bar-right button").all())
+      if (await button.isVisible()) await expectNotCut(button, `a button of the top bar at ${width} px`);
     // The title and the branch end with an ellipsis when they do not fit.
     const cuts = await switcher.locator(".mc-cut").evaluateAll(els => els.map(el => getComputedStyle(el).textOverflow));
     expect(cuts.length).toBeGreaterThanOrEqual(2);
@@ -6197,6 +6203,57 @@ test("Delivery checks shows the results, repeated code and the sources, with the
   await expect(main.getByRole("button", { name: "Compare source", exact: true })).toBeVisible();
 });
 
+test("Delivery checks opens for the change of the open document and goes back to it", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-two");
+  const longTitle = "Keep each saved manual readable underground when the signal of the station is not there";
+  for (const [slug, title, files] of [
+    ["add-allowed", "Add allowed", ["proposal.md", "design.md"]],
+    // One document is below the minimum of the gate, so this change is on hold.
+    ["add-held", longTitle, ["proposal.md"]],
+  ]) {
+    const folder = path.join(repo, "openspec", "changes", slug);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const file of files)
+      fs.writeFileSync(path.join(folder, file), `# ${file === "proposal.md" ? title : "Design of " + title}\n\n## Why\n\nText.\n\n## What Changes\n\n- Text.\n`);
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Add two changes");
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind-two")}`);
+  await stripItem(page, "Delivery").click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const main = page.getByRole("main");
+  const title = page.locator("#mc-delivery-checks-title");
+
+  // The first page of Review has the two changes in full on a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const button of await main.getByRole("button", { name: "Review packet" }).all()) {
+      await button.scrollIntoViewIfNeeded();
+      await expectNotCut(button, `the button of a change at ${width} px`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await main.locator(".mc-kb-bundle-card", { hasText: longTitle }).getByRole("button", { name: "Review packet" }).click();
+  await main.getByRole("button", { name: "Delivery checks" }).click();
+  await expect(title).toHaveText(longTitle);
+  await expect(title).toBeFocused();
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Hold");
+  const picker = main.getByRole("group", { name: "Select a change" });
+  await picker.getByRole("button", { name: /Add allowed/ }).click();
+  await expect(title).toHaveText("Add allowed");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
+
+  await main.locator(".mc-decision-crumbs").getByRole("button", { name: longTitle }).click();
+  await expect(main.locator(".mc-doc-head h2")).toHaveText(longTitle);
+
+  // The landing entry counts the results, because it does not know which change the user means.
+  await main.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(main.locator('[data-review-entry="delivery-checks"]')).toContainText("1 of 2 changes on hold");
+});
+
 test("Delivery checks has complete results without a [dry] section", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind-nodry");
   machine.run("project", "add", repo);
@@ -6204,13 +6261,16 @@ test("Delivery checks has complete results without a [dry] section", async ({ pa
   await page.setViewportSize({ width: 1280, height: 860 });
   await open(page, link, "#/home");
 
-  // The entry needs no OpenSpec change.
+  // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
   await expect(entry).toBeVisible();
-  await entry.click();
+  await expect(page.getByRole("group", { name: "Reading mode" })).toHaveCount(0);
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-delivery-checks-title");
 
   const main = page.getByRole("main");
   await expect(main.locator('[data-decision-tab="results"]')).toHaveAttribute("aria-selected", "true");
