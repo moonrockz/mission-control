@@ -1631,7 +1631,7 @@ async test "a reader without the lock always sees each saved attestation" {
     }
     store.append(project, make("att-0"))
     let saved = Ref(1)
-    @async.with_task_group(async fn(group) {
+    @async.with_task_group(fn(group) {
       group.spawn_bg(async fn() {
         for i in 1..<60 {
           store.append(project, make("att-\{i}"))
