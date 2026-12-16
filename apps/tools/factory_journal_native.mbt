@@ -114,11 +114,25 @@ async fn factory_journal_append_stream_events(
   branch_name : JournalBranchName,
   stream_events : Map[String, Array[(@eventing.EventId, Bytes)]],
   batch_id_prefix : String,
+  expected_change_versions~ : Map[String, Int64] = Map([]),
 ) -> (Int32, Int32) raise FactoryJournalError {
   let journal = open_native_factory_journal(repo_root, branch_name)
   let (initial_history, archive_count, archive_bytes) = factory_journal_effective_state(
     repo_root, branch_name,
   )
+  let existing_by_change = decode_factory_journal_history(initial_history)
+  let next_ver_by_change : Map[String, Int64] = Map([])
+  for cid, evs in existing_by_change {
+    next_ver_by_change[cid] = evs.length().to_int64()
+  }
+  for cid, expected_ver in expected_change_versions {
+    let actual_ver = next_ver_by_change.get(cid).unwrap_or(0L)
+    if actual_ver != expected_ver {
+      raise JournalFailure(
+        detail="concurrent modification on change '\{cid}': expected version \{expected_ver}, found \{actual_ver}",
+      )
+    }
+  }
   let stream_names = stream_events.keys().collect()
   stream_names.sort()
   // Phase 1: Deduplicate, compute exact deltas, and enforce cumulative quota
@@ -159,6 +173,21 @@ async fn factory_journal_append_stream_events(
             )
           }
         None => ()
+      }
+      match extract_factory_envelope_change_version(payload) {
+        Some((cid, ver)) => {
+          let cur = next_ver_by_change.get(cid).unwrap_or(0L)
+          if ver != cur + 1L {
+            raise JournalFailure(
+              detail="concurrent or non-contiguous version \{ver} for change '\{cid}': expected \{cur + 1L}",
+            )
+          }
+          next_ver_by_change[cid] = ver
+        }
+        None =>
+          raise JournalFailure(
+            detail="malformed factory journal envelope payload for EventId '\{id_str}'",
+          )
       }
       to_write.push(@journal.Event(ev_id, payload))
       delta_bytes_i64 += payload.length().to_int64()

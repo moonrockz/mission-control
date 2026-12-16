@@ -62,7 +62,12 @@ test "law (P1-1): forged unsigned EnabledForAll or forged Passed release NEVER y
               actor=@state_store.ActorIdentity("github:damian"),
               authority_role=RepoAdmin,
               target=Commit(commit_sha=sha, version=Some(v)),
-              scope=FeatureFlag(flag_key=key),
+              scope=FeatureFlag(
+                flag_key=key,
+                rule_digest=Some(
+                  @state_store.flag_rule_digest(key, EnabledForAll),
+                ),
+              ),
               disposition=Approved,
               policy_context=Pre1_0,
               rationale=@state_store.AttestationRationale("unsigned forged"),
@@ -148,13 +153,25 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
   let mac_att_id = @state_store.AttestationId("att-ci-mac-1")
   let promo_att_id = @state_store.AttestationId("att-promo-1")
 
+  let scoped_rule : @state_store.FlagRule = Scoped(
+    channels=[Stable],
+    platforms=Some([DarwinArm64]),
+    min_version=Some(v),
+    require_verified_release=true,
+  )
+  let kill_rule : @state_store.FlagRule = Disabled(
+    reason=@state_store.NonEmptyText("MSI path regression"),
+  )
   let att_flag = @state_store.Attestation::with_signature(
     @state_store.AttestationBody(
       id=flag_att_id,
       actor=@state_store.ActorIdentity("github:damian"),
       authority_role=RepoAdmin,
       target=Commit(commit_sha=sha, version=None),
-      scope=FeatureFlag(flag_key=key),
+      scope=FeatureFlag(
+        flag_key=key,
+        rule_digest=Some(@state_store.flag_rule_digest(key, scoped_rule)),
+      ),
       disposition=Approved,
       policy_context=Pre1_0,
       rationale=@state_store.AttestationRationale(
@@ -172,7 +189,10 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
       actor=@state_store.ActorIdentity("github:damian"),
       authority_role=RepoAdmin,
       target=Commit(commit_sha=sha, version=None),
-      scope=FeatureFlag(flag_key=key),
+      scope=FeatureFlag(
+        flag_key=key,
+        rule_digest=Some(@state_store.flag_rule_digest(key, kill_rule)),
+      ),
       disposition=Approved,
       policy_context=Pre1_0,
       rationale=@state_store.AttestationRationale("MSI path regression"),
@@ -239,12 +259,6 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
     atts,
     now_ms=1300L,
     verify_proof=_ => None,
-  )
-  let scoped_rule : @state_store.FlagRule = Scoped(
-    channels=[Stable],
-    platforms=Some([DarwinArm64]),
-    min_version=Some(v),
-    require_verified_release=true,
   )
   // Round-trip WireFlagRule constructor-wrapper JSON cleanly.
   let wire_rule = @state_store.wire_flag_rule(scoped_rule)
@@ -396,4 +410,87 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
   @expect.expect(killed_eval is Disabled(source="flags-ledger-kill-switch", ..)).to_equal(
     true,
   )
+
+  // 5. Reusing a legitimate Scoped attestation for a DIFFERENT rule (EnabledForAll)
+  //    or replaying it AFTER a newer kill switch MUST be rejected on read!
+  let reused_for_other_rule = @state_store.fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key~,
+        rule=scoped_rule,
+        attestation_id=Some(flag_att_id),
+        updated_at_ms=1050L,
+      ),
+      FlagRuleUpdated(
+        key~,
+        rule=kill_rule,
+        attestation_id=Some(kill_att_id),
+        updated_at_ms=1500L,
+      ),
+      // Forged escalation reusing att_flag for EnabledForAll:
+      FlagRuleUpdated(
+        key~,
+        rule=EnabledForAll,
+        attestation_id=Some(flag_att_id),
+        updated_at_ms=1600L,
+      ),
+      // Forged replay of att_flag with original scoped_rule after kill switch:
+      FlagRuleUpdated(
+        key~,
+        rule=scoped_rule,
+        attestation_id=Some(flag_att_id),
+        updated_at_ms=1700L,
+      ),
+    ],
+    atts,
+    now_ms=1800L,
+    verify_proof=_ => None,
+  )
+  @expect.expect(reused_for_other_rule.ignored_warnings.length()).to_equal(2)
+  let after_forgery_eval = @state_store.evaluate_feature_flag(
+    key~,
+    version=v,
+    platform=DarwinArm64,
+    release_projection=stable_rel,
+    flag_projection=reused_for_other_rule,
+    attestations=atts,
+    now_ms=1800L,
+    verify_proof=_ => None,
+  )
+  @expect.expect(
+    after_forgery_eval is Disabled(source="flags-ledger-kill-switch", ..),
+  ).to_equal(true)
+
+  // 6. Unbound FeatureFlag attestation (`rule_digest=None`) MUST fail closed!
+  let unbound_att = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=@state_store.AttestationId("att-flag-unbound"),
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=sha, version=None),
+      scope=FeatureFlag(flag_key=key, rule_digest=None),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("unbound flag attestation"),
+      evidence_refs=[],
+      issued_at_ms=1000L,
+      expires_at_ms=None,
+    ),
+    valid_flag_sig(),
+  )
+  let unbound_proj = @state_store.fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key~,
+        rule=EnabledForAll,
+        attestation_id=Some(unbound_att.id()),
+        updated_at_ms=1100L,
+      ),
+    ],
+    [unbound_att],
+    now_ms=1200L,
+    verify_proof=_ => None,
+  )
+  @expect.expect(unbound_proj.flags.get(key)).to_equal(None)
+  @expect.expect(unbound_proj.ignored_warnings.length()).to_equal(1)
 }

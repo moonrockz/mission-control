@@ -397,7 +397,7 @@ pub(all) enum AttestationScope {
   SmokePlatform(platform~ : SmokePlatform)
   Gate(gate~ : GateKind)
   ChannelPromotion(from~ : @contracts.Channel, to~ : @contracts.Channel)
-  FeatureFlag(flag_key~ : FlagKey)
+  FeatureFlag(flag_key~ : FlagKey, rule_digest~ : Sha256Digest?)
   Custom(namespace_name~ : ScopeNamespace, name~ : ScopeName)
   UnrecognizedScope(raw_tag~ : String)
 }
@@ -722,11 +722,16 @@ fn wire_scope(s : AttestationScope) -> @app.WireAttestationScope {
       SmokePlatform(platform=wire_smoke_platform(platform))
     Gate(gate~) => Gate(gate=wire_gate_kind(gate))
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
-    FeatureFlag(flag_key~) =>
+    FeatureFlag(flag_key~, rule_digest~) =>
       FeatureFlag(
         flag_key=@app.WireFlagKey(flag_key.as_str()) catch {
           _ => abort("validated FlagKey")
         },
+        rule_digest=rule_digest.map(d => {
+          @app.WireSha256Digest(d.as_str()) catch {
+            _ => abort("validated Sha256Digest")
+          }
+        }),
       )
     Custom(namespace_name~, name~) =>
       Custom(
@@ -750,8 +755,14 @@ fn domain_scope(
       SmokePlatform(platform=domain_smoke_platform(platform))
     Gate(gate~) => Gate(gate=domain_gate_kind(gate))
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
-    FeatureFlag(flag_key~) =>
-      FeatureFlag(flag_key=FlagKey(flag_key.to_string()))
+    FeatureFlag(flag_key~, rule_digest~) =>
+      FeatureFlag(
+        flag_key=FlagKey(flag_key.to_string()),
+        rule_digest=match rule_digest {
+          Some(d) => Some(Sha256Digest(d.to_string()))
+          None => None
+        },
+      )
     Custom(namespace_name~, name~) =>
       Custom(
         namespace_name=ScopeNamespace(namespace_name.to_string()),

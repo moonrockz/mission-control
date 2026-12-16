@@ -175,6 +175,7 @@ priv struct ResolvedStorage {
   store_root : String
   worktree : LedgerWorktree?
   journal_branch : JournalBranchName?
+  journal_lock_file : String?
   exclude_rel : String?
 }
 
@@ -193,17 +194,23 @@ async fn prepare_storage(
         store_root: wt.worktree_dir(),
         worktree: Some(wt),
         journal_branch: None,
+        journal_lock_file: None,
         exclude_rel: None,
       }
     }
-    Journal(branch_name~) =>
+    Journal(branch_name~) => {
+      let lock_file = resolve_journal_lock_path(
+        repo_root, branch_name, clean_env,
+      )
       {
         repo_root,
         store_root: repo_root,
         worktree: None,
         journal_branch: Some(branch_name),
+        journal_lock_file: Some(lock_file),
         exclude_rel: None,
       }
+    }
     Local(path~) | InTree(path~) => {
       let resolved = resolve_store_path(repo_root, path.text(), host)
       let exclude_rel = relative_path_within_repo(repo_root, resolved, host)
@@ -215,6 +222,7 @@ async fn prepare_storage(
         store_root: resolved,
         worktree: None,
         journal_branch: None,
+        journal_lock_file: None,
         exclude_rel,
       }
     }
@@ -222,9 +230,9 @@ async fn prepare_storage(
 }
 
 ///|
-/// Execute `body` inside ONE lock acquisition (for `branch` mode), ensuring
-/// worktree initialization, identity verification, and pending-checkout
-/// recovery happen inside that SAME lock acquisition as the read or write (HAR-2).
+/// Execute `body` inside ONE lock acquisition (for both `branch` and `journal`
+/// modes), ensuring worktree initialization / recovery (`branch`) and complete
+/// load/decide/append transactions (`journal`) serialize cleanly.
 async fn[T] with_storage_locked(
   repo_root : String,
   resolved : ResolvedStorage,
@@ -245,7 +253,11 @@ async fn[T] with_storage_locked(
         )
         body()
       })
-    None => body()
+    None =>
+      match resolved.journal_lock_file {
+        Some(lock_file) => with_ledger_lock(lock_file, body)
+        None => body()
+      }
   }
 }
 
@@ -372,6 +384,7 @@ async fn execute_write_locked(
             journal_branch,
             stream_map,
             "fac-\{seed}",
+            expected_change_versions=Map([(change_id.as_string(), base_ver)]),
           )
           let reactor = @factory.escalation_reactor()
           let lines : Array[String] = [
@@ -636,9 +649,6 @@ async fn execute_factory_migrate(
   let src_health = @factory.fold_factory_health(
     ReadOnlyArray::from_array(src_health_streams),
   )
-  let (events_migrated, events_skipped) = factory_journal_append_stream_events(
-    repo_root, to_branch, stream_events, "mig",
-  )
   fn verify_target_projections(
     target_history : @journal.History,
   ) -> Unit raise FactoryJournalError {
@@ -700,32 +710,54 @@ async fn execute_factory_migrate(
     }
   }
 
-  // Verify exact projection equivalence (`ResumeBrief`, `PrSummary`, `FactoryHealth`)
-  // locally BEFORE pushing to `origin` so remote state is never mutated on mismatch (P2-3).
-  verify_target_projections(
-    factory_journal_effective_history(repo_root, to_branch),
-  )
-  let mut synced_to_origin = false
-  if factory_journal_has_origin_remote(repo_root, clean_env) {
-    let origin = @factory.BranchName("origin") catch {
-      _ => abort("origin branch name must be valid")
-    }
-    let sync_res = factory_journal_sync(repo_root, to_branch, origin)
-    match sync_res.outcome() {
-      Confirmed => synced_to_origin = true
-      Deferred =>
-        raise MigrationMismatch(
-          detail="journal sync to origin was deferred while migrating to '\{to_branch}'; retry migration once remote contention clears",
+  let journal_lock = resolve_journal_lock_path(repo_root, to_branch, clean_env) catch {
+    err => raise JournalFailure(detail="failed resolving journal lock: \{err}")
+  }
+  let (events_migrated, events_skipped, synced_to_origin) = with_ledger_lock(
+    journal_lock,
+    () => {
+      let (ev_mig, ev_skip) = factory_journal_append_stream_events(
+        repo_root, to_branch, stream_events, "mig",
+      )
+      // Verify exact projection equivalence (`ResumeBrief`, `PrSummary`, `FactoryHealth`)
+      // locally BEFORE pushing to `origin` so remote state is never mutated on mismatch (P2-3).
+      verify_target_projections(
+        factory_journal_effective_history(repo_root, to_branch),
+      )
+      let mut did_sync = false
+      if factory_journal_has_origin_remote(repo_root, clean_env) {
+        let origin = @factory.BranchName("origin") catch {
+          _ => abort("origin branch name must be valid")
+        }
+        let sync_res = factory_journal_sync(repo_root, to_branch, origin)
+        match sync_res.outcome() {
+          Confirmed => did_sync = true
+          Deferred =>
+            raise MigrationMismatch(
+              detail="journal sync to origin was deferred while migrating to '\{to_branch}'; retry migration once remote contention clears",
+            )
+          Conflicted =>
+            raise MigrationMismatch(
+              detail="journal sync reported conflicts while migrating to '\{to_branch}'",
+            )
+        }
+        // Re-verify projections against the synced journal history.
+        verify_target_projections(
+          factory_journal_effective_history(repo_root, to_branch),
         )
-      Conflicted =>
-        raise MigrationMismatch(
-          detail="journal sync reported conflicts while migrating to '\{to_branch}'",
-        )
-    }
-    // Re-verify projections against the synced journal history.
-    verify_target_projections(
-      factory_journal_effective_history(repo_root, to_branch),
-    )
+      }
+      (ev_mig, ev_skip, did_sync)
+    },
+  ) catch {
+    FactoryJournalError::AdapterUnavailable(detail~) =>
+      raise AdapterUnavailable(detail~)
+    FactoryJournalError::InvalidBranch(detail~) => raise InvalidBranch(detail~)
+    FactoryJournalError::QuotaExceeded(detail~) => raise QuotaExceeded(detail~)
+    FactoryJournalError::JournalFailure(detail~) =>
+      raise JournalFailure(detail~)
+    FactoryJournalError::MigrationMismatch(detail~) =>
+      raise MigrationMismatch(detail~)
+    err => raise JournalFailure(detail="migration lock error: \{err}")
   }
   let from_local_after = git_rev_parse_optional(
     repo_root, from_local_ref, clean_env,
@@ -809,7 +841,12 @@ async fn execute_factory_inner(command : FactoryCommand) -> Outcome {
             Err(msg) => factory_failure_outcome([msg])
           }
         Journal(branch_name~) => {
-          let summary = factory_journal_sync(repo_root, branch_name, remote)
+          let lock_file = resolve_journal_lock_path(
+            repo_root, branch_name, clean_env,
+          )
+          let summary = with_ledger_lock(lock_file, () => {
+            factory_journal_sync(repo_root, branch_name, remote)
+          })
           summary.to_outcome(format)
         }
         Local(_) | InTree(_) =>

@@ -311,8 +311,19 @@ async test "two-instance flag kill switch overrides instance A already-published
         now=() => now_ref.val,
       )
 
-      // Instance A records & signs a flag:desktop.auto-update attestation and publishes it.
+      // Instance A records & signs a rule-bound flag:desktop.auto-update enable attestation
+      // and a separate rule-bound kill-switch attestation, and publishes both.
       let flag_key = @app.WireFlagKey("desktop.auto-update")
+      let enable_rule : @app.WireFlagRule = Scoped(
+        channels=[Preview, Stable],
+        platforms=Some([DarwinArm64]),
+        min_version=None,
+        require_verified_release=false,
+      )
+      let kill_reason = @app.WireAttestationText("emergency kill switch")
+      let kill_rule : @app.WireFlagRule = Disabled(reason=kill_reason)
+      let enable_digest = @app.wire_flag_rule_digest(flag_key, enable_rule)
+      let kill_digest = @app.wire_flag_rule_digest(flag_key, kill_rule)
       let rec_a : @app.WireAttestRecordReply = @json.from_json(
         app_a.call(
           @app.attest_record.name(),
@@ -325,7 +336,7 @@ async test "two-instance flag kill switch overrides instance A already-published
               commit_sha=@app.WireGitCommitId("a".repeat(40)),
               version=None,
             ),
-            scope: FeatureFlag(flag_key~),
+            scope: FeatureFlag(flag_key~, rule_digest=Some(enable_digest)),
             disposition: Approved,
             policy_context: Pre1_0,
             rationale: @app.WireAttestationRationale("enable rollout"),
@@ -421,14 +432,67 @@ async test "two-instance flag kill switch overrides instance A already-published
         ),
       )
       now_ref.val = @app.UnixMillis(1_780_272_060_000L)
+      let _ : @app.WireAttestRecordReply = @json.from_json(
+        app_b.call(
+          @app.attest_record.name(),
+          @app.WireAttestRecordRequest::{
+            project: proj_b_id,
+            id: @app.WireAttestationId("att-flag-kill-b"),
+            actor: @app.WireActorIdentity("github:damian"),
+            authority_role: RepoAdmin,
+            target: Commit(
+              commit_sha=@app.WireGitCommitId("a".repeat(40)),
+              version=None,
+            ),
+            scope: FeatureFlag(flag_key~, rule_digest=Some(kill_digest)),
+            disposition: Approved,
+            policy_context: Pre1_0,
+            rationale: @app.WireAttestationRationale("emergency kill switch"),
+            evidence_refs: [],
+            expires_at_ms: None,
+            sign_key_path: Some(key_path),
+          }.to_json(),
+        ),
+      )
+      let att_prev_b : @app.WireAttestPublishReply = @json.from_json(
+        app_b.call(
+          @app.attest_publish.name(),
+          @app.WireAttestPublishRequest::{
+            project: proj_b_id,
+            action: Preview(selected_ids=None, allow_unsigned=false),
+          }.to_json(),
+        ),
+      )
+      let _ : @app.WireAttestPublishReply = @json.from_json(
+        app_b.call(
+          @app.attest_publish.name(),
+          @app.WireAttestPublishRequest::{
+            project: proj_b_id,
+            action: Confirm(
+              selection_digest=att_prev_b.selection_digest.unwrap(),
+              selected_ids=None,
+              allow_unsigned=false,
+            ),
+          }.to_json(),
+        ),
+      )
+      let _ : @app.WireAttestPublishReply = @json.from_json(
+        app_b.call(
+          @app.attest_publish.name(),
+          @app.WireAttestPublishRequest::{
+            project: proj_b_id,
+            action: Sync(attempts=Some(4)),
+          }.to_json(),
+        ),
+      )
       let _ : @app.WireFlagShowReply = @json.from_json(
         app_b.call(
           @app.flag_disable.name(),
           @app.WireFlagDisableRequest::{
             project: proj_b_id,
             key: flag_key,
-            reason: @app.WireAttestationText("emergency kill switch"),
-            attestation_id: Some(@app.WireAttestationId("att-flag-a")),
+            reason: kill_reason,
+            attestation_id: Some(@app.WireAttestationId("att-flag-kill-b")),
           }.to_json(),
         ),
       )
@@ -615,6 +679,13 @@ async test "server read path verifies CiRunJobRef attestations online and unlock
 
       // Configure an authorized EnabledAfterVerification flag requiring Macos.
       let flag_key = @app.WireFlagKey("desktop.fast-sync")
+      let sync_rule : @app.WireFlagRule = Scoped(
+        channels=[Preview, Stable],
+        platforms=Some([DarwinArm64]),
+        min_version=None,
+        require_verified_release=true,
+      )
+      let sync_rule_digest = @app.wire_flag_rule_digest(flag_key, sync_rule)
       let _ : @app.WireAttestRecordReply = @json.from_json(
         app.call(
           @app.attest_record.name(),
@@ -624,7 +695,7 @@ async test "server read path verifies CiRunJobRef attestations online and unlock
             actor: @app.WireActorIdentity("github:damian"),
             authority_role: RepoAdmin,
             target: Commit(commit_sha=@app.WireGitCommitId(sha), version=None),
-            scope: FeatureFlag(flag_key~),
+            scope: FeatureFlag(flag_key~, rule_digest=Some(sync_rule_digest)),
             disposition: Approved,
             policy_context: Pre1_0,
             rationale: @app.WireAttestationRationale("enable after macos smoke"),

@@ -312,12 +312,20 @@ async test "end-to-end CLI feature flag authorization, evaluation, kill switch, 
     @expect.expect(unauth.exit != @command.ExitCode::success()).to_equal(true)
     @expect.expect(stderr_of(unauth).contains("attestation")).to_equal(true)
 
-    // 2. Record SSH-signed `flag:desktop.auto-update` attestation for current binary version.
+    // 2. Record SSH-signed rule-bound `flag:desktop.auto-update:<rule_digest>` attestation for current binary version.
+    let fk = @app.WireFlagKey("desktop.auto-update")
+    let enable_rule : @app.WireFlagRule = Scoped(
+      channels=[Stable],
+      platforms=Some([DarwinArm64]),
+      min_version=None,
+      require_verified_release=true,
+    )
+    let enable_scope = "flag:desktop.auto-update:\{@app.wire_flag_rule_digest(fk, enable_rule).to_string()}"
     let flag_att = run_cli([
       "attest", "record", "--project", project_id, "--id", "att-flag-e2e-1", "--actor",
       "github:damian", "--role", "repo-admin", "--target", "commit", "--commit",
-      head_sha, "--version", current_ver, "--scope", "flag:desktop.auto-update",
-      "--disposition", "approved", "--policy", "pre-1.0", "--rationale", "Enable desktop.auto-update for verified release",
+      head_sha, "--version", current_ver, "--scope", enable_scope, "--disposition",
+      "approved", "--policy", "pre-1.0", "--rationale", "Enable desktop.auto-update for verified release",
       "--sign-key", key_path, "--format", "jsonl",
     ])
     @expect.expect(flag_att.exit, label=stderr_of(flag_att)).to_equal(
@@ -380,10 +388,33 @@ async test "end-to-end CLI feature flag authorization, evaluation, kill switch, 
       @command.ExitCode::success(),
     )
 
-    // 5. Immediate kill switch disables flag without rebuilding binaries!
-    let dis = run_cli([
+    // 5. Reusing the enable attestation for a kill-switch (different rule) MUST be refused!
+    let dis_reused = run_cli([
       "flag", "disable", "desktop.auto-update", "--project", project_id, "--reason",
       "MSI path regression", "--attestation", "att-flag-e2e-1", "--format", "jsonl",
+    ])
+    @expect.expect(dis_reused.exit != @command.ExitCode::success()).to_equal(
+      true,
+    )
+    // Recording a rule-bound kill-switch attestation allows immediate kill switch without rebuilding!
+    let kill_rule : @app.WireFlagRule = Disabled(
+      reason=@app.WireAttestationText("MSI path regression"),
+    )
+    let kill_scope = "flag:desktop.auto-update:\{@app.wire_flag_rule_digest(fk, kill_rule).to_string()}"
+    let kill_att = run_cli([
+      "attest", "record", "--project", project_id, "--id", "att-flag-e2e-kill-1",
+      "--actor", "github:damian", "--role", "repo-admin", "--target", "commit", "--commit",
+      head_sha, "--version", current_ver, "--scope", kill_scope, "--disposition",
+      "approved", "--policy", "pre-1.0", "--rationale", "Kill switch desktop.auto-update",
+      "--sign-key", key_path, "--format", "jsonl",
+    ])
+    @expect.expect(kill_att.exit, label=stderr_of(kill_att)).to_equal(
+      @command.ExitCode::success(),
+    )
+    let dis = run_cli([
+      "flag", "disable", "desktop.auto-update", "--project", project_id, "--reason",
+      "MSI path regression", "--attestation", "att-flag-e2e-kill-1", "--format",
+      "jsonl",
     ])
     @expect.expect(dis.exit, label=stderr_of(dis)).to_equal(
       @command.ExitCode::success(),

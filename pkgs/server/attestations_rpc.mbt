@@ -480,8 +480,14 @@ fn build_attestation_body_from_record_req(
         },
       )
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
-    FeatureFlag(flag_key~) =>
-      FeatureFlag(flag_key=@state_store.FlagKey(flag_key.to_string()))
+    FeatureFlag(flag_key~, rule_digest~) =>
+      FeatureFlag(
+        flag_key=@state_store.FlagKey(flag_key.to_string()),
+        rule_digest=match rule_digest {
+          Some(d) => Some(@state_store.Sha256Digest(d.to_string()))
+          None => None
+        },
+      )
     Custom(namespace_name~, name~) =>
       Custom(
         namespace_name=@state_store.ScopeNamespace(namespace_name.to_string()),

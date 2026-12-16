@@ -350,10 +350,24 @@ fn parse_gov_scope(raw : String) -> Result[@app.WireAttestationScope, String] {
       Err("Channel scope must be channel:<to> or channel:<from>:<to>.")
     }
   } else if s.has_prefix("flag:") {
-    let key = @app.WireFlagKey(s[5:].to_owned()) catch {
-      err => return Err(err.message())
+    let rest = s[5:].to_owned()
+    match rest.find(":") {
+      Some(idx) => {
+        let key = @app.WireFlagKey(rest[:idx].to_owned()) catch {
+          err => return Err(err.message())
+        }
+        let digest = @app.WireSha256Digest(rest[idx + 1:].to_owned()) catch {
+          err => return Err(err.message())
+        }
+        Ok(FeatureFlag(flag_key=key, rule_digest=Some(digest)))
+      }
+      None => {
+        let key = @app.WireFlagKey(rest) catch {
+          err => return Err(err.message())
+        }
+        Ok(FeatureFlag(flag_key=key, rule_digest=None))
+      }
     }
-    Ok(FeatureFlag(flag_key=key))
   } else {
     Err(
       "Scope must start with smoke:, gate:, channel:, or flag: (for example smoke:macos or channel:preview:stable).",

@@ -216,12 +216,21 @@ test "failed smoke CiRunJobRef verifies against non-success conclusion and demot
   )
   // Fold Passed followed by verified Failed -> final outcome is Failed and disables flag.
   let flag_key = FlagKey("desktop.fast-sync")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Preview, Stable],
+    platforms=Some([DarwinArm64, DarwinX64, WindowsX64, WindowsArm64]),
+    min_version=None,
+    require_verified_release=true,
+  )
   let flag_att_body = AttestationBody(
     id=AttestationId("att-flag-1"),
     actor=ActorIdentity("github:damian"),
     authority_role=RepoAdmin,
     target=Commit(commit_sha=GitCommitId(sha), version=None),
-    scope=FeatureFlag(flag_key~),
+    scope=FeatureFlag(
+      flag_key~,
+      rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+    ),
     disposition=Approved,
     policy_context=Pre1_0,
     rationale=AttestationRationale("enable rollout"),
@@ -348,12 +357,21 @@ test "require_verified_release demands exact architecture verification without s
     job_name="Verify Windows (windows-x64)",
   )
   let flag_key = FlagKey("desktop.arch-flag")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Preview, Stable],
+    platforms=Some([DarwinArm64, DarwinX64, WindowsX64, WindowsArm64]),
+    min_version=None,
+    require_verified_release=true,
+  )
   let flag_att_body = AttestationBody(
     id=AttestationId("att-flag-arch"),
     actor=ActorIdentity("github:damian"),
     authority_role=RepoAdmin,
     target=Commit(commit_sha=GitCommitId(sha), version=None),
-    scope=FeatureFlag(flag_key~),
+    scope=FeatureFlag(
+      flag_key~,
+      rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+    ),
     disposition=Approved,
     policy_context=Pre1_0,
     rationale=AttestationRationale("enable rollout"),

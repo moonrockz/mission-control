@@ -136,6 +136,8 @@ pub fn remote_preserves_local_events(ReadOnlyArray[@mission-control-factory.Iden
 
 pub fn resolve_current_inputs(@mission-control-factory.ChangeState, @mission-control-factory.RequiredCheckSet, @mission-control-factory.InputDigest, @mission-control-factory.CurrentInputs) -> @mission-control-factory.CurrentInputs
 
+pub async fn resolve_journal_lock_path(String, JournalBranchName, Map[String, String]) -> String
+
 pub async fn resolve_ledger_worktree_paths(String, @mission-control-factory.BranchName, Map[String, String]) -> LedgerWorktree
 
 pub fn resolve_store_path(String, String, EnvHost) -> String

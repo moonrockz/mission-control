@@ -24,7 +24,9 @@ async fn factory_journal_append_stream_events(
   _branch_name : JournalBranchName,
   _stream_events : Map[String, Array[(@eventing.EventId, Bytes)]],
   _batch_id_prefix : String,
+  expected_change_versions~ : Map[String, Int64] = Map([]),
 ) -> (Int32, Int32) raise FactoryJournalError {
+  ignore(expected_change_versions)
   raise AdapterUnavailable(detail=wasm_journal_unavailable_detail)
 }
 

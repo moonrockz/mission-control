@@ -448,6 +448,8 @@ pub fn validate_tool_input(ParamSchema, @json.Json, max_depth? : Int32, omit_bou
 
 pub let validate_workflows : @proton_contract.Command[WorkspaceRef, WorkflowValidationReply]
 
+pub fn wire_flag_rule_digest(WireFlagKey, WireFlagRule) -> WireSha256Digest
+
 pub fn wire_name(String) -> String
 
 pub let withdraw_ledger_discovery : @proton_contract.Command[DispositionLedgerDiscoveryRequest, LedgerDiscoveryReply]
@@ -9132,7 +9134,7 @@ pub(all) enum WireAttestationScope {
   SmokePlatform(platform~ : WireSmokePlatform)
   Gate(gate~ : WireGateKind)
   ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
-  FeatureFlag(flag_key~ : WireFlagKey)
+  FeatureFlag(flag_key~ : WireFlagKey, rule_digest~ : WireSha256Digest?)
   Custom(namespace_name~ : WireScopeNamespace, name~ : WireScopeName)
   UnrecognizedScope(raw_tag~ : String)
 }

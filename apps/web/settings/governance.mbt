@@ -94,7 +94,11 @@ fn attestation_scope_label(scope : @app.WireAttestationScope) -> String {
     SmokePlatform(platform~) => "smoke:\{smoke_platform_label(platform)}"
     Gate(gate~) => "gate:\{gate_kind_label(gate)}"
     ChannelPromotion(from~, to~) => "channel:\{from.name()}:\{to.name()}"
-    FeatureFlag(flag_key~) => "flag:\{flag_key.to_string()}"
+    FeatureFlag(flag_key~, rule_digest~) =>
+      match rule_digest {
+        Some(d) => "flag:\{flag_key.to_string()}:\{d.to_string()}"
+        None => "flag:\{flag_key.to_string()}"
+      }
     Custom(namespace_name~, name~) =>
       "custom:\{namespace_name.to_string()}:\{name.to_string()}"
     UnrecognizedScope(raw_tag~) => "unrecognized:\{raw_tag}"

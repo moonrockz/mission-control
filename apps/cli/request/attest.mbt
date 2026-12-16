@@ -155,10 +155,24 @@ fn parse_scope_opt(
     )
   }
   if raw.has_prefix("flag:") {
-    let key = @app.WireFlagKey(raw[5:].to_owned()) catch {
-      err => raise InvalidValue(flag, raw, err.message())
+    let rest = raw[5:].to_owned()
+    match rest.find(":") {
+      Some(idx) => {
+        let key = @app.WireFlagKey(rest[:idx].to_owned()) catch {
+          err => raise InvalidValue(flag, raw, err.message())
+        }
+        let digest = @app.WireSha256Digest(rest[idx + 1:].to_owned()) catch {
+          err => raise InvalidValue(flag, raw, err.message())
+        }
+        return FeatureFlag(flag_key=key, rule_digest=Some(digest))
+      }
+      None => {
+        let key = @app.WireFlagKey(rest) catch {
+          err => raise InvalidValue(flag, raw, err.message())
+        }
+        return FeatureFlag(flag_key=key, rule_digest=None)
+      }
     }
-    return FeatureFlag(flag_key=key)
   }
   if raw.has_prefix("custom:") {
     let rest = raw[7:].to_owned()

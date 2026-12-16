@@ -283,9 +283,11 @@ async fn App::record_flag_rule_update(
   let statuses = @state_store.evaluate_attestation_log(atts, now_ms~, verify_proof=att => {
     proofs.get(att.id()).unwrap_or(missing_proof_rejection())
   })
-  if !@state_store.verify_flag_attestation(atts, statuses, dom_att_id, dom_key) {
+  if !@state_store.verify_flag_attestation(
+      atts, statuses, dom_att_id, dom_key, dom_rule,
+    ) {
     raise Refusal(
-      "UnauthorizedFlagChange: attestation '\{dom_att_id.as_str()}' is missing, unverified, revoked, expired, or not authorized for flag:\{dom_key.as_str()}",
+      "UnauthorizedFlagChange: attestation '\{dom_att_id.as_str()}' is missing, unverified, revoked, expired, or not bound to the exact rule digest for flag:\{dom_key.as_str()}",
     )
   }
   let ev : @state_store.FlagLedgerEvent = FlagRuleUpdated(

@@ -50,6 +50,8 @@ pub let eventing_git_max_files : Int32
 
 pub let eventing_git_max_total_bytes : Int32
 
+pub fn flag_rule_digest(FlagKey, FlagRule) -> Sha256Digest
+
 pub fn fold_flag_ledger(ReadOnlyArray[FlagLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> FlagLedgerProjection
 
 pub fn fold_release_ledger(ReadOnlyArray[ReleaseLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> ReleaseLedgerProjection
@@ -78,7 +80,7 @@ pub fn verify_attestation_authenticity(Attestation, (Attestation) -> Attestation
 
 pub fn verify_ci_run_job_response(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> AttestationRejectionReason?
 
-pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey) -> Bool
+pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey, FlagRule) -> Bool
 
 pub fn wire_flag_ledger_event(FlagLedgerEvent) -> @app.WireFlagLedgerEvent
 
@@ -300,7 +302,7 @@ pub(all) enum AttestationScope {
   SmokePlatform(platform~ : SmokePlatform)
   Gate(gate~ : GateKind)
   ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
-  FeatureFlag(flag_key~ : FlagKey)
+  FeatureFlag(flag_key~ : FlagKey, rule_digest~ : Sha256Digest?)
   Custom(namespace_name~ : ScopeNamespace, name~ : ScopeName)
   UnrecognizedScope(raw_tag~ : String)
 }

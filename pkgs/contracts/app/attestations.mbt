@@ -777,7 +777,7 @@ pub(all) enum WireAttestationScope {
   SmokePlatform(platform~ : WireSmokePlatform)
   Gate(gate~ : WireGateKind)
   ChannelPromotion(from~ : @contracts.Channel, to~ : @contracts.Channel)
-  FeatureFlag(flag_key~ : WireFlagKey)
+  FeatureFlag(flag_key~ : WireFlagKey, rule_digest~ : WireSha256Digest?)
   Custom(namespace_name~ : WireScopeNamespace, name~ : WireScopeName)
   UnrecognizedScope(raw_tag~ : String)
 }
@@ -798,10 +798,13 @@ pub impl ToJson for WireAttestationScope with fn to_json(self) {
           "to": to.to_json(),
         }),
       })
-    FeatureFlag(flag_key~) =>
-      Json::object({
-        "FeatureFlag": Json::object({ "flag_key": flag_key.to_json() }),
-      })
+    FeatureFlag(flag_key~, rule_digest~) => {
+      let inner : Map[String, Json] = Map([("flag_key", flag_key.to_json())])
+      if rule_digest is Some(d) {
+        inner["rule_digest"] = d.to_json()
+      }
+      Json::object({ "FeatureFlag": Json::object(inner) })
+    }
     Custom(namespace_name~, name~) =>
       Json::object({
         "Custom": Json::object({
@@ -838,7 +841,10 @@ pub impl @json.FromJson for WireAttestationScope with fn from_json(json, path) {
               to=required_field(v, sub, "to"),
             )
           "FeatureFlag" =>
-            FeatureFlag(flag_key=required_field(v, sub, "flag_key"))
+            FeatureFlag(
+              flag_key=required_field(v, sub, "flag_key"),
+              rule_digest=optional_field(v, sub, "rule_digest"),
+            )
           "Custom" =>
             Custom(
               namespace_name=required_field(v, sub, "namespace"),

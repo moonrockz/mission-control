@@ -130,6 +130,62 @@ pub impl @json.FromJson for WireFlagRule with fn from_json(json, path) {
 }
 
 ///|
+fn write_canonical_flag_json(buf : StringBuilder, value : Json) -> Unit {
+  match value {
+    Null => buf.write_string("null")
+    True => buf.write_string("true")
+    False => buf.write_string("false")
+    Number(_) | String(_) => buf.write_string(value.stringify())
+    Array(items) => {
+      buf.write_char('[')
+      for i, item in items {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        write_canonical_flag_json(buf, item)
+      }
+      buf.write_char(']')
+    }
+    Object(map) => {
+      let keys = map.keys().collect()
+      keys.sort()
+      buf.write_char('{')
+      for i, k in keys {
+        if i > 0 {
+          buf.write_char(',')
+        }
+        buf.write_string(Json::string(k).stringify())
+        buf.write_char(':')
+        match map.get(k) {
+          Some(v) => write_canonical_flag_json(buf, v)
+          None => buf.write_string("null")
+        }
+      }
+      buf.write_char('}')
+    }
+  }
+}
+
+///|
+/// Computes the deterministic SHA-256 commitment binding a `FeatureFlag`
+/// attestation to the exact `(key, rule)` payload (`mc-flag-rule-v1`).
+pub fn wire_flag_rule_digest(
+  key : WireFlagKey,
+  rule : WireFlagRule,
+) -> WireSha256Digest {
+  let payload = Json::object({ "key": key.to_json(), "rule": rule.to_json() })
+  let buf = StringBuilder()
+  buf.write_string("mc-flag-rule-v1\n")
+  write_canonical_flag_json(buf, payload)
+  let hex = @crypto.bytes_to_hex_string(
+    @crypto.sha256(@utf8.encode(buf.to_string())),
+  )
+  WireSha256Digest("sha256:" + hex) catch {
+    _ => abort("sha256 hex digest is always valid")
+  }
+}
+
+///|
 /// Append-only event stored in `flags/ledger` on `__mission-control__`.
 #derive(Eq, Debug)
 pub(all) enum WireFlagLedgerEvent {

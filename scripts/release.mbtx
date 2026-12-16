@@ -1148,8 +1148,9 @@ fn verify_attestation_record_json(
 ///|
 /// Verify a GitHub Actions `CiRunJobRef` against the workflow run JSON and jobs JSON
 /// (closes P1-2): requires exact `head_sha`, trusted workflow path, matching `job_id`
-/// and platform name, `status == "completed"`, and `conclusion == "success"`
-/// (explicitly rejecting `skipped`, `cancelled`, `neutral`, or wrong-platform jobs).
+/// and platform name, `status == "completed"`, and either `conclusion == "success"`
+/// (when `expect_success=true`) or non-empty non-success conclusion (when
+/// `expect_success=false`, verifying recorded post-release failure evidence).
 fn verify_ci_run_job_json(
   run_text : String,
   jobs_text : String,
@@ -1157,6 +1158,7 @@ fn verify_ci_run_job_json(
   expected_workflows~ : Array[String],
   expected_job_id~ : Int64,
   expected_platform~ : String,
+  expect_success~ : Bool = true,
 ) -> Unit raise AttestationCheckError {
   let run_json = @json.parse(run_text) catch {
     _ => raise CiRunJobRejected("run JSON is invalid")
@@ -1217,9 +1219,15 @@ fn verify_ci_run_job_json(
         "job `\{name}` (\{jid}) does not match expected platform `\{expected_platform}`",
       )
     }
-    if status != "completed" || conclusion != "success" {
+    if expect_success {
+      if status != "completed" || conclusion != "success" {
+        raise CiRunJobRejected(
+          "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed/success",
+        )
+      }
+    } else if status != "completed" || conclusion == "" || conclusion == "success" {
       raise CiRunJobRejected(
-        "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed/success",
+        "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed non-success",
       )
     }
     return
@@ -1227,6 +1235,305 @@ fn verify_ci_run_job_json(
   raise CiRunJobRejected(
     "job id \{expected_job_id} not found in workflow run jobs",
   )
+}
+
+///|
+#derive(Eq, Debug)
+enum PlatformSmokeEvidenceKind {
+  CiVerified(
+    workflow_run_id~ : Int64,
+    job_id~ : Int64,
+    expected_platform~ : String,
+  )
+  CiFailed(
+    workflow_run_id~ : Int64,
+    job_id~ : Int64,
+    expected_platform~ : String,
+  )
+  SshVerified(actor~ : String, digest~ : String, armored_sig~ : String)
+  SshPre1Waived(actor~ : String, digest~ : String, armored_sig~ : String)
+}
+
+///|
+#derive(Eq, Debug)
+struct PlatformSmokeCandidate {
+  id : String
+  platform : String
+  issued_at_ms : Int64
+  kind : PlatformSmokeEvidenceKind
+}
+
+///|
+#derive(Eq, Debug)
+enum VerifiedPlatformSignal {
+  Passed(issued_at_ms~ : Int64)
+  Failed(issued_at_ms~ : Int64)
+  Waived
+}
+
+///|
+/// Extracts platform smoke evidence candidates (`CiRunJobRef` Verified/Failed
+/// and SSH-signed Verified/Pre1_0 Waived) matching either the workflow-produced
+/// `Commit(commit_sha, version)` target or a `Release(version, commit_sha, artifact_digest)`
+/// target, enforcing revocation, expiry, and RFC 8785 JCS canonical digest integrity.
+fn extract_platform_smoke_candidates(
+  records : Array[String],
+  revoked_ids~ : Array[String],
+  version~ : Version,
+  commit_sha~ : String,
+  artifact_digest~ : String,
+  now_ms~ : Int64,
+) -> Array[PlatformSmokeCandidate] {
+  let out : Array[PlatformSmokeCandidate] = []
+  let ver_str = "\{version}"
+  for text in records {
+    let parsed = @json.parse(text) catch { _ => continue }
+    guard parsed is Object(root) else { continue }
+    guard root.get("id") is Some(String(id)) && id != "" else { continue }
+    if revoked_ids.contains(id) {
+      continue
+    }
+    guard root.get("actor") is Some(String(raw_actor)) && raw_actor != "" else {
+      continue
+    }
+    let actor = raw_actor.to_lower()
+    guard root.get("canonical_digest") is Some(String(claimed_digest)) &&
+      claimed_digest.has_prefix("sha256:") else {
+      continue
+    }
+    let recomputed = recompute_attestation_digest(root) catch { _ => continue }
+    if claimed_digest != recomputed {
+      continue
+    }
+    match root.get("expires_at_ms") {
+      Some(Null) | None => ()
+      Some(_) =>
+        match json_int64_field(root, "expires_at_ms") {
+          Some(exp) if now_ms < exp => ()
+          _ => continue
+        }
+    }
+    let target_matches = match root.get("target") {
+      Some({ "Commit": Object(c), .. }) => {
+        let got_sha = match c.get("commit_sha") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let got_ver = match c.get("version") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        got_sha == commit_sha && got_ver == ver_str
+      }
+      Some({ "Release": Object(r), .. }) => {
+        let got_ver = match r.get("version") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let got_sha = match r.get("commit_sha") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let got_dig = match r.get("artifact_digest") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        got_ver == ver_str && got_sha == commit_sha && got_dig == artifact_digest
+      }
+      _ => false
+    }
+    if !target_matches {
+      continue
+    }
+    let platform = match root.get("scope") {
+      Some({ "SmokePlatform": { "platform": String("Macos"), .. }, .. }) =>
+        "macos"
+      Some({ "SmokePlatform": { "platform": String("Windows"), .. }, .. }) =>
+        "windows"
+      Some({ "SmokePlatform": { "platform": String("DarwinX64"), .. }, .. }) =>
+        "darwin-x64"
+      Some({ "SmokePlatform": { "platform": String("WindowsArm64"), .. }, .. }) =>
+        "windows-arm64"
+      _ => continue
+    }
+    let issued_at_ms = json_int64_field(root, "issued_at_ms").unwrap_or(0L)
+    let disp = match root.get("disposition") {
+      Some(String(s)) => s
+      _ => continue
+    }
+    let role = match root.get("authority_role") {
+      Some(String(s)) => s
+      _ => continue
+    }
+    let policy = match root.get("policy_context") {
+      Some(String(s)) => s
+      _ => ""
+    }
+    match root.get("signature") {
+      Some({ "CiRunJobRef": Object(c), .. }) if role == "CiVerifier" => {
+        guard json_int64_field(c, "workflow_run_id") is Some(run_id) &&
+          run_id > 0L else {
+          continue
+        }
+        guard json_int64_field(c, "job_id") is Some(job_id) && job_id > 0L else {
+          continue
+        }
+        guard c.get("expected_platform") is Some(String(expected_platform)) &&
+          expected_platform != "" else {
+          continue
+        }
+        if disp == "Verified" {
+          out.push({
+            id,
+            platform,
+            issued_at_ms,
+            kind: CiVerified(
+              workflow_run_id=run_id,
+              job_id~,
+              expected_platform~,
+            ),
+          })
+        } else if disp == "Failed" {
+          out.push({
+            id,
+            platform,
+            issued_at_ms,
+            kind: CiFailed(
+              workflow_run_id=run_id,
+              job_id~,
+              expected_platform~,
+            ),
+          })
+        }
+      }
+      Some({ "SshSig": Object(s), .. }) if role == "RepoAdmin" ||
+        role == "ReleaseManager" => {
+        guard s.get("armored_sig") is Some(String(armored_sig)) &&
+          armored_sig != "" else {
+          continue
+        }
+        if disp == "Verified" {
+          out.push({
+            id,
+            platform,
+            issued_at_ms,
+            kind: SshVerified(actor~, digest=claimed_digest, armored_sig~),
+          })
+        } else if disp == "Waived" && version.major == 0 && policy == "Pre1_0" {
+          out.push({
+            id,
+            platform,
+            issued_at_ms,
+            kind: SshPre1Waived(actor~, digest=claimed_digest, armored_sig~),
+          })
+        }
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+/// Enforces that every required platform (`macos`, `windows`) has a current
+/// verified `Passed` outcome or an explicitly permitted signed Pre-1.0 waiver,
+/// and that no secondary platform (`darwin-x64`, `windows-arm64`) currently
+/// stands in a verified `Failed` state without a permitted waiver.
+fn evaluate_promotion_platform_outcomes(
+  signals : Array[(String, VerifiedPlatformSignal)],
+  required_platforms~ : Array[String] = ["macos", "windows"],
+) -> Unit raise AttestationCheckError {
+  let latest : Map[String, (Int64, Bool)] = Map([])
+  let waived : Map[String, Bool] = Map([])
+  for item in signals {
+    let (platform, sig) = item
+    match sig {
+      Waived => waived[platform] = true
+      Passed(issued_at_ms~) =>
+        match latest.get(platform) {
+          Some((prev_ts, _)) if issued_at_ms < prev_ts => ()
+          _ => latest[platform] = (issued_at_ms, true)
+        }
+      Failed(issued_at_ms~) =>
+        match latest.get(platform) {
+          Some((prev_ts, _)) if issued_at_ms < prev_ts => ()
+          _ => latest[platform] = (issued_at_ms, false)
+        }
+    }
+  }
+  for plat in required_platforms {
+    let is_passed = match latest.get(plat) {
+      Some((_, true)) => true
+      _ => false
+    }
+    if is_passed || waived.get(plat).unwrap_or(false) {
+      continue
+    }
+    match latest.get(plat) {
+      Some((_, false)) =>
+        raise AttestationPolicyDenied(
+          "promotion to stable blocked: required platform `\{plat}` failed verification and has no permitted signed waiver",
+        )
+      _ =>
+        raise AttestationPolicyDenied(
+          "promotion to stable blocked: required platform `\{plat}` has no verified passing smoke attestation or permitted signed waiver",
+        )
+    }
+  }
+  let secondary_platforms = ["darwin-x64", "windows-arm64"]
+  for plat in secondary_platforms {
+    if latest.get(plat) is Some((_, false)) && !waived.get(plat).unwrap_or(false) {
+      raise AttestationPolicyDenied(
+        "promotion to stable blocked: platform `\{plat}` failed verification and has no permitted signed waiver",
+      )
+    }
+  }
+}
+
+///|
+/// Pure end-to-end promotion platform evidence verifier used by both
+/// `run_verify_promotion_detail` and unit regression tests.
+fn verify_promotion_platform_records(
+  records : Array[String],
+  revoked_ids~ : Array[String],
+  version~ : Version,
+  commit_sha~ : String,
+  artifact_digest~ : String,
+  now_ms~ : Int64,
+  required_platforms~ : Array[String] = ["macos", "windows"],
+  verify_ci_job~ : (Int64, Int64, String, Bool) -> Bool,
+  verify_ssh_admin~ : (String, String, String) -> Bool,
+) -> Unit raise AttestationCheckError {
+  let candidates = extract_platform_smoke_candidates(
+    records,
+    revoked_ids~,
+    version~,
+    commit_sha~,
+    artifact_digest~,
+    now_ms~,
+  )
+  let signals : Array[(String, VerifiedPlatformSignal)] = []
+  for cand in candidates {
+    match cand.kind {
+      CiVerified(workflow_run_id~, job_id~, expected_platform~) =>
+        if verify_ci_job(workflow_run_id, job_id, expected_platform, true) {
+          signals.push((cand.platform, Passed(issued_at_ms=cand.issued_at_ms)))
+        }
+      CiFailed(workflow_run_id~, job_id~, expected_platform~) =>
+        if verify_ci_job(workflow_run_id, job_id, expected_platform, false) {
+          signals.push((cand.platform, Failed(issued_at_ms=cand.issued_at_ms)))
+        }
+      SshVerified(actor~, digest~, armored_sig~) =>
+        if verify_ssh_admin(actor, digest, armored_sig) {
+          signals.push((cand.platform, Passed(issued_at_ms=cand.issued_at_ms)))
+        }
+      SshPre1Waived(actor~, digest~, armored_sig~) =>
+        if verify_ssh_admin(actor, digest, armored_sig) {
+          signals.push((cand.platform, Waived))
+        }
+    }
+  }
+  evaluate_promotion_platform_outcomes(signals, required_platforms~)
 }
 
 ///|
@@ -2954,7 +3261,7 @@ async fn load_attestation_and_revocations(
             }
           }
         }
-      } else if obj.get("signature") is Some({ "CiRunJobRef": Object(_), .. }) {
+      } else {
         ci_smoke_records.push(text)
       }
     }
@@ -3317,62 +3624,109 @@ async fn run_verify_promotion_detail(
         "channel:stable promotion requires an SSH-signed owner attestation",
       )
   }
-  // Verify any CiRunJobRef smoke attestations recorded for this release against
-  // the GitHub Actions run + per-job API (`conclusion == "success"`, closes P1-2/P1-4).
-  for ci_rec in ci_smoke_records {
-    for plat in ["macos", "windows"] {
-      match
-        (Ok(
-          verify_attestation_record_json(
-            ci_rec,
-            revoked_ids~,
-            expected_target=ReleaseTarget(
-              version~,
-              commit_sha~,
-              artifact_digest~,
-            ),
-            expected_scope="smoke:\{plat}",
-            now_ms~,
-            require_pre1_for_waiver=false,
-          ),
-        ) catch {
-          _ => Err(())
-        }) {
-        Ok(
-          (_, _, CiJobPayload(workflow_run_id~, job_id~, expected_platform~, ..)
-          ),
-        ) => {
-          let (rc, rout) = stdout_of("gh", [
-            "api",
-            "repos/\{repo}/actions/runs/\{workflow_run_id}",
-          ])
-          let (jc, jout) = stdout_of("gh", [
-            "api",
-            "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs?per_page=100",
-          ])
-          if rc != 0 || jc != 0 {
-            fail_with(
-              "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
-            )
-          }
+  // Verify current platform smoke verification (or explicitly permitted signed
+  // Pre-1.0 waiver) for every required platform (`macos`, `windows`), accepting
+  // both `Commit(commit_sha, version)` records produced by `post-release-verify.yml`
+  // and `Release(version, commit_sha, artifact_digest)` records.
+  let smoke_candidates = extract_platform_smoke_candidates(
+    ci_smoke_records,
+    revoked_ids~,
+    version~,
+    commit_sha~,
+    artifact_digest~,
+    now_ms~,
+  )
+  let verified_signals : Array[(String, VerifiedPlatformSignal)] = []
+  let allowed_workflows = [
+    ".github/workflows/post-release-verify.yml", ".github/workflows/release.yml",
+  ]
+  for cand in smoke_candidates {
+    match cand.kind {
+      CiVerified(workflow_run_id~, job_id~, expected_platform~) => {
+        let (rc, rout) = stdout_of("gh", [
+          "api",
+          "repos/\{repo}/actions/runs/\{workflow_run_id}",
+        ])
+        let (jc, jout) = stdout_of("gh", [
+          "api",
+          "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs?per_page=100",
+        ])
+        if rc != 0 || jc != 0 {
+          fail_with(
+            "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
+          )
+        }
+        let ok = (Ok(
           verify_ci_run_job_json(
             rout,
             jout,
             expected_commit_sha=commit_sha,
-            expected_workflows=[
-              ".github/workflows/post-release-verify.yml", ".github/workflows/release.yml",
-            ],
+            expected_workflows=allowed_workflows,
             expected_job_id=job_id,
             expected_platform~,
-          ) catch {
-            e => {
-              fail_with(e.message())
-              return ("", Preview)
-            }
-          }
+            expect_success=true,
+          ),
+        ) catch {
+          _ => Err(())
+        })
+          is Ok(_)
+        if ok {
+          verified_signals.push(
+            (cand.platform, Passed(issued_at_ms=cand.issued_at_ms)),
+          )
         }
-        _ => ()
       }
+      CiFailed(workflow_run_id~, job_id~, expected_platform~) => {
+        let (rc, rout) = stdout_of("gh", [
+          "api",
+          "repos/\{repo}/actions/runs/\{workflow_run_id}",
+        ])
+        let (jc, jout) = stdout_of("gh", [
+          "api",
+          "repos/\{repo}/actions/runs/\{workflow_run_id}/jobs?per_page=100",
+        ])
+        if rc != 0 || jc != 0 {
+          fail_with(
+            "cannot fetch GitHub Actions run/jobs for CiRunJobRef run=\{workflow_run_id} job=\{job_id}",
+          )
+        }
+        let ok = (Ok(
+          verify_ci_run_job_json(
+            rout,
+            jout,
+            expected_commit_sha=commit_sha,
+            expected_workflows=allowed_workflows,
+            expected_job_id=job_id,
+            expected_platform~,
+            expect_success=false,
+          ),
+        ) catch {
+          _ => Err(())
+        })
+        if ok is Ok(_) {
+          verified_signals.push(
+            (cand.platform, Failed(issued_at_ms=cand.issued_at_ms)),
+          )
+        }
+      }
+      SshVerified(actor=smoke_actor, digest=smoke_digest, armored_sig~) =>
+        if verify_ssh_signature_only(smoke_actor, smoke_digest, armored_sig) &&
+          check_github_admin_only(repo, smoke_actor) {
+          verified_signals.push(
+            (cand.platform, Passed(issued_at_ms=cand.issued_at_ms)),
+          )
+        }
+      SshPre1Waived(actor=smoke_actor, digest=smoke_digest, armored_sig~) =>
+        if verify_ssh_signature_only(smoke_actor, smoke_digest, armored_sig) &&
+          check_github_admin_only(repo, smoke_actor) {
+          verified_signals.push((cand.platform, Waived))
+        }
+    }
+  }
+  evaluate_promotion_platform_outcomes(verified_signals) catch {
+    e => {
+      fail_with(e.message())
+      return ("", Preview)
     }
   }
   println(
@@ -7559,5 +7913,294 @@ test "ChannelReleasePublished and ReleasePromoted builders emit canonical releas
     s.expect(changed1_dup).to_equal(false)
     s.expect(changed2).to_equal(true)
     s.expect(changed2_dup).to_equal(false)
+  })
+}
+
+///|
+test "verify_promotion_platform_records accepts Commit-targeted post-release records and rejects missing, failed, demoted, or unpermitted waivers" {
+  let v0 : Version = { major: 0, minor: 19, patch: 0, }
+  let v1 : Version = { major: 1, minor: 0, patch: 0, }
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "b".repeat(64)
+  let run_json = "{\"head_sha\":\"" +
+    sha +
+    "\",\"path\":\".github/workflows/post-release-verify.yml\"}"
+  let jobs_pass =
+    #|{"jobs":[
+    #|  {"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"},
+    #|  {"id":102,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success"}
+    #|]}
+  let jobs_win_fail =
+    #|{"jobs":[
+    #|  {"id":201,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"},
+    #|  {"id":202,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"failure"}
+    #|]}
+  let jobs_mac_fail =
+    #|{"jobs":[
+    #|  {"id":301,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure"},
+    #|  {"id":302,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success"}
+    #|]}
+  let (att_pass, _, _, _) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version=v0,
+    commit_sha=sha,
+    run_id="5001",
+    jobs_json=jobs_pass,
+    now_ms=1780272000000L,
+  )
+  let (att_win_fail, _, _, _) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version=v0,
+    commit_sha=sha,
+    run_id="5002",
+    jobs_json=jobs_win_fail,
+    now_ms=1780272100000L,
+  )
+  let (att_mac_fail, _, _, _) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version=v0,
+    commit_sha=sha,
+    run_id="5003",
+    jobs_json=jobs_mac_fail,
+    now_ms=1780272200000L,
+  )
+  let (att_pass_later, _, _, _) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version=v0,
+    commit_sha=sha,
+    run_id="5004",
+    jobs_json=jobs_pass,
+    now_ms=1780272300000L,
+  )
+  let (att_pass_v1, _, _, _) = build_post_release_records(
+    repo="moonrockz/mission-control",
+    version=v1,
+    commit_sha=sha,
+    run_id="5005",
+    jobs_json=jobs_pass,
+    now_ms=1780272400000L,
+  )
+  let check_job = (
+    run_id : Int64,
+    job_id : Int64,
+    plat : String,
+    expect_success : Bool,
+  ) => {
+    let jobs_text = match run_id {
+      5001L | 5004L | 5005L => jobs_pass
+      5002L => jobs_win_fail
+      5003L => jobs_mac_fail
+      _ => "{\"jobs\":[]}"
+    }
+    (Ok(
+      verify_ci_run_job_json(
+        run_json,
+        jobs_text,
+        expected_commit_sha=sha,
+        expected_workflows=[".github/workflows/post-release-verify.yml"],
+        expected_job_id=job_id,
+        expected_platform=plat,
+        expect_success~,
+      ),
+    ) catch {
+      _ => Err(())
+    })
+      is Ok(_)
+  }
+  let make_waiver = (ver : Version, plat_wire : String, policy : String) => {
+    let body : Map[String, Json] = Map([
+      ("schema_version", Json::number(1.0)),
+      ("id", Json::string("att-waive-\{plat_wire}-\{ver}")),
+      ("actor", Json::string("github:damian")),
+      ("authority_role", Json::string("RepoAdmin")),
+      (
+        "target",
+        Json::object({
+          "Commit": Json::object({
+            "commit_sha": Json::string(sha),
+            "version": Json::string("\{ver}"),
+          }),
+        }),
+      ),
+      (
+        "scope",
+        Json::object({
+          "SmokePlatform": Json::object({
+            "platform": Json::string(plat_wire),
+          }),
+        }),
+      ),
+      ("disposition", Json::string("Waived")),
+      ("policy_context", Json::string(policy)),
+      ("rationale", Json::string("Runner outage pre-1.0 waiver")),
+      ("evidence_refs", Json::array([])),
+      ("issued_at_ms", Json::string("1780272250000")),
+    ])
+    let d = recompute_attestation_digest(body)
+    body["canonical_digest"] = Json::string(d)
+    body["signature"] = Json::object({
+      "SshSig": Json::object({
+        "armored_sig": Json::string("-----BEGIN SSH SIGNATURE-----\nOK\n-----END SSH SIGNATURE-----"),
+        "key_fingerprint": Json::string("sha256:" + "c".repeat(64)),
+        "namespace_name": Json::string("mission-control-attestation"),
+        "principal": Json::string("github:damian"),
+      }),
+    })
+    Json::object(body).stringify()
+  }
+  let pass_recs = att_pass.map(p => p.1)
+  let win_fail_recs = att_win_fail.map(p => p.1)
+  let demoted_recs : Array[String] = []
+  for p in att_pass {
+    demoted_recs.push(p.1)
+  }
+  for p in att_mac_fail {
+    demoted_recs.push(p.1)
+  }
+  let recovered_recs : Array[String] = []
+  for p in att_mac_fail {
+    recovered_recs.push(p.1)
+  }
+  for p in att_pass_later {
+    recovered_recs.push(p.1)
+  }
+  let pre1_waived_recs : Array[String] = [
+    att_win_fail[0].1, // macos passed
+    att_win_fail[1].1, // windows failed
+    make_waiver(v0, "Windows", "Pre1_0"),
+  ]
+  let prod_waived_recs : Array[String] = [
+    att_pass_v1[0].1, // macos passed, windows missing
+    make_waiver(v1, "Windows", "Pre1_0"),
+  ]
+  // 1. Preview Commit-targeted records with both macos + windows passing -> allowed.
+  let ok_pass : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      pass_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 2. Missing verification (no records) -> rejected.
+  let err_missing : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      [],
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 3. Failed verification (windows failed) -> rejected.
+  let err_failed : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      win_fail_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 4. Demotion (macos passed earlier, failed later) -> rejected.
+  let err_demoted : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      demoted_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 5. Recovery (macos failed earlier, passed later) -> allowed.
+  let ok_recovered : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      recovered_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 6. Pre-1.0 signed waiver permits failed/missing windows -> allowed.
+  let ok_pre1_waived : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      pre1_waived_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 7. Production 1.0.0 rejects Pre-1.0 waiver -> rejected.
+  let err_prod_waived : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      prod_waived_recs,
+      revoked_ids=[],
+      version=v1,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=check_job,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  // 8. Forged CiRunJobRef where GitHub API check returns false -> rejected.
+  let err_forged_ci : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      pass_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780272500000L,
+      verify_ci_job=(_, _, _, _) => false,
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect_all(s => {
+    s.expect(ok_pass).to_equal(Ok(()))
+    s.expect(err_missing is Err(_)).to_equal(true)
+    s.expect(err_failed is Err(_)).to_equal(true)
+    s.expect(err_demoted is Err(_)).to_equal(true)
+    s.expect(ok_recovered).to_equal(Ok(()))
+    s.expect(ok_pre1_waived).to_equal(Ok(()))
+    s.expect(err_prod_waived is Err(_)).to_equal(true)
+    s.expect(err_forged_ci is Err(_)).to_equal(true)
   })
 }

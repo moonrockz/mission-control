@@ -229,13 +229,28 @@ pub fn wire_flag_ledger_event(ev : FlagLedgerEvent) -> @app.WireFlagLedgerEvent 
 }
 
 ///|
+/// Computes the deterministic SHA-256 commitment (`mc-flag-rule-v1`) binding a
+/// `FeatureFlag` attestation to the exact `(key, rule)` payload.
+pub fn flag_rule_digest(key : FlagKey, rule : FlagRule) -> Sha256Digest {
+  let wire_key = @app.WireFlagKey(key.as_str()) catch {
+    _ => abort("validated FlagKey")
+  }
+  let digest = @app.wire_flag_rule_digest(wire_key, wire_flag_rule(rule))
+  Sha256Digest(digest.to_string()) catch {
+    _ => abort("validated WireSha256Digest")
+  }
+}
+
+///|
 /// Verifies on read whether `attestation_id` is an `Active`, authorized
-/// `FeatureFlag(flag_key=key)` attestation in `attestations` (`SEC-1`, `FLAG-1`).
+/// `FeatureFlag(flag_key=key, rule_digest=Some(flag_rule_digest(key, rule)))`
+/// attestation in `attestations` (`SEC-1`, `FLAG-1`).
 pub fn verify_flag_attestation(
   attestations : ReadOnlyArray[Attestation],
   statuses : Map[AttestationId, AttestationStatus],
   attestation_id : AttestationId,
   key : FlagKey,
+  rule : FlagRule,
 ) -> Bool {
   let mut found : Attestation? = None
   for att in attestations {
@@ -246,7 +261,9 @@ pub fn verify_flag_attestation(
   }
   guard found is Some(att) else { return false }
   guard statuses.get(attestation_id) is Some(Active) else { return false }
-  if att.body().scope() != FeatureFlag(flag_key=key) {
+  let expected_digest = flag_rule_digest(key, rule)
+  if att.body().scope() !=
+    FeatureFlag(flag_key=key, rule_digest=Some(expected_digest)) {
     return false
   }
   let disp_ok = match att.body().disposition() {
@@ -265,9 +282,11 @@ pub fn verify_flag_attestation(
 ///|
 /// Folds `flags/ledger` events while verifying EVERY decision-bearing event on
 /// read against `attestations` (`SEC-1`, `FLAG-1`, P1-1):
-/// - Any `FlagRuleUpdated` with `EnabledForAll`, any `Scoped` rule enabling a
-///   flag, or any `Disabled` kill-switch MUST carry a verified `Active`
-///   `FeatureFlag(flag_key=key)` attestation in `attest/<YYYY>`.
+/// - Any `FlagRuleUpdated` MUST carry a verified `Active`
+///   `FeatureFlag(flag_key=key, rule_digest=Some(flag_rule_digest(key, rule)))`
+///   attestation in `attest/<YYYY>` bound to the exact `(key, rule)` payload.
+/// - Replaying a superseded or older-issued attestation after a newer rule
+///   change (such as a kill switch) is rejected on read.
 /// - Forged or unsigned events pushed directly to `flags/ledger` are ignored
 ///   on read, surfaced in `ignored_warnings`, and NEVER yield `Enabled`.
 pub fn fold_flag_ledger(
@@ -277,22 +296,54 @@ pub fn fold_flag_ledger(
   verify_proof~ : (Attestation) -> AttestationRejectionReason?,
 ) -> FlagLedgerProjection {
   let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
+  let by_id : Map[AttestationId, Attestation] = Map([])
+  for att in attestations {
+    if !by_id.contains(att.id()) {
+      by_id[att.id()] = att
+    }
+  }
   let flags : Map[FlagKey, FeatureFlagState] = Map([])
+  let active_issued_at : Map[FlagKey, Int64] = Map([])
+  let consumed : Map[(FlagKey, AttestationId), Bool] = Map([])
   let warnings : Array[String] = []
   for ev in events {
     match ev {
       FlagRuleUpdated(key~, rule~, attestation_id~, updated_at_ms~) => {
-        let authorized = match attestation_id {
-          None => false
-          Some(att_id) =>
-            verify_flag_attestation(attestations, statuses, att_id, key)
-        }
-        if !authorized {
+        guard attestation_id is Some(att_id) else {
           warnings.push(
-            "ignored unverified FlagRuleUpdated for '\{key.as_str()}': missing or invalid FeatureFlag attestation",
+            "ignored unverified FlagRuleUpdated for '\{key.as_str()}': missing FeatureFlag attestation",
           )
           continue
         }
+        if !verify_flag_attestation(attestations, statuses, att_id, key, rule) {
+          warnings.push(
+            "ignored unverified FlagRuleUpdated for '\{key.as_str()}': attestation '\{att_id.as_str()}' is missing, unverified, or not bound to exact rule digest",
+          )
+          continue
+        }
+        guard by_id.get(att_id) is Some(att) else { continue }
+        let att_issued = att.body().issued_at_ms()
+        if consumed.contains((key, att_id)) {
+          let is_same_active = match flags.get(key) {
+            Some(cur) => cur.attestation_id == Some(att_id) && cur.rule == rule
+            None => false
+          }
+          if !is_same_active {
+            warnings.push(
+              "ignored replayed FlagRuleUpdated for '\{key.as_str()}': attestation '\{att_id.as_str()}' was already superseded",
+            )
+            continue
+          }
+        }
+        if active_issued_at.get(key) is Some(prev_issued) &&
+          att_issued < prev_issued {
+          warnings.push(
+            "ignored stale FlagRuleUpdated for '\{key.as_str()}': attestation '\{att_id.as_str()}' predates active authorization",
+          )
+          continue
+        }
+        consumed[(key, att_id)] = true
+        active_issued_at[key] = att_issued
         flags[key] = { key, rule, attestation_id, updated_at_ms, }
       }
     }
@@ -302,14 +353,15 @@ pub fn fold_flag_ledger(
 
 ///|
 /// Checks whether `version` has a read-verified `Passed` verification record
-/// for `platform` (or matching macOS/Windows family) in `release_projection`,
-/// OR an active verified `FeatureFlag(flag_key=key)` attestation explicitly
-/// bound to `version`.
+/// for the exact `platform` in `release_projection`, OR an active verified
+/// `FeatureFlag(flag_key=key, rule_digest=Some(flag_rule_digest(key, rule)))`
+/// attestation explicitly bound to `version` and `rule`.
 fn release_verified_for_flag(
   release_projection : ReleaseLedgerProjection,
   attestations : ReadOnlyArray[Attestation],
   att_statuses : Map[AttestationId, AttestationStatus],
   key : FlagKey,
+  rule : FlagRule,
   version : @contracts.Version,
   platform : TargetPlatform,
 ) -> Bool {
@@ -319,9 +371,9 @@ fn release_verified_for_flag(
       return true
     }
   }
-  // Or an active verified owner `flag:<key>` attestation explicitly targeting this version.
+  // Or an active verified owner `flag:<key>:<rule_digest>` attestation explicitly targeting this version.
   for att in attestations {
-    if verify_flag_attestation(attestations, att_statuses, att.id(), key) {
+    if verify_flag_attestation(attestations, att_statuses, att.id(), key, rule) {
       let version_matches = match att.body().target() {
         Release(version=v, ..) => v == version
         Commit(version=Some(v), ..) => v == version
@@ -470,7 +522,13 @@ pub fn evaluate_feature_flag(
           verify_proof~,
         )
         if !release_verified_for_flag(
-            release_projection, attestations, att_statuses, key, version, platform,
+            release_projection,
+            attestations,
+            att_statuses,
+            key,
+            entry.rule,
+            version,
+            platform,
           ) {
           return Disabled(
             key~,

@@ -398,3 +398,146 @@ async test "two-clone idempotent factory migrate preserves factory-ledger and re
     ]),
   )
 }
+
+///|
+async test "factory --storage journal serializes concurrent local writes and rejects stale per-change version interleaving" {
+  let root = @async_fs.realpath(
+    @async_fs.tmpdir(prefix="mc-factory-journal-race-"),
+  )
+  defer (@async.protect_from_cancel(async fn() {
+    @host.remove_tree(@extension.RepositoryPath(root)) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let git_env = clean_git_environment()
+  let repo = "\{root}/repo"
+  @async_fs.mkdir(repo, recursive=true)
+  ignore(run_mig_git_ok(repo, ["init", "-b", "main"], git_env))
+  ignore(run_mig_git_ok(repo, ["config", "user.name", "Test"], git_env))
+  ignore(run_mig_git_ok(repo, ["config", "user.email", "test@test"], git_env))
+  @async_fs.write_file(
+    "\{repo}/README.md",
+    "hi\n",
+    create_mode=CreateOrTruncate,
+  )
+  ignore(run_mig_git_ok(repo, ["add", "README.md"], git_env))
+  ignore(run_mig_git_ok(repo, ["commit", "-m", "init"], git_env))
+
+  // Open change `add-race` (version 1).
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-race", "--repo", repo, "--storage", "journal", "--base-branch",
+      "main",
+    ]),
+  )
+
+  // 1. Interleaving test: two writers both observed base_ver = 1 and prepared distinct v2 events.
+  let branch = JournalBranchName("__mission-control__")
+  let cid = @factory.ChangeId("add-race")
+  let stream_name = factory_quarter_stream_name(1_780_272_000_000L)
+  let ev_a = encode_factory_journal_envelope(
+    change_id=cid,
+    version=2L,
+    timestamp_ms=1_780_272_000_000L,
+    event=ChangeClosed(
+      outcome=Abandoned(reason=@factory.NonEmptyText("writer A")),
+    ),
+  )
+  let ev_b = encode_factory_journal_envelope(
+    change_id=cid,
+    version=2L,
+    timestamp_ms=1_780_272_000_001L,
+    event=ChangeClosed(
+      outcome=Abandoned(reason=@factory.NonEmptyText("writer B")),
+    ),
+  )
+  let id_a = @eventing.EventId("ev-race-a-v2")
+  let id_b = @eventing.EventId("ev-race-b-v2")
+  let (app_a, _) = factory_journal_append_stream_events(
+    repo,
+    branch,
+    Map([(stream_name, [(id_a, ev_a)])]),
+    "race-a",
+    expected_change_versions=Map([("add-race", 1L)]),
+  )
+  @expect.expect(app_a).to_equal(1)
+
+  // Stale expected_change_versions MUST reject writer B!
+  let res_stale : Result[(Int32, Int32), String] = Ok(
+    factory_journal_append_stream_events(
+      repo,
+      branch,
+      Map([(stream_name, [(id_b, ev_b)])]),
+      "race-b",
+      expected_change_versions=Map([("add-race", 1L)]),
+    ),
+  ) catch {
+    err => Err(err.message())
+  }
+  @expect.expect(res_stale is Err(_)).to_equal(true)
+
+  // Even without expected_change_versions, duplicate per-change version 2 MUST be rejected!
+  let res_dup_ver : Result[(Int32, Int32), String] = Ok(
+    factory_journal_append_stream_events(
+      repo,
+      branch,
+      Map([(stream_name, [(id_b, ev_b)])]),
+      "race-b2",
+    ),
+  ) catch {
+    err => Err(err.message())
+  }
+  @expect.expect(res_dup_ver is Err(_)).to_equal(true)
+
+  // Journal history remains 100% readable with contiguous versions [1, 2].
+  let hist = factory_journal_effective_history(repo, branch)
+  let by_change = decode_factory_journal_history(hist)
+  @expect.expect(by_change.get("add-race").unwrap().length()).to_equal(2)
+
+  // 2. Concurrent local commands on a fresh change serialize via exclusive journal lock!
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-concurrent", "--repo", repo, "--storage", "journal", "--base-branch",
+      "main",
+    ]),
+  )
+  let out1 : Ref[Outcome?] = { val: None, }
+  let out2 : Ref[Outcome?] = { val: None, }
+  @async.with_task_group(fn(group) {
+    group.spawn_bg(async fn() {
+      out1.val = Some(
+        execute_factory(
+          parse_factory([
+            "close", "add-concurrent", "--repo", repo, "--storage", "journal", "--abandoned",
+            "concurrent close 1",
+          ]),
+        ),
+      )
+    })
+    group.spawn_bg(async fn() {
+      out2.val = Some(
+        execute_factory(
+          parse_factory([
+            "close", "add-concurrent", "--repo", repo, "--storage", "journal", "--abandoned",
+            "concurrent close 2",
+          ]),
+        ),
+      )
+    })
+  })
+  let s1 = out1.val.unwrap().exit_code is Success
+  let s2 = out2.val.unwrap().exit_code is Success
+  // Exactly one close succeeds; the second observes the closed state cleanly!
+  @expect.expect(s1 != s2).to_equal(true)
+  // Subsequent health + history decode succeed cleanly with contiguous versions [1, 2].
+  let hist2 = factory_journal_effective_history(repo, branch)
+  let by_change2 = decode_factory_journal_history(hist2)
+  @expect.expect(by_change2.get("add-concurrent").unwrap().length()).to_equal(2)
+  ignore(
+    run_factory_cli_ok([
+      "health", "--repo", repo, "--storage", "journal", "--json",
+    ]),
+  )
+}
