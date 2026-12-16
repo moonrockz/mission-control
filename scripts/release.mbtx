@@ -46,13 +46,14 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///   release.mbtx notes <version>      print the GitHub release notes
 ///   release.mbtx refresh              update the release pull request body
 ///   release.mbtx plan                 decide what the Release workflow does (writes GITHUB_OUTPUT)
+///   release.mbtx gate                 verify release-ok outcomes, admin overrides, and reuse provenance
 ///   release.mbtx verify-dist <version>
 ///                                     verify dist/ assets, checksums coverage, and desktop.json version
 ///   release.mbtx github <version>     create the GitHub release, or upload the assets it lacks
 ///   release.mbtx status               check that main, the tags, the GitHub release and mooncakes.io agree
 
 ///|
-let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | verify-dist <version> | github <version> | status"
+let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> | status"
 
 ///|
 let initial_version : String = "v0.0.1"
@@ -2688,6 +2689,385 @@ async fn status() -> Unit {
 }
 
 ///|
+/// Parsed conclusion of a needed GitHub Actions job in `release-ok`.
+#derive(Eq, Debug)
+enum JobOutcome {
+  Success
+  Failure
+  Cancelled
+  Skipped
+  Other(String)
+}
+
+///|
+fn JobOutcome::parse(raw : String) -> JobOutcome {
+  match raw.trim().to_owned() {
+    "success" => Success
+    "failure" => Failure
+    "cancelled" => Cancelled
+    "skipped" => Skipped
+    other => Other(other)
+  }
+}
+
+///|
+fn JobOutcome::label(self : JobOutcome) -> String {
+  match self {
+    Success => "success"
+    Failure => "failure"
+    Cancelled => "cancelled"
+    Skipped => "skipped"
+    Other(s) => s
+  }
+}
+
+///|
+/// Raised when `release.mbtx gate` rejects a release candidate.
+suberror GateError {
+  InvalidNeedsJson(String)
+  PlanFailed(JobOutcome)
+  InputOutputMismatch(
+    field~ : String,
+    plan_value~ : String,
+    input_value~ : String,
+  )
+  InvalidVersion(String)
+  JobsFailed(Array[String])
+}
+
+///|
+fn GateError::message(self : GateError) -> String {
+  match self {
+    InvalidNeedsJson(detail) => "cannot parse NEEDS JSON: \{detail}"
+    PlanFailed(outcome) => "plan job did not succeed (\{outcome.label()})"
+    InputOutputMismatch(field~, plan_value~, input_value~) =>
+      "plan output `\{field}` (`\{plan_value}`) disagrees with workflow_dispatch input (`\{input_value}`)"
+    InvalidVersion(detail) => "invalid release version: \{detail}"
+    JobsFailed(failures) =>
+      "Release verification gate failed:\n" + failures.join("\n")
+  }
+}
+
+///|
+/// Parse `${{ toJSON(needs) }}` into typed `JobOutcome` entries keyed by job ID.
+fn parse_needs_outcomes(
+  text : String,
+) -> Map[String, JobOutcome] raise GateError {
+  let json = @json.parse(text) catch { err => raise InvalidNeedsJson("\{err}") }
+  guard json is Object(entries) else {
+    raise InvalidNeedsJson("expected a JSON object")
+  }
+  let out : Map[String, JobOutcome] = Map([])
+  for name, value in entries {
+    guard value is { "result": String(result), .. } else {
+      raise InvalidNeedsJson("job `\{name}` is missing a string `result` field")
+    }
+    out[name] = JobOutcome::parse(result)
+  }
+  out
+}
+
+///|
+/// Verify that `plan` override outputs match the direct `workflow_dispatch` inputs.
+fn check_gate_inputs_match(
+  plan_ov : ReleaseOverrides,
+  input_ov : ReleaseOverrides,
+) -> Unit raise GateError {
+  let b = (v : Bool) => if v { "true" } else { "false" }
+  let check_bool = (field : String, p : Bool, i : Bool) => {
+    if p != i {
+      raise InputOutputMismatch(field~, plan_value=b(p), input_value=b(i))
+    }
+  }
+  check_bool(
+    "skip-macos-smoke",
+    plan_ov.smoke.skip_macos,
+    input_ov.smoke.skip_macos,
+  )
+  check_bool(
+    "skip-windows-smoke",
+    plan_ov.smoke.skip_windows,
+    input_ov.smoke.skip_windows,
+  )
+  check_bool(
+    "skip-linux-smoke",
+    plan_ov.skip_linux_smoke,
+    input_ov.skip_linux_smoke,
+  )
+  check_bool("skip-validate", plan_ov.skip_validate, input_ov.skip_validate)
+  check_bool("skip-browser", plan_ov.skip_browser, input_ov.skip_browser)
+  let p_reuse = match plan_ov.reuse_run {
+    Some(id) => id.digits
+    None => ""
+  }
+  let i_reuse = match input_ov.reuse_run {
+    Some(id) => id.digits
+    None => ""
+  }
+  if p_reuse != i_reuse {
+    raise InputOutputMismatch(
+      field="reuse-run-id",
+      plan_value=p_reuse,
+      input_value=i_reuse,
+    )
+  }
+}
+
+///|
+/// Expected outcome for one `release-ok` needed job given active overrides and CI qualification.
+fn expected_gate_outcome(
+  job : String,
+  overrides : ReleaseOverrides,
+  ci_browser_passed : Bool,
+) -> JobOutcome {
+  match job {
+    "validate" => if overrides.skip_validate { Skipped } else { Success }
+    "test-browser" =>
+      if overrides.skip_browser || ci_browser_passed {
+        Skipped
+      } else {
+        Success
+      }
+    "site" => if overrides.reuse_run is Some(_) { Skipped } else { Success }
+    "smoke-linux" | "smoke-desktop-linux" | "smoke-engine" =>
+      if overrides.skip_linux_smoke {
+        Skipped
+      } else {
+        Success
+      }
+    "verify-macos" | "smoke-darwin-x64" =>
+      if overrides.smoke.skip_macos {
+        Skipped
+      } else {
+        Success
+      }
+    "verify-windows" | "smoke-windows-arm64" =>
+      if overrides.smoke.skip_windows {
+        Skipped
+      } else {
+        Success
+      }
+    _ => Success
+  }
+}
+
+///|
+/// Verify every job in `outcomes` matches its expected outcome under `overrides`.
+fn check_gate_outcomes(
+  outcomes : Map[String, JobOutcome],
+  overrides : ReleaseOverrides,
+  ci_browser_passed : Bool,
+) -> Unit raise GateError {
+  guard !outcomes.is_empty() else {
+    raise InvalidNeedsJson("needs object has no jobs")
+  }
+  let names = outcomes.keys().collect()
+  names.sort_by(String::lexical_compare)
+  let failed : Array[String] = []
+  for name in names {
+    let actual = outcomes.get(name).unwrap_or(Other("missing"))
+    let expected = expected_gate_outcome(name, overrides, ci_browser_passed)
+    if actual != expected {
+      failed.push("\{name}: \{actual.label()} (expected \{expected.label()})")
+    }
+  }
+  if !failed.is_empty() {
+    raise JobsFailed(failed)
+  }
+}
+
+///|
+/// Execute the `release-ok` verification gate (invoked via `mise run release:gate`).
+async fn run_gate() -> Unit {
+  let needs_text = @env.get_env_var("NEEDS").unwrap_or("")
+  let outcomes = parse_needs_outcomes(needs_text) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  match outcomes.get("plan") {
+    Some(Success) => ()
+    Some(other) => {
+      fail_with(GateError::PlanFailed(other).message())
+      return
+    }
+    None => {
+      fail_with(GateError::InvalidNeedsJson("missing `plan` job").message())
+      return
+    }
+  }
+  let is_release = @env.get_env_var("IS_RELEASE").unwrap_or("") == "true"
+  let is_dry_run = @env.get_env_var("IS_DRY_RUN").unwrap_or("") == "true"
+  if !is_release && !is_dry_run {
+    println("Plan skipped release and dry run.")
+    return
+  }
+  let version = match parse_version(@env.get_env_var("VERSION").unwrap_or("")) {
+    Ok(v) => v
+    Err(msg) => {
+      fail_with(GateError::InvalidVersion(msg).message())
+      return
+    }
+  }
+  let attestation_reason = @env.get_env_var("ATTESTATION_REASON").unwrap_or("")
+  let plan_ov = ReleaseOverrides::parse(
+    skip_macos=@env.get_env_var("SKIP_MACOS_SMOKE").unwrap_or(""),
+    skip_windows=@env.get_env_var("SKIP_WINDOWS_SMOKE").unwrap_or(""),
+    skip_linux=@env.get_env_var("SKIP_LINUX_SMOKE").unwrap_or(""),
+    skip_validate=@env.get_env_var("SKIP_VALIDATE").unwrap_or(""),
+    skip_browser=@env.get_env_var("SKIP_BROWSER").unwrap_or(""),
+    attestation_reason~,
+    reuse_run_id=@env.get_env_var("REUSE_RUN_ID").unwrap_or(""),
+  ) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  let input_ov = ReleaseOverrides::parse(
+    skip_macos=@env.get_env_var("INPUT_SKIP_MACOS_SMOKE").unwrap_or(""),
+    skip_windows=@env.get_env_var("INPUT_SKIP_WINDOWS_SMOKE").unwrap_or(""),
+    skip_linux=@env.get_env_var("INPUT_SKIP_LINUX_SMOKE").unwrap_or(""),
+    skip_validate=@env.get_env_var("INPUT_SKIP_VALIDATE").unwrap_or(""),
+    skip_browser=@env.get_env_var("INPUT_SKIP_BROWSER").unwrap_or(""),
+    attestation_reason~,
+    reuse_run_id=@env.get_env_var("INPUT_REUSE_RUN_ID").unwrap_or(""),
+  ) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  check_gate_inputs_match(plan_ov, input_ov) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  let event = @env.get_env_var("GITHUB_EVENT_NAME").unwrap_or("")
+  let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
+  let trigger : RunTrigger = if is_release { Push } else { DryRun }
+  let mut override_actor = ""
+  let mut actor_opt : String? = None
+  let mut role_opt : ActorRole? = None
+  if plan_ov.has_any_skip() {
+    guard event == "workflow_dispatch" else {
+      fail_with(SmokeOverrideError::OverrideNotDispatch(event).message())
+      return
+    }
+    let actor = resolve_triggering_actor(
+      @env.get_env_var("GITHUB_TRIGGERING_ACTOR").unwrap_or(""),
+      @env.get_env_var("GITHUB_ACTOR").unwrap_or(""),
+    ) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
+    }
+    override_actor = actor
+    actor_opt = Some(actor)
+    let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
+    let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
+      "api", endpoint, "--jq", ".permission",
+    ]) catch {
+      _ => {
+        fail_with(
+          SmokeOverrideError::OverrideLookupFailed(
+            "`gh api \{endpoint}` failed: cannot start gh",
+          ).message(),
+        )
+        return
+      }
+    }
+    role_opt = if perm_code == 0 {
+      Some(ActorRole::parse_permission(perm_out.text()))
+    } else {
+      let detail = perm_err.text().trim()
+      let detail = if detail.is_empty() {
+        perm_out.text().trim()
+      } else {
+        detail
+      }
+      fail_with(
+        SmokeOverrideError::OverrideLookupFailed(
+          "`gh api \{endpoint}` failed: \{detail}",
+        ).message(),
+      )
+      return
+    }
+  }
+  check_release_overrides(event, plan_ov, version, trigger, actor_opt, role_opt) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  if plan_ov.reuse_run is Some(run_id) {
+    let head_sha = @env.get_env_var("GITHUB_SHA").unwrap_or("")
+    let current_run_id = @env.get_env_var("GITHUB_RUN_ID").unwrap_or("")
+    let facts = match inspect_reuse_run(repo, run_id) {
+      Ok(f) => f
+      Err(detail) => {
+        fail_with(ReleaseOverrideError::ReuseRunRejected(detail).message())
+        return
+      }
+    }
+    verify_reuse_run(
+      facts,
+      expected_repo=repo,
+      expected_sha=head_sha,
+      current_run_id~,
+      need_extension_smoke=plan_ov.needs_extension_smoke(),
+    ) catch {
+      e => {
+        fail_with(e.message())
+        return
+      }
+    }
+  }
+  let ci_ok_passed = @env.get_env_var("CI_OK_PASSED").unwrap_or("") == "true"
+  let ci_ok_id = @env.get_env_var("CI_OK_RUN_ID")
+    .unwrap_or("")
+    .trim()
+    .to_owned()
+  let ci_browser_passed = @env.get_env_var("CI_BROWSER_PASSED").unwrap_or("") ==
+    "true"
+  let ci_browser_id = @env.get_env_var("CI_BROWSER_RUN_ID")
+    .unwrap_or("")
+    .trim()
+    .to_owned()
+  let ci_browser_qualified = ci_browser_passed && !ci_browser_id.is_empty()
+  let ci : CiQualification = {
+    ci_ok_run_id: if ci_ok_passed && !ci_ok_id.is_empty() {
+      Some(ci_ok_id)
+    } else {
+      None
+    },
+    browser_run_id: if ci_browser_qualified {
+      Some(ci_browser_id)
+    } else {
+      None
+    },
+  }
+  check_gate_outcomes(outcomes, plan_ov, ci_browser_qualified) catch {
+    e => {
+      fail_with(e.message())
+      return
+    }
+  }
+  match release_audit_summary(plan_ov, ci, override_actor) {
+    Some(summary) =>
+      match @env.get_env_var("GITHUB_STEP_SUMMARY") {
+        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
+        _ => ()
+      }
+    None => ()
+  }
+  println("All required release verification jobs passed.")
+}
+
+///|
 async fn main {
   match @env.args()[1:] {
     ["version"] => println(computed_version())
@@ -2699,6 +3079,7 @@ async fn main {
     ["notes", version] => notes(version)
     ["refresh"] => refresh()
     ["plan"] => run_plan()
+    ["gate"] => run_gate()
     ["verify-dist", version] => verify_dist(version)
     ["github", version] => github(version)
     ["github", version, .. extra] =>
@@ -3772,6 +4153,126 @@ test "verify_dist_contents checks asset list, checksums coverage, and desktop.js
       Err(
         "dist/checksums.txt does not cover: " +
         assets.filter(name => name != "checksums.txt").join(", "),
+      ),
+    )
+  })
+}
+
+///|
+test "release gate parses NEEDS, checks input/plan parity, and enforces expected job outcomes" {
+  let normal_ov = ReleaseOverrides::parse(
+    skip_macos="false",
+    skip_windows="false",
+    skip_linux="false",
+    skip_validate="false",
+    skip_browser="false",
+    attestation_reason="",
+    reuse_run_id="",
+  )
+  let skip_macos_reuse_ov = ReleaseOverrides::parse(
+    skip_macos="true",
+    skip_windows="false",
+    skip_linux="false",
+    skip_validate="false",
+    skip_browser="false",
+    attestation_reason="GitHub macOS queue outage during v0.14.0",
+    reuse_run_id="987654321",
+  )
+  let needs_all_ok =
+    #|{
+    #|  "plan": {"result": "success"},
+    #|  "validate": {"result": "success"},
+    #|  "test-browser": {"result": "success"},
+    #|  "build": {"result": "success"},
+    #|  "site": {"result": "success"},
+    #|  "smoke-linux": {"result": "success"},
+    #|  "smoke-desktop-linux": {"result": "success"},
+    #|  "smoke-engine": {"result": "success"},
+    #|  "verify-macos": {"result": "success"},
+    #|  "smoke-darwin-x64": {"result": "success"},
+    #|  "verify-windows": {"result": "success"},
+    #|  "smoke-windows-arm64": {"result": "success"}
+    #|}
+  let needs_skip_macos_reuse =
+    #|{
+    #|  "plan": {"result": "success"},
+    #|  "validate": {"result": "success"},
+    #|  "test-browser": {"result": "skipped"},
+    #|  "build": {"result": "success"},
+    #|  "site": {"result": "skipped"},
+    #|  "smoke-linux": {"result": "success"},
+    #|  "smoke-desktop-linux": {"result": "success"},
+    #|  "smoke-engine": {"result": "success"},
+    #|  "verify-macos": {"result": "skipped"},
+    #|  "smoke-darwin-x64": {"result": "skipped"},
+    #|  "verify-windows": {"result": "success"},
+    #|  "smoke-windows-arm64": {"result": "success"}
+    #|}
+  let needs_cancelled_macos =
+    #|{
+    #|  "plan": {"result": "success"},
+    #|  "build": {"result": "success"},
+    #|  "verify-macos": {"result": "cancelled"}
+    #|}
+  let normal_res : Result[Unit, String] = Ok(
+    check_gate_outcomes(parse_needs_outcomes(needs_all_ok), normal_ov, false),
+  ) catch {
+    e => Err(e.message())
+  }
+  let skip_ok_res : Result[Unit, String] = Ok(
+    check_gate_outcomes(
+      parse_needs_outcomes(needs_skip_macos_reuse),
+      skip_macos_reuse_ov,
+      true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let unexpected_skip_res : Result[Unit, String] = Ok(
+    check_gate_outcomes(
+      parse_needs_outcomes(needs_skip_macos_reuse),
+      normal_ov,
+      false,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let cancelled_res : Result[Unit, String] = Ok(
+    check_gate_outcomes(
+      parse_needs_outcomes(needs_cancelled_macos),
+      normal_ov,
+      false,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
+  let mismatch_res : Result[Unit, String] = Ok(
+    check_gate_inputs_match(normal_ov, skip_macos_reuse_ov),
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect_all(s => {
+    s.expect(normal_res).to_equal(Ok(()))
+    s.expect(skip_ok_res).to_equal(Ok(()))
+    s
+    .expect(unexpected_skip_res)
+    .to_equal(
+      Err(
+        "Release verification gate failed:\nsite: skipped (expected success)\nsmoke-darwin-x64: skipped (expected success)\ntest-browser: skipped (expected success)\nverify-macos: skipped (expected success)",
+      ),
+    )
+    s
+    .expect(cancelled_res)
+    .to_equal(
+      Err(
+        "Release verification gate failed:\nverify-macos: cancelled (expected success)",
+      ),
+    )
+    s
+    .expect(mismatch_res)
+    .to_equal(
+      Err(
+        "plan output `skip-macos-smoke` (`false`) disagrees with workflow_dispatch input (`true`)",
       ),
     )
   })

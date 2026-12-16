@@ -332,11 +332,12 @@ jobs:
           run-id: ${{ needs.plan.outputs.reuse-run-id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify dist/ checksums, expected assets, and desktop.json version
-        run: |
-          set -euo pipefail
-          (cd dist && sha256sum --strict -c checksums.txt)
-          moonx scripts/release.mbtx verify-dist "${{ needs.plan.outputs.version }}"
+      - name: Check the checksums of the release files
+        working-directory: dist
+        run: sha256sum --strict -c checksums.txt
+
+      - name: Verify dist/ expected assets, checksum coverage, and desktop.json version
+        run: mise run release:verify-dist -- "${{ needs.plan.outputs.version }}"
 
       - name: Upload dist/
         uses: actions/upload-artifact@v4
@@ -924,7 +925,7 @@ jobs:
   release-ok:
     name: Release gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -943,15 +944,23 @@ jobs:
       - verify-windows
       - smoke-windows-arm64
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Check all required release verification jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
           IS_RELEASE: ${{ needs.plan.outputs.release }}
           IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
           VERSION: ${{ needs.plan.outputs.version }}
-          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
-          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
-          SKIP_LINUX: ${{ needs.plan.outputs.skip-linux-smoke }}
+          SKIP_MACOS_SMOKE: ${{ needs.plan.outputs.skip-macos-smoke }}
+          SKIP_WINDOWS_SMOKE: ${{ needs.plan.outputs.skip-windows-smoke }}
+          SKIP_LINUX_SMOKE: ${{ needs.plan.outputs.skip-linux-smoke }}
           SKIP_VALIDATE: ${{ needs.plan.outputs.skip-validate }}
           SKIP_BROWSER: ${{ needs.plan.outputs.skip-browser }}
           REUSE_RUN_ID: ${{ needs.plan.outputs.reuse-run-id }}
@@ -959,199 +968,15 @@ jobs:
           CI_OK_RUN_ID: ${{ needs.plan.outputs.ci-ok-run-id }}
           CI_BROWSER_PASSED: ${{ needs.plan.outputs.ci-browser-passed }}
           CI_BROWSER_RUN_ID: ${{ needs.plan.outputs.ci-browser-run-id }}
-          INPUT_SKIP_MACOS: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
-          INPUT_SKIP_WINDOWS: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
-          INPUT_SKIP_LINUX: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_LINUX_SMOKE: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
           INPUT_SKIP_VALIDATE: ${{ inputs.skip_validate == true && 'true' || 'false' }}
           INPUT_SKIP_BROWSER: ${{ inputs.skip_browser == true && 'true' || 'false' }}
           INPUT_REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
           ATTESTATION_REASON: ${{ inputs.attestation_reason }}
-          EVENT_NAME: ${{ github.event_name }}
-          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          FALLBACK_ACTOR: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          plan_result="$(jq -r '.plan.result' <<<"$NEEDS")"
-          if [ "$plan_result" != "success" ]; then
-            echo "::error::plan job did not succeed ($plan_result)"
-            exit 1
-          fi
-          if [ "$IS_RELEASE" != "true" ] && [ "$IS_DRY_RUN" != "true" ]; then
-            echo "Plan skipped release and dry run."
-            exit 0
-          fi
-
-          no_ctrl_jq='($s | explode | any(. < 32 or . == 127
-            or (. >= 128 and . <= 159) or . == 8232 or . == 8233)) | not'
-          if ! jq -e -n --arg s "$INPUT_REUSE_RUN_ID" "$no_ctrl_jq" >/dev/null; then
-            echo "::error::reuse_run_id must not contain newlines or control characters"
-            exit 1
-          fi
-          trimmed_input_reuse="$(jq -r -n --arg s "$INPUT_REUSE_RUN_ID" '$s | gsub("^ +| +$"; "")')"
-          if [ "$SKIP_MACOS" != "$INPUT_SKIP_MACOS" ] || \
-             [ "$SKIP_WINDOWS" != "$INPUT_SKIP_WINDOWS" ] || \
-             [ "$SKIP_LINUX" != "$INPUT_SKIP_LINUX" ] || \
-             [ "$SKIP_VALIDATE" != "$INPUT_SKIP_VALIDATE" ] || \
-             [ "$SKIP_BROWSER" != "$INPUT_SKIP_BROWSER" ] || \
-             [ "$REUSE_RUN_ID" != "$trimmed_input_reuse" ]; then
-            echo "::error::plan override outputs disagree with workflow_dispatch inputs"
-            exit 1
-          fi
-
-          any_skip="false"
-          if [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ] || \
-             [ "$SKIP_LINUX" = "true" ] || [ "$SKIP_VALIDATE" = "true" ] || \
-             [ "$SKIP_BROWSER" = "true" ]; then
-            any_skip="true"
-          fi
-
-          actor="${TRIGGERING_ACTOR:-$FALLBACK_ACTOR}"
-          if [ "$any_skip" = "true" ]; then
-            if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
-              echo "::error::release skip override requires workflow_dispatch, got '$EVENT_NAME'"
-              exit 1
-            fi
-            if ! jq -e -n --arg s "$ATTESTATION_REASON" "$no_ctrl_jq" >/dev/null; then
-              echo "::error::attestation_reason must not contain newlines or control characters"
-              exit 1
-            fi
-            trimmed_reason="$(jq -r -n --arg s "$ATTESTATION_REASON" '$s | gsub("^ +| +$"; "")')"
-            if [ "${#trimmed_reason}" -lt 8 ]; then
-              echo "::error::attestation_reason (>= 8 single-line chars) is required whenever any skip flag is set"
-              exit 1
-            fi
-            if [ "$IS_RELEASE" = "true" ] && [[ "$VERSION" != 0.* ]]; then
-              if [ "$SKIP_LINUX" = "true" ] || [ "$SKIP_VALIDATE" = "true" ] || [ "$SKIP_BROWSER" = "true" ]; then
-                echo "::error::skip_linux_smoke, skip_validate, and skip_browser are pre-1.0 only (version '$VERSION')"
-                exit 1
-              fi
-            fi
-            if [ -z "$actor" ]; then
-              echo "::error::could not determine triggering actor for release override"
-              exit 1
-            fi
-            perm="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)"
-            if [ "$perm" != "admin" ]; then
-              echo "::error::actor '$actor' has permission '$perm'; only an admin may skip release checks"
-              exit 1
-            fi
-            {
-              echo "### Release gate audit record"
-              echo ""
-              echo "- Version: \`$VERSION\`"
-              echo "- Triggering actor: \`$actor\` (verified \`admin\`)"
-              printf '%s\n' \
-                "- Skips: macos=\`$SKIP_MACOS\`, windows=\`$SKIP_WINDOWS\`, linux=\`$SKIP_LINUX\`" \
-                "- Extra skips: validate=\`$SKIP_VALIDATE\`, browser=\`$SKIP_BROWSER\`"
-              echo "- Attestation reason: $trimmed_reason"
-              if [ -n "$REUSE_RUN_ID" ]; then
-                echo "- Reused release run ID: \`$REUSE_RUN_ID\`"
-              fi
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-          if [ "$CI_OK_PASSED" = "true" ] || [ "$CI_BROWSER_PASSED" = "true" ]; then
-            {
-              echo "### Verified CI qualification"
-              echo ""
-              if [ "$CI_OK_PASSED" = "true" ]; then
-                echo "- Reused full Linux \`ci.yml\` (\`ci-ok\`) run ID: \`$CI_OK_RUN_ID\`"
-              fi
-              if [ "$CI_BROWSER_PASSED" = "true" ]; then
-                echo "- Reused 3-engine \`test-browser\` run ID: \`$CI_BROWSER_RUN_ID\`"
-              fi
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-          if [ -n "$REUSE_RUN_ID" ]; then
-            if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
-              echo "::error::reuse_run_id requires workflow_dispatch, got '$EVENT_NAME'"
-              exit 1
-            fi
-            if ! [[ "$REUSE_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]; then
-              echo "::error::invalid reuse_run_id '$REUSE_RUN_ID'"
-              exit 1
-            fi
-            if [ "$REUSE_RUN_ID" = "$GITHUB_RUN_ID" ]; then
-              echo "::error::reuse_run_id cannot reference the current run ($GITHUB_RUN_ID)"
-              exit 1
-            fi
-            run_meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID")"
-            r_repo="$(jq -r '.repository.full_name // ""' <<<"$run_meta")"
-            r_head_repo="$(jq -r '.head_repository.full_name // ""' <<<"$run_meta")"
-            r_path="$(jq -r '.path // ""' <<<"$run_meta")"
-            r_sha="$(jq -r '.head_sha // ""' <<<"$run_meta")"
-            if [ "$r_repo" != "$GITHUB_REPOSITORY" ] || [ "$r_head_repo" != "$GITHUB_REPOSITORY" ] || \
-               [ "$r_path" != ".github/workflows/release.yml" ] || [ "$r_sha" != "$GITHUB_SHA" ]; then
-              echo "::error::reuse_run_id $REUSE_RUN_ID failed provenance check"
-              echo "repo=$r_repo head_repo=$r_head_repo path=$r_path sha=$r_sha expected_sha=$GITHUB_SHA"
-              exit 1
-            fi
-            run_jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID/jobs?per_page=100")"
-            build_ok="$(jq -r 'any(.jobs[]; .name == "Build" and .conclusion == "success")' <<<"$run_jobs")"
-            site_ok="$(jq -r \
-              'any(.jobs[]; (.name == "Build site asset"
-                or (.name | endswith("/ Build site asset")))
-                and .conclusion == "success")' \
-              <<<"$run_jobs")"
-            if [ "$build_ok" != "true" ] || [ "$site_ok" != "true" ]; then
-              echo "::error::reuse_run_id $REUSE_RUN_ID missing successful Build ($build_ok) or site ($site_ok)"
-              exit 1
-            fi
-            run_arts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID/artifacts?per_page=100")"
-            has_dist="$(jq -r 'any(.artifacts[]; .name == "dist" and .expired == false)' <<<"$run_arts")"
-            has_site="$(jq -r 'any(.artifacts[]; .name == "site-asset" and .expired == false)' <<<"$run_arts")"
-            if [ "$has_dist" != "true" ] || [ "$has_site" != "true" ]; then
-              echo "::error::reuse_run_id $REUSE_RUN_ID missing unexpired dist ($has_dist) or site-asset ($has_site)"
-              exit 1
-            fi
-            if [ "$SKIP_LINUX" != "true" ] || [ "$SKIP_MACOS" != "true" ] || [ "$SKIP_WINDOWS" != "true" ]; then
-              has_ext="$(jq -r \
-                'any(.artifacts[]; .name == "extension-smoke" and .expired == false)' <<<"$run_arts")"
-              if [ "$has_ext" != "true" ]; then
-                echo "::error::reuse_run_id $REUSE_RUN_ID missing unexpired extension-smoke artifact"
-                exit 1
-              fi
-            fi
-          fi
-
-          failed="$(jq -r \
-            --arg skip_macos "$SKIP_MACOS" \
-            --arg skip_windows "$SKIP_WINDOWS" \
-            --arg skip_linux "$SKIP_LINUX" \
-            --arg skip_validate "$SKIP_VALIDATE" \
-            --arg skip_browser "$SKIP_BROWSER" \
-            --arg ci_browser_passed "$CI_BROWSER_PASSED" \
-            --arg reuse_run_id "$REUSE_RUN_ID" '
-            def expected($job):
-              if $job == "validate" then
-                (if $skip_validate == "true" then "skipped" else "success" end)
-              elif $job == "test-browser" then
-                (if ($skip_browser == "true" or $ci_browser_passed == "true") then "skipped" else "success" end)
-              elif $job == "site" then
-                (if $reuse_run_id != "" then "skipped" else "success" end)
-              elif ($job == "smoke-linux" or $job == "smoke-desktop-linux" or $job == "smoke-engine") then
-                (if $skip_linux == "true" then "skipped" else "success" end)
-              elif ($job == "verify-macos" or $job == "smoke-darwin-x64") then
-                (if $skip_macos == "true" then "skipped" else "success" end)
-              elif ($job == "verify-windows" or $job == "smoke-windows-arm64") then
-                (if $skip_windows == "true" then "skipped" else "success" end)
-              else "success"
-              end;
-            to_entries[]
-            | .key as $k
-            | .value.result as $r
-            | expected($k) as $e
-            | select($r != $e)
-            | "\($k): \($r) (expected \($e))"
-          ' <<<"$NEEDS")"
-          if [ -n "$failed" ]; then
-            echo "::error::Release verification gate failed"
-            echo "$failed"
-            exit 1
-          fi
-          echo "All required release verification jobs passed."
+        run: mise run release:gate
 
   publish:
     name: Publish to mooncakes.io
