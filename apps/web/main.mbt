@@ -48,6 +48,9 @@ fn main {
   let primary_sidebar = @state.PrimarySidebar::of_stored(
     @browser.stored_text(@state.primary_sidebar_key),
   )
+  let sidebar_presentation = @state.SidebarPresentation::of_stored(
+    @browser.stored_text(@state.sidebar_presentation_key),
+  )
   let sidebar_width = @state.SidebarWidth::of_stored(
     @browser.stored_text(@state.sidebar_width_key),
   )
@@ -121,6 +124,7 @@ fn main {
       origin~,
       default_icon_url~,
       primary_sidebar~,
+      sidebar_presentation~,
       sidebar_width~,
       navigation_pane~,
       navigation_pane_width~,

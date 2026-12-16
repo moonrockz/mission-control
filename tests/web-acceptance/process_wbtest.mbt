@@ -18,6 +18,7 @@ impl @moonspec.World for ProcessWorld with fn configure(self, setup) {
       id: @app.ProjectId("urn:mc:proj:library-00000001"),
       path: "/library",
       name: "library",
+      demo: false,
       registration: None,
       parent: None,
       title: @app.ProjectTitle("Library"),

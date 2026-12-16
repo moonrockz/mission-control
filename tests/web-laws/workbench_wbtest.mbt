@@ -7,6 +7,7 @@ fn workbench_projects() -> (@state.Model, @app.ProjectId, @app.ProjectId) {
     title: try! @app.ProjectTitle("checks"),
     caption: None,
     name: "checks",
+    demo: false,
     registration: None,
     parent: None,
     backend: @app.BackendId::git(),

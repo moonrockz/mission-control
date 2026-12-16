@@ -71,7 +71,7 @@ fn Model::feedback_context(self : Model) -> String {
 
 ///|
 fn Model::feedback_draft(self : Model) -> FeedbackDraft {
-  let projects = self.projects.unwrap_or([])
+  let projects = self.feedback_projects()
   let project = match
     (if self.strip == Process && self.improvements.project is Some(_) {
       self.improvements.project
@@ -128,7 +128,7 @@ fn Model::capture_step(
     return (self, [])
   }
   let revised = match action {
-    CaptureProject(p) if self.find(p) is Some(_) => {
+    CaptureProject(p) if self.feedback_target(p) => {
       let fields = draft.fields.filter(f => f.name != "scope").iter().collect()
       {
         ..draft,
@@ -150,7 +150,7 @@ fn Model::capture_step(
       let key = "workbench/\{self.agents.client_nonce}/\{serial}"
       guard !draft.value("target").has_suffix(":") &&
         draft.project is Some(p) &&
-        self.find(p) is Some(_) &&
+        self.feedback_target(p) &&
         @app.improvement_request(p, key, Feedback, draft.fields) is Some(input) else {
         return (
           {
@@ -194,7 +194,7 @@ fn Model::capture_reply(
     report.project == input.project &&
     report.request == input.request &&
     report.operation is Feedback &&
-    self.find(input.project) is Some(_) {
+    self.feedback_target(input.project) {
     let (closed, effects) = self.close_dialog()
     let state = closed.improvements
     let reports = state.reports.filter(r => r.project != input.project)

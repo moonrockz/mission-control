@@ -119,6 +119,7 @@ fn Model::with_runs_load(
 /// (design UI-4).
 pub fn Model::home_visible(self : Model) -> Bool {
   self.discovery is None &&
+  self.repository is None &&
   self.strip is Home &&
   self.page_visibility is PageVisible &&
   self.connection is Connected
@@ -189,7 +190,7 @@ fn Model::receive_runs(
 ///|
 /// The IDs of the projects in the list.
 fn Model::project_ids(self : Model) -> Array[@app.ProjectId] {
-  self.projects.unwrap_or([]).iter().map(project => project.id).collect()
+  self.activity_projects().iter().map(project => project.id).collect()
 }
 
 ///|

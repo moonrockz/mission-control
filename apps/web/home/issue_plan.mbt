@@ -4,6 +4,9 @@ using @state {type IssuePlan, type IssueEvent, type IssueField, type IssuePage}
 ///|
 /// Both the Today header and Plan open the same workspace-scoped editor.
 pub fn track_issue(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  if model.demo_project() is Some(_) {
+    return @html.nothing
+  }
   let choices = model.issue_workspaces()
   let target = match model.active_workspace_ref() {
     Some(ws) if choices.iter().any(w => w.0 == ws) => ws
@@ -30,6 +33,8 @@ pub fn track_issue(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
 fn issue_label(issue : @app.IssueSnapshot) -> String {
   match issue.url.split("/").map(s => s.to_owned()).to_array() {
     [_, _, _, owner, repo, "issues", number] => "\{owner}/\{repo} #\{number}"
+    ["orbit:", "", owner, repo, "issues", number] =>
+      "\{owner}/\{repo} #\{number}"
     _ => issue.url
   }
 }
@@ -178,7 +183,14 @@ fn issue_panel(
       Compare,
     )
   } else if row.work.delivery is Some(delivery) {
-    if delivery.verification == "verified" {
+    if model.demo_project() is Some(_) {
+      (
+        delivery.outcome,
+        assignment.map(hw => hw.item.summary).unwrap_or(row.purpose),
+        "View delivery",
+        Evidence,
+      )
+    } else if delivery.verification == "verified" {
       (
         "Verified",
         "Required checks passed on the merged revision.",
@@ -254,7 +266,11 @@ fn issue_panel(
   let chain = [
     node(
       Repo,
-      "GitHub issue",
+      if model.demo_project() is Some(_) {
+        "Sample issue"
+      } else {
+        "GitHub issue"
+      },
       "\{issue_label(issue)} · \{issue.state}",
       Intake,
     ),
@@ -308,6 +324,17 @@ fn issue_panel(
       ]),
       @html.h2(attrs=@html.Attrs::build().aria_live("polite"), issue.title),
       @html.p(detail),
+      if model.demo_project() is Some(_) {
+        @html.button(
+          type_="button",
+          class="mc-today-primary",
+          attrs=@ui.enabled_attrs(!model.home_scope_locked()),
+          on_click=emit(ActionChosen(SetHomeView(MyReviews))),
+          "Open sample review",
+        )
+      } else {
+        @html.nothing
+      },
       @html.div(class="mc-today-path", chain),
       @html.p(observation(row.work.observed_at)),
       if assignment is Some(hw) {
@@ -323,28 +350,34 @@ fn issue_panel(
       } else {
         @html.nothing
       },
-      @html.button(
-        type_="button",
-        class="mc-today-primary",
-        attrs=@ui.enabled_attrs(!model.home_scope_locked()),
-        on_click=emit(IssuePlan(Visit(saved, page))),
-        if assigned {
-          action
-        } else {
-          "View linked work"
-        },
-      ),
-      @html.div(class="mc-issue-actions", [
-        issue_ai(NextAction, emit(IssuePlan(VisitAssist(saved)))),
-        if row.followed {
-          issue_button(
-            "Manage following",
-            emit(IssuePlan(Visit(saved, Intake))),
-          )
-        } else {
-          @html.nothing
-        },
-      ]),
+      if model.demo_project() is Some(_) {
+        @html.nothing
+      } else {
+        @html.fragment([
+          @html.button(
+            type_="button",
+            class="mc-today-primary",
+            attrs=@ui.enabled_attrs(!model.home_scope_locked()),
+            on_click=emit(IssuePlan(Visit(saved, page))),
+            if assigned {
+              action
+            } else {
+              "View linked work"
+            },
+          ),
+          @html.div(class="mc-issue-actions", [
+            issue_ai(NextAction, emit(IssuePlan(VisitAssist(saved)))),
+            if row.followed {
+              issue_button(
+                "Manage following",
+                emit(IssuePlan(Visit(saved, Intake))),
+              )
+            } else {
+              @html.nothing
+            },
+          ]),
+        ])
+      },
     ],
   )
 }
@@ -367,6 +400,14 @@ fn issue_intake(
   p : IssuePlan,
   send : (IssueEvent) -> @cmd.Cmd,
 ) -> Array[@html.Html] {
+  if model.demo_project() is Some(_) && p.row is Some(row) {
+    return [
+      @html.h2(row.work.source.title()),
+      @html.p(row.purpose),
+      @html.p("Local sample. GitHub actions are unavailable."),
+      issue_button("Open linked change", send(Page(Proposal)), primary=true),
+    ]
+  }
   let choices = model.issue_workspaces()
   let fields = [
     @html.label(class="mc-issue-field", [
@@ -486,7 +527,12 @@ pub fn issue_view(
     "Review before saving"
   } else {
     match p.page {
-      Intake => "Track a GitHub issue"
+      Intake =>
+        if model.demo_project() is Some(_) {
+          "Sample issue"
+        } else {
+          "Track a GitHub issue"
+        }
       Proposal =>
         if p.row.bind(r => r.slug) is Some(_) {
           "OpenSpec change"
@@ -542,7 +588,7 @@ pub fn issue_view(
   } else if p.page is Intake {
     issue_intake(model, p, send)
   } else if p.row is Some(row) {
-    issue_record(p, row, send)
+    issue_record(p, row, send, demo=model.demo_project() is Some(_))
   } else {
     [issue_button("Inspect issue", send(Page(Intake)))]
   }

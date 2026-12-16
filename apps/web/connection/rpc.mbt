@@ -261,6 +261,15 @@ pub fn start_server_call(
           )
         },
       )
+    RepositorySetup(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.repository_setup,
+        request,
+        report => send(@state.RepositoryChanged(Reply(epoch, Ok(report)))),
+        error => {
+          send(@state.RepositoryChanged(Reply(epoch, Err(failure_text(error)))))
+        },
+      )
     GuidedSetup(epoch, request) =>
       client.invoke_with_callbacks(
         @app.guided_setup,

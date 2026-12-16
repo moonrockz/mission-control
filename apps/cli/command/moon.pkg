@@ -37,6 +37,7 @@ import {
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-cli/output",
   "moonrockz/okf",
+  "moonrockz/expect",
   "moonrockz/mission-control-knowledge/memory",
   "moonrockz/rego/value" @rego_value,
   "moonrockz/mission-control-knowledge/provider",

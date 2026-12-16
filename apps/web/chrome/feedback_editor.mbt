@@ -4,7 +4,7 @@ fn feedback_project(
   emit : @cmd.Emit[Msg],
   project : @app.ProjectId,
 ) -> @html.Html {
-  let projects = model.projects.unwrap_or([])
+  let projects = model.feedback_projects()
   if projects.length() <= 1 {
     return @html.nothing
   }

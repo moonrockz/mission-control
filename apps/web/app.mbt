@@ -110,6 +110,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.parked_folder_key, state.stored())
       })
+    StoreSidebarPresentation(choice) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@state.sidebar_presentation_key, choice.stored())
+      })
     StoreSidebarWidth(width) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@state.sidebar_width_key, width.stored())
@@ -478,6 +482,7 @@ pub fn app(
   origin~ : String = "",
   default_icon_url~ : String? = None,
   primary_sidebar~ : @state.PrimarySidebar,
+  sidebar_presentation~ : @state.SidebarPresentation = IconsAndNames,
   sidebar_width~ : @state.SidebarWidth = @state.SidebarWidth::default(),
   navigation_pane~ : @state.NavigationPane = NavigationShown,
   navigation_pane_width~ : @state.NavigationPaneWidth = @state.NavigationPaneWidth::default(),
@@ -516,6 +521,7 @@ pub fn app(
           origin~,
           default_icon_url~,
           primary_sidebar~,
+          sidebar_presentation~,
           sidebar_width~,
           navigation_pane~,
           navigation_pane_width~,

@@ -123,6 +123,7 @@ pub fn session_list_view(
     )
   }
   let query = agents.search.trim().to_owned().to_lower()
+  let demo = model.demo_project() is Some(_)
   let archived = agents.sessions
     .iter()
     .filter(row => agents.archived(row))
@@ -131,7 +132,7 @@ pub fn session_list_view(
   let rows = agents.sessions
     .iter()
     .filter(row => {
-      agents.archived(row) == agents.archived_tab &&
+      (demo || agents.archived(row) == agents.archived_tab) &&
       (
         query.is_empty() ||
         [
@@ -169,15 +170,27 @@ pub fn session_list_view(
     ]),
     @html.div(class="mc-agent-options", [
       @html.strong("Sessions"),
-      @html.button(
-        class="mc-agent-plain mc-agent-new",
-        on_click=leave(@state.AgentViewChosen(ComposerView)),
-        [@assets.decorative_icon(Plus, size=Md), @html.span("New session")],
-      ),
+      if demo {
+        @html.span(class="mc-agent-muted", "Sample activity")
+      } else {
+        @html.button(
+          class="mc-agent-plain mc-agent-new",
+          on_click=leave(@state.AgentViewChosen(ComposerView)),
+          [@assets.decorative_icon(Plus, size=Md), @html.span("New session")],
+        )
+      },
     ]),
     @html.div(class="mc-agent-tabs", [
-      tab("Active", false, active),
-      tab("Archived", true, archived),
+      if demo {
+        @html.nothing
+      } else {
+        tab("Active", false, active)
+      },
+      if demo {
+        @html.nothing
+      } else {
+        tab("Archived", true, archived)
+      },
       @rui.button(
         variant=Ghost,
         size=IconSm,
@@ -319,6 +332,11 @@ pub fn workspace_view(
         match model.agents.view {
           SessionTranscriptView(sid) =>
             transcript_view(diagram_host, sid, model, emit)
+          _ if model.demo_project() is Some(_) =>
+            @html.div(
+              class="mc-agent-empty",
+              "Select a sample session. Live agent requests are unavailable in this local demo.",
+            )
           _ => composer_view(model, emit)
         }
       },
@@ -357,6 +375,7 @@ pub fn drawer(
       )
   }
   let new_btn : @html.Html = match model.agents.view {
+    _ if model.demo_project() is Some(_) => @html.nothing
     ComposerView | SessionListView => @html.nothing
     SessionTranscriptView(_) =>
       @rui.button(
@@ -375,6 +394,8 @@ pub fn drawer(
       )
   }
   let content : @html.Html = match model.agents.view {
+    ComposerView if model.demo_project() is Some(_) =>
+      session_list_view(model, emit, leave=msg => emit(msg))
     SessionListView => session_list_view(model, emit, leave=msg => emit(msg))
     ComposerView => composer_view(model, emit)
     SessionTranscriptView(sid) =>

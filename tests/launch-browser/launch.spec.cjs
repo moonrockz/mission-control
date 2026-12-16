@@ -1375,7 +1375,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  // Clicking the sidebar brand emblem opens Appearance & Branding directly.
+  // Clicking the sidebar brand emblem opens Appearance & Layout directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
@@ -1914,6 +1914,12 @@ test("the 4-slot workbench shell keeps Navigation Pane and Secondary Sidebar ind
   const dictBox = await dictionaryPanel.boundingBox();
   const projBox = await projectPanel.boundingBox();
   expect(dictBox.x).toBeLessThan(projBox.x);
+  // All three docks can be open together without displacing the canvas.
+  await expect(main.locator(".mc-dock-inspector")).toBeVisible();
+  const canvas = await main.locator(".mc-perspective-stage").boundingBox();
+  expect(canvas.width).toBeGreaterThanOrEqual(224);
+  expect(canvas.x).toBeGreaterThanOrEqual(dictBox.x + dictBox.width - 1);
+  expect(projBox.x + projBox.width).toBeLessThanOrEqual(mainBox.x + mainBox.width + 1);
 
   // Returning to Plan collapses the empty Navigation Pane while keeping Project open in Secondary Sidebar.
   await showPerspective(page, "Plan");
@@ -3322,6 +3328,7 @@ test("rule-plan policy problems select the matching policy in Rules and product 
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 1. Clicking the rule-pack problem opens Knowledge -> Rules and selects the broken policy.
   const packRow = tree.getByRole("treeitem", { name: /rule-pack-invalid/ });
   await expect(packRow).toBeVisible();
@@ -3742,6 +3749,10 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await palette(page).fill("Open Rules");
   await page.keyboard.press("Enter");
 
+  // At 1100px the named strip and primary sidebar leave at most 48rem.
+  // Grow the main area to exercise the desktop listbox and keyboard navigation.
+  await expect(page.locator("#mc-rules-policy-picker")).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 700 });
   // Wait for Policies listbox and navigate to rules/team-design.yaml with keyboard.
   const policyListbox = page.getByRole("listbox", { name: "Policies" });
   await expect(policyListbox).toBeVisible();
@@ -3797,6 +3808,13 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
 
 
 require("./agents-claude.cjs")({ test, open, title, stripItem });
+require("./repository-setup.cjs")({ test, expect, open, stripItem });
+test.describe("Navigation strip", () => {
+  test.beforeEach(({ machine }) => {
+    machine.isolateProviderHome(machine.folder("sidebar-home"));
+  });
+  require("./sidebar.cjs")({ test, open, connected, stripItem, showPerspective });
+});
 
 test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
@@ -3930,6 +3948,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await open(page, link, `#/projects/${projId}`);
   await title(page, "agent-ui-demo");
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 1. Navigate to Knowledge -> Rules and select the editable rule pack `rules/decisions.yaml`.
   await openPalette(page);
   await palette(page).fill("Open Rules");
@@ -4553,6 +4572,7 @@ test("Problems rule pill jumps to Rules, With definition filters declarative rul
   await expect(defPanel).toContainText("policies/review.rego", { timeout: 15_000 });
   await expect(defPanel.locator(".mc-code-viewer")).toContainText("deny contains finding if");
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 5. Switch to Gates (`mc.gates`) -> Gate | Definition tabs show built-in Rego gate code.
   await page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /mc\.gates/ }).click();
   const gateDefTab = page.locator("#mc-rules-gate-tab-definition");

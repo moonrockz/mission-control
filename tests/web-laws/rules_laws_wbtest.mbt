@@ -451,6 +451,7 @@ fn open_rules_model_for_law() -> (@state.Model, @app.WorkspaceId) {
     name: "demo",
     title: try! @app.ProjectTitle("demo"),
     caption: None,
+    demo: false,
     registration: None,
     parent: None,
     path: "/code/demo",

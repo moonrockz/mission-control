@@ -116,6 +116,31 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
     raise Refused(text)
   }
   match (name, request) {
+    ("repository_setup", _) => {
+      let plan : @app.RepositorySetupRequest = @json.from_json(request) catch {
+        _ => raise Refused("Invalid repository setup request.")
+      }
+      let applied = plan.confirm == Some("reviewed")
+      ToJson::to_json(@app.RepositorySetupReport::{
+        path: "/w/docs",
+        detected: { product: true, knowledge: false, workflow: false, },
+        keep: ["Existing product"],
+        add: ["Register docs"],
+        conflicts: if plan.target is Starter("taken") {
+          ["Location occupied"]
+        } else {
+          []
+        },
+        digest: "reviewed",
+        demo: false,
+        applied,
+        open: if applied {
+          Some({ project: pid("docs"), workspace: wid("main"), })
+        } else {
+          None
+        },
+      })
+    }
     ("app_info", _) =>
       @app.AppInfo::{
         instance: self.server.instance,
@@ -574,6 +599,7 @@ fn project(
     caption: caption.map(c => @app.ProjectCaption(c) catch { _ => panic() }),
     name,
     registration: None,
+    demo: false,
     parent,
     backend,
     path,

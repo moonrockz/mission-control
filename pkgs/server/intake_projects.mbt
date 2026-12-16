@@ -99,6 +99,9 @@ async fn App::project_issue(
   item : @app.WorkItemRef,
   write~ : Bool,
 ) -> Result[(ResolvedWorkspace, ProjectIssue), String] noraise {
+  if self.is_demo(target.project) {
+    return Err(orbit_offline)
+  }
   let ws = match self.resolve_sync_workspace(target) {
     Ok(ws) => ws
     Err(reason) => return Err(reason)

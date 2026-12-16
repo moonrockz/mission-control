@@ -21,6 +21,7 @@ fn kb_test_project(id : @app.ProjectId) -> @app.Project raise {
     name: "payments",
     title: @app.ProjectTitle("payments"),
     caption: None,
+    demo: false,
     registration: None,
     parent: None,
     path: "/code/payments",

@@ -29,6 +29,58 @@ To see the same project list in the browser, run
 `mission-control web . --instance example`. When you finish, run
 `mission-control stop --instance example`.
 
+## Review a repository before setup
+
+Run `mission-control setup --existing .` at your Git root to preview
+changes without registration.
+**`mission-control setup .` registers the folder immediately** and opens the
+[checklist](#resume-setup).
+
+Choose one target. Give each new repository an unused folder name.
+The review shows its full path.
+
+| Goal | Command |
+| --- | --- |
+| Start a Git repository without a remote or sample work | `mission-control setup --starter garden` |
+| Try Calendar reminder #42 with simulated activity | `mission-control setup --demo orbit` |
+| Inspect the current checkout | `mission-control setup --existing .` |
+| Inspect a registered workspace | `mission-control setup --project PROJECT --workspace WORKSPACE` |
+| Try a separate Orbit example from the current checkout | `mission-control setup --existing . --demo-copy` |
+
+Replace `PROJECT` and `WORKSPACE` with the full IDs from
+`mission-control project show` and `mission-control workspace show`.
+You can omit `--workspace` for a project with one workspace.
+`--demo-copy` also works with `--project`. The example uses fresh local
+sample files. Your checkout, history, settings and credentials stay separate.
+
+### Choose additions and confirm
+
+For a starter or existing project, setup offers a product and knowledge
+files by default. It keeps existing files and links. Use `--no-product` to
+skip the product or `--no-knowledge` to skip the knowledge files. A new
+product still needs `kb/index.md`. Add `--workflow` for OpenSpec and a
+local review workflow.
+
+```shell
+mission-control setup --starter garden --no-product --workflow --interactive
+```
+
+Check the destination and each addition, then type `yes` to apply or press
+Enter to cancel. For two separate commands, omit `--interactive`, inspect
+the preview, then repeat the command with the printed `--confirm DIGEST`
+argument. If a choice or the checkout changes, get a fresh review.
+
+### Recover, reset or exit
+
+- **Interrupted setup** keeps completed files. Review the checkout again
+  with `--existing PATH`, including a partially created starter. For an
+  interrupted demo, use a fresh name with `--demo`.
+- **Reset** with `mission-control setup --reset-demo PROJECT --interactive`.
+  Use the demo project ID from setup. You get a fresh example and a new ID.
+  Your edits stay in the previous folder shown in the review.
+- **Exit** with `mission-control setup --exit-demo PROJECT --interactive`.
+  Use the current demo ID. This removes its registration and keeps the files.
+
 ## Resume setup
 
 Guided setup starts with 0.17.0. Run `mission-control setup --help` in your

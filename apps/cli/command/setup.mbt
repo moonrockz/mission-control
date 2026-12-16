@@ -16,21 +16,29 @@ async fn SetupSession::ask(
   if self.ended {
     return ""
   }
-  (self.host.write)(Stdout(prompt))
-  guard self.host.read_stdin_line is Some(read) else {
-    self.ended = true
-    return ""
-  }
-  let line = read() catch {
-    _ => raise Refused("Could not read the setup answer.")
-  }
-  match line {
-    Some(Line(text)) => text.trim().to_owned()
-    Some(Oversized) => raise Refused("The setup answer is too long.")
+  match self.host.setup_answer(prompt) {
+    Some(text) => text
     None => {
       self.ended = true
       ""
     }
+  }
+}
+
+///|
+async fn Host::setup_answer(
+  self : Host,
+  prompt : String,
+) -> String? raise LaunchFailure {
+  (self.write)(Stdout(prompt))
+  guard self.read_stdin_line is Some(read) else { return None }
+  let line = read() catch {
+    _ => raise Refused("Could not read the setup answer.")
+  }
+  match line {
+    Some(Line(text)) => Some(text.trim().to_owned())
+    Some(Oversized) => raise Refused("The setup answer is too long.")
+    None => None
   }
 }
 
@@ -156,6 +164,9 @@ fn setup_status(report : @app.SetupReport) -> String {
   }
   lines.push(
     "Resume with mission-control setup or open the setup checklist in Home.",
+  )
+  lines.push(
+    "Review a repository first with mission-control setup --existing PATH, --starter NAME or --demo NAME. See setup --help for all choices.",
   )
   lines.join("\n")
 }

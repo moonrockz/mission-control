@@ -123,3 +123,27 @@ test "law: the parked folder survives its storage, and two clicks change nothing
     max_size=20U,
   )
 }
+
+///|
+test "law: the sidebar round-trips both choices and hides names only for icons-only" {
+  @expect.for_all(
+    (input : (Bool, String)) => {
+      let choice : @state.SidebarPresentation = if input.0 {
+        IconsOnly
+      } else {
+        IconsAndNames
+      }
+      @expect.expect_all(s => {
+        s
+        .expect(@state.SidebarPresentation::of_stored(choice.stored()))
+        .to_equal(choice)
+        s
+        .expect(@state.SidebarPresentation::of_stored(input.1) is IconsOnly)
+        .to_equal(input.1 == "icons-only")
+      })
+    },
+    count=100,
+    max_size=64,
+    seed=2026121601UL,
+  )
+}

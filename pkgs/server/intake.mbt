@@ -224,6 +224,19 @@ async fn App::query_work(
   actions~ : Bool = false,
 ) -> @app.WorkReply noraise {
   let target = req.target
+  if self.is_demo(target.project) {
+    let view = try {
+      ignore(self.orbit_workspace(target))
+      orbit_view(target)
+    } catch {
+      Refusal(reason) => return Refused(reason)
+    }
+    return match req.query {
+      List => Items([view])
+      Show(id) if Some(id) == view.id => Items([view])
+      _ => Refused(orbit_offline)
+    }
+  }
   let ws = match self.resolve_sync_workspace(target) {
     Ok(w) => w
     Err(reason) => return Refused(reason)
@@ -301,6 +314,9 @@ async fn App::change_work(
   req : @app.ChangeIntake,
   actions~ : Bool = false,
 ) -> @app.WorkReply noraise {
+  if self.is_demo(req.target.project) {
+    return Refused(orbit_offline)
+  }
   let target = req.target
   let ws = match self.resolve_sync_workspace(target) {
     Ok(w) => w

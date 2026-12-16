@@ -3,6 +3,7 @@ fn issue_record(
   p : IssuePlan,
   row : @app.IssuePlanRow,
   send : (IssueEvent) -> @cmd.Cmd,
+  demo~ : Bool,
 ) -> Array[@html.Html] {
   let fields = [@html.h2(row.work.source.title())]
   if row.notice is Some(reason) {
@@ -341,12 +342,15 @@ fn issue_record(
             ),
           )
         }
-        fields.push(ai(ExplainChecks))
+        if !demo {
+          fields.push(ai(ExplainChecks))
+        }
       }
       if row.work.source is Issue(issue) {
         fields.push(
           @html.p(
-            "GitHub · \{issue.state} · \{observation(row.work.observed_at)}",
+            (if demo { "Sample issue" } else { "GitHub" }) +
+            " · \{issue.state} · \{observation(row.work.observed_at)}",
           ),
         )
       }

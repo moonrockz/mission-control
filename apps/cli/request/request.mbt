@@ -823,6 +823,13 @@ pub(all) enum Request {
   Mcp(McpRequest)
   Dry(ProviderPermit?, OutputFormat)
   Setup(String?, Bool, InstanceRequest)
+  /// Plan a repository change independently of positional registration.
+  RepositorySetup(
+    @app.RepositoryTarget,
+    @app.RepositoryOptions,
+    ReviewMode,
+    InstanceRequest,
+  )
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -880,6 +887,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ProjectRemove(_, r)
     | ConfigClaude(r)
     | Setup(_, _, r)
+    | RepositorySetup(_, _, _, r)
     | ProjectList(r)
     | ProjectShow(_, r)
     | WorkspaceAdd(_, _, r)

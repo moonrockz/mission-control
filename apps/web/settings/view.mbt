@@ -1142,8 +1142,9 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     [
       @html.h2(
         style=["margin:0;font-size:1.125rem;font-weight:700"],
-        "Appearance & Branding",
+        "Appearance & Layout",
       ),
+      sidebar_choices(model.sidebar_presentation, emit),
       @html.div(
         class="mc-surface-card",
         style=["padding:1rem;display:flex;flex-direction:column;gap:0.75rem"],

@@ -242,6 +242,9 @@ async fn LiveRunService::pinned(
 async fn App::capture_legacy_pins(self : App) -> Unit noraise {
   let runs = self.live_runs
   for entry in self.projects.entries() {
+    if self.is_demo(entry.id) {
+      continue
+    }
     let project = entry.id
     let report = () => {
       self.record_diagnostic(
