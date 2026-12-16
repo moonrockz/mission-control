@@ -22,6 +22,7 @@ See [proposal.md](proposal.md) for the motivation. These facts are from `main` a
 **Non-Goals:**
 
 - A schedule. The system does not calculate a date and does not move one.
+- A repair of the ledger. The design of the next change must not treat a record of a newer version as damage.
 - A second store. The change adds no database and no file format.
 
 ## Decisions
@@ -199,7 +200,54 @@ The roadmap answers when a product gets its next result, so it is a third view b
 
 The alternative was Intent, which holds one idea until it is ready. A roadmap spans many ideas and also the delivery.
 
-The view only reads. The documents open in the reader, where a person can edit them as each other document.
+The documents open in the reader, where a person can edit them as each other document. The view writes only to the ledger (UI-2).
+
+The item of the strip has the name `Config DB` today. The panel `Your setup` of the catalog is about the instance and not about the plan, so the view `Roadmap` does not show it.
+
+### UI-2. The view corrects what it shows
+
+The owner decided on 2026-12-16 that a command to copy is not sufficient when a milestone has no work. The view gives two ways: a panel, and an agent that has the context. The command stays as the third way. The same rule applies to the result of a milestone, but there no agent takes part, because only a person reaches a milestone (LED-3).
+
+The panel shows the efforts, the work items and the pull requests that the project knows, and a person selects the ones that move the milestone. One change adds and removes links together. The server makes the change in one step under the lock of the project, so a refusal leaves no part of it. The reply has the new links, so the person can undo it.
+
+#### Where the work in the panel comes from
+
+| Work | Source | Reference in the ledger |
+| --- | --- | --- |
+| Effort | The efforts that the ledger has | `effort:<kind>:<id>` |
+| Tracked GitHub issue, Discussion or failed attempt | The private list of `mission-control work` | `work:work-<hash>`, the identifier that it already has |
+| Pull request | The sources of `Today`, and the ledger | `pr:<host>/<repository>#<number>` |
+| Other work item | The sources of `Today`, and the ledger | `work:<id>`, when the identifier is valid in the ledger |
+
+An open GitHub issue that nobody tracks has no stable identifier in the ledger, so the panel does not show it. It says how to track one.
+
+The server writes the name of the person as it does for a comment: the address of the Git configuration. The panel shows this name before the person saves. A name that the browser sends would be a claim that nobody checks.
+
+### AGT-1. The agent suggests a link, and a person makes it
+
+The agent action `link-work` starts with the document of the milestone, its roadmap, its links and the same list of work as the panel. The session continues for more than one turn, because the agent can ask a question. It is read-only.
+
+#### From a suggestion to a link
+
+```mermaid
+sequenceDiagram
+  participant U as Person
+  participant W as View
+  participant S as Server
+  participant A as Agent
+  U->>W: Find work with an agent
+  W->>S: start link-work for the milestone
+  S->>A: milestone, links and list of work
+  A-->>S: text, and references with a reason
+  S->>S: keep only references from the list
+  S-->>W: text and suggestions
+  U->>W: Link
+  W->>S: change the links of the milestone
+```
+
+The agent can only select from the list, so it cannot invent an issue. The server removes a reference that is not in the list and says how many it removed. The rationale of the link has the reason from the agent and says that an agent suggested it. The producer is the person.
+
+One alternative was `assist-form`, which permits one turn and no question. The other was an agent with a tool that writes links. A text in an issue could then make the agent write to the ledger.
 
 ### SRV-1. One reader for the server and the command
 
