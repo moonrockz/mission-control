@@ -53,12 +53,12 @@ WHILE Review shows a document at any viewport width from 320 px to 1440 px, the 
 - **THEN** the title breaks only between words, its badges are below it, and no part of the document header or the card is outside the viewport
 
 ### Requirement: Order of the Review landing page
-WHEN a user opens the landing page of Review for a workspace that has active changes, the UI SHALL show the active changes before the entries `Decision & DRY` and `Comments`, and SHALL show those two entries before the specifications.
+WHEN a user opens the landing page of Review for a workspace that has active changes, the UI SHALL show the active changes before the entries `Delivery checks` and `Comments`, and SHALL show those two entries before the specifications.
 
 #### Scenario: One active change
 - **WHEN** a workspace has one active change and two current specifications, and a user opens the landing page of Review
-- **THEN** the change is the first entry below the search, then come `Decision & DRY` and `Comments`, and then the specifications
+- **THEN** the change is the first entry below the search, then come `Delivery checks` and `Comments`, and then the specifications
 
 #### Scenario: Comments without active changes
 - **WHEN** a workspace has no active change and no specification
-- **THEN** the landing page still shows the entries `Decision & DRY` and `Comments`
+- **THEN** the landing page still shows the entries `Delivery checks` and `Comments`

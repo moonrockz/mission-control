@@ -16,10 +16,10 @@ The owner of the product said that these views are busy and cluttered. Pictures 
 - The landing page of Review shows the changes before the two tools, and a tool without results has no counters.
 - Home shows the persona above the question, and `Resume setup` has no row of its own.
 - The title of a requirement stays readable on a narrow screen, and the names of the inspector tabs are complete at the default width.
-
 - The top bar shows the complete grade on a phone. At 320 px it was cut off.
+- The screen `Decision & DRY` has the name `Delivery checks`. The tabs are `Results`, `Repeated code` and `Compare source`. From Review it opens with the results of the change that the reader has open.
 
-No control and no setting goes away. The design lists where each fact goes, and the two facts that go away.
+No control and no setting goes away. The commands, the configuration and the wire format keep their names. The design lists where each fact goes, and the two facts that go away.
 
 ## Capabilities
 
@@ -32,14 +32,15 @@ None.
 - `app/ui`: each fact has one place in the Review reader, and the reading time is in the document header.
 - `app/home`: Today shows the persona, not a path with the name of the open tab.
 - `app/comments`: the entry on the landing page of Review has no counters when there are no comments.
+- `app/scorecards-and-sdlc`: the name and the tabs of `Delivery checks`, and the change that it opens for.
 - `app/workspace-shell`: the complete grade in a narrow top bar, complete names of inspector tabs, and the role of a document in its header.
 
 ## Tracking
 
-No tracker issue exists for this change. The owner asked for it on 2026-12-16, about the pictures for the front page of the documentation.
+No tracker issue exists for this change. The owner asked for it on 2026-12-16, about the pictures for the front page of the documentation. The owner added the new name on the same day.
 
 ## Impact
 
-- `apps/web/review`, `apps/web/home`, `apps/web/chrome`, `apps/web/theme/styles/page.css` and the script of the web UI.
-- The guides for Home and Review, and their screenshots.
-- No change to the server, to a file format or to a published library.
+- `apps/web/review`, `apps/web/home`, `apps/web/chrome`, `apps/web/state`, `apps/web/theme/styles/page.css` and the script of the web UI.
+- The guides for Home, Review and the reuse of source, and their screenshots.
+- No change to the server or to a file format. Two comments in `pkgs/contracts` get the new names of the tabs.

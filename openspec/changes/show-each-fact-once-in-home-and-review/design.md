@@ -54,10 +54,33 @@ The title of a requirement had to share its line with badges that cannot shrink.
 
 Three tabs with icons need about 250 px, and the inspector has 223 px for them. So each name was cut to three or four letters. A wider inspector takes the space from the document. The icons go away first, because a name is clearer than an icon.
 
+### CALM-6. The screen has the name of the question that it answers
+
+`Decision & DRY` joined the names of two parts of the program: the decision replay and the DRY assessment. A reader had to know both before the name had a meaning. The screen answers one question: can this change be delivered, and does it repeat existing code? So its name is `Delivery checks`, and this question is the line below it.
+
+| Name | Why not |
+| --- | --- |
+| `Checks` | The checks of a pull request, the checks of an extension and the rules of a bundle have this name too. |
+| `Readiness` | It promises a judgment of the work. The screen shows results of rules. |
+| `Gates` | A gate is a check on a transition in the dictionary. The advice about repeated code is not a gate. |
+| `Verdict` | The dictionary has `Verdict` for the recommendation of the delivery manager, and `Review verdict` for the result of a reviewer. |
+| `Delivery decision` | It sounds like a decision of a person, and the approval is in another place. |
+
+The guide of the software factory uses the words "delivery check" for a run of the delivery manager. That guide is for contributors of this repository, and the screen is for users of the app, so one text does not use both.
+
+The tabs follow the question. `Results` (before: `Scoring rules`) is first, because `Allow` or `Hold` is what a reader needs, and it has the required checks before the advice and the digests last. A check that did not pass comes first and has its reason in its own row, so the list of reasons above the checks goes away. A reason without a check still shows there. The factors of the analyzer move to `Repeated code`, beside the confidence that they explain. `Repeated code` (before: `Finding`) says what the finding is about. `Compare source` keeps its name.
+
+`DRY assessment`, `Change score` and `Decision replay` stay the terms of the dictionary. `Delivery checks` is the name of a screen and not a new concept, so the dictionary does not change. The commands `mission-control dry` and `mission-control decision`, the `[dry]` section and `read_workspace_decision` keep their names, because scripts use them.
+
+### CALM-7. The screen opens for the change that the reader has open
+
+The screen kept the last tab and the last change. From a document of one change, a reader could get the `Allow` of a different change. The name of the screen now asks about this change, so the document selects its change. Each entry in Review starts at `Results`, and each action in Today at its own tab.
+
 ## Risks / Trade-offs
 
 - A person who copied the folder name from the packet card now finds it in the path of the `Metadata` tab → The guide says where it is.
 - Pull request 269 changes files of Home and the style sheet → This change keeps its edits there small. The second one to merge makes the script of the web UI again.
+- A person who knows `Decision & DRY` must find the new name → The entry is on the same page with the same icon, below the changes. The actions in Today keep their names, and the guides say the old name one time.
 - Tests and guides name the old labels → They change in the same pull request.
 
 ## Migration Plan
