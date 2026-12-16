@@ -86,7 +86,7 @@ async fn App::issue_follow(
   item : @app.WorkItemRef,
   change : Bool?,
 ) -> Bool raise Refusal {
-  let account = read_stored_setup(self.folder.file("setup.json")).account_id
+  let account = read_stored_setup(self.folder.file("setup.json")).account_id()
   guard account is Some(id) else {
     if change is Some(_) {
       raise Refusal("Finish account setup before following an issue.")

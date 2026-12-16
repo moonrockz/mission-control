@@ -82,7 +82,7 @@ async test "Claude preferences stay unset during checks and never send or store 
     })
     let saved = other.claude_preferences(SaveMethod(ApiKey, initial.revision))
     let account = read_stored_setup(path)
-    guard account.account_id is Some(id) else {
+    guard account.account_id() is Some(id) else {
       fail("Missing instance account")
     }
     let scope = ClaudePreferenceScope(
@@ -195,7 +195,7 @@ async test "Claude preferences follow immutable accounts across display edits an
     )
     let changed = app.claude_preferences(ReadPreferences)
     @expect.expect(changed).to_equal(saved)
-    app.write_stored_setup({ ..setup, account_id: Some(app.new_account_id()), })
+    app.write_stored_setup({ ..setup, owner: Assigned(app.new_account_id()), })
     let different = app.claude_preferences(ReadPreferences)
     @expect.expect_all(s => {
       s.expect(changed.usage).to_equal(Some(Subscription))
