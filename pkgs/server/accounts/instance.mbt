@@ -69,10 +69,34 @@ struct MethodGeneration {
 }
 
 ///|
+/// Wrap the position that a store kept.
+pub fn MethodGeneration::MethodGeneration(value : UInt64) -> MethodGeneration {
+  { value, }
+}
+
+///|
+/// The position for a store.
+pub fn MethodGeneration::to_uint64(self : MethodGeneration) -> UInt64 {
+  self.value
+}
+
+///|
 /// The position of the instance in its access policy changes.
 #derive(Eq, Debug)
 struct PolicyRevision {
   value : UInt64
+}
+
+///|
+/// Wrap the position that a store kept.
+pub fn PolicyRevision::PolicyRevision(value : UInt64) -> PolicyRevision {
+  { value, }
+}
+
+///|
+/// The position for a store.
+pub fn PolicyRevision::to_uint64(self : PolicyRevision) -> UInt64 {
+  self.value
 }
 
 ///|
@@ -91,6 +115,12 @@ pub fn IndividualRevision::IndividualRevision(
 }
 
 ///|
+/// The position for a store.
+pub fn IndividualRevision::to_uint64(self : IndividualRevision) -> UInt64 {
+  self.value
+}
+
+///|
 /// An exact version of a directory record.
 #derive(Eq, Debug)
 pub(all) struct IndividualVersion {
@@ -101,7 +131,7 @@ pub(all) struct IndividualVersion {
 ///|
 /// `Removed` keeps the generation of a key that no Account has now.
 #derive(Eq, Debug)
-priv enum MethodBinding {
+pub(all) enum MethodBinding {
   Removed
   LinkOnly(@app.AccountId)
   SignIn(@app.AccountId)
@@ -161,7 +191,7 @@ pub(all) struct InvitationOffer {
 ///|
 /// An offer that this instance issued.
 #derive(Eq, Debug)
-pub struct Invitation {
+pub(all) struct Invitation {
   id : InvitationId
   issuer : @app.AccountId
   offer : InvitationOffer
@@ -208,6 +238,9 @@ pub(all) suberror ChangeError {
   OfferNotPermitted
   /// The invitation is spent, withdrawn, expired or unknown.
   InvitationClosed
+  /// The owner confirmed a different Individual before, or the instance is
+  /// shared. A shared instance binds an Individual only with an invitation.
+  IndividualFixed
 }
 
 ///|
@@ -249,6 +282,23 @@ pub fn Instance::shared(
     ]),
     invitations: Map([]),
   }
+}
+
+///|
+/// Bind the owner of a personal instance to their own directory record, or
+/// keep a newer version of the same record after another confirmation.
+pub fn Instance::confirm_individual(
+  self : Instance,
+  individual : IndividualVersion,
+) -> Instance raise ChangeError {
+  guard !(self.access is Shared(_)) &&
+    self.accounts.get(self.owner) is Some(held) &&
+    held.map(v => v.id == individual.id).unwrap_or(true) else {
+    raise IndividualFixed
+  }
+  let accounts = self.accounts.copy()
+  accounts[self.owner] = Some(individual)
+  { ..self, accounts, }
 }
 
 ///|

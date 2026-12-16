@@ -116,7 +116,7 @@ fn StoredSetup::github_review(
   Some(
     @core.GitHubReview::prepare(
       self.data,
-      self.account_id,
+      self.account_id(),
       self.revision(id),
       action,
       evidence,

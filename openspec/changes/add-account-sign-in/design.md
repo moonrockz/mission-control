@@ -43,6 +43,17 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 - Every refused acceptance gives one error. An unverified person cannot learn which term was wrong.
 - The browser session that admits a view keeps its name. The record of a signed-in user is a user session. Its time limits come with task 3.1, and registration without an invitation comes with task 4.3.
 
+#### Stored envelope
+
+Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.
+
+- The first saved change writes version 4. A read never writes. The server first saves the exact older file as `setup.before-version-4.json`, and it refuses the change when it cannot save that copy.
+- The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a removed subject keeps its position. No upgraded link can sign in.
+- The parser accepts a file only when all its facts agree. An inconsistent file never becomes an instance, and the server leaves it unchanged.
+- This server refuses a file whose policy requires sign-in, because it cannot enforce that policy yet. Tasks 3.1 and 4.1 remove this refusal for their modes.
+- A changed relationship advances the version of the Individual that it touches. A new title of a linked product does not.
+- Release 0.18.0 refuses version 4 and leaves the file unchanged. A trial with the released program showed this.
+
 ### MOD-1. Establish ownership before admitting users
 
 Default existing instances to personal. At first use of a new personal instance, allocate the owner exactly once under the setup writer lock. Do not require a directory entry. Preserve the current local launch and authorize its private operator session for that one owner. To require sign-in, Sam first proves an enabled local password or GitHub method. Commit the policy and invalidate automatic sessions together.

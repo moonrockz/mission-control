@@ -1,0 +1,14 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-tests/work-intake-fixture" @fixture,
+  "moonrockz/moonspec/async" @moonspec,
+} for "wbtest"
+
+// The fixture starts the real server, which its own package limits to native.
+
+supported_targets = "native"

@@ -35,6 +35,7 @@ Verified against `.config/mise/config.toml`, `scripts/*.mbtx`, `lefthook.yml`, `
 
 | Package | Scope | `supported_targets` | Primary runner |
 | --- | --- | --- | --- |
+| `tests/accounts-acceptance` | Upgrade of the private setup file to version 4 through a real server and its restarts: kept choices, links and credentials, interrupted writes, refused files, return to the earlier file | `native` | `mise run test` / `moon test` |
 | `tests/cli-acceptance` | `mission-control kb validate`, `kb rules`, config, JSONL output (in-memory FS) | `js+native` | `mise run test` / `moon test` |
 | `tests/ears-acceptance` | All six EARS patterns, malformed sentences, Markdown extraction, spans | `js+native` | `mise run test` / `moon test` |
 | `tests/extension-kits-acceptance` | The example extension of the guest kits (`kits/examples/release-notes`) in each language, through the real extension host: shared cases, the readers of Mission Control, two call orders | `native` | `mise run test:extension-kits` |

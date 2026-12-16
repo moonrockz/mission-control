@@ -33,7 +33,7 @@ async fn App::read_github_credential(
 ) -> @device.Credential {
   let setup = read_stored_setup(self.folder.file("setup.json"))
   guard entry.phase == Active &&
-    setup.account_id == Some(account) &&
+    setup.account_id() == Some(account) &&
     setup.entries.contains(entry) &&
     self.github_vault.store is Some(store) &&
     (store.read)(entry.key(self.folder, account)) is Ok(Some(token)) else {
@@ -42,7 +42,7 @@ async fn App::read_github_credential(
   // A worker may have been waiting for the keyring while another client
   // disconnected the identity. Do not use a token returned after retirement.
   let latest = read_stored_setup(self.folder.file("setup.json"))
-  guard latest.account_id == Some(account) && latest.entries.contains(entry) else {
+  guard latest.account_id() == Some(account) && latest.entries.contains(entry) else {
     raise Refusal("Verify the GitHub user again.")
   }
   token
@@ -65,7 +65,7 @@ async fn App::github_cleanup_candidates(
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let snapshot = read_stored_setup(self.folder.file("setup.json"))
-  guard snapshot.account_id is Some(account) else { return None }
+  guard snapshot.account_id() is Some(account) else { return None }
   let candidates : Array[GitHubEntry] = []
   let mut complete = true
   for entry in snapshot.entries {
@@ -106,7 +106,7 @@ async fn App::remove_github_entries(self : App) -> Bool {
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let latest = read_stored_setup(path)
-  guard latest.account_id == Some(account) else { return false }
+  guard latest.account_id() == Some(account) else { return false }
   let entries = latest.entries.filter(e => !removed.contains(e))
   if entries.length() != latest.entries.length() {
     self.write_stored_setup({ ..latest, entries, })
@@ -125,7 +125,7 @@ async fn App::activate_github_entry(
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let current = read_stored_setup(self.folder.file("setup.json"))
-  guard current.account_id == Some(account) &&
+  guard current.account_id() == Some(account) &&
     entry.phase == Pending &&
     current.entries.contains(entry) else {
     return false
@@ -165,7 +165,7 @@ async fn App::finish_github_save(
 /// An in-progress save is not a failed cleanup. A retired generation,
 /// including one awaiting a late writer, still requires deletion.
 fn App::github_cleanup_pending(self : App, setup : StoredSetup) -> Bool {
-  guard setup.account_id is Some(id) else { return false }
+  guard setup.account_id() is Some(id) else { return false }
   for entry in setup.entries {
     match entry.phase {
       Active => continue
@@ -188,7 +188,7 @@ async fn App::github_storage_report(self : App) -> Reply {
   let saved : Array[String] = []
   let missing : Array[String] = []
   let unavailable : Array[String] = []
-  if stored.account_id is Some(account) {
+  if stored.account_id() is Some(account) {
     for entry in stored.entries {
       if entry.phase != Active {
         continue
@@ -207,7 +207,7 @@ async fn App::github_storage_report(self : App) -> Reply {
   }
   let available = self.github_vault.available()
   let latest = read_stored_setup(self.folder.file("setup.json"))
-  guard latest.account_id == stored.account_id &&
+  guard latest.account_id() == stored.account_id() &&
     latest.entries == stored.entries &&
     latest.history.length() == stored.history.length() else {
     return Reply(Unavailable)

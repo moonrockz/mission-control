@@ -317,6 +317,16 @@ test "law: every committed change keeps one Account for each method and one way 
             faults.push("another Account changed")
           }
         }
+        // The store keeps every fact, and it accepts each state that a change
+        // can give.
+        let reopened = Some(
+          @accounts.Instance::restore(next.instance.records()),
+        ) catch {
+          InconsistentRecords(_) => None
+        }
+        if reopened != Some(next.instance) {
+          faults.push("a restart changed the records")
+        }
         // A closed offer stays closed, also when the clock moves back.
         for before in latest.instance.invitations() {
           if !(before.state is Offered) &&

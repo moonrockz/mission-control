@@ -1,0 +1,521 @@
+// The private setup file, version 4. It separates three kinds of facts: the
+// account records of the instance, the directory that all users share, and the
+// choices, links and credentials of each Account. The public setup contract
+// does not depend on this format.
+//
+// The server writes version 4 at the first saved change, never at a read. An
+// older server refuses version 4 and does not change the file.
+
+///|
+#derive(ToJson, FromJson)
+priv struct SetupEnvelope {
+  version : Int32
+  instance : InstanceFile
+  directory : DirectoryFile
+  profiles : Array[ProfileFile]
+}
+
+///|
+#derive(ToJson, FromJson)
+priv struct InstanceFile {
+  id : String
+  owner : String
+  access : AccessFile
+  policy : UInt64
+  accounts : Array[AccountFile]
+  methods : Array[MethodFile]
+  invitations : Array[InvitationFile]
+}
+
+///|
+/// A case without a value is its name. A case with a value is an object with
+/// the name as its one key.
+fn case_json(name : String, value : Json) -> Json {
+  Json::object(Map([(name, value)]))
+}
+
+///|
+fn read_case(json : Json) -> (String, Json?)? {
+  match json {
+    String(name) => Some((name, None))
+    Object(fields) if fields.length() == 1 =>
+      fields.iter().head().map(e => (e.0, Some(e.1)))
+    _ => None
+  }
+}
+
+///|
+fn[T] unknown_case(path : @json.JsonPath) -> T raise @json.JsonDecodeError {
+  raise JsonDecodeError((path, "unknown case"))
+}
+
+///|
+priv enum AccessFile {
+  PersonalLaunch
+  PersonalSignIn(PermittedFile)
+  Shared(PermittedFile)
+}
+
+///|
+impl ToJson for AccessFile with fn to_json(self) {
+  match self {
+    PersonalLaunch => Json::string("PersonalLaunch")
+    PersonalSignIn(value) => case_json("PersonalSignIn", ToJson::to_json(value))
+    Shared(value) => case_json("Shared", ToJson::to_json(value))
+  }
+}
+
+///|
+impl @json.FromJson for AccessFile with fn from_json(json, path) {
+  match read_case(json) {
+    Some(("PersonalLaunch", None)) => PersonalLaunch
+    Some(("PersonalSignIn", Some(value))) =>
+      PersonalSignIn(
+        @json.FromJson::from_json(value, path.add_key("PersonalSignIn")),
+      )
+    Some(("Shared", Some(value))) =>
+      Shared(@json.FromJson::from_json(value, path.add_key("Shared")))
+    _ => unknown_case(path)
+  }
+}
+
+///|
+#derive(ToJson, FromJson)
+priv enum PermittedFile {
+  PasswordOnly
+  GitHubOnly
+  PasswordOrGitHub
+}
+
+///|
+#derive(ToJson, FromJson)
+priv struct VersionFile {
+  id : String
+  revision : UInt64
+}
+
+///|
+#derive(ToJson, FromJson)
+priv struct AccountFile {
+  id : String
+  individual : VersionFile?
+}
+
+///|
+priv enum KeyFile {
+  Password(String)
+  GitHub(String)
+}
+
+///|
+impl ToJson for KeyFile with fn to_json(self) {
+  match self {
+    Password(value) => case_json("Password", ToJson::to_json(value))
+    GitHub(value) => case_json("GitHub", ToJson::to_json(value))
+  }
+}
+
+///|
+impl @json.FromJson for KeyFile with fn from_json(json, path) {
+  match read_case(json) {
+    Some(("Password", Some(value))) =>
+      Password(@json.FromJson::from_json(value, path.add_key("Password")))
+    Some(("GitHub", Some(value))) =>
+      GitHub(@json.FromJson::from_json(value, path.add_key("GitHub")))
+    _ => unknown_case(path)
+  }
+}
+
+///|
+priv enum BindingFile {
+  Removed
+  LinkOnly(String)
+  SignIn(String)
+}
+
+///|
+impl ToJson for BindingFile with fn to_json(self) {
+  match self {
+    Removed => Json::string("Removed")
+    LinkOnly(value) => case_json("LinkOnly", ToJson::to_json(value))
+    SignIn(value) => case_json("SignIn", ToJson::to_json(value))
+  }
+}
+
+///|
+impl @json.FromJson for BindingFile with fn from_json(json, path) {
+  match read_case(json) {
+    Some(("Removed", None)) => Removed
+    Some(("LinkOnly", Some(value))) =>
+      LinkOnly(@json.FromJson::from_json(value, path.add_key("LinkOnly")))
+    Some(("SignIn", Some(value))) =>
+      SignIn(@json.FromJson::from_json(value, path.add_key("SignIn")))
+    _ => unknown_case(path)
+  }
+}
+
+///|
+#derive(ToJson, FromJson)
+priv struct MethodFile {
+  key : KeyFile
+  generation : UInt64
+  binding : BindingFile
+}
+
+///|
+priv enum OfferFile {
+  Offered
+  Withdrawn
+  Expired
+  Accepted(String)
+}
+
+///|
+impl ToJson for OfferFile with fn to_json(self) {
+  match self {
+    Offered => Json::string("Offered")
+    Withdrawn => Json::string("Withdrawn")
+    Expired => Json::string("Expired")
+    Accepted(value) => case_json("Accepted", ToJson::to_json(value))
+  }
+}
+
+///|
+impl @json.FromJson for OfferFile with fn from_json(json, path) {
+  match read_case(json) {
+    Some(("Offered", None)) => Offered
+    Some(("Withdrawn", None)) => Withdrawn
+    Some(("Expired", None)) => Expired
+    Some(("Accepted", Some(value))) =>
+      Accepted(@json.FromJson::from_json(value, path.add_key("Accepted")))
+    _ => unknown_case(path)
+  }
+}
+
+///|
+/// `digest` is the digest of the private value. The value itself is never here.
+#derive(ToJson, FromJson)
+priv struct InvitationFile {
+  id : String
+  issuer : String
+  digest : String
+  key : KeyFile
+  individual : VersionFile?
+  expires : @app.UnixMillis
+  generation : UInt64
+  state : OfferFile
+}
+
+///|
+/// The records that all users of the instance share.
+#derive(ToJson, FromJson)
+priv struct DirectoryFile {
+  products : Array[@app.ProductLink]
+  records : Array[@app.PartyLink]
+  individuals : Array[IndividualFile]
+}
+
+///|
+/// The permanent reference of an Individual that an Account or an invitation
+/// names. The party is the visible key in the directory.
+#derive(ToJson, FromJson)
+priv struct IndividualFile {
+  id : String
+  revision : UInt64
+  party : @app.Party
+}
+
+///|
+/// The facts of one Account that no other Account can read.
+#derive(ToJson, FromJson)
+priv struct ProfileFile {
+  account : String
+  identities : Array[@app.GitHubIdentity]
+  persona : String?
+  current : @app.ProjectId?
+  skipped : Array[@app.SetupSkip]
+  github_history : Array[GitHubLinkEvent]
+  github_store : Array[GitHubStoreFile]
+}
+
+///|
+fn VersionFile::of(version : @accounts.IndividualVersion) -> VersionFile {
+  { id: version.id.to_string(), revision: version.revision.to_uint64(), }
+}
+
+///|
+fn VersionFile::parse(self : VersionFile) -> @accounts.IndividualVersion raise {
+  {
+    id: @accounts.IndividualId(self.id),
+    revision: @accounts.IndividualRevision(self.revision),
+  }
+}
+
+///|
+fn PermittedFile::of(methods : @accounts.PermittedMethods) -> PermittedFile {
+  match methods {
+    PasswordOnly => PasswordOnly
+    GitHubOnly => GitHubOnly
+    PasswordOrGitHub => PasswordOrGitHub
+  }
+}
+
+///|
+fn PermittedFile::parse(self : PermittedFile) -> @accounts.PermittedMethods {
+  match self {
+    PasswordOnly => PasswordOnly
+    GitHubOnly => GitHubOnly
+    PasswordOrGitHub => PasswordOrGitHub
+  }
+}
+
+///|
+fn KeyFile::of(key : @accounts.MethodKey) -> KeyFile {
+  match key {
+    Password(login) => Password(login.to_string())
+    GitHub(subject) => GitHub(subject.to_string())
+  }
+}
+
+///|
+fn KeyFile::parse(self : KeyFile) -> @accounts.MethodKey raise {
+  match self {
+    Password(text) => {
+      let login = @accounts.LocalLogin(text)
+      // The file holds the canonical form only.
+      guard login.to_string() == text else {
+        raise Refusal("Invalid sign-in method in setup.json.")
+      }
+      Password(login)
+    }
+    GitHub(text) => GitHub(@app.GitHubUserId(text))
+  }
+}
+
+///|
+fn InstanceFile::of(instance : @accounts.Instance) -> InstanceFile {
+  let records = instance.records()
+  {
+    id: records.id.to_string(),
+    owner: records.owner.to_string(),
+    access: match records.access {
+      PersonalLaunch => PersonalLaunch
+      PersonalSignIn(methods) => PersonalSignIn(PermittedFile::of(methods))
+      Shared(methods) => Shared(PermittedFile::of(methods))
+    },
+    policy: records.policy.to_uint64(),
+    accounts: [
+      for a in records.accounts => {
+        { id: a.id.to_string(), individual: a.individual.map(VersionFile::of), }
+      }
+    ],
+    methods: [
+      for m in records.methods => {
+        {
+          key: KeyFile::of(m.key),
+          generation: m.generation.to_uint64(),
+          binding: match m.binding {
+            Removed => Removed
+            LinkOnly(id) => LinkOnly(id.to_string())
+            SignIn(id) => SignIn(id.to_string())
+          },
+        }
+      }
+    ],
+    invitations: [
+      for i in records.invitations => {
+        {
+          id: i.id.to_string(),
+          issuer: i.issuer.to_string(),
+          digest: i.offer.digest.to_string(),
+          key: KeyFile::of(i.offer.key),
+          individual: i.offer.individual.map(VersionFile::of),
+          expires: i.offer.expires,
+          generation: i.generation.to_uint64(),
+          state: match i.state {
+            Offered => Offered
+            Withdrawn => Withdrawn
+            Expired => Expired
+            Accepted(id) => Accepted(id.to_string())
+          },
+        }
+      }
+    ],
+  }
+}
+
+///|
+fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
+  let accounts : Array[@accounts.AccountRecord] = []
+  for a in self.accounts {
+    accounts.push({
+      id: @app.AccountId(a.id),
+      individual: match a.individual {
+        Some(v) => Some(v.parse())
+        None => None
+      },
+    })
+  }
+  let methods : Array[@accounts.KeyRecord] = []
+  for m in self.methods {
+    methods.push({
+      key: m.key.parse(),
+      generation: @accounts.MethodGeneration(m.generation),
+      binding: match m.binding {
+        Removed => Removed
+        LinkOnly(id) => LinkOnly(@app.AccountId(id))
+        SignIn(id) => SignIn(@app.AccountId(id))
+      },
+    })
+  }
+  let invitations : Array[@accounts.Invitation] = []
+  for i in self.invitations {
+    invitations.push({
+      id: @accounts.InvitationId(i.id),
+      issuer: @app.AccountId(i.issuer),
+      offer: {
+        digest: @accounts.InvitationDigest(i.digest),
+        key: i.key.parse(),
+        individual: match i.individual {
+          Some(v) => Some(v.parse())
+          None => None
+        },
+        expires: i.expires,
+      },
+      generation: @accounts.MethodGeneration(i.generation),
+      state: match i.state {
+        Offered => Offered
+        Withdrawn => Withdrawn
+        Expired => Expired
+        Accepted(id) => Accepted(@app.AccountId(id))
+      },
+    })
+  }
+  @accounts.Instance::restore({
+    id: @accounts.InstanceId(self.id),
+    owner: @app.AccountId(self.owner),
+    access: match self.access {
+      PersonalLaunch => PersonalLaunch
+      PersonalSignIn(methods) => PersonalSignIn(methods.parse())
+      Shared(methods) => Shared(methods.parse())
+    },
+    policy: @accounts.PolicyRevision(self.policy),
+    accounts: ReadOnlyArray::from_array(accounts),
+    methods: ReadOnlyArray::from_array(methods),
+    invitations: ReadOnlyArray::from_array(invitations),
+  })
+}
+
+///|
+/// The records of the owner of a personal instance as one file.
+fn SetupEnvelope::of(
+  state : InstanceState,
+  stored : StoredSetup,
+) -> SetupEnvelope {
+  let data = stored.data
+  {
+    version: 4,
+    instance: InstanceFile::of(state.instance),
+    directory: {
+      products: data.products.iter().to_array(),
+      records: data.records.iter().to_array(),
+      individuals: [
+        for i in state.individuals => {
+          {
+            id: i.version.id.to_string(),
+            revision: i.version.revision.to_uint64(),
+            party: i.party,
+          }
+        }
+      ],
+    },
+    profiles: [
+      {
+        account: state.instance.owner().to_string(),
+        identities: data.account
+        .map(a => a.identities.iter().to_array())
+        .unwrap_or([]),
+        persona: data.persona,
+        current: data.current,
+        skipped: data.skipped.iter().to_array(),
+        github_history: stored.history.iter().to_array(),
+        github_store: stored.entries.iter().map(e => e.file()).to_array(),
+      },
+    ],
+  }
+}
+
+///|
+/// Parse the whole file or refuse it. Facts that the file states twice, such
+/// as a link and its method, must agree.
+fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
+  let instance = self.instance.parse()
+  // This server has no sign-in yet, so it must not open what needs one.
+  guard instance.access() is PersonalLaunch else {
+    raise Refusal(
+      "This instance requires sign-in. This version of Mission Control cannot open it.",
+    )
+  }
+  let owner = instance.owner()
+  guard self.profiles is [profile] && profile.account == owner.to_string() else {
+    raise Refusal("The Accounts in setup.json disagree.")
+  }
+  let individuals : Array[IndividualRecord] = []
+  for i in self.directory.individuals {
+    let version = VersionFile::{ id: i.id, revision: i.revision, }.parse()
+    guard i.revision > 0UL &&
+      i.party.kind is Individual &&
+      self.directory.records.iter().any(r => r.party == i.party) &&
+      !individuals
+      .iter()
+      .any(o => o.version.id == version.id || o.party == i.party) else {
+      raise Refusal("Invalid Individual reference in setup.json.")
+    }
+    individuals.push({ version, party: i.party, })
+  }
+  guard instance.account(owner) is Some(account) else {
+    raise Refusal("The Accounts in setup.json disagree.")
+  }
+  let person = match account.individual {
+    None => None
+    Some(confirmed) => {
+      guard individuals.iter().find_first(i => i.version.id == confirmed.id)
+        is Some(found) &&
+        confirmed.revision.to_uint64() > 0UL &&
+        confirmed.revision.to_uint64() <= found.version.revision.to_uint64() else {
+        raise Refusal("Invalid Individual reference in setup.json.")
+      }
+      Some(found.party)
+    }
+  }
+  let identities = ReadOnlyArray::from_array(profile.identities)
+  let keys = account.methods.map(m => m.key)
+  guard (person is Some(_) || identities.is_empty()) &&
+    keys.length() == identities.length() else {
+    raise Refusal("GitHub links and methods disagree in setup.json.")
+  }
+  for identity in identities {
+    guard keys.contains(GitHub(@app.GitHubUserId(identity.id))) else {
+      raise Refusal("GitHub links and methods disagree in setup.json.")
+    }
+  }
+  let data = @core.parse_setup({
+    version: 2,
+    account: person.map(person => @app.PersonalAccount::{ person, identities, }),
+    persona: profile.persona,
+    current: profile.current,
+    skipped: ReadOnlyArray::from_array(profile.skipped),
+    products: ReadOnlyArray::from_array(self.directory.products),
+    records: ReadOnlyArray::from_array(self.directory.records),
+  })
+  check_github_history(owner, data, profile.github_history)
+  {
+    owner: Recorded({
+      instance,
+      individuals: ReadOnlyArray::from_array(individuals),
+    }),
+    data,
+    history: ReadOnlyArray::from_array(profile.github_history),
+    entries: parse_github_entries(profile.github_store, profile.github_history),
+  }
+}

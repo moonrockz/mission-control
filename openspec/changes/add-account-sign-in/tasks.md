@@ -5,7 +5,7 @@
 ## 1. Preserve personal access and private state
 
 - [x] 1.1 Define typed instance, Account, method, session and invitation records. Prove uniqueness, isolation and method availability under concurrent changes in `tests/server-laws/`.
-- [ ] 1.2 Migrate private setup versions 1–3 on write. Preserve the owner, directory, links, history and credential cleanup. Test first use, read-only status, interrupted writes, damaged roots, legacy startup and attachment, protected cutover, rollback and restart in `tests/accounts-acceptance/`.
+- [ ] 1.2 Migrate private setup versions 1–3 on write. Preserve the owner, directory, links, history and credential cleanup. Test first use, read-only status, interrupted writes, damaged files, refusal by an older release, rollback and restart in `tests/accounts-acceptance/`.
 - [ ] 1.3 Add Invitation to the dictionary and intrinsic Knowledge. Prove subtype queries include workspace records and that no such record can confer access or expose a real invitation.
 
 ## 2. Verify the local service and each method
@@ -16,7 +16,7 @@
 
 ## 3. Protect work and sessions
 
-- [ ] 3.1 Issue and rotate sessions after proof. Retain offline personal launch and support verified opt-in to explicit sign-in. Exercise policy changes, last-method protection, expiry, sign-out and restart with a controlled clock.
+- [ ] 3.1 Issue and rotate sessions after proof. Retain offline personal launch and support verified opt-in to explicit sign-in. Move a personal instance that requires sign-in to the protected root of task 2.1. Exercise the protected cutover and its interruption, missing protected state, legacy startup and attachment, policy changes, last-method protection, expiry, sign-out and restart with a controlled clock.
 - [ ] 3.2 Require current Moon-Lander authority for each protected operation and recipient. Exercise greetings, controls, HTTP, the hub, files, streams, tools, private GitHub requests and delayed work. Prove unknown operations and unavailable decisions disclose nothing. Deny shared members and administrators access to peer links, stops, process lists and diagnostic events with a personal peer running.
 - [ ] 3.3 Test two users on one computer with separate sessions, permissions and resources. Use the initial Moon-Lander policy to prove the same read succeeds for self and fails for a peer. Reject client and instance replay, stale reconnects, borrowed agent authority and cross-user delivery in `tests/accounts-acceptance/`.
 

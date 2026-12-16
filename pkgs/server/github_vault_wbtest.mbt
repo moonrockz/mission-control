@@ -284,7 +284,7 @@ async test "Storage requires matching opt-in twice and never puts a token or key
     let stored = decode_setup(text)
     assert_eq(stored.entries.length(), 1)
     let entry = stored.entries[0]
-    let key = entry.key(case.app.folder, stored.account_id.unwrap())
+    let key = entry.key(case.app.folder, stored.account_id().unwrap())
     assert_true(entry.phase == Active)
     assert_true(backend.values.contains(key))
     assert_false(text.contains(key.name()))
@@ -374,7 +374,7 @@ async test "A locked store allows only temporary use and a changed choice cannot
       reopened.store_disconnect() is { "storage": "disconnected", .. },
     )
     let after = read_stored_setup(path)
-    assert_eq(after.account_id, linked.account_id)
+    assert_eq(after.account_id(), linked.account_id())
     assert_eq(after.data.account.unwrap().person, account.person)
     assert_true(after.data.account.unwrap().identities.is_empty())
     assert_eq(after.data.records, linked.data.records)
@@ -616,14 +616,14 @@ async test "Private metadata rejects duplicate or stale generations and preserve
     let path = case.app.folder.file("setup.json")
     let saved = read_stored_setup(path)
     let entry = saved.entries[0]
-    let account = saved.account_id.unwrap()
+    let account = saved.account_id().unwrap()
     let key = entry.key(case.app.folder, account)
     let other = case.app.folder
       .base()
       .instance(@app.InstanceName("independent"))
     assert_true(key != entry.key(other, account))
     assert_true(key != entry.key(case.app.folder, case.app.new_account_id()))
-    let file : SetupFile = @json.from_json(
+    let file : SetupEnvelope = @json.from_json(
       @json.parse(@fs.read_file(path).text()),
     )
     let current = entry.file()
@@ -635,16 +635,12 @@ async test "Private metadata rejects duplicate or stale generations and preserve
         [{ ..current, position: 0, }],
         [{ ..current, nonce: "not-a-generation", }],
       ] {
-      let text = ToJson::to_json({ ..file, github_store: Some(entries), }).stringify()
+      let text = ToJson::to_json({
+        ..file,
+        profiles: [{ ..file.profiles[0], github_store: entries, }],
+      }).stringify()
       assert_true((Some(decode_setup(text)) catch { _ => None }) is None)
     }
-    guard ToJson::to_json(file) is Object(fields) else {
-      fail("expected setup file")
-    }
-    fields.remove("github_store")
-    assert_true(
-      decode_setup(Json::object(fields).stringify()).entries.is_empty(),
-    )
     let legacy = @app.SetupRequest::{
       action: Unlink(saved.data.account.unwrap().identities[0]),
       project: None,
@@ -674,7 +670,7 @@ async test "Real startup discards unfinished writes on both sides of the keyring
     ignore(site.store_confirm(site.store_review()))
     let saved = read_stored_setup(site.app.folder.file("setup.json"))
     let entry = { ..saved.entries[0], phase: GitHubStorePhase::Pending, }
-    let account = saved.account_id.unwrap()
+    let account = saved.account_id().unwrap()
     with_place(async fn(place) {
       let entered : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
       let release : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
@@ -758,7 +754,7 @@ async test "Opt-in platform check uses only a synthetic entry owned by this temp
     guard setup.entries.iter().find_first(_ => true) is Some(entry) else {
       fail("no platform entry")
     }
-    let key = entry.key(real.app.folder, setup.account_id.unwrap())
+    let key = entry.key(real.app.folder, setup.account_id().unwrap())
     defer ignore(store.remove(key))
     assert_true(saved is { "storage": "saved", .. })
     assert_true(store.contains(key) is Ok(true))
@@ -767,7 +763,7 @@ async test "Opt-in platform check uses only a synthetic entry owned by this temp
     let updated = read_stored_setup(real.app.folder.file("setup.json"))
     let next = updated.entries[0].key(
       real.app.folder,
-      updated.account_id.unwrap(),
+      updated.account_id().unwrap(),
     )
     defer ignore(store.remove(next))
     assert_true(store.contains(key) is Ok(false))
@@ -1023,7 +1019,7 @@ async test "A surviving worker holds the instance lock until restart cleanup can
     let path = folder.file("setup.json")
     let setup = read_stored_setup(path)
     let entry = { ..setup.entries[0], phase: GitHubStorePhase::Pending, }
-    let key = entry.key(folder, setup.account_id.unwrap())
+    let key = entry.key(folder, setup.account_id().unwrap())
     case.app.write_stored_setup({ ..setup, entries: [entry], })
     let platform = @credentials.PlatformStore::{ } as &@device.CredentialStore
     defer ignore(platform.remove(key))

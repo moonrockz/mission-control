@@ -20,6 +20,7 @@ pub(all) suberror ChangeError {
   ModeFixed
   OfferNotPermitted
   InvitationClosed
+  IndividualFixed
 }
 
 #derive(Eq, @debug.Debug)
@@ -30,6 +31,11 @@ pub(all) suberror IdentifierError {
 #derive(Eq, @debug.Debug)
 pub(all) suberror LocalLoginError {
   InvalidLocalLogin(LocalLoginRule)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RecordsError {
+  InconsistentRecords(RecordsRule)
 }
 
 #derive(Eq, @debug.Debug)
@@ -60,6 +66,12 @@ pub struct AccountMethod {
   generation : MethodGeneration
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct AccountRecord {
+  id : @app.AccountId
+  individual : IndividualVersion?
+}
+
 #derive(Eq, Hash, @debug.Debug)
 type ClientId
 pub fn ClientId::ClientId(String) -> Self raise IdentifierError
@@ -83,6 +95,7 @@ pub fn IndividualId::to_string(Self) -> String
 #derive(Eq, @debug.Debug)
 type IndividualRevision
 pub fn IndividualRevision::IndividualRevision(UInt64) -> Self
+pub fn IndividualRevision::to_uint64(Self) -> UInt64
 
 #derive(Eq, @debug.Debug)
 pub(all) struct IndividualVersion {
@@ -100,12 +113,15 @@ pub fn Instance::begin_sign_in(Self, ClientId) -> SignInAttempt
 pub fn Instance::caller(Self, UserSession, client~ : ClientId, server~ : ServerRunId) -> @app.AccountId raise SessionError
 pub fn Instance::commit_access(Self, AccessReview, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::commit_method(Self, MethodReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::confirm_individual(Self, IndividualVersion) -> Self raise ChangeError
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
 pub fn Instance::owner(Self) -> @app.AccountId
 pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualVersion) -> Self
+pub fn Instance::records(Self) -> InstanceRecords
+pub fn Instance::restore(InstanceRecords) -> Self raise RecordsError
 pub fn Instance::review_access(Self, InstanceAccess, now~ : @app.UnixMillis) -> AccessReview raise ChangeError
 pub fn Instance::review_method(Self, @app.AccountId, MethodKey, MethodChange, now~ : @app.UnixMillis) -> MethodReview raise ChangeError
 pub fn Instance::shared(InstanceId, @app.AccountId, MethodKey, PermittedMethods) -> Self raise ChangeError
@@ -125,7 +141,18 @@ pub fn InstanceId::InstanceId(String) -> Self raise IdentifierError
 pub fn InstanceId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct Invitation {
+pub(all) struct InstanceRecords {
+  id : InstanceId
+  owner : @app.AccountId
+  access : InstanceAccess
+  policy : PolicyRevision
+  accounts : ReadOnlyArray[AccountRecord]
+  methods : ReadOnlyArray[KeyRecord]
+  invitations : ReadOnlyArray[Invitation]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Invitation {
   id : InvitationId
   issuer : @app.AccountId
   offer : InvitationOffer
@@ -160,6 +187,13 @@ pub(all) enum InvitationState {
   Accepted(@app.AccountId)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyRecord {
+  key : MethodKey
+  generation : MethodGeneration
+  binding : MethodBinding
+}
+
 #derive(Eq, Hash, @debug.Debug)
 type LocalLogin
 pub fn LocalLogin::LocalLogin(String) -> Self raise LocalLoginError
@@ -173,6 +207,13 @@ pub(all) enum LocalLoginRule {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum MethodBinding {
+  Removed
+  LinkOnly(@app.AccountId)
+  SignIn(@app.AccountId)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum MethodChange {
   Link
   EnableSignIn
@@ -183,6 +224,8 @@ pub(all) enum MethodChange {
 
 #derive(Eq, @debug.Debug)
 type MethodGeneration
+pub fn MethodGeneration::MethodGeneration(UInt64) -> Self
+pub fn MethodGeneration::to_uint64(Self) -> UInt64
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum MethodKey {
@@ -202,6 +245,18 @@ pub(all) enum PermittedMethods {
 
 #derive(Eq, @debug.Debug)
 type PolicyRevision
+pub fn PolicyRevision::PolicyRevision(UInt64) -> Self
+pub fn PolicyRevision::to_uint64(Self) -> UInt64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordsRule {
+  RepeatedRecord
+  MissingAccount
+  WrongPosition
+  ClaimedTwice
+  NotPersonal
+  NoWayIn
+}
 
 #derive(Eq, Hash, @debug.Debug)
 type ServerRunId

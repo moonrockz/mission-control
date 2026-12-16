@@ -338,6 +338,7 @@ your user can read them.
 | --- | --- |
 | `projects.toml` | the project list |
 | `setup.json` | Your Individual, linked GitHub IDs and logins, default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
+| `setup.before-version-4.json` | The setup file from before an upgrade, if you had one. Keep it private. |
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
@@ -348,13 +349,30 @@ The desktop app of an instance is in `desktop/<name>` below the base folder, if 
 
 ### Upgrade or recover your setup
 
-Before upgrading, stop the instance and back up `setup.json`. Opening Account
-leaves v1/v2 files unchanged; the first save upgrades to v3 with an Account ID
-offline while keeping your directory, relationships, and GitHub links. GitHub
-link changes save alongside their history (preserving numeric IDs after
-disconnect). If a save conflicts or fails, reopen Account to review current
-settings. Never edit the version field by hand; restore a backup with a
-compatible release if needed.
+Before an upgrade, stop the instance and keep a private backup of `setup.json`.
+Opening Account leaves a file from an earlier release unchanged. The first time
+you save a change, such as a new default persona, Mission Control writes version
+4 with one Account for this instance. If you already have an Account ID, it stays
+the same. Your directory, relationships, GitHub links and saved credentials stay
+in place. You can do this offline.
+
+Mission Control also keeps the earlier file as `setup.before-version-4.json` in
+the same folder. Keep that copy private too.
+
+When you link, update or disconnect a GitHub account, Mission Control saves
+the change and its history together. The history keeps the numeric GitHub ID
+after you disconnect. If someone changes the same link while you confirm it,
+reopen Account and review the current link before trying again.
+
+If a save fails, reopen Account to check the last saved settings. If the file
+is damaged, stop the instance and keep a copy of it before you restore a backup.
+
+Releases up to 0.18 cannot read version 4. They refuse the file and leave it
+unchanged. To go back to one of them, stop the instance, move `setup.json` to a
+safe place, and rename `setup.before-version-4.json` to `setup.json`. You lose
+the changes that you saved after the upgrade. If a GitHub credential no longer
+works after that, verify the GitHub user again. Do not edit the version number
+by hand.
 
 ### Before you move an instance or change its store
 

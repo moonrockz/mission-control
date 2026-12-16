@@ -162,8 +162,8 @@ view gets a refusal for each new call except `stop_app`.
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
 holds the private records of one instance: its Accounts, their sign-in methods,
 its invitations and the binding of a user session (design ACC-1, JOIN-1, AUTH-1
-and SES-1 of the OpenSpec change `add-account-sign-in`). The server does not use
-it yet. The caller gives the time, the identifiers and the result of each
+and SES-1 of the OpenSpec change `add-account-sign-in`). The server
+stores it in version 4 of `setup.json`. The caller gives the time, the identifiers and the result of each
 verification, and holds one writer lock from the read through the replacement.
 
 - `Instance::personal` and `Instance::shared` make the records of a new instance.
@@ -174,6 +174,9 @@ verification, and holds one writer lock from the read through the replacement.
   offer to its end. One accepted offer gives one Account.
 - `begin_sign_in`, `sign_in` and `open_launch` give a `UserSession`. `caller`
   gives the Account of a session, or `SessionEnded`.
+- `records` gives every fact for the store. `Instance::restore` is the only way
+  back, and it refuses facts that no sequence of changes can give.
+
 ## `moonrockz/mission-control-server/runs`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It

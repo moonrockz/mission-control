@@ -323,7 +323,7 @@ async fn App::open_github_review(
       match verification {
         { "method": "gh", .. } => Cli
         { "method": "saved", "id": String(id), .. } => {
-          guard setup.account_id is Some(account) &&
+          guard setup.account_id() is Some(account) &&
             setup.entries
             .iter()
             .find_first(e => e.subject.to_string() == id && e.phase == Active)
@@ -419,7 +419,7 @@ async fn App::commit_github_review(
     is Some(saved) else {
     return Reply(Forbidden)
   }
-  let storage = match (remember, token, saved.account_id) {
+  let storage = match (remember, token, saved.account_id()) {
     (Some(_), Some(value), Some(id)) => {
       let entry = saved.entries[saved.entries.length() - 1]
       let key = entry.key(self.folder, id)
@@ -441,7 +441,7 @@ async fn App::commit_github_review(
           "cleanup_pending": true,
         })
     }
-    if latest.account_id != saved.account_id ||
+    if latest.account_id() != saved.account_id() ||
       latest.revision(review.subject()) != saved.revision(review.subject()) {
       return Reply::json(Success, {
         "state": "superseded",
@@ -476,7 +476,7 @@ async fn App::commit_github_link(
   guard current() else { return None }
   let data = review.confirm(
     stored.data,
-    stored.account_id,
+    stored.account_id(),
     stored.revision(review.subject()),
     evidence,
   )
@@ -488,7 +488,7 @@ async fn App::commit_github_link(
     Some(review),
     remember?,
   )
-  if remember is Some(_) && saved.account_id is Some(id) {
+  if remember is Some(_) && saved.account_id() is Some(id) {
     let entry = saved.entries[saved.entries.length() - 1]
     self.github_vault.writing[entry.key(self.folder, id)] = true
   }

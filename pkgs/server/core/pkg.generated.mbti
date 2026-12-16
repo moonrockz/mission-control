@@ -780,6 +780,8 @@ pub fn rule_problem_to_wire(@scoring.RuleProblem) -> @app.WireRuleProblem
 
 pub fn rule_severity_to_wire(@mission-control-knowledge.Severity) -> @app.WireRuleSeverity
 
+pub fn same_party_links(@app.SetupData, @app.SetupData, @app.Party) -> Bool
+
 pub fn same_relative_path(AuthoringRelPath, AuthoringRelPath, Platform) -> Bool
 
 pub fn schema_is_provider_strict_object(@json.Json) -> Bool

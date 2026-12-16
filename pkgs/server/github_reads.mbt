@@ -24,14 +24,14 @@ async fn App::github_read_current(
   }
   let live = read_stored_setup(self.folder.file("setup.json"))
   guard current() &&
-    live.account_id == setup.account_id &&
+    live.account_id() == setup.account_id() &&
     live.data.account == setup.data.account &&
     live.revision(plan.subject) == setup.revision(plan.subject) else {
     return false
   }
   match (proof, plan.credential) {
     (Some(Saved(id, entry)), Saved) =>
-      Some(id) == live.account_id &&
+      Some(id) == live.account_id() &&
       entry.subject == plan.subject &&
       live.entries.contains(entry)
     (Some(PersonalToken(_)), Pat) | (Some(DeviceApproval(_)) | None, Device) =>

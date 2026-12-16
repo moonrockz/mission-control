@@ -427,6 +427,20 @@ fn same_directory(
 }
 
 ///|
+/// Whether the relationships of a party are equal in two versions of the
+/// directory. A new title of a linked document is not a change of the party.
+pub fn same_party_links(
+  a : @app.SetupData,
+  b : @app.SetupData,
+  party : @app.Party,
+) -> Bool {
+  same_directory(
+    a.records.filter(r => r.touches(party)),
+    b.records.filter(r => r.touches(party)),
+  )
+}
+
+///|
 fn apply_directory(
   data : @app.SetupData,
   edit : @app.DirectoryEdit,
