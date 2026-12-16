@@ -1,6 +1,7 @@
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/access",
   "moonrockz/mission-control-server/accounts",
   "moonrockz/mission-control-server/core",
   "moonrockz/rdf",

@@ -184,6 +184,18 @@ flowchart LR
   E -->|No or unknown| G[Refuse]
 ```
 
+#### First policy
+
+`pkgs/server/access` makes the Moon-Lander policy of an instance from its latest account records and decides each need of a user. It is a pure package.
+
+- The tool registry already gives the scope and the effect of each command, and a test compares it with the commands of the server. The package derives the kind of each command from it, so there is no second list to keep. A command without a place in the registry has no kind and is refused.
+- A command of a project or a workspace needs the permission for that one project and that effect. A permission to read does not permit a change.
+- Of the commands for the whole instance, each user can use `app_info`, `list_profiles` and the personal actions of `guided_setup`. All others, such as Activity, the diagnostics, stop, launch links, the project list, agent sessions and the configuration files, belong to the operator. The edits of the directory, the factory setup and the verification with the GitHub CLI of the operator also belong there.
+- On a shared instance nobody is the operator, also not the administrator. Each user has self-service on their own Account only. The administrator cannot open the Account of another user.
+- The rights to manage invitations and to manage registration are stored grants in `setup.json`, one for each Account and right. The setup of a shared instance writes both for the first administrator. A personal instance has no grants, and a file that says otherwise is refused.
+- The owner of a personal instance can do all work on the computer and on each project of the instance, as before.
+- The server does not use the policy yet. The connections must first give it the Account of the caller, with the client identifier of task 2.1. The events that the server sends also need a kind then.
+
 ### UI-1. Make the path back explicit
 
 For personal GitHub linking, **Back** in the browser and **B** in native setup return to the verified selection. The private `reselect` request replaces the review handle while keeping the original client, identity, setup snapshot and expiry. The new selection starts without consent to save. The old handle can only cancel the outstanding selection if the reply was lost. It cannot confirm the replacement. Disconnect has no selection to revisit.

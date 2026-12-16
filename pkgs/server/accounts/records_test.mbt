@@ -129,6 +129,27 @@ test "records that no change can give do not restore an instance" {
             ClaimedTwice,
           ),
           ({ ..good, access: PersonalLaunch, }, NotPersonal),
+          (
+            {
+              ..good,
+              access: PersonalLaunch,
+              accounts: [sam_account],
+              methods: [good.methods[0]],
+              invitations: [],
+            },
+            NotPersonal,
+          ),
+          (
+            {
+              ..good,
+              grants: [{ account: unknown, right: ManageInvitations, }],
+            },
+            MissingAccount,
+          ),
+          (
+            { ..good, grants: [good.grants[0], good.grants[0]], },
+            RepeatedRecord,
+          ),
         ] : Array[(@accounts.InstanceRecords, @accounts.RecordsRule)]) {
       s.expect(rule(records)).to_equal(Some(broken))
     }
@@ -192,5 +213,37 @@ test "only the owner of a personal instance confirms an Individual directly" {
     s
     .expect(refusal(() => many.confirm_individual(person)))
     .to_equal(Some(IndividualFixed))
+  })
+}
+
+///|
+test "only an administrator with the right can issue an invitation" {
+  let instance = with_lee()
+  fn issue(
+    instance : @accounts.Instance,
+    who : String,
+  ) -> @accounts.ChangeError? {
+    refusal(() => {
+      instance.issue_invitation(
+        try! account(who),
+        try! @accounts.InvitationId(digest('f')),
+        try! offer(try! github("8"), value='7'),
+        now=try! at(1L),
+      )
+    })
+  }
+
+  let moved = @accounts.Instance::restore({
+    ..instance.records(),
+    grants: [
+      { account: account(lee), right: ManageInvitations, },
+      { account: account(sam), right: ManageRegistration, },
+    ],
+  })
+  @expect.expect_all(s => {
+    s.expect(issue(instance, sam)).to_equal(None)
+    s.expect(issue(instance, lee)).to_equal(Some(OfferNotPermitted))
+    s.expect(issue(moved, lee)).to_equal(None)
+    s.expect(issue(moved, sam)).to_equal(Some(OfferNotPermitted))
   })
 }

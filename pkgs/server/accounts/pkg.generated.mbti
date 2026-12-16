@@ -75,6 +75,18 @@ pub(all) struct AccountRecord {
   individual : IndividualVersion?
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct AdminGrant {
+  account : @app.AccountId
+  right : AdminRight
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AdminRight {
+  ManageInvitations
+  ManageRegistration
+}
+
 #derive(Eq, Hash, @debug.Debug)
 type ClientId
 pub fn ClientId::ClientId(String) -> Self raise IdentifierError
@@ -117,12 +129,14 @@ pub fn Instance::caller(Self, UserSession, client~ : ClientId, server~ : ServerR
 pub fn Instance::commit_access(Self, AccessReview, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::commit_method(Self, MethodReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::confirm_individual(Self, IndividualVersion) -> Self raise ChangeError
+pub fn Instance::grants(Self) -> ReadOnlyArray[AdminGrant]
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
 pub fn Instance::owner(Self) -> @app.AccountId
 pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualVersion) -> Self
+pub fn Instance::policy(Self) -> PolicyRevision
 pub fn Instance::records(Self) -> InstanceRecords
 pub fn Instance::restore(InstanceRecords) -> Self raise RecordsError
 pub fn Instance::review_access(Self, InstanceAccess, now~ : @app.UnixMillis) -> AccessReview raise ChangeError
@@ -152,6 +166,7 @@ pub(all) struct InstanceRecords {
   accounts : ReadOnlyArray[AccountRecord]
   methods : ReadOnlyArray[KeyRecord]
   invitations : ReadOnlyArray[Invitation]
+  grants : ReadOnlyArray[AdminGrant]
 }
 
 #derive(Eq, @debug.Debug)

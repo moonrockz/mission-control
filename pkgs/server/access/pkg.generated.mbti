@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/access"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-server/accounts",
+  "moonrockz/moon-lander-core/authorization",
+}
+
+// Values
+pub fn setup_access(@app.SetupAction) -> CommandAccess
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum CommandAccess {
+  Visit
+  OwnAccount
+  OneProject(@app.ToolEffect)
+  Setup
+  Operate
+}
+pub fn CommandAccess::of(String) -> Self?
+
+pub struct InstancePolicy {
+  // private fields
+}
+pub fn InstancePolicy::InstancePolicy(@accounts.Instance, ArrayView[@app.ProjectId]) -> Self raise @authorization.NameError
+pub fn InstancePolicy::decide(Self, @app.AccountId, Need, now~ : @app.UnixMillis) -> @authorization.Decision raise @authorization.NameError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Need {
+  Visit
+  UseAccount(@app.AccountId)
+  ManageInvitations
+  ManageRegistration
+  UseProject(@app.ProjectId, @app.ToolEffect)
+  Operate
+}
+
+// Type aliases
+
+// Traits

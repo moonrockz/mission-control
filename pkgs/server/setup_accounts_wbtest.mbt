@@ -32,6 +32,10 @@ async fn shared_by_two(case : Case) -> SetupEnvelope {
     instance: {
       ..file.instance,
       access: Shared(PasswordOrGitHub),
+      grants: [
+        { account: file.instance.owner, right: ManageInvitations, },
+        { account: lee_account.to_string(), right: ManageRegistration, },
+      ],
       accounts: [
         ..file.instance.accounts,
         { id: lee_account.to_string(), individual: Some(lee), },
@@ -277,5 +281,21 @@ async test "a user of a shared instance sees no profile of the host" {
     // The owner of a personal instance still gets the sources of the host.
     ignore(app.profiles_for(StoredSetup::empty()))
     assert_true(calls.val > 0)
+  })
+}
+
+///|
+async test "the stored rights of each administrator stay with their Account" {
+  with_case(async fn(case) {
+    let file = shared_by_two(case)
+    let state = file.parse().state()
+    assert_eq(state.instance.grants(), [
+      { account: sam_account, right: ManageInvitations, },
+      { account: lee_account, right: ManageRegistration, },
+    ])
+    assert_eq(
+      ToJson::to_json(InstanceFile::of(state.instance)),
+      ToJson::to_json(file.instance),
+    )
   })
 }

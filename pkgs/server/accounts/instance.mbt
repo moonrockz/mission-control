@@ -201,6 +201,23 @@ pub(all) struct Invitation {
 }
 
 ///|
+/// What an administrator of a shared instance can manage. Each right is
+/// separate, and no right includes the Account of another user.
+#derive(Eq, Debug)
+pub(all) enum AdminRight {
+  ManageInvitations
+  ManageRegistration
+}
+
+///|
+/// A right that one Account has.
+#derive(Eq, Debug)
+pub(all) struct AdminGrant {
+  account : @app.AccountId
+  right : AdminRight
+}
+
+///|
 /// The account records of one instance. It always has an owner, and each
 /// Account always has a permitted way in. The method and the Individual of an
 /// `Offered` invitation belong to no Account and to no other such invitation.
@@ -213,6 +230,8 @@ struct Instance {
   accounts : Map[@app.AccountId, IndividualVersion?]
   methods : Map[MethodKey, MethodRecord]
   invitations : Map[InvitationId, Invitation]
+  /// Empty on a personal instance, where the owner needs no grant.
+  grants : ReadOnlyArray[AdminGrant]
 }
 
 ///|
@@ -259,6 +278,7 @@ pub fn Instance::personal(
     accounts: Map([(owner, individual)]),
     methods: Map([]),
     invitations: Map([]),
+    grants: [],
   }
 }
 
@@ -281,6 +301,10 @@ pub fn Instance::shared(
       (key, { generation: { value: 1UL, }, binding: SignIn(owner), }),
     ]),
     invitations: Map([]),
+    grants: [
+      { account: owner, right: ManageInvitations, },
+      { account: owner, right: ManageRegistration, },
+    ],
   }
 }
 
@@ -311,6 +335,18 @@ pub fn Instance::id(self : Instance) -> InstanceId {
 /// The Account of the owner.
 pub fn Instance::owner(self : Instance) -> @app.AccountId {
   self.owner
+}
+
+///|
+/// The rights of the administrators.
+pub fn Instance::grants(self : Instance) -> ReadOnlyArray[AdminGrant] {
+  self.grants
+}
+
+///|
+/// The position of the access policy.
+pub fn Instance::policy(self : Instance) -> PolicyRevision {
+  self.policy
 }
 
 ///|
@@ -559,6 +595,7 @@ pub fn Instance::issue_invitation(
   let self = self.expire(now)
   guard self.accounts.contains(issuer) else { raise UnknownAccount }
   guard self.access is Shared(methods) &&
+    self.grants.contains({ account: issuer, right: ManageInvitations, }) &&
     now < offer.expires &&
     !self.invitations.contains(id) &&
     !self.invitations.values().any(i => i.offer.digest == offer.digest) else {

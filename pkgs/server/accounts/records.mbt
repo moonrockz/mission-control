@@ -31,21 +31,22 @@ pub(all) struct InstanceRecords {
   accounts : ReadOnlyArray[AccountRecord]
   methods : ReadOnlyArray[KeyRecord]
   invitations : ReadOnlyArray[Invitation]
+  grants : ReadOnlyArray[AdminGrant]
 }
 
 ///|
 /// The first rule that the records break. It names no Account or person.
 #derive(Eq, Debug)
 pub(all) enum RecordsRule {
-  /// An Account, a method, an invitation or its value is there twice.
+  /// An Account, a method, a grant, an invitation or its value is there twice.
   RepeatedRecord
-  /// The owner, an issuer, a new user or the Account of a method is missing.
+  /// The Account of an owner, an issuer, a user, a method or a grant is missing.
   MissingAccount
   /// A position is zero, or an offer has an old position of its method.
   WrongPosition
   /// Two Accounts or offers claim one method or one Individual.
   ClaimedTwice
-  /// A personal instance has a second Account or an invitation.
+  /// A personal instance has a second Account, an invitation or a grant.
   NotPersonal
   /// An Account has no permitted way in.
   NoWayIn
@@ -77,6 +78,7 @@ pub fn Instance::records(self : Instance) -> InstanceRecords {
     invitations: [
       for i in self.invitations.values() => i
     ],
+    grants: self.grants,
   }
 }
 
@@ -146,8 +148,18 @@ pub fn Instance::restore(
     }
     invitations[i.id] = i
   }
+  for i, g in records.grants {
+    guard accounts.contains(g.account) else { raise broken(MissingAccount) }
+    guard !records.grants.iter().take(i).any(other => other == g) else {
+      raise broken(RepeatedRecord)
+    }
+  }
   guard records.access is Shared(_) ||
-    (accounts.length() == 1 && invitations.is_empty()) else {
+    (
+      accounts.length() == 1 &&
+      invitations.is_empty() &&
+      records.grants.is_empty()
+    ) else {
     raise broken(NotPersonal)
   }
   let instance : Instance = {
@@ -158,6 +170,7 @@ pub fn Instance::restore(
     accounts,
     methods,
     invitations,
+    grants: records.grants,
   }
   guard accounts.keys().all(id => instance.has_way_in(id)) else {
     raise broken(NoWayIn)

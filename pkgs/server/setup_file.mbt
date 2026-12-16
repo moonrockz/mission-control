@@ -61,6 +61,7 @@ priv struct InstanceFile {
   accounts : Array[AccountFile]
   methods : Array[MethodFile]
   invitations : Array[InvitationFile]
+  grants : Array[GrantFile]
 }
 
 ///|
@@ -243,6 +244,21 @@ priv struct InvitationFile {
 }
 
 ///|
+#derive(ToJson, FromJson)
+priv enum RightFile {
+  ManageInvitations
+  ManageRegistration
+}
+
+///|
+/// A right of an administrator of a shared instance.
+#derive(ToJson, FromJson)
+priv struct GrantFile {
+  account : String
+  right : RightFile
+}
+
+///|
 /// The records that all users of the instance share.
 #derive(ToJson, FromJson)
 priv struct DirectoryFile {
@@ -387,6 +403,17 @@ fn InstanceFile::of(instance : @accounts.Instance) -> InstanceFile {
         }
       }
     ],
+    grants: [
+      for g in records.grants => {
+        {
+          account: g.account.to_string(),
+          right: match g.right {
+            ManageInvitations => ManageInvitations
+            ManageRegistration => ManageRegistration
+          },
+        }
+      }
+    ],
   }
 }
 
@@ -437,6 +464,16 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
       },
     })
   }
+  let grants : Array[@accounts.AdminGrant] = []
+  for g in self.grants {
+    grants.push({
+      account: @app.AccountId(g.account),
+      right: match g.right {
+        ManageInvitations => ManageInvitations
+        ManageRegistration => ManageRegistration
+      },
+    })
+  }
   @accounts.Instance::restore({
     id: @accounts.InstanceId(self.id),
     owner: @app.AccountId(self.owner),
@@ -448,6 +485,7 @@ fn InstanceFile::parse(self : InstanceFile) -> @accounts.Instance raise {
     policy: @accounts.PolicyRevision(self.policy),
     accounts: ReadOnlyArray::from_array(accounts),
     methods: ReadOnlyArray::from_array(methods),
+    grants: ReadOnlyArray::from_array(grants),
     invitations: ReadOnlyArray::from_array(invitations),
   })
 }
