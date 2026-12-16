@@ -57,15 +57,25 @@ and default persona for this personal instance. An **Individual** is a person
 in Config DB. Adding a colleague creates only that directory record.
 
 1. Open **Account** at the bottom of the strip. Choose **My profile and identities**.
-2. Choose **Approve on GitHub**. Open [github.com/login/device](https://github.com/login/device)
-   and enter the short code shown in Account. Approve the request you started.
-   Return to the same window. **Cancel** stops the review.
+2. Choose how to verify your GitHub identity.
+   - **Enter a personal access token** opens a hidden field. Paste your own
+     token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
+     a fine-grained token needs no extra permissions. Leave repository access off.
+   - **Approve on GitHub** gives you a code. Open [github.com/login/device](https://github.com/login/device),
+     enter the code and approve the request you started. Return to the same window.
 3. Check the GitHub login and numeric ID. Choose **Create my directory record**
    or select your own Individual. Check the identifier and memberships if names match.
+   If the GitHub account is wrong, select **Cancel** and verify again.
 4. Leave **Use once** selected for temporary verification. To reuse a credential,
    choose **Save in this computer’s secure store** when available.
-5. Select **Review link**. Check the Individual and storage choice, then confirm.
-   Mission Control checks the GitHub ID again. If it changed, start a new review.
+5. Select **Review link**. Check the instance, Individual and storage choice.
+   Choose **Back** to change your selection. Saving defaults to **Use once** again.
+   When you confirm, Mission Control checks the GitHub ID again. If it changed,
+   start a new review.
+
+Reopen **Account** to see the linked login and numeric ID even after **Use once**.
+**Saved credentials** tells you separately whether a credential is available.
+Linking alone gives no project permissions and checks no repositories.
 
 ![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
 
@@ -73,16 +83,15 @@ in Config DB. Adding a colleague creates only that directory record.
 
 | Choice | What happens |
 | --- | --- |
-| **Enter a personal access token** | Paste your own token into the hidden field and select **Verify token**. |
 | **Use active GitHub CLI login** | Verify the personal login on the server computer. To change it, run `gh auth switch` there first. The CLI keeps its own credentials. |
 | **Saved credentials** | Check storage, reuse a saved credential for another review or retry removal. |
 | **Continue locally** | Keep working without contacting GitHub. |
 
 Choose another method to add another login you control. **Disconnect** opens
 a review. **Disconnect locally** removes that link and its saved credential.
-Your Individual, teams and responsibilities stay in Config DB. To revoke
-the app's access on GitHub too, open [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
-in your GitHub settings.
+Your Individual, teams and responsibilities stay in Config DB. To retire a
+test token, delete it in [Personal access tokens](https://github.com/settings/tokens).
+For device approval, revoke the app in [Authorized GitHub Apps](https://github.com/settings/apps/authorizations).
 
 Select **My teams** to review memberships. A team can own a product without
 making you its direct owner. Membership, ownership, identity links and
@@ -110,6 +119,8 @@ and the credential you chose to keep.
 
 | Result | What to do |
 | --- | --- |
+| Could not verify the token | Check that GitHub is reachable and the token is valid. Enter it again or choose **Approve on GitHub**. |
+| Account status is unknown | Choose **Retry Account status** to see whether the link was saved before trying again. |
 | Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
 | Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
 | Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |

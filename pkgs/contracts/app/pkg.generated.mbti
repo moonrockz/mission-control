@@ -3473,10 +3473,20 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
 }
 pub fn GitHubIntent::body(Self) -> @json.Json
+
+#derive(Eq)
+pub struct GitHubReviewHandle {
+  // private fields
+}
+pub fn GitHubReviewHandle::header(Self) -> String
+pub fn GitHubReviewHandle::parse(@json.Json) -> Self raise
+pub fn GitHubReviewHandle::reselect(Self, @json.Json) -> (Self, GitHubAnswer) raise
+pub impl @debug.Debug for GitHubReviewHandle
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubSelection {

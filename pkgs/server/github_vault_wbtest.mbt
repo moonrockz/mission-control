@@ -183,6 +183,89 @@ async fn Site::store_disconnect(self : Site) -> Json {
 }
 
 ///|
+async test "A lost Back reply leaves only cancellation available to the retired handle" {
+  with_case(async fn(case) {
+    let site = case.store_site(TestGitHubStore())
+    let handle = site.store_review()
+    assert_true(
+      site.account_test_call(@app.GitHubIntent::Reselect.body(), handle~).status
+      is Success,
+    )
+    assert_true(
+      site.account_test_call({ "operation": "status" }, handle~).status
+      is Forbidden,
+    )
+    assert_true(
+      site.account_test_call(test_storage_choice(true, false), handle~).status
+      is Forbidden,
+    )
+    assert_true(
+      site.account_test_call({ "operation": "confirm" }, handle~).status
+      is Forbidden,
+    )
+    assert_true(
+      site.account_test_call({ "operation": "cancel" }, handle~).status
+      is NoContent,
+    )
+    assert_true(site.github.live.is_empty())
+  })
+}
+
+///|
+async test "Back invalidates an outstanding confirmation without renewing the proof" {
+  with_case(async fn(case) {
+    let backend = TestGitHubStore()
+    let site = case.store_site(backend)
+    let original = site.store_review()
+    let first = site.github.live.values().to_array()[0]
+    let back = @app.GitHubIntent::Reselect.body()
+    let result = site.account_test_call(back, handle=original)
+    let old = @app.GitHubReviewHandle::parse({
+      "handle": Json::string(original),
+    })
+    let (next, selection) = old.reselect(assert_private_github_reply(result))
+    let handle = next.header()
+    assert_true(selection is Select({ identity: { id: "11", .. }, .. }))
+    let second = site.github.live.values().to_array()[0]
+    assert_eq(second.deadline, first.deadline)
+    assert_true(site.account_test_call(back, handle~).status is BadInput)
+    let confirm = @app.GitHubIntent::Confirm(existing=false, remember=false).body()
+    assert_true(site.account_test_call(confirm, handle~).status is BadInput)
+    let person : @app.Party = {
+      kind: Individual,
+      name: "Lee",
+      identifier: None,
+    }
+    let change = @app.GitHubIntent::Select(
+      person,
+      existing=false,
+      remember=false,
+    ).body()
+    assert_true(site.account_test_call(change, handle~).status is Success)
+    assert_true(
+      site.account_test_call(confirm, handle=original).status is Forbidden,
+    )
+    assert_true(site.account_test_call(confirm, handle~).status is Success)
+    assert_true(site.account_test_call(confirm, handle~).status is Forbidden)
+    let stored = read_stored_setup(case.app.folder.file("setup.json"))
+    assert_eq(stored.data.account.unwrap().person, person)
+    assert_true(stored.entries.is_empty())
+    assert_eq(backend.writes, 0)
+    let disconnect = site.test_start()
+    assert_true(
+      site.account_test_call(
+        { "operation": "disconnect", "id": "11" },
+        handle=disconnect,
+      ).status
+      is Success,
+    )
+    assert_true(
+      site.account_test_call(back, handle=disconnect).status is BadInput,
+    )
+  })
+}
+
+///|
 async test "Storage requires matching opt-in twice and never puts a token or key in setup or replies" {
   with_case(async fn(case) {
     let backend = TestGitHubStore()
@@ -273,9 +356,28 @@ async test "A locked store allows only temporary use and a changed choice cannot
       assert_private_github_reply(result) is { "storage": "temporary", .. },
     )
     assert_eq(backend.writes, 0)
+    let path = case.app.folder.file("setup.json")
+    let linked = read_stored_setup(path)
+    assert_true(linked.entries.is_empty())
+    assert_false(@fs.read_file(path).text().contains("synthetic-first"))
+    let account = linked.data.account.unwrap()
+    assert_eq(account.identities[0].id, "11")
+    // A new session must distinguish the durable link from a saved token.
+    backend.reject = true
+    let reopened = case.store_site(backend)
+    let fresh = reopened.test_start()
     assert_true(
-      read_stored_setup(case.app.folder.file("setup.json")).entries.is_empty(),
+      reopened.account_test_call(verify_saved(), handle=fresh).status is Refused,
     )
+    assert_eq(backend.reads, 0)
+    assert_true(
+      reopened.store_disconnect() is { "storage": "disconnected", .. },
+    )
+    let after = read_stored_setup(path)
+    assert_eq(after.account_id, linked.account_id)
+    assert_eq(after.data.account.unwrap().person, account.person)
+    assert_true(after.data.account.unwrap().identities.is_empty())
+    assert_eq(after.data.records, linked.data.records)
   })
 }
 

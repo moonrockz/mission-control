@@ -12,7 +12,7 @@ priv struct GitHubChannel {
 ///|
 priv struct GitHubReview {
   nonce : String
-  mut handle : String
+  mut handle : @app.GitHubReviewHandle?
   mut clear_timer : () -> Unit
 }
 
@@ -63,7 +63,7 @@ async fn GitHubChannel::post(
     self.url,
     "Bearer " + self.key.token.expose(),
     session.nonce,
-    session.handle,
+    session.handle.map(h => h.header()).unwrap_or(""),
     body.stringify(),
     self.signal,
   ).wait()
@@ -79,7 +79,7 @@ fn GitHubChannel::retire(self : GitHubChannel) -> Unit {
   guard self.active is Some(old) else { return }
   self.active = None
   (old.clear_timer)()
-  if !old.handle.is_empty() {
+  if old.handle is Some(_) {
     ignore(
       @js_async.Promise::from_async(() => {
         ignore(self.post(old, { "operation": "cancel" }) catch { _ => "" })
@@ -95,16 +95,12 @@ async fn GitHubChannel::exchange(
   intent : @app.GitHubIntent,
   body : Json,
 ) -> @app.GitHubAnswer {
-  if session.handle.is_empty() {
-    guard @json.parse(self.post(session, { "operation": "start" }))
-      is { "handle": String(handle), .. } &&
-      handle.length() == 43 &&
-      handle
-      .iter()
-      .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_')) else {
-      fail("Cannot start review")
-    }
-    session.handle = handle
+  if session.handle is None {
+    let start = @json.parse(
+      self.post(session, { "operation": "start" }),
+      reject_duplicate_keys=true,
+    )
+    session.handle = Some(@app.GitHubReviewHandle::parse(start))
     if !self.current(session) {
       ignore(self.post(session, { "operation": "cancel" }))
       return Cancelled
@@ -114,9 +110,21 @@ async fn GitHubChannel::exchange(
     @async.sleep(2000)
   }
   guard self.current(session) else { return Cancelled }
-  @app.GitHubAnswer::parse(
-    @json.parse(self.post(session, body), reject_duplicate_keys=true),
+  let response = @json.parse(
+    self.post(session, body),
+    reject_duplicate_keys=true,
   )
+  if intent is Reselect {
+    guard session.handle is Some(previous) else { fail("Missing review") }
+    let (handle, answer) = previous.reselect(response)
+    session.handle = Some(handle)
+    if !self.current(session) {
+      ignore(self.post(session, { "operation": "cancel" }))
+      return Cancelled
+    }
+    return answer
+  }
+  @app.GitHubAnswer::parse(response)
 }
 
 ///|
@@ -136,7 +144,7 @@ fn Connection::start_github(
       channel.retire()
       return
     }
-    Select(_, ..) | Confirm(..) | Poll | Cleanup => {
+    Select(_, ..) | Reselect | Confirm(..) | Poll | Cleanup => {
       guard channel.active is Some(old) else {
         reply(None)
         return
@@ -147,7 +155,7 @@ fn Connection::start_github(
       channel.retire()
       let new_review = GitHubReview::{
         nonce: client_nonce(),
-        handle: "",
+        handle: None,
         clear_timer: () => (),
       }
       channel.active = Some(new_review)

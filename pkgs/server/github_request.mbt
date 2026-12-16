@@ -12,7 +12,9 @@ async fn Site::github_request(
   }
   let attempts = self.github
   let review_header = (request.header)("X-Mission-Control-Review")
-  if review_header is Some(handle) && attempts.current(client, handle) is None {
+  if review_header is Some(handle) &&
+    attempts.current(client, handle) is None &&
+    attempts.abandoned_selection(client, handle) is None {
     return Reply(Forbidden)
   }
   self.calls += 1
@@ -45,8 +47,13 @@ async fn Site::github_request(
     guard review_header is None else { return Reply(BadInput) }
     return attempts.start(client)
   }
-  guard review_header is Some(handle) &&
-    attempts.current(client, handle) is Some(attempt) else {
+  guard review_header is Some(handle) else { return Reply(Forbidden) }
+  guard attempts.current(client, handle) is Some(attempt) else {
+    if operation == "cancel" &&
+      attempts.abandoned_selection(client, handle) is Some(old) {
+      attempts.discard(client, old)
+      return Reply(NoContent)
+    }
     return Reply(Forbidden)
   }
   let transport = attempts.transport
@@ -137,10 +144,35 @@ async fn Site::github_request(
         is Some(review) else {
         return Reply(Refused)
       }
-      attempt.phase = Review(review, link, action, Some(proof), choice)
+      let snapshot = GitHubSelectionSnapshot::{ proof, setup, available, }
+      attempt.phase = Review(review, link, action, Some(snapshot), choice)
       status()
     }
-    ("confirm", Review(review, _, action, proof, choice)) => {
+    ("reselect", Review(_, link, _, Some(snapshot), _)) => {
+      // Retire the old handle before the User can change the target. A late
+      // confirm of the first review must never apply to the replacement.
+      let next = new_secret() catch { _ => return Reply(Unavailable) }
+      attempts.live[client] = {
+        ..attempt,
+        handle: next,
+        cancel_only: Some(attempt.handle),
+        phase: Selecting(
+          link.identity,
+          snapshot.setup,
+          snapshot.proof,
+          snapshot.available,
+        ),
+      }
+      Reply::json(Success, {
+        "handle": Json::string(next.to_text()),
+        "selection": selection_reply(
+          link.identity,
+          snapshot.setup,
+          snapshot.available,
+        ),
+      })
+    }
+    ("confirm", Review(review, _, action, snapshot, choice)) => {
       // Confirmation cannot silently opt into or out of a reviewed save.
       if choice == Remember {
         guard json is { "remember": true, .. } else { return Reply(Refused) }
@@ -162,7 +194,13 @@ async fn Site::github_request(
       attempt.phase = Checking
       defer attempts.discard(client, attempt)
       self.app.commit_github_review(
-        attempt, review, action, proof, choice, transport, current,
+        attempt,
+        review,
+        action,
+        snapshot.map(s => s.proof),
+        choice,
+        transport,
+        current,
       ) catch {
         _ =>
           Reply::error(

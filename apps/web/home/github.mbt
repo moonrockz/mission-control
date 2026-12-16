@@ -16,7 +16,17 @@ fn github_methods(
         @html.small("Use a one-time device code."),
       ]),
       @html.div(class="flow", [
-        setup_button("Enter a personal access token", send(ShowToken)),
+        @rui.button(
+          type_="button",
+          disabled=model.setup.pending,
+          on_click=send(ShowToken),
+          "Enter a personal access token",
+        ),
+        @html.small(
+          "Verify your GitHub login and ID. No repository access needed.",
+        ),
+      ]),
+      @html.div(class="flow", [
         setup_button("Use active GitHub CLI login", send(GitHub(Cli))),
         setup_button("Saved credentials", send(GitHub(Storage))),
       ]),
@@ -36,14 +46,20 @@ fn github_methods(
 
 ///|
 fn github_fields(
+  instance : @app.InstanceName,
   d : @state.SetupDraft,
   r : @app.SetupReport,
   send : (@state.SetupEvent) -> @cmd.Cmd,
 ) -> Array[@html.Html] {
   let fields : Array[@html.Html] = []
   match d.github {
+    // Keep the field mounted until the private connection consumes and clears it.
     Password | Busy(Token) =>
       [
+        @html.p(
+          id="mc-github-token-help",
+          "Use your own token. Mission Control asks GitHub for your login and ID. Review them before linking. Saving the token is optional.",
+        ),
         @html.label([
           @html.text("GitHub personal access token"),
           @html.input(
@@ -52,13 +68,20 @@ fn github_fields(
             maxlength=2560,
             required=true,
             attrs=@html.Attrs::build()
+              .disabled(d.github is Busy(Token))
+              .attribute("aria-describedby", "mc-github-token-help")
               .attribute("autocomplete", "off")
               .attribute("spellcheck", "false"),
           ),
         ]),
-        @html.p(
-          "Use your own token. You can decide whether to save it after verification.",
-        ),
+        if d.github is Busy(Token) {
+          @html.p(
+            attrs=@html.Attrs::build().role("status"),
+            "Verifying your GitHub login and ID…",
+          )
+        } else {
+          @html.nothing
+        },
       ]
     Busy(_) =>
       [
@@ -96,9 +119,10 @@ fn github_fields(
         setup_line(
           Check,
           "Verified GitHub identity",
-          "@" + v.identity.login + " · " + v.identity.id,
+          "@" + v.identity.login + " · ID " + v.identity.id,
         ),
       )
+      fields.push(@html.p("Wrong GitHub account? Cancel and verify again."))
       let data = { ..r.data, records: v.records, }
       match d.phase {
         Find => {
@@ -149,11 +173,12 @@ fn github_fields(
     }
     ReviewLink(review) => {
       let link = review.link
+      fields.push(setup_line(Layers, "Instance", instance.to_string()))
       fields.push(
         setup_line(
           Link,
           "GitHub",
-          "@" + link.identity.login + " · " + link.identity.id,
+          "@" + link.identity.login + " · ID " + link.identity.id,
         ),
       )
       fields.push(setup_line(Layers, "Individual", link.person.label()))

@@ -42,8 +42,11 @@ fn Model::github_call(
   }
   let epoch = s.epoch + 1
   let draft = { ..s.draft, github: Busy(intent), }
+  // Confirmation can commit even if navigation retires the private channel
+  // before its reply arrives. Only a fresh read can restore Account details.
+  let report = if intent is Confirm(..) { None } else { s.report }
   (
-    { ..self, setup: { ..s, epoch, draft, problem: None, }, },
+    { ..self, setup: { ..s, epoch, draft, report, problem: None, }, },
     [Call(GitHub(epoch, intent))],
   )
 }
@@ -100,7 +103,7 @@ fn Model::github_reply(
     Some(Finished(text)) => {
       let saved = {
         ..self,
-        setup: { ..s, draft: { ..base, github: Result(text), }, },
+        setup: { ..s, report: None, draft: { ..base, github: Result(text), }, },
       }
       saved.request_setup(Status, Some(Profile))
     }
@@ -109,11 +112,16 @@ fn Model::github_reply(
       if s.draft.github is Busy(Confirm(..)) {
         let refresh = {
           ..self,
-          setup: { ..s, draft: { ..base, github: Retry, }, },
+          setup: { ..s, report: None, draft: { ..base, github: Retry, }, },
         }
         return refresh.request_setup(Status, Some(Profile))
       }
-      ({ ..next, setup: { ..next.setup, problem: Some(github_retry), }, }, fx)
+      let problem = if s.draft.github is Busy(Token) {
+        "Could not verify the token. Check that it is valid and GitHub is reachable. Try again or approve on GitHub."
+      } else {
+        github_retry
+      }
+      ({ ..next, setup: { ..next.setup, problem: Some(problem), }, }, fx)
     }
   }
 }

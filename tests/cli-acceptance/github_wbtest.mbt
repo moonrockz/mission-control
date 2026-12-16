@@ -19,7 +19,7 @@ async fn account_answers(
           }) catch {
             _ => raise Refused("Invalid prompt fixture.")
           }
-        Token | Poll | Cli =>
+        Token | Poll | Cli | Reselect =>
           Select({
             identity,
             account: None,
@@ -89,6 +89,7 @@ async test "CLI Account cancels device verification without saving or selecting 
 async test "CLI Account requests protected input outside ordinary lines and defaults to temporary" {
   let actions = []
   let output = account_answers(["6", "2", "1", "Sam", "", "", "y", ""], actions)
+  assert_true(output.contains("No repository access is needed"))
   assert_true(output.contains("@sample"))
   assert_true(output.contains("Identity linked."))
   assert_true(actions[0] is Token)
@@ -97,6 +98,48 @@ async test "CLI Account requests protected input outside ordinary lines and defa
   )
   assert_true(actions[2] is Confirm(existing=false, remember=false))
   assert_eq(actions.length(), 3)
+}
+
+///|
+async test "CLI can decline a PAT identity at review without linking or saving" {
+  let actions = []
+  let output = account_answers(["6", "2", "1", "Sam", "", "y", "", ""], actions)
+  assert_true(output.contains("Instance · stable"))
+  assert_true(output.contains("@sample · ID 123 · Sam"))
+  assert_true(output.contains("Wrong GitHub account?"))
+  assert_false(output.contains("Identity linked."))
+  assert_true(actions[0] is Token)
+  assert_true(actions[1] is Select(_, existing=false, remember=true))
+  assert_true(actions[2] is Cancel)
+  assert_eq(actions.length(), 3)
+}
+
+///|
+async test "CLI Back changes the namesake and drops storage consent without another PAT" {
+  let actions = []
+  let first : @app.Party = {
+    kind: Individual,
+    name: "Sam",
+    identifier: Some("alpha"),
+  }
+  let second = { ..first, identifier: Some("beta"), }
+  let output = account_answers(
+    ["6", "2", "2", "y", "B", "3", "", "y", ""],
+    actions,
+    records=[
+      { party: first, relation: None, },
+      { party: second, relation: None, },
+    ],
+  )
+  assert_true(output.contains("Enter B to go back"))
+  assert_true(output.contains("Identity linked."))
+  assert_eq(actions, [
+    Token,
+    Select(first, existing=true, remember=true),
+    Reselect,
+    Select(second, existing=true, remember=false),
+    Confirm(existing=true, remember=false),
+  ])
 }
 
 ///|

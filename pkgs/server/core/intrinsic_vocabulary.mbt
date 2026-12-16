@@ -81,6 +81,10 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Organizational role" ;
   #|  rdfs:comment "A position that an Individual holds in a team or other group. Recording a position grants no permissions." .
   #|
+  #|mc:User a rdfs:Class ;
+  #|  rdfs:label "User" ;
+  #|  rdfs:comment "A person using Mission Control, including before sign-in. Being a User grants no permissions." .
+  #|
   #|mc:Account a rdfs:Class ;
   #|  rdfs:label "Account" ;
   #|  rdfs:comment "The record of access to one instance. An Account can link an Individual to verified external identities." .
