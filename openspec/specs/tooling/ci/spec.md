@@ -144,7 +144,7 @@ The repository SHALL accept a change of `main` only when `ci-ok` passed for it. 
 - **THEN** GitHub refuses the push
 
 ### Requirement: Smoke tests before a release
-WHEN the Release workflow releases a version, the Release workflow SHALL publish only after the smoke tests passed on macOS and Windows. WHERE an administrator starts the Release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true`, the Release workflow SHALL allow publication without the smoke tests of the skipped operating system.
+WHEN the Release workflow releases a version, the Release workflow SHALL publish only after built-artifact verification passed on macOS and Windows. WHERE an administrator starts the Release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true` and a valid `attestation_reason`, the Release workflow SHALL allow publication without the verification jobs of the skipped operating system.
 
 #### Scenario: Fault on macOS that was merged
 - **WHEN** a pull request was merged with a macOS launch regression and a normal release starts on `main`
@@ -155,7 +155,7 @@ WHEN the Release workflow releases a version, the Release workflow SHALL publish
 - **THEN** `release-ok` blocks publication while cancelled, and the release continues after `verify-macos` passes
 
 #### Scenario: Administrator skips macOS smoke during runner outage
-- **WHEN** a repository administrator starts the Release workflow via `workflow_dispatch` on `main` with `skip_macos_smoke` set to `true`
+- **WHEN** a repository administrator starts the Release workflow via `workflow_dispatch` on `main` with `skip_macos_smoke` set to `true` and a valid `attestation_reason`
 - **THEN** the Release workflow skips `verify-macos` and `smoke-darwin-x64`, `release-ok` passes, and `publish` and `release` both run after Linux and Windows checks pass
 
 ### Requirement: Extension run before a release
