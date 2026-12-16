@@ -55,8 +55,30 @@ The system SHALL find a declared type by its absolute IRI, character for charact
 - **WHEN** a workspace declares a class with the label `Product` as a subclass of `mc:Component`
 - **THEN** a document with `type: Product` is a built-in Product, and the system reports the label as taken
 
+#### Scenario: Class with no label or with more than one
+- **WHEN** a class has no label, or has labels in more than one language
+- **THEN** each label finds the class, and the reply shows the English label, or else the label with no language, or else the first label, or else the last part of the IRI
+
+### Requirement: Authority of the built-in hierarchy
+The system SHALL take the parents of a built-in class only from the built-in vocabulary. IF an RDF file of the workspace gives a parent to a built-in class, THEN the system SHALL ignore the statement and SHALL report it with its file.
+
+#### Scenario: Mounted file changes a built-in class
+- **WHEN** a mounted bundle has the statement `mc:ProductSuite rdfs:subClassOf mc:Component` and the workspace declares `Enterprise Suite` as a subclass of `mc:ProductSuite`
+- **THEN** a document with `type: Enterprise Suite` has the behavior of a Product Suite, and the report names the statement and its file
+
+### Requirement: Order of the sources
+WHEN more than one source gives parents to the same declared class, or gives the same label to different classes, the system SHALL use the source with the highest rank. The local dictionary SHALL have the highest rank, then the knowledge bundles of the workspace, then the mounts and the installed standards. The system SHALL report each ignored statement that gives a different result.
+
+#### Scenario: Mount declares the same class
+- **WHEN** the local dictionary declares `acme:EnterpriseSuite` as a subclass of `mc:ProductSuite`, and a mount declares the same IRI as a subclass of `mc:Component`
+- **THEN** a document of that type has the behavior of a Product Suite, and the report names the file of the mount
+
+#### Scenario: Two files of one rank
+- **WHEN** one file of the local dictionary gives the label of a class and a different file gives its parent
+- **THEN** the system uses both statements
+
 ### Requirement: Ambiguous and circular declarations
-IF a type name matches two declared classes, or its ancestors form a circle, or it has two built-in ancestors of which neither is an ancestor of the other, THEN the system SHALL report the problem with the classes and their files, and SHALL give the resource no built-in behavior.
+IF a type name matches two declared classes of the same rank, or its ancestors form a circle, or it has two built-in ancestors of which neither is an ancestor of the other, THEN the system SHALL report the problem with the classes and their files, and SHALL give the resource no built-in behavior. The system SHALL make one report for each group of classes that are ancestors of each other.
 
 #### Scenario: Two unrelated ancestors
 - **WHEN** a class is a subclass of `mc:Product` and of `mc:Component`
@@ -65,6 +87,21 @@ IF a type name matches two declared classes, or its ancestors form a circle, or 
 #### Scenario: Circle
 - **WHEN** class A is a subclass of class B and class B is a subclass of class A
 - **THEN** the system reports the circle one time and continues with the other types
+
+#### Scenario: Circle in two files of one mount
+- **WHEN** `a.ttl` of a mounted bundle makes A a subclass of B, and `b.ttl` of the same bundle makes B a subclass of A
+- **THEN** one report names A, B, `a.ttl` and `b.ttl`
+
+### Requirement: Limits of declared types
+The system SHALL use no more than 100,000 statements about declared classes. IF the statements of a rank go over this limit, THEN the system SHALL ignore the statements of that rank and of each lower rank, SHALL keep the higher ranks, and SHALL report the limit. The system SHALL report no more than 100 problems of declared types, and SHALL give the number of the others.
+
+#### Scenario: Mount with too many classes
+- **WHEN** a mount has 200,000 subclass statements and the local dictionary declares `Enterprise Suite`
+- **THEN** a document with `type: Enterprise Suite` is a Product Suite, and the report names the limit
+
+#### Scenario: Deep and dense hierarchies
+- **WHEN** the workspace has a chain of 10,000 classes below `mc:Product`, or 10,000 classes that each have ten parents
+- **THEN** the system finds the built-in ancestor of each class and does not stop with an error
 
 ### Requirement: Unknown types are kept
 IF a resource has a type that the system cannot relate to a built-in concept, THEN the system SHALL keep the resource and its type text unchanged and SHALL treat it as a resource with no built-in behavior.
@@ -81,8 +118,12 @@ The system SHALL read declared types from the RDF files that the data dictionary
 - **THEN** the document with that type is in the catalog
 
 ### Requirement: Built-in rules hold for subtypes
-The system SHALL apply each rule of the built-in ancestor to a resource of a declared subtype with the same severity. A declaration in RDF SHALL NOT turn off a rule or lower its severity.
+WHERE a rule of a built-in type is active, the system SHALL apply the rule to a resource of a declared subtype with the severity that the rule has for the built-in type in that workspace. A declaration in RDF SHALL NOT turn a rule on or off and SHALL NOT change its severity.
 
 #### Scenario: Subtype without a charter
 - **WHEN** a document with `type: Enterprise Suite` has no charter
-- **THEN** validation reports `product-missing-charter` with the severity that a Product Suite gets
+- **THEN** validation with the product profile reports `product-missing-charter` with the severity that a Product Suite gets
+
+#### Scenario: Rule that the workspace turned off
+- **WHEN** the workspace turns off `product-missing-charter`
+- **THEN** validation reports it for no Product Suite and for no document with `type: Enterprise Suite`

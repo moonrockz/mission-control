@@ -14,6 +14,8 @@ The owner decided that [the vocabulary is open](../../../kb/mission-control/deci
 - The built-in vocabulary gets the class `Effort` and a class for each kind that exists today. A team can register an effort with a kind that it declared.
 - The ledger keeps a kind that it does not know. It does not refuse the record.
 - Mission Control reports a type that is circular or that has two unrelated built-in ancestors. It does not guess.
+- The built-in classes keep their parents. A file of a mount cannot change them, and it cannot change a class that the workspace declares.
+- A link to a registered effort must name the kind of that effort. Today the ledger accepts a wrong kind, and the progress of the effort does not count the link.
 
 ### Concepts
 
@@ -48,7 +50,7 @@ The decision is [0026](../../../kb/mission-control/decisions/0026-the-vocabulary
 
 ## Impact
 
-Published modules, all additive for their callers:
+The published modules change in these places:
 
 | Module | Change |
 | --- | --- |
@@ -58,4 +60,12 @@ Published modules, all additive for their callers:
 | `moonrockz/mission-control-cli` | `kb validate`, `product list` and the effort options |
 | `moonrockz/mission-control-web` | The label of the exact type |
 
-`WireEffortKind` is a public enum, so a new case can break an exhaustive match of a caller. A ledger with a declared kind is not readable by v0.18.0. See the migration plan in [design.md](design.md#migration-plan).
+Compatibility has three parts:
+
+| Part | Effect |
+| --- | --- |
+| JSON replies | Additive. A reply without declared types has the same bytes as before |
+| Stored ledger and shared journal | v0.18.0 and earlier cannot read a ledger or a journal that has a declared kind. Records without one do not change |
+| MoonBit source | `WireEffortKind` and `EffortKind` get new cases, so an exhaustive `match` of a caller needs them. A caller that builds `ProductProfile::{ }` or one of the changed records as a literal needs the new field. A call of a function or of the constructor `ProductProfile()` does not change |
+
+See the migration plan in [design.md](design.md#migration-plan).
