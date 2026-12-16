@@ -95,6 +95,9 @@ async fn find_or_start_with(
     }
     if turn is Some(turn) {
       defer turn.close()
+      // A process that starts at this moment can still refer to the open file, so
+      // the close alone does not always release the lock.
+      defer turn.unlock()
       let is_free = lock_is_free(folder) catch {
         error => raise failed(folder, "\{folder.lock()}: \{reason_of(error)}")
       }

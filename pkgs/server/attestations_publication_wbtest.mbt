@@ -74,7 +74,7 @@ async fn init_bare_and_two_clones(
 
 ///|
 async test "private outside-Git JSONL attestation store scrubs PrivatePath and publishes across two clones" {
-  with_limited_folder("mc-attest-pub-", async fn(tmp) {
+  with_folder("mc-attest-pub-", async fn(tmp) {
     let platform = test_platform()
     let instance_dir = @core.FolderPath(
       below(tmp, "private-instance"),
@@ -183,7 +183,7 @@ async test "private outside-Git JSONL attestation store scrubs PrivatePath and p
 
 ///|
 async test "unsupported journal adapter refuses attestation publication with AdapterUnavailable and zero writes" {
-  with_limited_folder("mc-attest-unavail-", async fn(tmp) {
+  with_folder("mc-attest-unavail-", async fn(tmp) {
     let platform = test_platform()
     let store = JsonlAttestationStore(
       @core.FolderPath(below(tmp, "private-inst"), platform),
@@ -292,7 +292,7 @@ async fn make_instance_app(
 
 ///|
 async test "two-instance flag kill switch overrides instance A already-published enable" {
-  with_limited_folder("mc-flags-two-inst-", async fn(tmp) {
+  with_folder("mc-flags-two-inst-", async fn(tmp) {
     let platform = test_platform()
     let (clone_a, clone_b) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
@@ -580,7 +580,7 @@ async test "two-instance flag kill switch overrides instance A already-published
 
 ///|
 async test "server read path verifies CiRunJobRef attestations online and unlocks release/flag projections" {
-  with_limited_folder("mc-ci-readpath-", async fn(tmp) {
+  with_folder("mc-ci-readpath-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
     let (kc, _, ke) = @process.collect_output("ssh-keygen", [
@@ -1269,7 +1269,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
 
 ///|
 async test "SSH-signed attestation from trusted signer who lost GitHub admin permission fails closed on verify, flags, and revocation" {
-  with_limited_folder("mc-former-admin-", async fn(tmp) {
+  with_folder("mc-former-admin-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let admin_key = below(tmp, "admin_ed25519")
     let former_key = below(tmp, "former_ed25519")
