@@ -255,6 +255,130 @@ async fn factory_journal_append_stream_events(
 }
 
 ///|
+fn factory_parse_non_neg_int64_ascii(raw : String) -> Int64? {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
+    return None
+  }
+  let mut acc = 0L
+  let max_div_10 = 922337203685477580L
+  for i in 0..<trimmed.length() {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if cu < 48 || cu > 57 {
+      return None
+    }
+    let digit = (cu - 48).to_int64()
+    if acc > max_div_10 || (acc == max_div_10 && digit > 7L) {
+      return None
+    }
+    acc = acc * 10L + digit
+  }
+  Some(acc)
+}
+
+///|
+/// Reads the freshly fetched `origin` tip's archive footprint (`a-*.json` count,
+/// total bytes, and IDs) so `factory_journal_sync` accounts for remote archives
+/// pushed by other clones even before local ref adoption.
+async fn factory_read_remote_archive_footprint(
+  repo_root : String,
+  branch_name : JournalBranchName,
+  fallback_rev : @eventing_git.Revision,
+) -> (Int32, Int64, ReadOnlyArray[String]) noraise {
+  let fallback = () => {
+    let mut bytes : Int64 = 0L
+    let ids : Array[String] = []
+    for arch in fallback_rev.archives {
+      bytes += @utf8.encode(arch.encode()).length().to_int64()
+      ids.push(arch.identity().hex())
+    }
+    (fallback_rev.archives.length(), bytes, ReadOnlyArray::from_array(ids))
+  }
+  let env : Map[String, String] = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_NO_REPLACE_OBJECTS": "1",
+  }
+  let remote_ref = "refs/heads/" + branch_name.as_string()
+  let ls_res : Result[(Int32, String), Error] = Ok(
+    {
+      let (code, out, _) = @process.collect_output(
+        "git",
+        [
+          "-c", "core.hooksPath=/dev/null", "ls-remote", "--refs", "origin", remote_ref,
+        ],
+        cwd=repo_root,
+        inherit_env=true,
+        extra_env=env,
+      )
+      (code, out.text())
+    },
+  ) catch {
+    err => Err(err)
+  }
+  let tip = match ls_res {
+    Ok((0, text)) => {
+      let line = text.trim().to_owned()
+      if line.is_empty() {
+        return fallback()
+      }
+      match line.split("\t").collect() {
+        [oid, ..] => oid.trim().to_owned()
+        _ => ""
+      }
+    }
+    _ => ""
+  }
+  if tip.is_empty() {
+    return fallback()
+  }
+  let tree_res : Result[(Int32, String), Error] = Ok(
+    {
+      let (code, out, _) = @process.collect_output(
+        "git",
+        ["-c", "core.hooksPath=/dev/null", "ls-tree", "-l", tip],
+        cwd=repo_root,
+        inherit_env=true,
+        extra_env=env,
+      )
+      (code, out.text())
+    },
+  ) catch {
+    err => Err(err)
+  }
+  guard tree_res is Ok((0, tree_text)) else { return fallback() }
+  let mut count : Int32 = 0
+  let mut total_bytes : Int64 = 0L
+  let ids : Array[String] = []
+  for raw_line in tree_text.split("\n") {
+    let line = raw_line.trim_end(chars="\r").to_owned()
+    if line.is_empty() {
+      continue
+    }
+    let parts = line.split("\t").collect()
+    guard parts.length() == 2 else { continue }
+    let meta = parts[0].to_owned()
+    let path = parts[1].to_owned()
+    if !path.has_prefix("a-") || !path.has_suffix(".json") || path.length() <= 7 {
+      continue
+    }
+    let mut size_token = ""
+    for tok in meta.split(" ") {
+      let t = tok.trim().to_owned()
+      if !t.is_empty() {
+        size_token = t
+      }
+    }
+    guard factory_parse_non_neg_int64_ascii(size_token) is Some(sz) else {
+      continue
+    }
+    count += 1
+    total_bytes += sz
+    ids.push(path[2:path.length() - 5].to_owned())
+  }
+  (count, total_bytes, ReadOnlyArray::from_array(ids))
+}
+
+///|
 /// Synchronizes pending `factory/` journal batches with `origin` via
 /// `eventing-git@0.6.1`, refusing conflicting event ID or `(change_id, version)`
 /// replays BOTH within a quarterly stream AND across quarterly streams
@@ -305,32 +429,32 @@ async fn factory_journal_sync(
         commit_id=published.commit_id(),
       )
     }
-    // Recheck the complete merged history (including remote archives and
-    // manifest overhead) against the 28 MiB / 960-file non-governance cap and
-    // 8 MiB per-stream blob limit BEFORE every push attempt so concurrent
-    // clones cannot exhaust the reserved 4 MiB / 64-file governance quota!
-    let pub_rev = journal.published() catch {
-      err =>
-        raise JournalFailure(
-          detail="journal published read failed for '\{branch_name}': " +
-            @debug.to_string(err),
-        )
+    // Recheck the complete merged history (including freshly fetched remote
+    // archives and manifest overhead) against the 28 MiB / 960-file
+    // non-governance cap and 8 MiB per-stream blob limit BEFORE every push
+    // attempt so concurrent clones cannot exhaust the reserved 4 MiB / 64-file
+    // governance quota!
+    if !publication.plan.additions.is_empty() {
+      let pub_rev = journal.published() catch {
+        err =>
+          raise JournalFailure(
+            detail="journal published read failed for '\{branch_name}': " +
+              @debug.to_string(err),
+          )
+      }
+      let (pub_archive_count, pub_archive_bytes, pub_archive_ids) = factory_read_remote_archive_footprint(
+        repo_root, branch_name, pub_rev,
+      )
+      check_factory_journal_batches_quota(
+        history=publication.plan.history,
+        planned_batches=[],
+        branch=branch_name.as_string(),
+        archive_count=pub_archive_count,
+        archive_bytes=pub_archive_bytes,
+        archive_ids=pub_archive_ids,
+        check_all_factory_blobs=true,
+      )
     }
-    let mut pub_archive_bytes : Int64 = 0L
-    let pub_archive_ids : Array[String] = []
-    for arch in pub_rev.archives {
-      pub_archive_bytes += @utf8.encode(arch.encode()).length().to_int64()
-      pub_archive_ids.push(arch.identity().hex())
-    }
-    check_factory_journal_batches_quota(
-      history=publication.plan.history,
-      planned_batches=[],
-      branch=branch_name.as_string(),
-      archive_count=pub_rev.archives.length(),
-      archive_bytes=pub_archive_bytes,
-      archive_ids=ReadOnlyArray::from_array(pub_archive_ids),
-      check_all_factory_blobs=true,
-    )
     let sent = publication.push() catch {
       err =>
         raise JournalFailure(

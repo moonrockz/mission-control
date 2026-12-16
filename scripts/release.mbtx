@@ -1309,6 +1309,19 @@ fn parse_iso8601_utc_millis_rel(raw : String) -> Int64? {
 /// Verifies GitHub Actions run + jobs JSON for a `CiRunJobRef` attestation and
 /// returns the authenticated job completion timestamp (`completed_at` in Unix
 /// epoch milliseconds).
+fn normalize_smoke_platform_slug(raw : String) -> String {
+  match raw.to_lower() {
+    "darwinx64" | "darwin-x64" => "darwin-x64"
+    "windowsarm64" | "windows-arm64" => "windows-arm64"
+    "linuxarm64" | "linux-arm64" => "linux-arm64"
+    "macos" => "macos"
+    "windows" => "windows"
+    "linux" | "linux-x64" | "linuxx64" => "linux"
+    other => other
+  }
+}
+
+///|
 fn verify_ci_run_job_json(
   run_text : String,
   jobs_text : String,
@@ -1351,15 +1364,7 @@ fn verify_ci_run_job_json(
     Array(arr) => arr
     _ => raise CiRunJobRejected("jobs JSON missing jobs array")
   }
-  let expected_slug = match expected_platform.to_lower() {
-    "darwinx64" | "darwin-x64" => "darwin-x64"
-    "windowsarm64" | "windows-arm64" => "windows-arm64"
-    "linuxarm64" | "linux-arm64" => "linux-arm64"
-    "macos" => "macos"
-    "windows" => "windows"
-    "linux" | "linux-x64" | "linuxx64" => "linux"
-    other => other
-  }
+  let expected_slug = normalize_smoke_platform_slug(expected_platform)
   for item in jobs_arr {
     guard item is Object(job) else { continue }
     guard json_int64_field(job, "id") is Some(jid) && jid == expected_job_id else {
@@ -1578,14 +1583,7 @@ fn extract_platform_smoke_candidates(
           expected_platform != "" else {
           continue
         }
-        let expected_slug = match expected_platform.to_lower() {
-          "darwinx64" | "darwin-x64" => "darwin-x64"
-          "windowsarm64" | "windows-arm64" => "windows-arm64"
-          "macos" => "macos"
-          "windows" => "windows"
-          "linux" => "linux"
-          other => other
-        }
+        let expected_slug = normalize_smoke_platform_slug(expected_platform)
         // Bind CiRunJobRef.expected_platform strictly to the attested SmokePlatform scope!
         if expected_slug != platform {
           continue
@@ -8691,6 +8689,94 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
   ) catch {
     e => Err(e.message())
   }
+  // 12. Valid failed LinuxArm64 candidate (`scope: LinuxArm64`, `expected_platform: "LinuxArm64"`)
+  //     from `release.yml` MUST normalize to `linux-arm64` and block promotion even
+  //     when required `macos` and `windows` verifications pass!
+  let linux_arm64_fail_body : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string("att-linux-arm64-fail-1")),
+    ("actor", Json::string("github-actions:moonrockz/mission-control")),
+    ("authority_role", Json::string("CiVerifier")),
+    (
+      "target",
+      Json::object({
+        "Commit": Json::object({
+          "commit_sha": Json::string(sha),
+          "version": Json::string("\{v0}"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "SmokePlatform": Json::object({
+          "platform": Json::string("LinuxArm64"),
+        }),
+      }),
+    ),
+    ("disposition", Json::string("Failed")),
+    ("policy_context", Json::string("Pre1_0")),
+    ("rationale", Json::string("Smoke (linux-arm64) failed in release.yml")),
+    ("evidence_refs", Json::array([])),
+    ("issued_at_ms", Json::string("1780272150000")),
+  ])
+  linux_arm64_fail_body["canonical_digest"] = Json::string(
+    recompute_attestation_digest(linux_arm64_fail_body),
+  )
+  linux_arm64_fail_body["signature"] = Json::object({
+    "CiRunJobRef": Json::object({
+      "expected_platform": Json::string("LinuxArm64"),
+      "job_id": Json::string("701"),
+      "job_name": Json::string("Smoke (linux-arm64)"),
+      "workflow_ref": Json::string(".github/workflows/release.yml"),
+      "workflow_run_id": Json::string("5007"),
+    }),
+  })
+  let release_run_json = "{\"id\":5007,\"head_sha\":\"" +
+    sha +
+    "\",\"path\":\".github/workflows/release.yml\"}"
+  let linux_arm64_fail_jobs =
+    #|{"jobs":[{"id":701,"run_id":5007,"name":"Smoke (linux-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:02:30Z"}]}
+  let linux_arm64_fail_recs : Array[String] = []
+  for r in pass_recs {
+    linux_arm64_fail_recs.push(r)
+  }
+  linux_arm64_fail_recs.push(Json::object(linux_arm64_fail_body).stringify())
+  let err_linux_arm64_failed : Result[Unit, String] = Ok(
+    verify_promotion_platform_records(
+      linux_arm64_fail_recs,
+      revoked_ids=[],
+      version=v0,
+      commit_sha=sha,
+      artifact_digest=dig,
+      now_ms=1780280000000L,
+      verify_ci_job=(run_id, job_id, plat, expect_success) => {
+        if run_id == 5007L {
+          Some(
+            verify_ci_run_job_json(
+              release_run_json,
+              linux_arm64_fail_jobs,
+              expected_commit_sha=sha,
+              expected_workflows=[
+                ".github/workflows/post-release-verify.yml",
+                ".github/workflows/release.yml",
+              ],
+              expected_job_id=job_id,
+              expected_platform=plat,
+              expect_success~,
+            ),
+          ) catch {
+            _ => None
+          }
+        } else {
+          check_job(run_id, job_id, plat, expect_success)
+        }
+      },
+      verify_ssh_admin=(_, _, _) => true,
+    ),
+  ) catch {
+    e => Err(e.message())
+  }
   @expect.expect_all(s => {
     s.expect(ok_pass).to_equal(Ok(()))
     s.expect(err_missing is Err(_)).to_equal(true)
@@ -8704,5 +8790,6 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     s.expect(ok_arm64_exact).to_equal(Ok(1_780_272_000_000L))
     s.expect(err_mismatched_scope is Err(_)).to_equal(true)
     s.expect(err_reissued_old_pass is Err(_)).to_equal(true)
+    s.expect(err_linux_arm64_failed is Err(_)).to_equal(true)
   })
 }

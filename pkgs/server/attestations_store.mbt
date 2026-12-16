@@ -879,6 +879,90 @@ pub async fn AttestationPublishService::confirm(
 }
 
 ///|
+/// Validates the complete prepared merged history (`publication.plan.history` +
+/// remote archives + exact `manifest.json` overhead) against the consolidated
+/// state store quotas BEFORE pushing to `origin`.
+///
+/// Enforces the reserved 4 MiB / 64-file governance quota (`non_governance <= 28 MiB`
+/// and `<= 960` files) whenever `additions` includes any non-governance stream
+/// (`wf/`, `factory/`, etc.), and always enforces total tree (`<= 32 MiB`,
+/// `<= 1024` files) and single-blob (`<= 8 MiB`) caps.
+pub fn check_merged_sync_quota(
+  history~ : @journal.History,
+  additions~ : ReadOnlyArray[@journal.Batch],
+  branch~ : String = "__mission-control__",
+  archive_count~ : Int32 = 0,
+  archive_bytes~ : Int32 = 0,
+  largest_archive_bytes~ : Int32 = 0,
+  archive_ids~ : ReadOnlyArray[String] = [],
+) -> Result[@state_store.StateStoreUsage, String] {
+  if additions.is_empty() {
+    return Ok(
+      estimate_journal_usage(
+        history,
+        branch~,
+        archive_count~,
+        archive_bytes~,
+        largest_archive_bytes~,
+        archive_ids~,
+      ),
+    )
+  }
+  let usage = estimate_journal_usage(
+    history,
+    branch~,
+    archive_count~,
+    archive_bytes~,
+    largest_archive_bytes~,
+    archive_ids~,
+  )
+  let max_blob_bytes : Int32 = 8_388_608
+  let max_total_files : Int32 = @state_store.non_governance_max_files +
+    @state_store.governance_reserved_files
+  let max_total_bytes : Int32 = @state_store.non_governance_max_bytes +
+    @state_store.governance_reserved_bytes
+  let mut has_non_gov_addition = false
+  for batch in additions {
+    let sname = batch.stream.as_string()
+    let is_gov = sname.has_prefix("attest/") ||
+      sname.has_prefix("flags/") ||
+      sname.has_prefix("release/")
+    if !is_gov {
+      has_non_gov_addition = true
+      break
+    }
+  }
+  if usage.largest_blob_bytes() > max_blob_bytes {
+    return Err(
+      "merged journal blob (\{usage.largest_blob_bytes()} bytes) exceeds 8 MiB single-blob limit",
+    )
+  }
+  if usage.total_files() > max_total_files {
+    return Err(
+      "merged journal tree entries (\{usage.total_files()}) exceed 1024-file limit",
+    )
+  }
+  if usage.total_bytes() > max_total_bytes {
+    return Err(
+      "merged journal tree size (\{usage.total_bytes()} bytes) exceeds 32 MiB limit",
+    )
+  }
+  if has_non_gov_addition &&
+    usage.non_governance_files() > @state_store.non_governance_max_files {
+    return Err(
+      "merged non-governance file count (\{usage.non_governance_files()}) exceeds 960-file cap (64 files reserved for governance)",
+    )
+  }
+  if has_non_gov_addition &&
+    usage.non_governance_bytes() > @state_store.non_governance_max_bytes {
+    return Err(
+      "merged non-governance size (\{usage.non_governance_bytes()} bytes) exceeds 28 MiB cap (4 MiB reserved for governance)",
+    )
+  }
+  Ok(usage)
+}
+
+///|
 /// Shared namespace-dispatching replay policy for the consolidated
 /// `__mission-control__` journal branch.
 ///
