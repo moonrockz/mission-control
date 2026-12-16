@@ -42,6 +42,8 @@ pub fn actions(Model) -> ReadOnlyArray[Action]
 
 pub let add_path_id : String
 
+pub fn advice_step(@app.SetupAdvice) -> SetupStep
+
 pub fn age_text(@app.UnixMillis, @app.UnixMillis) -> String
 
 pub let agent_composer_prompt_id : String
@@ -4924,6 +4926,7 @@ pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  AssistSetup(Int32, @app.SetupAssistRequest)
   GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
@@ -5031,6 +5034,10 @@ pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Setup {
+  refresh_context : (@app.ProjectId?, @app.WorkspaceId?)?
+  panel : SetupPanel
+  edits : ReadOnlyArray[(SetupStep, SetupDraft)]
+  staged : ReadOnlyArray[@app.SetupAdvice]
   people : PeopleSection
   account_view : Bool
   studio : @app.CatalogSource?
@@ -5046,6 +5053,26 @@ pub fn Setup::next_step(Self) -> SetupStep
 pub fn Setup::persona(Self) -> HomePersona?
 pub fn Setup::saved(Self, SetupStep) -> String?
 pub fn Setup::skipped(Self, SetupStep) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupAssistEvent {
+  Open
+  Source(String)
+  Provider(String)
+  Work(String)
+  Title(String)
+  Ask
+  ShowSources
+  Include(Int32)
+  Change(Int32, @app.SetupChoice)
+  Dismiss(Int32)
+  ReviewDraft
+  Apply
+  Back
+  Continue
+  Editor(SetupStep)
+  Reply(Int32, Result[@app.SetupAssistOffer, String])
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupDestination {
@@ -5111,6 +5138,7 @@ pub(all) enum SetupEdit {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
+  Assist(SetupAssistEvent)
   GitHub(@app.GitHubIntent)
   GitHubReply(Int32, @app.GitHubAnswer?)
   CopyUserCode(GitHubCopy)
@@ -5137,6 +5165,21 @@ pub(all) enum SetupEvent {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SetupPanel {
+  Closed
+  Inspecting
+  Unavailable
+  Sources(SetupReview)
+  Asking(SetupReview)
+  Suggestions(SetupReview)
+  Preview(SetupReview)
+  Checking(SetupReview)
+  Applied(SetupReview)
+  Manual(SetupReview)
+}
+pub fn SetupPanel::visible(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SetupPhase {
   Start
   Find
@@ -5146,6 +5189,14 @@ pub(all) enum SetupPhase {
   Confirm
   Disconnect(@app.GitHubIdentity)
   Saved
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SetupReview {
+  offer : @app.SetupAssistOffer
+  input : @app.SetupAssistSelection
+  rows : ReadOnlyArray[@app.SetupAdvice]
+  prior : ReadOnlyArray[@app.SetupAdvice]
 }
 
 #derive(Eq, @debug.Debug)

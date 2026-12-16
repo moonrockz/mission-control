@@ -1389,6 +1389,7 @@ async test "a returning worker rechecks edits and matches in-process analysis af
       let caches = [AnalysisCache(), AnalysisCache()]
       let on_owner = async fn(index : Int32) -> Json {
         let submission : AnalysisSubmission = {
+          read: Normal,
           request,
           app: Some(app),
           priority: Interactive,

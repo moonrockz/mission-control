@@ -484,6 +484,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.app_info, (app, _) => app.info()),
   on(@app.list_projects, (app, _) => app.list_projects()),
   on(@app.guided_setup, App::public_setup),
+  on(@app.setup_assist, App::setup_assist),
   on(@app.add_project, App::add_project),
   on(@app.open_project, App::open_project),
   on(@app.remove_project, App::remove_project),
@@ -1421,7 +1422,7 @@ async fn App::list_products(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceProducts raise Refusal {
-  self.analysis_executor().list_products(target)
+  self.analysis_executor().list_products(target, Normal)
 }
 
 ///|

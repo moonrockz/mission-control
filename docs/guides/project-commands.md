@@ -49,6 +49,23 @@ to add a repository, link a product, add a team or review your choices.
 Press Enter at the checklist to finish later. Resume here or in [Home](home.md#set-up-from-home)
 on the same instance. Both clients show your saved choices.
 
+### Assist setup
+
+For optional help, choose **Assist setup** at the first persona prompt or
+from the checklist. Check the source list and read-only provider. You can
+describe your responsibilities before choosing **Suggest answers**.
+[See what the provider receives](assist-setup.md#request-and-review-suggestions). In an interactive
+native terminal, press Enter while waiting to cancel the request.
+
+Choose a suggestion to inspect its evidence, change it or leave it for
+later. Choose **Review draft**, then **Apply to draft**. Open each item to
+confirm it separately. A product link stays in the Config DB. Creating a
+Studio product or installing factory files requires another review of the
+checkout changes. Leaving setup discards unsaved drafts. The command
+`mission-control setup --status` never requests suggestions.
+
+### Checklist choices
+
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
   and confirm your own Individual. For device approval, keep the terminal
   open. Press `C` to copy the code or `O` to copy it and open GitHub.

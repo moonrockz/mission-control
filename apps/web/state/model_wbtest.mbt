@@ -267,6 +267,19 @@ fn TestApp::record_call(
           ),
         ),
       )
+    AssistSetup(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("setup_assist"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            offer => send(SetupChanged(Assist(Reply(epoch, Ok(offer))))),
+            failed,
+          )
+        },
+        failure: msg => send(SetupChanged(Assist(Reply(epoch, Err(msg))))),
+      })
     GuidedSetup(epoch, req) =>
       self.calls.push({
         route: @app.wire_name("guided_setup"),

@@ -176,6 +176,18 @@ pub async fn RunningServer::call_json(
   name : String,
   request : Json,
 ) -> Json raise ServerCallError {
+  if name == @app.setup_assist.name() {
+    // Keep work descriptions out of the URL. Allow time for bounded probes,
+    // the 40 second turn and process cleanup.
+    return self
+      .send(
+        Post,
+        "/api/setup/assist",
+        call_limit,
+        body=@utf8.encode(request.stringify()),
+      )
+      .command_result(name)
+  }
   let name = @percent.encode(name)
   let request = @percent.encode(request.stringify())
   let path = "/control/call?command=\{name}&request=\{request}"
@@ -518,6 +530,7 @@ async fn RunningServer::send(
   method_ : @http.RequestMethod,
   path : String,
   limit : Duration,
+  body? : Bytes,
 ) -> ControlAnswer raise ServerCallError {
   let late = NotReachable("The server did not answer in \{limit.to_text()}.")
   @async.with_timeout(limit.millis(), error=late, () => {
@@ -525,8 +538,18 @@ async fn RunningServer::send(
       "X-Mission-Control-Secret": self.secret.to_text(),
     })
     defer client.close()
-    client.request(method_, path)
-    let status = client.end_request().code
+    let status = match body {
+      Some(payload) =>
+        client.post(path, payload, extra_headers={
+          "Content-Type": "application/json",
+          "Content-Length": payload.length().to_string(),
+          "Connection": "close",
+        }).code
+      None => {
+        client.request(method_, path)
+        client.end_request().code
+      }
+    }
     { status, text: @utf8.decode_lossy(client.read_all().binary()), }
   }) catch {
     NotReachable(_) as error => raise error

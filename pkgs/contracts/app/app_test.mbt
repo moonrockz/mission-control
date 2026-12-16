@@ -685,14 +685,14 @@ test "a field that is not optional must have a value" {
 ///|
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
-    "app_info", "list_projects", "guided_setup", "add_project", "open_project", "remove_project",
-    "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
-    "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
-    "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",
-    "show_live_run", "list_run_audit", "improvements", "contribute_feedback", "read_triggers",
-    "preview_trigger_edit", "save_trigger_edit", "preview_adoption", "simulate_trigger",
-    "evaluate_trigger", "control_trigger", "list_products", "list_planning", "read_milestone_work",
-    "change_milestone_work", "record_milestone_result", "preview_product_draft",
+    "app_info", "list_projects", "guided_setup", "setup_assist", "add_project", "open_project",
+    "remove_project", "show_project", "list_workspaces", "resolve_launch_target",
+    "read_workspace_choices", "bind_workspace", "bind_existing_branch", "confirm_workspaces",
+    "forget_workspace", "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run",
+    "record_run_step", "show_live_run", "list_run_audit", "improvements", "contribute_feedback",
+    "read_triggers", "preview_trigger_edit", "save_trigger_edit", "preview_adoption",
+    "simulate_trigger", "evaluate_trigger", "control_trigger", "list_products", "list_planning",
+    "read_milestone_work", "change_milestone_work", "record_milestone_result", "preview_product_draft",
     "save_product_resource", "archive_product_resource", "restore_product_resource",
     "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
     "list_workspace_sources", "list_workspace_intent", "intent_sync_status", "adopt_intent",

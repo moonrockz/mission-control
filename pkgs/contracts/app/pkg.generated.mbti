@@ -356,6 +356,8 @@ pub let restore_ledger_detail : @proton_contract.Command[RestoreLedgerDetailRequ
 
 pub let restore_product_resource : @proton_contract.Command[RestoreProductResourceRequest, ProductMutationReply]
 
+pub fn review_setup_advice(SetupReport, ReadOnlyArray[SetupAdvice]) -> Result[ReadOnlyArray[SetupAdvice], String]
+
 pub let run_healths : ReadOnlyArray[RunHealth]
 
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
@@ -374,7 +376,13 @@ pub let server_commands : ReadOnlyArray[String]
 
 pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceComments]
 
+pub let setup_assist : @proton_contract.Command[SetupAssistRequest, SetupAssistOffer]
+
+pub fn setup_personas() -> Array[(String, String)]
+
 pub fn setup_product_draft(String, String?, String, String, String?) -> CreateProductDraft
+
+pub fn setup_provider_label(String) -> String
 
 pub let show_ledger_archive_detail : @proton_contract.Command[ShowLedgerArchiveDetailRequest, LedgerArchiveDetailReply]
 
@@ -2183,7 +2191,7 @@ pub fn CapabilityAvailability::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CapabilityAvailability
 pub impl @json.ToJson for CapabilityAvailability
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct CatalogSource {
   target : WorkspaceRef
   bundle : String
@@ -5063,7 +5071,7 @@ pub fn PartialPanelDockConfig::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PartialPanelDockConfig
 pub impl @json.ToJson for PartialPanelDockConfig
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Party {
   kind : PartyKind
   name : String
@@ -5071,7 +5079,7 @@ pub(all) struct Party {
 }
 pub fn Party::label(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum PartyKind {
   Team
   Individual
@@ -7742,6 +7750,92 @@ pub(all) enum SetupAction {
 pub impl @json.FromJson for SetupAction
 pub impl @json.ToJson for SetupAction
 
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupAdvice {
+  previous_component : String
+  choice : SetupChoice
+  selected : Bool
+  evidence : String
+  detail : String
+}
+pub fn SetupAdvice::edit(Self, SetupChoice) -> Self
+pub fn SetupAdvice::matching_parties(Self, SetupReport) -> Array[Party]
+pub fn SetupAdvice::preview(Self, SetupReport) -> String
+pub fn SetupAdvice::problem(Self, SetupReport) -> String?
+pub fn SetupAdvice::step(Self) -> String
+pub fn SetupAdvice::title(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupAssistAction {
+  Inspect
+  Suggest(SetupAssistSelection)
+  Recheck(String)
+  CancelSetupAssist(String)
+}
+pub impl @json.FromJson for SetupAssistAction
+pub impl @json.ToJson for SetupAssistAction
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SetupAssistCandidate {
+  id : String
+  fact : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SetupAssistOffer {
+  report : SetupReport
+  stamp : String
+  providers : ReadOnlyArray[String]
+  readme : ReadOnlyArray[Int32]
+  picks : ReadOnlyArray[String]
+  notice : String?
+}
+pub fn SetupAssistOffer::can_create(Self) -> Bool
+pub fn SetupAssistOffer::candidates(Self, SetupAssistSelection) -> Array[SetupAssistCandidate]
+pub fn SetupAssistOffer::initial_selection(Self) -> SetupAssistSelection
+pub fn SetupAssistOffer::review(Self, SetupAssistSelection) -> Array[SetupAdvice]
+pub fn SetupAssistOffer::sources(Self) -> Array[SetupAssistSource]
+pub impl @json.FromJson for SetupAssistOffer
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SetupAssistRequest {
+  project : ProjectId?
+  workspace : WorkspaceId?
+  action : SetupAssistAction
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SetupAssistSelection {
+  stamp : String
+  provider : String
+  sources : ReadOnlyArray[String]
+  work : String
+  title : String
+}
+pub fn SetupAssistSelection::disclosure(Self, SetupAssistOffer) -> SetupDisclosure
+pub fn SetupAssistSelection::problem(Self, SetupAssistOffer) -> String?
+pub fn SetupAssistSelection::toggle(Self, String) -> Self
+pub impl @json.FromJson for SetupAssistSelection
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetupAssistSource {
+  id : String
+  label : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SetupChoice {
+  Link(SetupProduct, String?)
+  DraftProduct(String, String?)
+  Owner(PartyKind?, String)
+  DefaultPersona(String)
+  Repository(String)
+  VerifiedProfile(GitHubIdentity)
+  Teams(Party)
+  Factory(FactoryAgentId)
+}
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SetupCreation {
   draft : CreateProductDraft
@@ -7765,6 +7859,12 @@ pub fn SetupData::parties(Self) -> Array[Party]
 pub fn SetupData::relationships(Self, Party, memberships_only? : Bool) -> Array[PartyLink]
 pub fn SetupData::review_directory(Self, Party, ReadOnlyArray[PartyLink]) -> DirectoryEdit
 pub impl @json.FromJson for SetupData
+
+pub struct SetupDisclosure {
+  sources : Array[SetupAssistSource]
+  candidates : Array[SetupAssistCandidate]
+  problem : String?
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SetupProduct {
@@ -13690,7 +13790,7 @@ pub fn WorkspaceProducts::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkspaceProducts
 pub impl @json.ToJson for WorkspaceProducts
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct WorkspaceRef {
   project : ProjectId
   workspace : WorkspaceId
