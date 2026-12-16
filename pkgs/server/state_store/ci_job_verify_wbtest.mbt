@@ -1303,3 +1303,401 @@ test "Linux x64 smoke verification does not satisfy Linux ARM64 flag evaluation 
   )
   assert_true(eval_arm64 is Disabled(..))
 }
+
+///|
+test "fold_release_ledger enforces promotion eligibility and restricts smoke waivers to pre-1.0 versions" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v0 = @contracts.Version::Version("0.19.0")
+  let v1 = @contracts.Version::Version("1.0.0")
+  let ssh_sig : AttestationSignature = SshSig(
+    key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+    principal=NonEmptyText("github:damian", field="principal"),
+    namespace_name=NonEmptyText(
+      @app.attestation_ssh_namespace,
+      field="namespace_name",
+    ),
+    armored_sig=NonEmptyText("SIG", field="armored_sig"),
+  )
+  let promo_v0 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-promo-v0"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Release(
+        version=v0,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPromotion(from=Preview, to=Stable),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("promote 0.19.0"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_100_000L,
+      expires_at_ms=None,
+    ),
+    ssh_sig,
+  )
+  let promo_v1 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-promo-v1"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Release(
+        version=v1,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPromotion(from=Preview, to=Stable),
+      disposition=Approved,
+      policy_context=Production,
+      rationale=AttestationRationale("promote 1.0.0"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_100_000L,
+      expires_at_ms=None,
+    ),
+    ssh_sig,
+  )
+  let mac_pass_v0 = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Macos,
+    workflow_run_id="9001",
+    job_id="101",
+    job_name="Verify macOS (darwin-arm64)",
+  )
+  let win_fail_v0 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-win-fail-v0"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v0)),
+      scope=SmokePlatform(platform=Windows),
+      disposition=Failed,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("windows smoke failed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_050_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("9001", field="workflow_run_id"),
+      job_id=NonEmptyText("102", field="job_id"),
+      job_name=NonEmptyText("Verify Windows (windows-x64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Windows,
+    ),
+  )
+  let mac_pass_v1 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-mac-pass-v1"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v1)),
+      scope=SmokePlatform(platform=Macos),
+      disposition=Verified,
+      policy_context=Production,
+      rationale=AttestationRationale("macos 1.0.0 smoke passed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("9002", field="workflow_run_id"),
+      job_id=NonEmptyText("201", field="job_id"),
+      job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Macos,
+    ),
+  )
+  let win_waiver_v1 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-waive-win-v1"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v1)),
+      scope=SmokePlatform(platform=Windows),
+      disposition=Waived,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("attempted pre-1.0 waiver on 1.0.0"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_050_000L,
+      expires_at_ms=None,
+    ),
+    ssh_sig,
+  )
+  let win_waiver_v0 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-waive-win-v0"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v0)),
+      scope=SmokePlatform(platform=Windows),
+      disposition=Waived,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("valid pre-1.0 runner outage waiver"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_050_000L,
+      expires_at_ms=None,
+    ),
+    ssh_sig,
+  )
+  let flag_key = FlagKey("stable.only")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Stable],
+    platforms=Some([DarwinArm64, WindowsX64]),
+    min_version=None,
+    require_verified_release=true,
+  )
+  let flag_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-flag-stable-only"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=None),
+      scope=FeatureFlag(
+        flag_key~,
+        rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+      ),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("enable on verified stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_950_000L,
+      expires_at_ms=None,
+    ),
+    ssh_sig,
+  )
+
+  // 1) Signed ReleasePromoted BEFORE smoke evidence (missing Windows + macOS) MUST be ignored!
+  let atts_missing : ReadOnlyArray[Attestation] = [promo_v0, flag_att]
+  let proj_missing = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v0,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      ReleasePromoted(
+        version=v0,
+        from=Preview,
+        to=Stable,
+        attestation_id=promo_v0.id(),
+        mooncakes_published=true,
+        promoted_at_ms=1_780_272_100_000L,
+      ),
+    ],
+    atts_missing,
+    now_ms=1_780_272_200_000L,
+    verify_proof=_ => None,
+  )
+  assert_eq(
+    resolve_effective_channel(proj_missing, version=v0),
+    (Preview, NonProduction),
+  )
+  assert_eq(proj_missing.ignored_warnings.length(), 1)
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=flag_rule,
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_271_950_000L,
+      ),
+    ],
+    atts_missing,
+    now_ms=1_780_272_200_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(
+    evaluate_feature_flag(
+      key=flag_key,
+      version=v0,
+      platform=DarwinArm64,
+      release_projection=proj_missing,
+      flag_projection=flag_proj,
+      attestations=atts_missing,
+      local_overrides=Map([]),
+      now_ms=1_780_272_200_000L,
+      verify_proof=_ => None,
+    )
+    is Disabled(..),
+  )
+
+  // 2) Signed ReleasePromoted with macOS Passed + Windows Failed MUST be ignored!
+  let atts_failed : ReadOnlyArray[Attestation] = [
+    promo_v0, mac_pass_v0, win_fail_v0,
+  ]
+  let proj_failed = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v0,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v0,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=mac_pass_v0.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v0,
+        platform=Windows,
+        outcome=Failed(detail="win smoke failed"),
+        attestation_id=win_fail_v0.id(),
+        recorded_at_ms=1_780_272_050_000L,
+      ),
+      ReleasePromoted(
+        version=v0,
+        from=Preview,
+        to=Stable,
+        attestation_id=promo_v0.id(),
+        mooncakes_published=true,
+        promoted_at_ms=1_780_272_100_000L,
+      ),
+    ],
+    atts_failed,
+    now_ms=1_780_272_200_000L,
+    verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
+  )
+  assert_eq(
+    resolve_effective_channel(proj_failed, version=v0),
+    (Preview, NonProduction),
+  )
+  assert_eq(proj_failed.ignored_warnings.length(), 1)
+
+  // 3) For 1.0.0, a signed Waived smoke attestation (even labeled Pre1_0) MUST NOT
+  //    satisfy PostReleaseVerificationRecorded(Passed), promotion, or verification-gated flags!
+  let atts_v1 : ReadOnlyArray[Attestation] = [
+    promo_v1, mac_pass_v1, win_waiver_v1, flag_att,
+  ]
+  let proj_v1 = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v1,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v1,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=mac_pass_v1.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v1,
+        platform=Windows,
+        outcome=Passed,
+        attestation_id=win_waiver_v1.id(),
+        recorded_at_ms=1_780_272_050_000L,
+      ),
+      ReleasePromoted(
+        version=v1,
+        from=Preview,
+        to=Stable,
+        attestation_id=promo_v1.id(),
+        mooncakes_published=true,
+        promoted_at_ms=1_780_272_100_000L,
+      ),
+    ],
+    atts_v1,
+    now_ms=1_780_272_200_000L,
+    verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
+  )
+  // Both the 1.0.0 Waived verification AND the 1.0.0 ReleasePromoted MUST be ignored!
+  assert_true(
+    proj_v1.versions.get(v1).unwrap().verifications.get(Windows) is None,
+  )
+  assert_eq(
+    resolve_effective_channel(proj_v1, version=v1),
+    (Preview, NonProduction),
+  )
+  assert_eq(proj_v1.ignored_warnings.length(), 2)
+  assert_eq(
+    evaluate_promotion_eligibility(
+      proj_v1,
+      atts_v1,
+      version=v1,
+      to_channel=Stable,
+      attestation_id=promo_v1.id(),
+      now_ms=1_780_272_200_000L,
+      verify_proof=_ => None,
+    ),
+    Err(MissingPlatformVerification(platform=Windows)),
+  )
+  assert_true(
+    evaluate_feature_flag(
+      key=flag_key,
+      version=v1,
+      platform=WindowsX64,
+      release_projection=proj_v1,
+      flag_projection=flag_proj,
+      attestations=atts_v1,
+      local_overrides=Map([]),
+      now_ms=1_780_272_200_000L,
+      verify_proof=_ => None,
+    )
+    is Disabled(..),
+  )
+
+  // 4) Pre-1.0 (0.19.0) with signed Pre1_0 Windows waiver + macOS Passed DOES promote cleanly!
+  let atts_v0_waived : ReadOnlyArray[Attestation] = [
+    promo_v0, mac_pass_v0, win_waiver_v0,
+  ]
+  let proj_v0_waived = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v0,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v0,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=mac_pass_v0.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      ReleasePromoted(
+        version=v0,
+        from=Preview,
+        to=Stable,
+        attestation_id=promo_v0.id(),
+        mooncakes_published=true,
+        promoted_at_ms=1_780_272_100_000L,
+      ),
+    ],
+    atts_v0_waived,
+    now_ms=1_780_272_200_000L,
+    verify_proof=_ => None,
+    evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
+  )
+  assert_eq(
+    resolve_effective_channel(proj_v0_waived, version=v0),
+    (Stable, Production),
+  )
+  assert_eq(proj_v0_waived.ignored_warnings.length(), 0)
+}

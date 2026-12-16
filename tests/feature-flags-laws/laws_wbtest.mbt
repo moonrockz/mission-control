@@ -151,6 +151,7 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
   let flag_att_id = @state_store.AttestationId("att-flag-1")
   let kill_att_id = @state_store.AttestationId("att-flag-kill-1")
   let mac_att_id = @state_store.AttestationId("att-ci-mac-1")
+  let win_att_id = @state_store.AttestationId("att-ci-win-1")
   let promo_att_id = @state_store.AttestationId("att-promo-1")
 
   let scoped_rule : @state_store.FlagRule = Scoped(
@@ -240,8 +241,36 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
     ),
     valid_flag_sig(),
   )
+  let att_win = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=win_att_id,
+      actor=@state_store.ActorIdentity("github-actions:mission-control"),
+      authority_role=CiVerifier,
+      target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+      scope=SmokePlatform(platform=Windows),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("windows-x64 smoke passed"),
+      evidence_refs=[],
+      issued_at_ms=1110L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=@state_store.NonEmptyText("101", field="workflow_run_id"),
+      job_id=@state_store.NonEmptyText("202", field="job_id"),
+      job_name=@state_store.NonEmptyText(
+        "Verify Windows (windows-x64)",
+        field="job_name",
+      ),
+      workflow_ref=@state_store.NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Windows,
+    ),
+  )
   let atts : ReadOnlyArray[@state_store.Attestation] = [
-    att_flag, att_kill, att_mac, att_promo,
+    att_flag, att_kill, att_mac, att_win, att_promo,
   ]
 
   // 1. Before promotion (Preview -> NonProduction): local override IS honored!
@@ -317,6 +346,13 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
         outcome=Passed,
         attestation_id=mac_att_id,
         recorded_at_ms=1100L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Windows,
+        outcome=Passed,
+        attestation_id=win_att_id,
+        recorded_at_ms=1110L,
       ),
       ReleasePromoted(
         version=v,

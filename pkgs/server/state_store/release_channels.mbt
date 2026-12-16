@@ -225,6 +225,23 @@ pub fn wire_release_ledger_event(
 }
 
 ///|
+/// Returns true iff `att` is an authorized Pre-1.0 smoke waiver for `version`:
+/// requires BOTH a pre-1.0 target version (`major == 0`) AND `Pre1_0` policy
+/// context with `Waived` disposition signed by `RepoAdmin` or `ReleaseManager`.
+fn permits_pre1_0_smoke_waiver(
+  version : @contracts.Version,
+  att : Attestation,
+) -> Bool {
+  version.major() == 0 &&
+  att.body().policy_context() == Pre1_0 &&
+  att.body().disposition() == Waived &&
+  (
+    att.body().authority_role() == RepoAdmin ||
+    att.body().authority_role() == ReleaseManager
+  )
+}
+
+///|
 /// Verifies on read whether an attestation in `attestations` authorizes a
 /// `PostReleaseVerificationRecorded` event for `(version, commit_sha, artifact_digest, platform)`.
 fn verify_platform_verification_attestation(
@@ -250,9 +267,11 @@ fn verify_platform_verification_attestation(
     return false
   }
   let disposition_ok = match (outcome, att.body().disposition()) {
-    (Passed, Verified | Waived) => true
+    (Passed, Verified) => true
+    (Passed, Waived) => permits_pre1_0_smoke_waiver(version, att)
     (Failed(..), Failed) => true
-    (Pending, Verified | Waived | Failed) => true
+    (Pending, Verified | Failed) => true
+    (Pending, Waived) => permits_pre1_0_smoke_waiver(version, att)
     _ => false
   }
   if !disposition_ok {
@@ -574,31 +593,35 @@ pub fn fold_release_ledger(
               warnings.push(
                 "ignored ReleasePromoted for \{version.to_string()}: channel mismatch (\{rel.effective_channel.name()} != \{from.name()})",
               )
-            } else if verify_promotion_attestation(
-                attestations,
-                statuses,
-                attestation_id,
-                version,
-                rel.commit_sha,
-                rel.artifact_digest,
-                from,
-                to,
-              )
-              is Some(Active) {
-              let promos = rel.promotion_attestation_ids.iter().collect()
-              promos.push(attestation_id)
-              versions[version] = {
-                ..rel,
-                effective_channel: to,
-                effective_grade: to.grade(),
-                mooncakes_published: rel.mooncakes_published ||
-                mooncakes_published,
-                promotion_attestation_ids: ReadOnlyArray::from_array(promos),
-              }
             } else {
-              warnings.push(
-                "ignored unverified ReleasePromoted for \{version.to_string()} (\{from.name()} -> \{to.name()}) referencing '\{attestation_id.as_str()}'",
-              )
+              match
+                check_promotion_eligibility_for_release(
+                  rel,
+                  attestations,
+                  statuses,
+                  version~,
+                  to_channel=to,
+                  attestation_id~,
+                  required_platforms=[Macos, Windows],
+                  allow_pre1_0_waivers=true,
+                ) {
+                Ok(_) => {
+                  let promos = rel.promotion_attestation_ids.iter().collect()
+                  promos.push(attestation_id)
+                  versions[version] = {
+                    ..rel,
+                    effective_channel: to,
+                    effective_grade: to.grade(),
+                    mooncakes_published: rel.mooncakes_published ||
+                    mooncakes_published,
+                    promotion_attestation_ids: ReadOnlyArray::from_array(promos),
+                  }
+                }
+                Err(reason) =>
+                  warnings.push(
+                    "ignored ineligible ReleasePromoted for \{version.to_string()} (\{from.name()} -> \{to.name()}) referencing '\{attestation_id.as_str()}': \{@debug.to_string(reason)}",
+                  )
+              }
             }
         }
     }
@@ -607,43 +630,46 @@ pub fn fold_release_ledger(
 }
 
 ///|
-/// Dynamically resolves the effective runtime channel and grade for `version`
-/// from the read-verified `release/ledger` projection, falling back to
-/// `fallback` (default `@contracts.Channel::current()`) when no release record
-/// exists for `version` (`CHAN-1`, P1-4).
-pub fn resolve_effective_channel(
-  projection : ReleaseLedgerProjection,
-  version~ : @contracts.Version,
-  fallback~ : @contracts.Channel = @contracts.Channel::current(),
-) -> (@contracts.Channel, @contracts.ChannelGrade) {
-  match projection.versions.get(version) {
-    Some(rel) => (rel.effective_channel, rel.effective_grade)
-    None => (fallback, fallback.grade())
+fn has_active_pre1_0_waiver(
+  attestations : ReadOnlyArray[Attestation],
+  statuses : Map[AttestationId, AttestationStatus],
+  version : @contracts.Version,
+  commit_sha : GitCommitId,
+  artifact_digest : Sha256Digest,
+  platform : SmokePlatform,
+) -> Bool {
+  if version.major() != 0 {
+    return false
   }
+  for att in attestations {
+    if permits_pre1_0_smoke_waiver(version, att) &&
+      verify_platform_verification_attestation(
+        attestations,
+        statuses,
+        att.id(),
+        version,
+        commit_sha,
+        artifact_digest,
+        platform,
+        Passed,
+      ) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
-/// Evaluates whether `version` is eligible for no-rebuild promotion to
-/// `to_channel` under `attestation_id`, checking:
-/// 1. Release exists and is not already in `to_channel`.
-/// 2. `attestation_id` verifies as `Active` for exact `Release(version, commit_sha, artifact_digest)` + `ChannelPromotion(from, to)`.
-/// 3. Every platform in `required_platforms` has a read-verified `Passed`
-///    `PostReleaseVerificationRecorded` entry (or under `Pre1_0`, an active
-///    verified `Waived` attestation for that platform).
-pub fn evaluate_promotion_eligibility(
-  projection : ReleaseLedgerProjection,
+fn check_promotion_eligibility_for_release(
+  rel : ReleaseVersionProjection,
   attestations : ReadOnlyArray[Attestation],
+  statuses : Map[AttestationId, AttestationStatus],
   version~ : @contracts.Version,
   to_channel~ : @contracts.Channel,
   attestation_id~ : AttestationId,
-  required_platforms~ : ReadOnlyArray[SmokePlatform] = [Macos, Windows],
-  allow_pre1_0_waivers~ : Bool = true,
-  now_ms~ : Int64,
-  verify_proof~ : (Attestation) -> AttestationRejectionReason?,
+  required_platforms~ : ReadOnlyArray[SmokePlatform],
+  allow_pre1_0_waivers~ : Bool,
 ) -> Result[ReleaseVersionProjection, PromotionRefusalReason] {
-  guard projection.versions.get(version) is Some(rel) else {
-    return Err(ReleaseNotFound(version~))
-  }
   if rel.effective_channel == to_channel {
     return Err(AlreadyInTargetChannel(channel=to_channel))
   }
@@ -652,7 +678,6 @@ pub fn evaluate_promotion_eligibility(
       InvalidPromotionTarget(from=rel.effective_channel, to=to_channel),
     )
   }
-  let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
   match
     verify_promotion_attestation(
       attestations,
@@ -677,31 +702,93 @@ pub fn evaluate_promotion_eligibility(
     if passed {
       continue
     }
-    let mut waived = false
-    if allow_pre1_0_waivers {
-      for att in attestations {
-        if att.body().policy_context() == Pre1_0 &&
-          att.body().disposition() == Waived &&
-          verify_platform_verification_attestation(
-            attestations,
-            statuses,
-            att.id(),
-            version,
-            rel.commit_sha,
-            rel.artifact_digest,
-            platform,
-            Passed,
-          ) {
-          waived = true
-          break
-        }
-      }
-    }
+    let waived = allow_pre1_0_waivers &&
+      has_active_pre1_0_waiver(
+        attestations,
+        statuses,
+        version,
+        rel.commit_sha,
+        rel.artifact_digest,
+        platform,
+      )
     if !waived {
       return Err(MissingPlatformVerification(platform~))
     }
   }
+  let secondary_platforms : ReadOnlyArray[SmokePlatform] = [
+    DarwinX64,
+    WindowsArm64,
+    LinuxArm64,
+  ]
+  for platform in secondary_platforms {
+    if rel.verifications.get(platform) is Some(rec) && rec.outcome is Failed(..) {
+      let waived = allow_pre1_0_waivers &&
+        has_active_pre1_0_waiver(
+          attestations,
+          statuses,
+          version,
+          rel.commit_sha,
+          rel.artifact_digest,
+          platform,
+        )
+      if !waived {
+        return Err(MissingPlatformVerification(platform~))
+      }
+    }
+  }
   Ok(rel)
+}
+
+///|
+/// Dynamically resolves the effective runtime channel and grade for `version`
+/// from the read-verified `release/ledger` projection, falling back to
+/// `fallback` (default `@contracts.Channel::current()`) when no release record
+/// exists for `version` (`CHAN-1`, P1-4).
+pub fn resolve_effective_channel(
+  projection : ReleaseLedgerProjection,
+  version~ : @contracts.Version,
+  fallback~ : @contracts.Channel = @contracts.Channel::current(),
+) -> (@contracts.Channel, @contracts.ChannelGrade) {
+  match projection.versions.get(version) {
+    Some(rel) => (rel.effective_channel, rel.effective_grade)
+    None => (fallback, fallback.grade())
+  }
+}
+
+///|
+/// Evaluates whether `version` is eligible for no-rebuild promotion to
+/// `to_channel` under `attestation_id`, checking:
+/// 1. Release exists and is not already in `to_channel`.
+/// 2. `attestation_id` verifies as `Active` for exact `Release(version, commit_sha, artifact_digest)` + `ChannelPromotion(from, to)`.
+/// 3. Every platform in `required_platforms` has a read-verified `Passed`
+///    `PostReleaseVerificationRecorded` entry (or for `major == 0` under `Pre1_0`,
+///    an active signed `Waived` attestation for that platform), and no secondary
+///    platform currently stands in a verified `Failed` state without a permitted waiver.
+pub fn evaluate_promotion_eligibility(
+  projection : ReleaseLedgerProjection,
+  attestations : ReadOnlyArray[Attestation],
+  version~ : @contracts.Version,
+  to_channel~ : @contracts.Channel,
+  attestation_id~ : AttestationId,
+  required_platforms~ : ReadOnlyArray[SmokePlatform] = [Macos, Windows],
+  allow_pre1_0_waivers~ : Bool = true,
+  now_ms~ : Int64,
+  verify_proof~ : (Attestation) -> AttestationRejectionReason?,
+) -> Result[ReleaseVersionProjection, PromotionRefusalReason] {
+  guard projection.versions.get(version) is Some(rel) else {
+    return Err(ReleaseNotFound(version~))
+  }
+  let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
+  check_promotion_eligibility_for_release(
+    rel,
+    attestations,
+    statuses,
+    version~,
+    to_channel~,
+    attestation_id~,
+    required_platforms~,
+    allow_pre1_0_waivers~,
+  )
 }
 
 ///|
