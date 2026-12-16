@@ -9,13 +9,19 @@ const path = require("node:path");
 const cli = process.env.MISSION_CONTROL_TEST_CLI;
 const out = process.env.SITE_PICTURES_DIR;
 if (!cli || !out) throw new Error("Run 'mise run site:pictures'.");
+// Windows starts no script by its interpreter line, so it would find the real `gh` of the person.
+if (process.platform === "win32") throw new Error("Take the pictures on Linux or macOS.");
 
 const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mc-pictures-")));
 fs.writeFileSync(path.join(root, "gitconfig"), "[user]\n\tname = Maya\n\temail = maya@example.com\n");
 
 // The command, its server and Git read no setting of the machine. `gh` is the substitute in this folder.
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT|GH|GITHUB)_/i.test(name))),
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^(GIT|GH|GITHUB|XDG|MISSION_CONTROL)_/i.test(name)),
+  ),
+  HOME: path.join(root, "home"),
+  XDG_CONFIG_HOME: path.join(root, "home", ".config"),
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: path.join(root, "gitconfig"),
   MISSION_CONTROL_HOME: path.join(root, "base"),
@@ -89,7 +95,10 @@ async function takePictures(browser, link, projectId) {
   await main.locator(".mc-today").evaluate(view => {
     for (let part = view; part; part = part.parentElement) part.scrollTop = 0;
   });
-  await shoot("home", { x: 0, y: 0, width: 1080, height: 680 });
+  // Each picture ends below the action items, so it cuts no text.
+  await shoot("home", { x: 0, y: 0, width: 1080, height: 648 });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await shoot("home-phone", { x: 0, y: 0, width: 390, height: 650 });
 
   // A review: one requirement, and beside it the score and the gates of the change.
   await page.setViewportSize({ width: 1180, height: 780 });

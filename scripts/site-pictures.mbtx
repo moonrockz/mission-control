@@ -51,10 +51,45 @@ let cli : String = "_build/native/debug/build/moonrockz/mission-control-cli/nati
 let pictures : String = "site/assets/front-page"
 
 ///|
-/// The folders of an npm prefix that can have its packages, as in `scripts/browser.mbtx`.
-fn package_folders(prefix : String) -> Array[String] {
-  ["\{prefix}/node_modules", "\{prefix}/lib/node_modules"]
+/// Where the packages of an npm prefix are. mise installs
+/// `npm:@playwright/test` into a prefix of its own. The layout comes from the
+/// package manager that mise uses, and not from the system: `npm install -g`
+/// writes `lib/node_modules` on Linux and macOS, and a package manager that
+/// installs a project writes `node_modules` on each system. So the script
+/// looks for the package in each layout.
+enum NpmLayout {
+  /// `<prefix>/node_modules`.
+  ProjectLayout
+  /// `<prefix>/lib/node_modules`.
+  GlobalLayout
 }
+
+///|
+/// The layouts in the order that the script tries them.
+let npm_layouts : ReadOnlyArray[NpmLayout] = [ProjectLayout, GlobalLayout]
+
+///|
+/// The folder of the packages of the npm prefix `prefix`.
+fn NpmLayout::node_modules(self : NpmLayout, prefix : String) -> String {
+  match self {
+    ProjectLayout => "\{prefix}/node_modules"
+    GlobalLayout => "\{prefix}/lib/node_modules"
+  }
+}
+
+///|
+/// The folder of the packages of `prefix` that has the package `name`, or
+/// `None`.
+async fn find_node_modules(prefix : String, name : String) -> String? {
+  for layout in npm_layouts {
+    let folder = layout.node_modules(prefix)
+    if @fs.exists("\{folder}/\{name}") {
+      return Some(folder)
+    }
+  }
+  None
+}
+// End of the npm layouts.
 
 ///|
 async fn run_or_exit(
@@ -87,14 +122,7 @@ async fn main {
     "where", "npm:@playwright/test",
   ])
   let prefix = out.text().trim(chars=" \n\r").to_owned()
-  let mut packages = None
-  for folder in package_folders(prefix) {
-    if @fs.exists("\{folder}/@playwright/test") {
-      packages = Some(folder)
-      break
-    }
-  }
-  guard packages is Some(node_modules) else {
+  guard find_node_modules(prefix, "@playwright/test") is Some(node_modules) else {
     println("❌ \{prefix} has no @playwright/test. Run 'mise install'.")
     ExitCode::Failure.exit()
     return
@@ -107,9 +135,4 @@ async fn main {
     "SITE_PICTURES_DIR": @fs.realpath(pictures),
   })
   println("✅ Wrote \{pictures}")
-}
-
-///|
-test "each npm layout has its folder of packages" {
-  assert_eq(package_folders("/p"), ["/p/node_modules", "/p/lib/node_modules"])
 }

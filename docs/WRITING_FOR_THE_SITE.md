@@ -51,14 +51,17 @@ person gets, and write out each abbreviation at its first use.
 - **The names come from the workflow.** A step has the label of its stage. A gate has its
   own step between its two stages, such as "Ready gate". When the workflow changes, the
   browser test fails until the page agrees.
-- **Say what is checked, and do not say more.** When a stage has no gate, say that too. A
-  stage *asks for* its inputs and shows what is missing. Only a gate refuses.
+- **Say what is checked, and do not say more.** List the checks in `<ul class="mc-checks">`.
+  When a stage has no check, write that it has "no gate" and what it gives or needs. A stage
+  only *lists* its inputs. Do not write that the app shows a missing input: for a kind such
+  as code or tests, the app shows `Not tracked`.
 - **A step needs a guide.** Put a link with the class `mc-more` in the step, to the
   guide of its feature. When this version has no such guide, or the guide has
-  `status: proposed`, use `<span class="mc-soon">Not released yet</span>` beside the
-  name of the step and no link. `mise run test:site` checks this.
-- **A new app, tool or library** gets a line in the section "Everything in the
-  repository". A library also needs its package in `packages` of `site/site.json`. Add
+  `status: proposed`, use
+  `<span class="mc-soon" data-guide="/docs/guides/name/">Not released yet</span>` beside the
+  name of the step and no link. The mark names the guide that it waits for. `mise run test:site` checks this.
+- **A new app, tool or library** gets a line in the section "Apps, tools and
+  libraries". A library also needs its package in `packages` of `site/site.json`. Add
   the guide of a new app or tool to the list in `apps/site/scripts/browser-test.ts`.
 - **Colors have a meaning.** Rose is product work, indigo is engineering work, and gold
   is a gate, where a person hands over. Always say it in words too.

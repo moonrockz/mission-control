@@ -30,7 +30,7 @@
 .mc-home :is(ul, ol) { list-style: none; }
 .mc-home img { display: block; max-width: 100%; height: auto; }
 .mc-home :is(h1, h2, h3, h4) { font-family: var(--display); letter-spacing: -.015em; line-height: 1.08; text-wrap: balance; }
-.mc-home h1 { font-size: clamp(2.6rem, 6.4vw, 5rem); font-weight: 800; }
+.mc-home h1 { font-size: clamp(2.2rem, 6.4vw, 5rem); font-weight: 800; overflow-wrap: anywhere; }
 .mc-home h2 { font-size: clamp(1.9rem, 3.8vw, 2.9rem); font-weight: 750; }
 .mc-home a { text-underline-offset: .2em; }
 
@@ -57,8 +57,10 @@
 .mc-button.mc-primary:hover { text-decoration: underline; }
 
 .mc-shot img { width: 100%; border: 1px solid var(--border); border-radius: .7rem; }
-.mc-home-shot { max-height: 560px; margin-top: 2.6rem; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: 1rem 1rem 0 0; }
+.mc-home-shot { margin-top: 2.6rem; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: 1rem 1rem 0 0; }
 .mc-home-shot img { border: 0; border-radius: 0; }
+/* The text of this heading is only for a screen reader, because the line shows the same. */
+.mc-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .mc-gap, .mc-own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem 3.5rem; align-items: start; padding-block: 3.5rem; }
 .mc-gap p { max-width: 34rem; }
@@ -78,17 +80,17 @@
 .mc-step::after { content: ""; position: absolute; left: calc(var(--at) - 13px); top: 2.95rem; box-sizing: border-box; width: 34px; height: 34px; border: 8px solid var(--c); border-radius: 50%; background: var(--page-bg); }
 .mc-gate::after { border-radius: 4px; transform: rotate(45deg); }
 .mc-say { min-width: 0; padding-right: 2.6rem; }
-.mc-home .mc-step-name { color: var(--t); font-weight: 650; }
-.mc-step h3 { margin: .1rem 0 .7rem; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 750; }
+.mc-step-name { display: block; margin-bottom: .1rem; color: var(--t); font: 650 1rem/1.6 var(--font-sans); letter-spacing: 0; }
+.mc-step h3 { margin: 0 0 .7rem; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 750; }
 .mc-say > p { max-width: 35rem; }
 .mc-say > p + p, .mc-say > * + p:not(h3 + p) { margin-top: .8rem; }
 .mc-say .mc-shot, .mc-requirement { margin-top: 1.3rem; }
 .mc-more { font-weight: 600; }
-.mc-say code { white-space: nowrap; }
 .mc-soon { display: inline-block; padding: .1rem .55rem; border: 1px dashed var(--gold-line); border-radius: 99px; background: var(--gold-soft); color: var(--gold); font-size: .8rem; font-weight: 600; line-height: 1.5; }
 
 .mc-record { position: sticky; top: 1.5rem; align-self: start; min-width: 0; margin-top: .45rem; padding: 0 2rem; font-family: var(--font-mono); font-size: .875rem; }
 .mc-record > p { font-size: 1rem; font-weight: 700; }
+.mc-home .mc-record-name { color: var(--quiet); font: 600 .8rem/1.6 var(--font-sans); }
 .mc-home .mc-record dl { margin-top: .35rem; padding-top: .45rem; border-top: 1px dashed var(--line); }
 .mc-record dt { color: var(--quiet); }
 .mc-home .mc-record dd { margin-bottom: .35rem; overflow-wrap: anywhere; }
@@ -119,13 +121,13 @@
 .mc-home .mc-start > div > p { max-width: 32rem; margin: .8rem 0 1.4rem; color: var(--quiet); }
 .mc-install { min-width: 0; }
 .mc-home .mc-install .code-block { margin: 0; }
-.mc-home .mc-install pre { padding: 1rem 3.2rem 1rem 1.2rem; border: 0; border-radius: .7rem; background: var(--night); color: var(--on-night); font-size: .95rem; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mc-home .mc-install pre { padding: 1rem 1.2rem; border: 0; border-radius: .7rem; background: var(--night); color: var(--on-night); font-size: .95rem; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mc-install pre code { font-size: inherit; }
 
 .mc-all { --band: var(--surface); padding-block: 3rem 3.5rem; }
 .mc-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem 3.5rem; margin-top: 1.4rem; }
 .mc-home .mc-lists h3 { margin-bottom: .4rem; font-size: 1.25rem; }
-.mc-home .mc-lists li { display: grid; grid-template-columns: 10rem 1fr; gap: 1rem; padding-block: .45rem; border-top: 1px solid var(--border); }
+.mc-home .mc-lists li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 1rem; padding-block: .45rem; border-top: 1px solid var(--border); }
 .mc-lists span, .mc-home .mc-facts { color: var(--quiet); }
 .mc-home .mc-facts { margin-top: 1.6rem; font-size: .875rem; }
 
@@ -134,13 +136,15 @@
   .mc-story::before { background-position: -3px 0, calc(100% + 3px) 0; }
   .mc-say { padding-right: 1.6rem; }
   .mc-record { padding-inline: 1.5rem .9rem; font-size: .8rem; }
-  .mc-home .mc-lists li { grid-template-columns: 1fr; gap: 0; }
+  /* The close-up has about the width of a phone. */
+  .mc-step .mc-shot { max-width: 380px; }
+  .mc-home .mc-lists li { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .mc-hero, .mc-gap, .mc-own, .mc-start, .mc-lists { grid-template-columns: minmax(0, 1fr); }
   .mc-hero { gap: .6rem; }
   .mc-art img { max-width: 240px; margin: 0; }
-  .mc-home-shot { max-height: none; border-bottom: 1px solid var(--border); border-radius: .7rem; }
+  .mc-home-shot { max-width: 430px; border-bottom: 1px solid var(--border); border-radius: .7rem; }
   .mc-home-shot { margin-bottom: 2rem; }
   .mc-story { --spine: 42px; }
   .mc-story::before { display: none; }
@@ -150,7 +154,8 @@
   .mc-say { padding-right: 0; }
   .mc-record { position: static; margin-top: 1.2rem; padding: .8rem 1rem .5rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--surface); font-size: .82rem; }
   .mc-loop svg { width: 120px; height: 59px; }
-  .mc-home .mc-loop p { padding: 2.2rem 0 2.6rem 8.6rem; }
+  .mc-loop-line { stroke-width: 10; }
+  .mc-home .mc-loop p { padding: 2.2rem 0 2.6rem 138px; }
 }
 /* Only the marker of a step moves. Text never fades, so its contrast stays. */
 @media (prefers-reduced-motion: no-preference) {
@@ -158,6 +163,12 @@
     .mc-step::after { animation: mc-arrive linear both; animation-timeline: view(); animation-range: cover 12% cover 34%; }
     @keyframes mc-arrive { from { background: var(--page-bg); } to { background: var(--c); } }
   }
+}
+/* The browser removes backgrounds here, and the line is a background. */
+@media (forced-colors: active) {
+  .mc-step::before { background: CanvasText; }
+  .mc-loop-line { stroke: CanvasText; }
+  .mc-loop-head { fill: CanvasText; }
 }
 @media print {
   .mc-story::before { display: none; }

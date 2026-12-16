@@ -3,8 +3,8 @@
 // `pictures.cjs`, and needs no login.
 const args = process.argv.slice(2);
 const pulls = {
-  "field-manuals": [12, "Search without a signal", "search-without-a-signal"],
-  "search-lib": [7, "Read the index from the device", "read-local-index"],
+  "field-manuals": [7, "Search without a signal", "search-without-a-signal"],
+  "search-lib": [12, "Read the index from the device", "read-local-index"],
   "parts-catalog": [31, "Show the part number in each step", "part-numbers"],
 };
 

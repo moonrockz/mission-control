@@ -43,6 +43,10 @@ Each step of the story on the front page SHALL have a link to a guide of the sam
 - **WHEN** the version has a guide for the feature, and the guide is not proposed
 - **THEN** the step has a link to that guide and no mark
 
+#### Scenario: The mark stays too long
+- **WHEN** a step has the mark, and the guide that the mark waits for is there and not proposed
+- **THEN** the browser test of the site fails and names the step
+
 #### Scenario: A step has neither
 - **WHEN** a step has no link to a guide and no mark
 - **THEN** the browser test of the site fails and names the step
@@ -65,3 +69,7 @@ The front page SHALL show all its text and links without JavaScript, SHALL give 
 #### Scenario: Read on a phone
 - **WHEN** the page is 390 CSS pixels wide
 - **THEN** the page has no horizontal scroll, and the record of each step is below the text of that step
+
+#### Scenario: Read with large text
+- **WHEN** a visitor makes the text twice as large on a page that is 320, 390 or 1024 CSS pixels wide
+- **THEN** the page has no horizontal scroll

@@ -37,13 +37,20 @@ const pathAndHash = (url: string | URL) => {
   return u.pathname + u.hash;
 };
 
+// Git can write CR LF in a checkout on Windows.
+const readText = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+
 // The stages of the built-in product lifecycle in order, with each gate between its two stages.
 function lifecycleSteps() {
-  const source = readFileSync('pkgs/knowledge/workflows/builtin.mbt', 'utf8').replaceAll('\r\n', '\n');
+  const source = readText('pkgs/knowledge/workflows/builtin.mbt');
   const start = source.indexOf('#|workflow: product-lifecycle-v1\n');
   const text = source.slice(start, source.indexOf('\n\n', start)).replace(/^ *#\|/gm, '');
-  const stages = [...text.matchAll(/^  - id: (\S+)\n    label: (.+)$/gm)];
-  const gates = [...text.matchAll(/^  - \{ from: (\S+), to: \S+, gate: (\S+) \}$/gm)];
+  const part = (key: string) => text.split(new RegExp(`^${key}:\n`, 'm'))[1]?.split(/^\S/m)[0] ?? '';
+  const stages = [...part('stages').matchAll(/^  - id: (\S+)\n    label: (.+)$/gm)];
+  const gates = [...part('transitions').matchAll(/^  - \{ from: (\S+), to: \S+, gate: (\S+) \}$/gm)];
+  // These patterns know one form of YAML. An entry in a different form must not disappear.
+  check(stages.length > 0 && stages.length === (part('stages').match(/^  - /gm) ?? []).length, 'the test reads each stage');
+  check(gates.length === (part('transitions').match(/\bgate:/g) ?? []).length, 'the test reads each gate');
   return stages.flatMap(([, id, label]) => [
     label,
     ...gates.filter(([, from]) => from === id).map(([, , gate]) => `${gate[0].toUpperCase()}${gate.slice(1)} gate`),
@@ -128,37 +135,56 @@ try {
       name: step.querySelector('.mc-step-name')!.firstChild!.textContent!.trim(),
       guides: [...step.querySelectorAll('.mc-more')].map((link) => link.getAttribute('href')!),
       marked: step.querySelector('.mc-soon')?.textContent === 'Not released yet',
-      checked: step.querySelector('.mc-seen h4')?.textContent === 'What is checked here',
-      checks: step.querySelectorAll('.mc-seen :is(p, li)').length,
+      awaited: step.querySelector('.mc-soon')?.getAttribute('data-guide') ?? '',
+      titled: step.querySelector('.mc-seen h4')?.textContent === 'What is checked here',
+      checks: [...step.querySelectorAll('.mc-checks li')].map((item) => item.textContent!),
+      noGate: /\bno gate\b/.test(step.querySelector('.mc-seen')?.textContent ?? ''),
     })),
   );
   const lifecycle = lifecycleSteps();
-  check(lifecycle.length > 1, 'the product lifecycle has stages');
   check(
     JSON.stringify(steps.map((step) => step.name)) === JSON.stringify(lifecycle),
     `the story has the steps ${lifecycle.join(', ')}, not ${steps.map((step) => step.name).join(', ')}`,
   );
   const isReleased = (route: string) => {
+    let text: string;
     try {
-      const text = readFileSync(route.slice(base.length).split('#')[0].replace(/\/$/, '.md'), 'utf8');
-      const frontMatter = text.startsWith('---\n') ? text.slice(4, text.indexOf('\n---', 4)) : '';
-      return !/^status:\s*proposed\s*$/m.test(frontMatter);
+      text = readText(route.slice(base.length).split('#')[0].replace(/\/$/, '.md'));
     } catch {
       return false;
     }
+    const frontMatter = text.match(/^---\n([^]*?)\n---\n/)?.[1];
+    check(frontMatter !== undefined, `the guide ${route} has front matter`);
+    return !/^status:\s*proposed\s*$/m.test(frontMatter ?? '');
   };
-  for (const { name, guides, marked, checked, checks } of steps) {
-    check(checked && checks > 0, `the step ${name} says what is checked`);
+  for (const { name, guides, marked, awaited, titled, checks, noGate } of steps) {
+    check(titled && checks.length > 0 !== noGate, `the step ${name} says what is checked, or that it has no gate`);
     check(marked !== guides.length > 0, `the step ${name} has a link to a guide or the mark, and not both`);
     for (const guide of guides) check(isReleased(guide), `the guide of the step ${name} is there and not proposed`);
+    if (marked) {
+      check(awaited.startsWith('/docs/'), `the mark of the step ${name} names the guide that it waits for`);
+      check(!isReleased(base + awaited.slice(1)), `the step ${name} has a mark, but its guide is there`);
+    }
   }
+  const refined = steps.find((step) => step.name === 'Refine')?.checks.join(' ') ?? '';
+  for (const word of ['requirement', 'score', 'plan']) check(refined.includes(word), 'Refine checks: ' + word);
 
   // The landing and docs use the shared Smithy palettes, including readable text and controls.
-  for (const [theme, palette] of [
-    ['light', ['#f9fafb', '#ffffff', '#111827', '#4f46e5']],
-    ['dark', ['#0f1014', '#17181f', '#e5e7eb', '#a5b4fc']],
+  // The colors of a theme come from the stored choice, or from the system when nothing is stored.
+  const palettes = {
+    light: ['#f9fafb', '#ffffff', '#111827', '#4f46e5'],
+    dark: ['#0f1014', '#17181f', '#e5e7eb', '#a5b4fc'],
+  };
+  for (const [shown, stored, system] of [
+    ['light', 'light', 'dark'],
+    ['dark', 'dark', 'light'],
+    ['light', null, 'light'],
+    ['dark', null, 'dark'],
   ] as const) {
-    await page.evaluate((t) => localStorage.setItem('site-theme', t), theme);
+    const palette = palettes[shown];
+    const theme = `${shown} (${stored ? 'stored' : 'system'})`;
+    await page.emulateMedia({ colorScheme: system });
+    await page.evaluate((t) => (t ? localStorage.setItem('site-theme', t) : localStorage.removeItem('site-theme')), stored);
     for (const route of ['', 'docs/design/overview/']) {
       await page.goto(site + route);
       const tokens = await page.evaluate(() =>
@@ -219,16 +245,16 @@ try {
       if (route === '') {
         // The browser does not load the hidden picture of the other theme, so only the visible one decodes.
         const shots = page.locator('.mc-shot img:visible');
-        const shown: string[] = [];
+        const pictures: string[] = [];
         for (const shot of await shots.all()) {
           await shot.scrollIntoViewIfNeeded();
           await shot.evaluate((img: HTMLImageElement) => img.decode());
-          shown.push((await shot.getAttribute('src'))!);
+          pictures.push((await shot.getAttribute('src'))!);
         }
         check(
-          JSON.stringify(shown) ===
-            JSON.stringify(['home', 'review'].map((name) => `${base}assets/front-page/${name}-${theme}.webp`)),
-          theme + ' shows its own pictures of the app: ' + shown.join(', '),
+          JSON.stringify(pictures) ===
+            JSON.stringify(['home', 'review'].map((name) => `${base}assets/front-page/${name}-${shown}.webp`)),
+          theme + ' shows its own pictures of the app: ' + pictures.join(', '),
         );
         await page.getByRole('link', { name: 'Read the docs', exact: true }).focus();
         await page.keyboard.press('Shift+Tab');
@@ -257,18 +283,6 @@ try {
         );
       }
     }
-  }
-  await page.evaluate(() => localStorage.removeItem('site-theme'));
-  for (const [colorScheme, background] of [
-    ['dark', '#0f1014'],
-    ['light', '#f9fafb'],
-  ] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.goto(site);
-    const actual = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--page-bg').trim().toLowerCase(),
-    );
-    check(actual === background, 'system theme follows the ' + colorScheme + ' preference');
   }
   await page.emulateMedia({ colorScheme: null });
   await page.goto(site);
@@ -352,13 +366,25 @@ try {
       ),
     );
     check(order.length > 0 && order.every(Boolean), 'at 390 px the record of each step is below its text');
-    const closeUp = phone.locator('.mc-step .mc-shot img:visible');
-    await closeUp.scrollIntoViewIfNeeded();
-    await closeUp.evaluate((img: HTMLImageElement) => img.decode());
-    check(
-      (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)).includes('/review-phone-'),
-      'at 390 px the review shows its close-up',
-    );
+    for (const name of ['home', 'review']) {
+      const closeUp = phone.locator(`.mc-shot img[src*="/${name}-"]:visible`);
+      await closeUp.scrollIntoViewIfNeeded();
+      await closeUp.evaluate((img: HTMLImageElement) => img.decode());
+      check(
+        (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)).includes(`/${name}-phone-`),
+        `at 390 px the picture ${name} shows its close-up`,
+      );
+    }
+    // A visitor can make the text twice as large.
+    for (const width of [320, 390, 1024]) {
+      await phone.setViewportSize({ width, height: 844 });
+      const wide = await phone.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+        return document.documentElement.scrollWidth - innerWidth;
+      });
+      check(wide <= 0, `with text of 200% the landing page has no horizontal scroll at ${width} px, not ${wide} px more`);
+    }
+    await phone.setViewportSize({ width: 390, height: 844 });
   }
   await phone.close();
 
@@ -378,14 +404,11 @@ try {
       const style = getComputedStyle(element);
       return {
         name: element.textContent!.trim(),
-        button: element.matches('button'),
         outlined: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
       };
     });
-    // The site script adds a copy button to the installation commands.
-    if (at.button) i--;
-    else visited.push(at.name);
-    check(at.button || at.outlined, 'the keyboard focus is visible on ' + at.name);
+    visited.push(at.name);
+    check(at.outlined, 'the keyboard focus is visible on ' + at.name);
   }
   check(JSON.stringify(visited) === JSON.stringify(expected), 'the Tab key visits the links in order: ' + visited.join(', '));
 
@@ -431,13 +454,15 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.mc-art img').count()) === 1, 'without JavaScript the mascot shows');
+  const textOf = (from: Page) =>
+    from
+      .locator('.mc-home :is(h1, h2, h3, h4, p, li, dt, dd, a, pre)')
+      .evaluateAll((all) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => e.textContent));
+  await page.goto(site);
+  const withScript = await textOf(page);
   check(
-    JSON.stringify(
-      await plainPage
-        .locator('.mc-home :is(.mc-step h3, .mc-seen, .mc-record, a)')
-        .evaluateAll((all) => all.map((element) => element.checkVisibility({ visibilityProperty: true }))),
-    ) === JSON.stringify(Array(3 * steps.length + expected.length).fill(true)),
-    'without JavaScript each step, its checks, its record and each link show',
+    withScript.length > 0 && JSON.stringify(await textOf(plainPage)) === JSON.stringify(withScript),
+    'without JavaScript the landing page shows the same text',
   );
   check((await plainPage.locator('.mc-shot img:visible').count()) === 2, 'without JavaScript the pictures show');
   check(

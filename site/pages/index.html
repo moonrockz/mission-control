@@ -3,7 +3,7 @@
   <section class="mc-hero" aria-labelledby="landing-title">
     <div class="mc-intro">
       <h1 id="landing-title">Follow one idea from a note to a checked result.</h1>
-      <p class="mc-lead">Mission Control puts product work and engineering work on one record. Agents do the repeatable work. You see it, steer it and decide.</p>
+      <p class="mc-lead">Mission Control is an app that puts product work and engineering work on one record. Agents do the repeatable work. You see it, steer it and decide.</p>
       <div class="mc-actions">
         <a class="mc-button mc-primary" href="#install">Install Mission Control</a>
         <a class="mc-button" href="/docs/">Read the docs</a>
@@ -16,99 +16,103 @@
   </section>
 
   <div class="mc-shot mc-home-shot">
-    <img class="mc-light" src="/assets/front-page/home-light.webp" width="2160" height="1360" loading="lazy" decoding="async"
-      alt="Home in Mission Control with the question What should I work on, and what can I reuse, a list of action items from three projects and the selected pull request beside it">
-    <img class="mc-dark" src="/assets/front-page/home-dark.webp" width="2160" height="1360" loading="lazy" decoding="async"
-      alt="Home in Mission Control with the question What should I work on, and what can I reuse, a list of action items from three projects and the selected pull request beside it">
+    <!-- The build changes only href and src, so each srcset is relative to this page. -->
+    <picture class="mc-light"><source media="(max-width: 640px)" srcset="assets/front-page/home-phone-light.webp" width="780" height="1300">
+      <img src="/assets/front-page/home-light.webp" width="2160" height="1296" loading="lazy" decoding="async"
+        alt="Home in Mission Control with the question What should I work on, and what can I reuse, and a list of action items from three projects"></picture>
+    <picture class="mc-dark"><source media="(max-width: 640px)" srcset="assets/front-page/home-phone-dark.webp" width="780" height="1300">
+      <img src="/assets/front-page/home-dark.webp" width="2160" height="1296" loading="lazy" decoding="async"
+        alt="Home in Mission Control with the question What should I work on, and what can I reuse, and a list of action items from three projects"></picture>
   </div>
 
   <section class="mc-band mc-gap" aria-labelledby="gap-title">
-    <h2 id="gap-title">Most ideas get lost between two sets of tools.</h2>
+    <h2 id="gap-title">Ideas get lost between two sets of tools.</h2>
     <div>
       <p>Product people follow the product development lifecycle (PDLC): ideas, outcomes, priorities. Engineers follow the software development lifecycle (SDLC): changes, reviews, releases.</p>
       <p>Each side has its own tools. So the reason for a change sits in one place, the change in another, and nobody can say if the change helped.</p>
-      <p>Below is one example idea that stays on one line. It goes through the product lifecycle that comes with Mission Control. At each stage you see what is checked, and the record grows.</p>
+      <p>Mission Control joins the two. Spec-driven development (SDD) turns an idea into requirements that both sides agree on. A software factory, which is a fixed way to build with agents and checks, turns the requirements into software. Then the result goes back to the product team.</p>
+      <p>Below is one example idea that stays on one line. It goes through the product lifecycle, one of the workflows in Mission Control. You can <a href="/docs/guides/workflow-packs/#start-with-a-built-in-pack">select it or write your own</a>.</p>
     </div>
   </section>
 
-  <section class="mc-story" aria-label="The path of one idea">
+  <section class="mc-story" aria-labelledby="story-title">
+    <h2 id="story-title" class="mc-unseen">The path of one idea</h2>
     <!-- The steps are the stages and the gate of the built-in workflow product-lifecycle-v1. Each
          step has a link to the guide of its feature (mc-more), or the mark mc-soon when this version
-         has no guide for it. The browser test of the site checks both. -->
+         has no such guide. The browser test of the site checks both. -->
     <ol class="mc-line" role="list">
       <li class="mc-step mc-product">
         <div class="mc-say">
-          <p class="mc-step-name">Intake</p>
-          <h3>Someone writes it down.</h3>
+          <h3><span class="mc-step-name">Intake</span> Someone writes it down.</h3>
           <p>Field engineers lose signal underground, so they cannot search. A researcher records that. It needs no branch and no running work yet.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
-            <p>No gate here. The record keeps the reason and who wrote it, even if the team decides “not now”.</p>
+            <p>Nothing stops you. This stage has no gate, which is a check that must pass before the work goes on. The record keeps the reason and who wrote it, even if the team decides “not now”.</p>
           </div>
           <p><a class="mc-more" href="/docs/guides/workflow-ledger/#1-record-a-discovery-before-delivery-starts">How to record an idea</a></p>
         </div>
         <div class="mc-record">
+          <p class="mc-record-name">The record</p>
           <p>Offline search</p>
           <dl><dt>Reason</dt><dd>Field engineers lose signal underground</dd><dt>Recorded by</dt><dd>researcher:maya</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-product">
         <div class="mc-say">
-          <p class="mc-step-name">Explore</p>
-          <h3>The team looks for an answer.</h3>
+          <h3><span class="mc-step-name">Explore</span> The team looks for an answer.</h3>
           <p>Product people and architects compare the ways to solve it, and write a proposal: keep a copy of the manuals on the device.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
-            <p>No gate here. The next stage asks for the proposal, so you see when it is missing.</p>
+            <p>This stage has no gate. Its result is the proposal, and the next stage starts from that.</p>
           </div>
           <div class="mc-beside">
             <h4>Beside the line: the roadmap</h4>
-            <p>The idea can move a milestone, which is one result with conditions that you can check. <a class="mc-more" href="/docs/guides/planning/">How to plan with a roadmap</a></p>
+            <p>The work on the idea can move a milestone, which is one result with conditions that you can check. <a class="mc-more" href="/docs/guides/planning/">How to plan with a roadmap</a></p>
           </div>
         </div>
         <div class="mc-record">
+          <p class="mc-record-name">The record</p>
           <p>Proposal</p>
           <dl><dt>Answer</dt><dd>Search a copy on the device</dd><dt>Milestone</dt><dd>Search works with no signal</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-product">
         <div class="mc-say">
-          <p class="mc-step-name">Refine</p>
-          <h3>Your intent is checked before anyone writes code.</h3>
-          <p>This is spec-driven development (SDD): agree on what the software must do first. Product and engineering read the same sentence.</p>
+          <h3><span class="mc-step-name">Refine</span> Your intent is checked before anyone writes code.</h3>
+          <p>This is the spec-driven part: first agree on what the software must do. Product and engineering read the same sentence.</p>
           <div class="mc-requirement">
             <p><strong>When</strong> a device has no signal, the search <strong>shall</strong> show results from the copy on the device.</p>
             <p>Scenario: turn off the network, search for a saved manual, and find it.</p>
           </div>
-          <!-- The build changes only href and src, so each srcset is relative to this page. -->
           <div class="mc-shot">
-            <picture class="mc-light"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-light.webp" width="606" height="844">
+            <picture class="mc-light"><source media="(max-width: 1000px)" srcset="assets/front-page/review-phone-light.webp" width="606" height="844">
               <img src="/assets/front-page/review-light.webp" width="1766" height="912" loading="lazy" decoding="async"
-                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
-            <picture class="mc-dark"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-dark.webp" width="606" height="844">
+                alt="Review of a change in Mission Control: one requirement with its scenario"></picture>
+            <picture class="mc-dark"><source media="(max-width: 1000px)" srcset="assets/front-page/review-phone-dark.webp" width="606" height="844">
               <img src="/assets/front-page/review-dark.webp" width="1766" height="912" loading="lazy" decoding="async"
-                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+                alt="Review of a change in Mission Control: one requirement with its scenario"></picture>
           </div>
           <div class="mc-seen">
             <h4>What is checked here</h4>
             <ul class="mc-checks" role="list">
               <li>Each requirement says what the software shall do, and has a scenario.</li>
               <li>Your rules give each document a score, and show what to improve.</li>
-              <li>A review tries to prove the plan wrong.</li>
+              <li>The stage has a step for a review that tries to prove the plan wrong.</li>
             </ul>
           </div>
           <p><a class="mc-more" href="/docs/guides/okf-and-openspec/">How requirements are checked</a></p>
+          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/#scorecards-gates-and-the-scoring-tab">How documents get a score</a></p>
         </div>
         <div class="mc-record">
+          <p class="mc-record-name">The record</p>
           <p>Revisions</p>
           <dl><dt>r1</dt><dd>Draft</dd><dt>r2</dt><dd>Draft, smaller storage</dd><dt>r3</dt><dd>Ready</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-gate">
         <div class="mc-say">
-          <p class="mc-step-name">Ready gate</p>
-          <h3>You hand it over.</h3>
-          <p>A gate is a check between two stages. Here, product work meets engineering work. You offer the revision, and Mission Control records the hand-off only when all four are true.</p>
+          <h3><span class="mc-step-name">Ready gate</span> You hand it over.</h3>
+          <p>Product work meets engineering work at this gate. You offer the revision, and with this lifecycle Mission Control records the hand-off only when all four are true.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
             <ul class="mc-checks" role="list">
@@ -121,63 +125,63 @@
           <p><a class="mc-more" href="/docs/guides/workflow-ledger/#3-offer-revision-3-for-delivery">How a hand-off works</a></p>
         </div>
         <div class="mc-record">
+          <p class="mc-record-name">The record</p>
           <p>Hand-off</p>
           <dl><dt>Revision</dt><dd>r3</dd><dt>Offered by</dt><dd>pm:alex</dd><dt>Ready gate</dt><dd>passed</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-engineering">
         <div class="mc-say">
-          <p class="mc-step-name">Deliver</p>
-          <h3>The factory does the repeatable work.</h3>
-          <p>A software factory is a fixed way to build: stages, skills for agents, checks and evidence. Agents such as Claude Code and Codex write and test. You read the change in one packet, and you decide.</p>
+          <h3><span class="mc-step-name">Deliver</span> The factory does the repeatable work.</h3>
+          <p>This is the software factory: stages, skills for agents, checks and evidence. Agents such as Claude Code and Codex write and test. You read the change in one place, and you decide.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
             <ul class="mc-checks" role="list">
-              <li>The stage asks for code, tests and check results, and shows what is missing.</li>
-              <li>Gates show what does not pass yet, such as a score below your floor.</li>
+              <li>You see Allow or Hold for the change, with the reason for each required check that did not pass.</li>
+              <li>You can also see where new code repeats code that you already have.</li>
             </ul>
           </div>
-          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/">How stages, scores and gates work</a></p>
+          <p><a class="mc-more" href="/docs/guides/review-documents/#delivery-checks">How a change is checked</a></p>
+          <p><a class="mc-more" href="/docs/guides/agent-sessions/">How to work with agents</a></p>
         </div>
         <div class="mc-record">
-          <p>Run 1</p>
-          <dl><dt>Works for</dt><dd>Offline search campaign</dd><dt>Produced</dt><dd>search-lib, pull request 12</dd><dt>Pull request</dt><dd>merged</dd></dl>
+          <p class="mc-record-name">The record</p>
+          <p>Agent run 1</p>
+          <dl><dt>Works for</dt><dd>Offline search, r3</dd><dt>Produced</dt><dd>search-lib, pull request 12</dd><dt>Pull request</dt><dd>merged</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-engineering">
         <div class="mc-say">
-          <p class="mc-step-name">Release</p>
-          <h3>It ships with its history.</h3>
-          <p>The release points back to the exact revision that it delivers. So you can always go from a version to the reason for it.</p>
+          <h3><span class="mc-step-name">Release</span> It ships with its history.</h3>
+          <p>The release can point back to the exact revision that it delivers. Then you can go from a version to the reason for it.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
-            <ul class="mc-checks" role="list">
-              <li>The stage asks for the code, the tests and their results before a release.</li>
-            </ul>
+            <p>This stage has no gate. It lists what a release starts from: the code, the tests and their results. You decide when to ship.</p>
           </div>
-          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/#read-the-contract">How a stage asks for its inputs</a></p>
+          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/#read-the-contract">How a stage lists what it needs</a></p>
         </div>
         <div class="mc-record">
+          <p class="mc-record-name">The record</p>
           <p>v1.4.0</p>
           <dl><dt>Delivers</dt><dd>Offline search, r3</dd><dt>Outcome</dt><dd>Unknown</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-product">
         <div class="mc-say">
-          <p class="mc-step-name">Improve</p>
-          <h3>Shipped does not mean solved.</h3>
-          <p>Engineers now report that search drains the battery. That report links to the release and to the revision, so the next idea starts with its history.</p>
+          <h3><span class="mc-step-name">Improve</span> Shipped does not mean solved.</h3>
+          <p>Field engineers now find their manuals underground, so the team records the outcome: achieved. They also report that search drains the battery. That report links to the release and to the revision, so the next idea starts with its history.</p>
           <div class="mc-seen">
             <h4>What is checked here</h4>
             <ul class="mc-checks" role="list">
-              <li>The outcome stays “Unknown” until a person records what happened. A merged pull request never claims success for you.</li>
+              <li>The outcome stays “Unknown” until someone records what happened. A merged pull request never claims success for you.</li>
             </ul>
           </div>
           <p><a class="mc-more" href="/docs/guides/workflow-ledger/#keep-unknown-outcomes-unknown-and-link-post-release-feedback">How outcomes stay honest</a></p>
         </div>
         <div class="mc-record">
-          <p>Feedback</p>
-          <dl><dt>About</dt><dd>v1.4.0, r3</dd><dt>Next idea</dt><dd>battery-indexing</dd></dl>
+          <p class="mc-record-name">The record</p>
+          <p>Outcome of v1.4.0</p>
+          <dl><dt>Status</dt><dd>Achieved</dd><dt>Recorded by</dt><dd>pm:alex</dd><dt>New report</dt><dd>Search drains the battery</dd><dt>Next idea</dt><dd>battery-indexing</dd></dl>
         </div>
       </li>
     </ol>
@@ -191,7 +195,7 @@
     <h2 id="own-title">We build Mission Control this way.</h2>
     <ul role="list">
       <li><a href="https://github.com/moonrockz/mission-control/tree/main/openspec/specs">Our requirements</a> are in the repository, one sentence at a time.</li>
-      <li><a href="https://github.com/moonrockz/mission-control/blob/main/SOFTWARE_FACTORY.md">Our software factory</a> lists each stage, skill and check that our agents follow.</li>
+      <li><a href="https://github.com/moonrockz/mission-control/blob/main/SOFTWARE_FACTORY.md">Our software factory</a> describes the stages, skills and checks that our agents use.</li>
       <li><a href="https://github.com/moonrockz/mission-control/releases">Our releases</a> say what changed and what breaks.</li>
     </ul>
   </section>
@@ -199,7 +203,7 @@
   <section class="mc-start" id="install" aria-labelledby="start-title">
     <div>
       <h2 id="start-title">Put your next idea on the line.</h2>
-      <p>Two commands open the current folder in your browser. The server and your private records stay on your computer.</p>
+      <p>First <a href="/docs/guides/getting-started/#install-the-command">install the tool manager mise</a>. Then two commands install Mission Control and open the current folder in your browser. The server and your private records stay on your computer.</p>
       <div class="mc-actions">
         <a class="mc-button mc-primary" href="/docs/guides/getting-started/">Get started</a>
         <a class="mc-button" href="/docs/guides/desktop/">Get the desktop app</a>
@@ -212,14 +216,14 @@ mission-control web .</code></pre></div>
   </section>
 
   <section class="mc-band mc-all" aria-labelledby="all-title">
-    <h2 id="all-title">Everything in the repository</h2>
+    <h2 id="all-title">Apps, tools and libraries</h2>
     <div class="mc-lists">
       <div>
         <h3>Apps and tools</h3>
         <ul role="list">
           <li><a href="/docs/guides/web-ui/">Web UI</a><span>Your projects in the browser</span></li>
-          <li><a href="/docs/guides/desktop/">Desktop app</a><span>Windows, macOS and Linux x64</span></li>
-          <li><a href="/docs/guides/project-commands/">Terminal commands</a><span>Projects, with JSONL for scripts</span></li>
+          <li><a href="/docs/guides/desktop/">Desktop app</a><span>Windows x64, Apple silicon Macs and Linux x64</span></li>
+          <li><a href="/docs/guides/project-commands/">Terminal commands</a><span>Projects, with one JSON record per line for scripts</span></li>
           <li><a href="/docs/guides/validate-knowledge/">Knowledge checks</a><span>Your rules in YAML or Rego</span></li>
           <li><a href="/docs/guides/okf-and-openspec/">OpenSpec tools</a><span>Shared schemas and agent skills</span></li>
           <li><a href="/docs/design/overview/">Architecture</a><span>How the parts fit</span></li>
@@ -230,16 +234,16 @@ mission-control web .</code></pre></div>
         <ul role="list">
           <li><a href="/docs/packages/knowledge/">Knowledge</a><span>Profiles, rules and scores</span></li>
           <li><a href="/docs/packages/okf/">OKF</a><span>Open Knowledge Format bundles</span></li>
-          <li><a href="/docs/packages/ears/">EARS</a><span>Requirement sentences</span></li>
+          <li><a href="/docs/packages/ears/">EARS</a><span>Easy Approach to Requirements Syntax</span></li>
           <li><a href="/docs/packages/mdc/">MDC</a><span>Markdown with frontmatter</span></li>
           <li><a href="/docs/packages/rego/">Rego</a><span>Policies with no I/O</span></li>
           <li><a href="/docs/packages/contracts/">Contracts</a><span>Commands that the apps share</span></li>
           <li><a href="/docs/packages/server/">Server</a><span>Run it from your own program</span></li>
           <!-- The native compatibility adapter resolves this to the active tree's /api/. -->
-          <li><a href="mission-control-route://api-index">API reference</a><span>Each package, type and function</span></li>
+          <li><a href="mission-control-route://api-index">API reference</a><span>Types and functions, made from the source</span></li>
         </ul>
       </div>
     </div>
-    <p class="mc-facts">The libraries build for wasm, wasm-gc, js and native. The license is Apache-2.0.</p>
+    <p class="mc-facts">The server library builds for wasm and native. The other libraries also build for wasm-gc and js. The license is Apache-2.0.</p>
   </section>
 </div>
