@@ -2502,6 +2502,7 @@ pub let app_js : String =
   #|  .mc-rm-note { flex-wrap:wrap; }
   #|  .mc-rm-note-body { flex-basis:12rem; }
   #|  .mc-rm-facts { grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); }
+  #|}
   #|
   #|/* Home • assisted setup, inside the existing setup scroll region */
   #|.mc-setup-assist { max-width:840px; line-height:1.5; color:var(--ink) }
