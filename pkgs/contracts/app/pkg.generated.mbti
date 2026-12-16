@@ -9058,6 +9058,7 @@ pub(all) enum WireAttestationDisposition {
   Verified
   Waived
   Approved
+  Failed
   Revoked(replaces~ : WireAttestationId)
 }
 pub fn WireAttestationDisposition::equal(Self, Self) -> Bool

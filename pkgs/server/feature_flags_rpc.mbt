@@ -652,22 +652,7 @@ async fn App::flag_publish(
         repo_dir=ws.root,
         branch~,
         attempts=attempts.unwrap_or(4),
-        replay=(batch, remote) => {
-          let existing_ids : Map[String, Bytes] = Map([])
-          for entry in remote {
-            for ev in entry.batch.events {
-              existing_ids[ev.id.as_string()] = ev.payload
-            }
-          }
-          for ev in batch.events {
-            match existing_ids.get(ev.id.as_string()) {
-              Some(old_payload) if old_payload != ev.payload =>
-                return @journal.Decision::RejectReplay
-              _ => ()
-            }
-          }
-          @journal.Decision::AcceptReplay
-        },
+        replay=evaluate_state_store_replay,
       ) catch {
         err => raise Refusal(err.message())
       }

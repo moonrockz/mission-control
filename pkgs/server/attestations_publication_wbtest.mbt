@@ -719,3 +719,34 @@ async test "server read path verifies CiRunJobRef attestations online and unlock
     })
   })
 }
+
+///|
+test "evaluate_state_store_replay dispatches wf/ to workflow replay policy and rejects discovery conflicts" {
+  let empty_hist = @journal.History::from_committed([])
+  let wf_disc_stream = @eventing.StreamId("wf/p_11223344/d/offline-search")
+  let wf_batch = @journal.Batch(
+    @journal.BatchId("wf-b1"),
+    wf_disc_stream,
+    empty_hist.tail(wf_disc_stream),
+    [@journal.Event(@eventing.EventId("ev-disc-1"), @utf8.encode("{}"))][:],
+  )
+  assert_true(evaluate_state_store_replay(wf_batch, []) is RejectReplay)
+
+  let att_stream = @eventing.StreamId("attest/2026")
+  let att_batch = @journal.Batch(
+    @journal.BatchId("att-b1"),
+    att_stream,
+    empty_hist.tail(att_stream),
+    [@journal.Event(@eventing.EventId("att:1"), @utf8.encode("{\"a\":1}"))][:],
+  )
+  assert_true(evaluate_state_store_replay(att_batch, []) is AcceptReplay)
+
+  let unknown_stream = @eventing.StreamId("unknown/stream")
+  let unknown_batch = @journal.Batch(
+    @journal.BatchId("unk-b1"),
+    unknown_stream,
+    empty_hist.tail(unknown_stream),
+    [@journal.Event(@eventing.EventId("u:1"), @utf8.encode("{}"))][:],
+  )
+  assert_true(evaluate_state_store_replay(unknown_batch, []) is RejectReplay)
+}

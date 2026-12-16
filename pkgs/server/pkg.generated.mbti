@@ -62,6 +62,8 @@ pub async fn derive_runs(&Machine, @moonrockz/mission-control-server/core.Folder
 
 pub fn estimate_journal_usage(@moonrockz/eventing-git/core.History) -> @state_store.StateStoreUsage
 
+pub fn evaluate_state_store_replay(@moonrockz/eventing-git/core.Batch, ReadOnlyArray[@moonrockz/eventing-git/core.Entry]) -> @moonrockz/eventing-git/core.Decision
+
 pub async fn existing_folder(@moonrockz/mission-control-server/core.FolderPath) -> @moonrockz/mission-control-server/core.FolderPath raise Refusal
 
 pub async fn find(@moonrockz/mission-control-server/core.InstanceFolder) -> FoundServer? noraise

@@ -409,6 +409,7 @@ pub(all) enum AttestationDisposition {
   Verified
   Waived
   Approved
+  Failed
   Revoked(replaces~ : AttestationId)
 }
 
@@ -768,6 +769,7 @@ fn wire_disposition(
     Verified => Verified
     Waived => Waived
     Approved => Approved
+    Failed => Failed
     Revoked(replaces~) =>
       Revoked(
         replaces=@app.WireAttestationId(replaces.as_str()) catch {
@@ -785,6 +787,7 @@ fn domain_disposition(
     Verified => Verified
     Waived => Waived
     Approved => Approved
+    Failed => Failed
     Revoked(replaces~) => Revoked(replaces=AttestationId(replaces.to_string()))
   }
 }

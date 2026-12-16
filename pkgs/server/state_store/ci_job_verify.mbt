@@ -353,13 +353,25 @@ pub fn verify_ci_run_job_response(
       Some(String(s)) => s
       _ => ""
     }
-    if status != "completed" || conclusion != "success" {
-      return Some(
-        CiJobNotSucceeded(
-          job_name=job_name_str,
-          detail="job `\{job_name_str}` status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
-        ),
-      )
+    match att.body().disposition() {
+      Failed =>
+        if status != "completed" || conclusion == "" || conclusion == "success" {
+          return Some(
+            CiJobNotSucceeded(
+              job_name=job_name_str,
+              detail="failed-smoke attestation requires completed non-success job, got status=`\{status}` conclusion=`\{conclusion}`",
+            ),
+          )
+        }
+      _ =>
+        if status != "completed" || conclusion != "success" {
+          return Some(
+            CiJobNotSucceeded(
+              job_name=job_name_str,
+              detail="job `\{job_name_str}` status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
+            ),
+          )
+        }
     }
     return None
   }

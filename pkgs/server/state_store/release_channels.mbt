@@ -235,6 +235,7 @@ fn verify_platform_verification_attestation(
   commit_sha : GitCommitId,
   artifact_digest : Sha256Digest,
   platform : SmokePlatform,
+  outcome : VerificationOutcome,
 ) -> Bool {
   let mut found : Attestation? = None
   for att in attestations {
@@ -248,8 +249,10 @@ fn verify_platform_verification_attestation(
   if att.body().scope() != SmokePlatform(platform~) {
     return false
   }
-  let disposition_ok = match att.body().disposition() {
-    Verified | Waived => true
+  let disposition_ok = match (outcome, att.body().disposition()) {
+    (Passed, Verified | Waived) => true
+    (Failed(..), Failed) => true
+    (Pending, Verified | Waived | Failed) => true
     _ => false
   }
   if !disposition_ok {
@@ -387,6 +390,7 @@ pub fn fold_release_ledger(
                 rel.commit_sha,
                 rel.artifact_digest,
                 platform,
+                outcome,
               ) {
               rel.verifications[platform] = {
                 platform,
@@ -534,6 +538,7 @@ pub fn evaluate_promotion_eligibility(
             rel.commit_sha,
             rel.artifact_digest,
             platform,
+            Passed,
           ) {
           waived = true
           break

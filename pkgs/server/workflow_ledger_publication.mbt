@@ -625,7 +625,7 @@ async fn App::confirm_ledger_publication(
         repo_dir=ws.root,
         branch~,
         attempts~,
-        replay=@workflow_ledger.evaluate_publication_replay,
+        replay=evaluate_state_store_replay,
       ) catch {
         err => {
           outcome.val = Refused(
@@ -737,7 +737,7 @@ async fn App::sync_ledger_publication(
         repo_dir=ws.root,
         branch~,
         attempts~,
-        replay=@workflow_ledger.evaluate_publication_replay,
+        replay=evaluate_state_store_replay,
       ) catch {
         err => {
           outcome.val = Refused(

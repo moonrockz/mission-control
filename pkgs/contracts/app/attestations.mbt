@@ -862,6 +862,7 @@ pub(all) enum WireAttestationDisposition {
   Verified
   Waived
   Approved
+  Failed
   Revoked(replaces~ : WireAttestationId)
 }
 
@@ -871,6 +872,7 @@ pub impl ToJson for WireAttestationDisposition with fn to_json(self) {
     Verified => Json::string("Verified")
     Waived => Json::string("Waived")
     Approved => Json::string("Approved")
+    Failed => Json::string("Failed")
     Revoked(replaces~) =>
       Json::object({
         "Revoked": Json::object({ "replaces": replaces.to_json() }),
@@ -887,6 +889,7 @@ pub impl @json.FromJson for WireAttestationDisposition with fn from_json(
     String("Verified") => Verified
     String("Waived") => Waived
     String("Approved") => Approved
+    String("Failed") => Failed
     String(other) =>
       raise path.error("unknown WireAttestationDisposition '\{other}'")
     Object(obj) => {

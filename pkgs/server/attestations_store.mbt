@@ -563,8 +563,51 @@ pub async fn AttestationPublishService::confirm(
 }
 
 ///|
-/// Synchronizes pending `attest/<YYYY>` batches with `origin` using append-only
-/// replay (accepting re-base when event IDs are disjoint, rejecting conflicts).
+/// Shared namespace-dispatching replay policy for the consolidated
+/// `__mission-control__` journal branch.
+///
+/// Because `journal.sync` replays the branch-wide pending queue regardless of
+/// which subsystem triggered sync, each pending batch MUST be evaluated under
+/// its own stream namespace's policy:
+/// - `wf/...`: delegated to `@workflow_ledger.evaluate_publication_replay`
+///   (rejecting discovery-stream replays and enforcing link-stream rules).
+/// - `attest/...`, `flags/...`, `release/...`: append-only replay rejecting any
+///   `EventId` collision with differing payload bytes.
+/// - Any other namespace: fail closed with `RejectReplay`.
+pub fn evaluate_state_store_replay(
+  proposal : @journal.Batch,
+  observed : ReadOnlyArray[@journal.Entry],
+) -> @journal.Decision {
+  let stream_name = proposal.stream.as_string()
+  if stream_name.has_prefix("wf/") {
+    return @workflow_ledger.evaluate_publication_replay(proposal, observed)
+  }
+  if stream_name.has_prefix("attest/") ||
+    stream_name.has_prefix("flags/") ||
+    stream_name.has_prefix("release/") {
+    let remote_ids : Map[String, Bytes] = Map([])
+    for entry in observed {
+      for ev in entry.batch.events {
+        remote_ids[ev.id.as_string()] = ev.payload
+      }
+    }
+    for ev in proposal.events {
+      match remote_ids.get(ev.id.as_string()) {
+        Some(existing_payload) =>
+          if existing_payload != ev.payload {
+            return RejectReplay
+          }
+        None => ()
+      }
+    }
+    return AcceptReplay
+  }
+  RejectReplay
+}
+
+///|
+/// Synchronizes pending batches on `__mission-control__` with `origin`,
+/// dispatching each queued batch to its stream namespace's replay policy.
 pub async fn AttestationPublishService::sync(
   self : AttestationPublishService,
   repo_dir~ : @core.FolderPath,
@@ -574,24 +617,12 @@ pub async fn AttestationPublishService::sync(
   if self.journal.adapter_available() is Err(reason) {
     raise JournalFailed(code=AdapterUnavailable, detail=reason)
   }
-  self.journal.sync(repo_dir~, branch~, attempts~, replay=(batch, remote) => {
-    let remote_ids : Map[String, Bytes] = Map([])
-    for entry in remote {
-      for ev in entry.batch.events {
-        remote_ids[ev.id.as_string()] = ev.payload
-      }
-    }
-    for ev in batch.events {
-      match remote_ids.get(ev.id.as_string()) {
-        Some(existing_payload) =>
-          if existing_payload != ev.payload {
-            return RejectReplay
-          }
-        None => ()
-      }
-    }
-    AcceptReplay
-  }) catch {
+  self.journal.sync(
+    repo_dir~,
+    branch~,
+    attempts~,
+    replay=evaluate_state_store_replay,
+  ) catch {
     err =>
       raise JournalFailed(
         code=journal_error_to_wire_code(err),

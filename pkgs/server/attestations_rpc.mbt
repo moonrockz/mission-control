@@ -494,6 +494,7 @@ fn build_attestation_body_from_record_req(
     Verified => Verified
     Waived => Waived
     Approved => Approved
+    Failed => Failed
     Revoked(replaces~) =>
       Revoked(replaces=@state_store.AttestationId(replaces.to_string()))
   }

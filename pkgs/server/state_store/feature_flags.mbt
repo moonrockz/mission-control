@@ -318,23 +318,6 @@ fn release_verified_for_flag(
     if rel.verifications.get(smoke_p) is Some(rec) && rec.outcome is Passed {
       return true
     }
-    // DarwinArm64 / DarwinX64 can also match general Macos; WindowsArm64 can match Windows.
-    let family_match = match platform {
-      DarwinX64 =>
-        match rel.verifications.get(Macos) {
-          Some(rec) => rec.outcome is Passed
-          None => false
-        }
-      WindowsArm64 =>
-        match rel.verifications.get(Windows) {
-          Some(rec) => rec.outcome is Passed
-          None => false
-        }
-      _ => false
-    }
-    if family_match {
-      return true
-    }
   }
   // Or an active verified owner `flag:<key>` attestation explicitly targeting this version.
   for att in attestations {

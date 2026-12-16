@@ -3544,64 +3544,64 @@ fn build_post_release_records(
     md.write_string("| \{name} | \{job_id} | \{status} | \{conclusion} |\n")
     let passed = status == "completed" && conclusion == "success"
     let att_id = "att-ci-post-release-v\{version}-\{slug}-\{job_id}"
-    if passed {
-      let body_fields : Map[String, Json] = Map([
-        ("schema_version", Json::number(1.0)),
-        ("id", Json::string(att_id)),
-        ("actor", Json::string(actor)),
-        ("authority_role", Json::string("CiVerifier")),
-        (
-          "target",
-          Json::object({
-            "Commit": Json::object({
-              "commit_sha": Json::string(valid_sha),
-              "version": Json::string("\{version}"),
-            }),
-          }),
-        ),
-        (
-          "scope",
-          Json::object({
-            "SmokePlatform": Json::object({
-              "platform": Json::string(wire_platform),
-            }),
-          }),
-        ),
-        ("disposition", Json::string("Verified")),
-        ("policy_context", Json::string(policy_ctx)),
-        (
-          "rationale",
-          Json::string(
-            "Asynchronous post-release smoke verification for v\{version} (\{name}): \{conclusion}",
-          ),
-        ),
-        (
-          "evidence_refs",
-          Json::array([
-            Json::string(
-              "https://github.com/\{repo}/actions/runs/\{valid_run_id}/job/\{job_id}",
-            ),
-          ]),
-        ),
-        ("issued_at_ms", Json::string(now_ms.to_string())),
-      ])
-      let digest = recompute_attestation_digest(body_fields)
-      body_fields["canonical_digest"] = Json::string(digest)
-      body_fields["signature"] = Json::object({
-        "CiRunJobRef": Json::object({
-          "expected_platform": Json::string(wire_platform),
-          "job_id": Json::string(job_id),
-          "job_name": Json::string(name),
-          "workflow_ref": Json::string(
-            ".github/workflows/post-release-verify.yml",
-          ),
-          "workflow_run_id": Json::string(valid_run_id),
-        }),
-      })
-      attest_events.push((att_id, Json::object(body_fields).stringify()))
-    } else {
+    if !passed {
       failed_jobs.push("\{name}: \{conclusion}")
     }
+    let disposition_str = if passed { "Verified" } else { "Failed" }
+    let body_fields : Map[String, Json] = Map([
+      ("schema_version", Json::number(1.0)),
+      ("id", Json::string(att_id)),
+      ("actor", Json::string(actor)),
+      ("authority_role", Json::string("CiVerifier")),
+      (
+        "target",
+        Json::object({
+          "Commit": Json::object({
+            "commit_sha": Json::string(valid_sha),
+            "version": Json::string("\{version}"),
+          }),
+        }),
+      ),
+      (
+        "scope",
+        Json::object({
+          "SmokePlatform": Json::object({
+            "platform": Json::string(wire_platform),
+          }),
+        }),
+      ),
+      ("disposition", Json::string(disposition_str)),
+      ("policy_context", Json::string(policy_ctx)),
+      (
+        "rationale",
+        Json::string(
+          "Asynchronous post-release smoke verification for v\{version} (\{name}): \{conclusion}",
+        ),
+      ),
+      (
+        "evidence_refs",
+        Json::array([
+          Json::string(
+            "https://github.com/\{repo}/actions/runs/\{valid_run_id}/job/\{job_id}",
+          ),
+        ]),
+      ),
+      ("issued_at_ms", Json::string(now_ms.to_string())),
+    ])
+    let digest = recompute_attestation_digest(body_fields)
+    body_fields["canonical_digest"] = Json::string(digest)
+    body_fields["signature"] = Json::object({
+      "CiRunJobRef": Json::object({
+        "expected_platform": Json::string(wire_platform),
+        "job_id": Json::string(job_id),
+        "job_name": Json::string(name),
+        "workflow_ref": Json::string(
+          ".github/workflows/post-release-verify.yml",
+        ),
+        "workflow_run_id": Json::string(valid_run_id),
+      }),
+    })
+    attest_events.push((att_id, Json::object(body_fields).stringify()))
     let outcome_json : Json = if passed {
       Json::string("Passed")
     } else {
@@ -7043,7 +7043,8 @@ test "post-release verification records round-trip through eventing-git@0.6.1 tr
       expected_platform=exp_plat,
     )
   }
-  // Failed jobs do NOT emit invalid "Rejected" attestations into attest/<YYYY> (P1-2).
+  // Failed jobs emit verifiable `Failed` CiRunJobRef attestations (refused by
+  // promotion/waiver gates, accepted as authentic failure evidence on read).
   let failing_jobs_json = Json::object({
     "jobs": Json::array([
       Json::object({
@@ -7062,9 +7063,25 @@ test "post-release verification records round-trip through eventing-git@0.6.1 tr
     jobs_json=failing_jobs_json,
     now_ms~,
   )
-  @expect.expect(fail_atts.length()).to_equal(0)
+  @expect.expect(fail_atts.length()).to_equal(1)
   @expect.expect(fail_rels.length()).to_equal(1)
   @expect.expect(fail_list.length()).to_equal(1)
+  @expect.expect(fail_atts[0].1.contains("\"disposition\":\"Failed\"")).to_equal(
+    true,
+  )
+  let gate_on_fail : Result[String, String] = Ok(
+    verify_attestation_record_json(
+      fail_atts[0].1,
+      revoked_ids=[],
+      expected_target=CommitTarget(commit_sha=sha, version~),
+      expected_scope="smoke:macos",
+      now_ms~,
+      require_pre1_for_waiver=false,
+    ).0,
+  ) catch {
+    e => Err(e.message())
+  }
+  @expect.expect(gate_on_fail is Err(_)).to_equal(true)
   // Invalid commit_sha and run_id fail closed (P1-3).
   let bad_sha : Result[(String, String), String] = Ok(
     parse_post_release_inputs("not-a-sha", "5555"),

@@ -146,3 +146,353 @@ test "verify_ci_run_job_response accepts matching workflow-produced job and fail
     is Some(CiJobNotSucceeded(..)),
   )
 }
+
+///|
+test "failed smoke CiRunJobRef verifies against non-success conclusion and demotes prior Passed verification" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  let pass_att = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Macos,
+    workflow_run_id="5555",
+    job_id="101",
+    job_name="Verify macOS (darwin-arm64)",
+  )
+  let fail_body = AttestationBody(
+    id=AttestationId("att-ci-fail-2"),
+    actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+    authority_role=CiVerifier,
+    target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+    scope=SmokePlatform(platform=Macos),
+    disposition=Failed,
+    policy_context=Pre1_0,
+    rationale=AttestationRationale("post-release smoke failed"),
+    evidence_refs=[],
+    issued_at_ms=1_780_272_060_000L,
+    expires_at_ms=None,
+  )
+  let fail_att = Attestation::with_signature(
+    fail_body,
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("5556", field="workflow_run_id"),
+      job_id=NonEmptyText("102", field="job_id"),
+      job_name=NonEmptyText("Verify macOS (darwin-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Macos,
+    ),
+  )
+  let run_pass =
+    #|{"id":5555,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_pass =
+    #|{"jobs":[{"id":101,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+  let run_fail =
+    #|{"id":5556,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_fail =
+    #|{"jobs":[{"id":102,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure"}]}
+  let jobs_fail_actually_passed =
+    #|{"jobs":[{"id":102,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success"}]}
+  // Failed attestation verifies against failure conclusion, refuses success conclusion.
+  assert_eq(
+    verify_ci_run_job_response(
+      run_fail,
+      jobs_fail,
+      att=fail_att,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    None,
+  )
+  assert_true(
+    verify_ci_run_job_response(
+      run_fail,
+      jobs_fail_actually_passed,
+      att=fail_att,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Some(CiJobNotSucceeded(..)),
+  )
+  // Fold Passed followed by verified Failed -> final outcome is Failed and disables flag.
+  let flag_key = FlagKey("desktop.fast-sync")
+  let flag_att_body = AttestationBody(
+    id=AttestationId("att-flag-1"),
+    actor=ActorIdentity("github:damian"),
+    authority_role=RepoAdmin,
+    target=Commit(commit_sha=GitCommitId(sha), version=None),
+    scope=FeatureFlag(flag_key~),
+    disposition=Approved,
+    policy_context=Pre1_0,
+    rationale=AttestationRationale("enable rollout"),
+    evidence_refs=[],
+    issued_at_ms=1_780_271_900_000L,
+    expires_at_ms=None,
+  )
+  let flag_att = Attestation::with_signature(
+    flag_att_body,
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+  let atts : ReadOnlyArray[Attestation] = [pass_att, fail_att, flag_att]
+  let verify_proof = (att : Attestation) => {
+    if att.id() == pass_att.id() {
+      verify_ci_run_job_response(
+        run_pass,
+        jobs_pass,
+        att~,
+        expected_repo=Some("moonrockz/mission-control"),
+      )
+    } else if att.id() == fail_att.id() {
+      verify_ci_run_job_response(
+        run_fail,
+        jobs_fail,
+        att~,
+        expected_repo=Some("moonrockz/mission-control"),
+      )
+    } else {
+      None
+    }
+  }
+  let rel_events : ReadOnlyArray[ReleaseLedgerEvent] = [
+    ChannelReleasePublished(
+      version=v,
+      channel=Preview,
+      commit_sha=GitCommitId(sha),
+      artifact_digest=Sha256Digest(dig),
+      mooncakes_published=false,
+      published_at_ms=1_780_271_900_000L,
+    ),
+    PostReleaseVerificationRecorded(
+      version=v,
+      platform=Macos,
+      outcome=Passed,
+      attestation_id=pass_att.id(),
+      recorded_at_ms=1_780_272_000_000L,
+    ),
+    PostReleaseVerificationRecorded(
+      version=v,
+      platform=Macos,
+      outcome=Failed(detail="job Verify macOS concluded with failure"),
+      attestation_id=fail_att.id(),
+      recorded_at_ms=1_780_272_060_000L,
+    ),
+  ]
+  let rel_proj = fold_release_ledger(
+    rel_events,
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  assert_eq(rel_proj.ignored_warnings.length(), 0)
+  let rel_rec = rel_proj.versions.get(v).unwrap()
+  assert_true(rel_rec.verifications.get(Macos).unwrap().outcome is Failed(..))
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=Scoped(
+          channels=[Preview, Stable],
+          platforms=Some([DarwinArm64, DarwinX64, WindowsX64, WindowsArm64]),
+          min_version=None,
+          require_verified_release=true,
+        ),
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_271_950_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  let eval_after_fail = evaluate_feature_flag(
+    key=flag_key,
+    flag_projection=flag_proj,
+    release_projection=rel_proj,
+    attestations=atts,
+    version=v,
+    platform=DarwinArm64,
+    store_health=Healthy,
+    local_overrides=Map([]),
+    allow_local_overrides=false,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  assert_true(eval_after_fail is Disabled(..))
+}
+
+///|
+test "require_verified_release demands exact architecture verification without sibling fallback" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  let macos_att = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Macos,
+    workflow_run_id="5555",
+    job_id="101",
+    job_name="Verify macOS (darwin-arm64)",
+  )
+  let win_att = make_test_ci_attestation(
+    commit_sha=sha,
+    platform=Windows,
+    workflow_run_id="5555",
+    job_id="103",
+    job_name="Verify Windows (windows-x64)",
+  )
+  let flag_key = FlagKey("desktop.arch-flag")
+  let flag_att_body = AttestationBody(
+    id=AttestationId("att-flag-arch"),
+    actor=ActorIdentity("github:damian"),
+    authority_role=RepoAdmin,
+    target=Commit(commit_sha=GitCommitId(sha), version=None),
+    scope=FeatureFlag(flag_key~),
+    disposition=Approved,
+    policy_context=Pre1_0,
+    rationale=AttestationRationale("enable rollout"),
+    evidence_refs=[],
+    issued_at_ms=1_780_271_900_000L,
+    expires_at_ms=None,
+  )
+  let flag_att = Attestation::with_signature(
+    flag_att_body,
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+  let win_att_unique = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-win-1"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Windows),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("windows-x64 smoke passed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    win_att.signature(),
+  )
+  let atts : ReadOnlyArray[Attestation] = [macos_att, win_att_unique, flag_att]
+  let verify_proof = (_att : Attestation) => None
+  let rel_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Macos,
+        outcome=Passed,
+        attestation_id=macos_att.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Windows,
+        outcome=Passed,
+        attestation_id=win_att_unique.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=Scoped(
+          channels=[Preview, Stable],
+          platforms=Some([DarwinArm64, DarwinX64, WindowsX64, WindowsArm64]),
+          min_version=None,
+          require_verified_release=true,
+        ),
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_271_950_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  // Exact verified architectures enable; unverified sibling architectures stay Disabled!
+  let darwin_arm64 = evaluate_feature_flag(
+    key=flag_key,
+    flag_projection=flag_proj,
+    release_projection=rel_proj,
+    attestations=atts,
+    version=v,
+    platform=DarwinArm64,
+    store_health=Healthy,
+    local_overrides=Map([]),
+    allow_local_overrides=false,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  let darwin_x64 = evaluate_feature_flag(
+    key=flag_key,
+    flag_projection=flag_proj,
+    release_projection=rel_proj,
+    attestations=atts,
+    version=v,
+    platform=DarwinX64,
+    store_health=Healthy,
+    local_overrides=Map([]),
+    allow_local_overrides=false,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  let windows_x64 = evaluate_feature_flag(
+    key=flag_key,
+    flag_projection=flag_proj,
+    release_projection=rel_proj,
+    attestations=atts,
+    version=v,
+    platform=WindowsX64,
+    store_health=Healthy,
+    local_overrides=Map([]),
+    allow_local_overrides=false,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  let windows_arm64 = evaluate_feature_flag(
+    key=flag_key,
+    flag_projection=flag_proj,
+    release_projection=rel_proj,
+    attestations=atts,
+    version=v,
+    platform=WindowsArm64,
+    store_health=Healthy,
+    local_overrides=Map([]),
+    allow_local_overrides=false,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  assert_true(darwin_arm64 is Enabled(..))
+  assert_true(darwin_x64 is Disabled(..))
+  assert_true(windows_x64 is Enabled(..))
+  assert_true(windows_arm64 is Disabled(..))
+}
