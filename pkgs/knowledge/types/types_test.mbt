@@ -380,6 +380,29 @@ test "labels of terms that are not classes do not count for the limit" {
 }
 
 ///|
+test "labels count for the limit when a lower rank makes their class" {
+  // Four statements about the suite and three labels of `acme:A`.
+  let labels = file(
+    suite_turtle +
+    (
+      #|acme:A rdfs:label "A" ; skos:altLabel "First", "Primary" .
+    ),
+  )
+  let parent = file(
+    "acme:A rdfs:subClassOf mc:Product .",
+    rank=Mount,
+    name="m:a.ttl",
+  )
+  let complete = index_of([labels, parent], limit=8)
+  assert_eq(complete.problems(), [])
+  assert_eq(ancestor(complete, "Primary"), Some(mc + "Product"))
+  let dropped = index_of([labels, parent], limit=7)
+  assert_eq(dropped.problems(), [TooManyStatements(rank=Mount, limit=7)])
+  assert_eq(ancestor(dropped, "Primary"), None)
+  assert_eq(ancestor(dropped, "Enterprise Suite"), Some(mc + "ProductSuite"))
+}
+
+///|
 test "a class with no parent and no label counts for the limit" {
   let turtle = StringBuilder()
   for i in 0..<5 {

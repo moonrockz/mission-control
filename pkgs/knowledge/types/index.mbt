@@ -203,6 +203,9 @@ fn within_limit(
   limit : Int32,
 ) -> (Array[ClassStatements], SourceRank?) {
   let classes : Map[String, Unit] = Map([])
+  // The number of the labels of each subject that is not yet a class. A lower
+  // rank can make it a class, and the index then uses these labels.
+  let waiting : Map[String, Int32] = Map([])
   let kept : Array[ClassStatements] = []
   let mut count = 0
   for rank in ([LocalDictionary, WorkspaceBundle, Mount] : Array[SourceRank]) {
@@ -210,6 +213,12 @@ fn within_limit(
     for file in here {
       for iri in file.classes {
         classes[iri] = ()
+        // The rank that makes the class pays for the labels of the higher
+        // ranks, so it cannot remove them.
+        if waiting.get(iri) is Some(labels) {
+          count += labels
+          waiting.remove(iri)
+        }
       }
     }
     for file in here {
@@ -219,6 +228,9 @@ fn within_limit(
         // have many of them.
         if classes.contains(label.class_iri) {
           count += 1
+        } else {
+          waiting[label.class_iri] = waiting.get_or_default(label.class_iri, 0) +
+            1
         }
       }
       if count > limit {
