@@ -27,7 +27,16 @@ pub(all) struct LinkCandidate {
 ///|
 /// The text that names the work for a person.
 pub fn LinkCandidate::label(self : LinkCandidate) -> String {
-  self.title.unwrap_or(self.entity.display())
+  if self.title is Some(title) {
+    return title
+  }
+  match self.entity {
+    Effort(effort_id~, ..) => effort_id.to_string()
+    WorkItem(work_item_id~, ..) => work_item_id.to_string()
+    PullRequest(repository~, number~, ..) =>
+      "\{repository.to_string()}#\{number.to_int()}"
+    entity => entity.display()
+  }
 }
 
 ///|

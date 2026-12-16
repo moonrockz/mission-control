@@ -23,6 +23,10 @@ pub fn ReportSourceBundle::planning_facts(
 ) -> Result[PlanningFacts, String] {
   let folded = fold_report_sources(self)
   match self {
+    PublishedSources(journal_configured=false, missing_reason=None, ..) =>
+      Err(
+        "This project does not share its records yet. To share them, set `enabled = true` under `[workflow_ledger]` in `mission-control.toml`.",
+      )
     PublishedSources(published_history=None, ..)
     | PublishedSources(journal_configured=false, ..) =>
       Err(folded.missing_sources.iter().join(" "))

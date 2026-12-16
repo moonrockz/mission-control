@@ -39,9 +39,9 @@ Tracker: moonbase-rig.4
 - [x] 4.1 Make a mockup of the view with the workflow of the UI designer, in the light and the dark theme, and get the decision of the owner before the code. The owner approved it on 2026-12-16, with the links, the agent and the result in the view.
 - [x] 4.2 Add the list of work for a milestone, the change of its links in one step and the record of its result to the contracts and the server. Verify each scenario with a controlled ledger, and verify that a refusal records nothing.
 - [x] 4.3 Add the action `link-work` to the server. Verify with a scripted provider the context of two turns, an invented reference, an answer with no suggestion, and a write policy.
-- [ ] 4.4 Add the view `Roadmap` to Products with the list, the detail, the empty state and a ledger that cannot be read. Verify it with browser tests in the three engines, with the keyboard and with the accessibility checks.
-- [ ] 4.5 Add the panel for links, the form for the result and the suggestions of the agent to the view. Verify link, new campaign, refusal and undo with a browser test.
-- [ ] 4.6 Open the document of each item and go back to the same milestone. Verify it with a browser test.
+- [x] 4.4 Add the view `Roadmap` to Products with the list, the detail, the empty state and a ledger that cannot be read. Verify it with browser tests in the three engines, with the keyboard and with the accessibility checks.
+- [x] 4.5 Add the panel for links, the form for the result and the suggestions of the agent to the view. Verify link, new campaign, refusal and undo with a browser test.
+- [x] 4.6 Open the document of each item and go back to the same milestone. Verify it with a browser test.
 
 ## 5. First use and documentation
 

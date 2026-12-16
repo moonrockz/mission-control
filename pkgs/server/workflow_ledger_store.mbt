@@ -488,6 +488,40 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
 }
 
 ///|
+/// Reads from the store of the project. `None` when the project has no store.
+///
+/// A store that is open reports each change of its files from outside with the
+/// same general error. Thus a failed read opens the store again and reads once
+/// more. The new store says exactly which record is damaged, and it reads the
+/// records when the files are good again.
+async fn[T] JsonlWorkflowLedgerStore::read_project(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  operation : String,
+  read : async (@jsonl_core.JsonlStore[PrivateOsFileSystem]) -> T raise @eventing.EventStoreError,
+) -> T? raise WorkflowLedgerStoreError {
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return None
+  }
+  let first = read(store) catch {
+    _ => {
+      store.close() catch {
+        _ => ()
+      }
+      guard self.open_project_store(project_id, create_if_missing=false)
+        is Some(fresh) else {
+        return None
+      }
+      read(fresh) catch {
+        err => raise LedgerIoError(operation~, reason=@debug.to_string(err))
+      }
+    }
+  }
+  Some(first)
+}
+
+///|
 fn decode_stored_ledger_event(
   stream_name : String,
   stored : @eventing.StoredEvent[@eventing.Payload],
@@ -678,21 +712,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_stream(
   discovery_id,
 ) {
   self.verify_stream_path(project_id, discovery_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = ledger_stream_id(discovery_id)
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredLedgerEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {
@@ -707,17 +736,12 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn list_project_d
   project_id,
 ) {
   self.verify_streams_entries(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
+  guard self.read_project(project_id, "read_all(\{project_id})", store => {
+      store.event_store().read_all()
+    })
+    is Some(all_events) else {
     return []
   }
-  let all_events = store.event_store().read_all() catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_all(\{project_id})",
-          reason=@debug.to_string(err),
-        )
-    }
   let seen : Map[@workflow_ledger.DiscoveryId, Unit] = Map([])
   let out : Array[@workflow_ledger.DiscoveryId] = []
   for ev in all_events {
@@ -922,21 +946,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_links_str
   project_id,
 ) {
   self.verify_links_stream_path(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = project_links_stream_id()
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_links_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_links_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredLinkEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {
@@ -1187,21 +1206,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_retention
   project_id,
 ) {
   let _ = self.verify_project_subtree(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = project_retention_stream_id()
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_retention_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_retention_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredRetentionEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {

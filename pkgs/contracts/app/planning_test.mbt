@@ -108,7 +108,7 @@ test "the requests and the replies of the planning links read back" {
   })
   assert_eq(@json.from_json(ready.to_json()), ready)
   guard ready is Ready(list) else { fail("not ready") }
-  assert_eq(list.candidates[0].label(), "work:bead-1")
+  assert_eq(list.candidates[0].label(), "bead-1")
   assert_true(list.candidates[0].is_linked())
   assert_eq(list.candidates[1].label(), "One issue")
   assert_false(list.candidates[1].is_linked())
