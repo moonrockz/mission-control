@@ -3527,7 +3527,7 @@ fn build_channel_release_published_event(
       "channel": Json::string(channel.wire_name()),
       "commit_sha": Json::string(commit_sha),
       "mooncakes_published": Json::boolean(mooncakes_published),
-      "published_at_ms": Json::number(published_at_ms.to_double()),
+      "published_at_ms": Json::string(published_at_ms.to_string()),
       "version": Json::string("\{version}"),
     }),
   }).stringify()
@@ -3551,7 +3551,7 @@ fn build_release_promoted_event(
       "attestation_id": Json::string(attestation_id),
       "from": Json::string(from.wire_name()),
       "mooncakes_published": Json::boolean(mooncakes_published),
-      "promoted_at_ms": Json::number(promoted_at_ms.to_double()),
+      "promoted_at_ms": Json::string(promoted_at_ms.to_string()),
       "to": Json::string(to.wire_name()),
       "version": Json::string("\{version}"),
     }),
@@ -7929,6 +7929,7 @@ test "ChannelReleasePublished and ReleasePromoted builders emit canonical releas
     .expect(
       pub_json.contains("\"ChannelReleasePublished\"") &&
       pub_json.contains("\"channel\":\"Preview\"") &&
+      pub_json.contains("\"published_at_ms\":\"1780272000000\"") &&
       pub_json.contains("\"mooncakes_published\":false"),
     )
     .to_equal(true)
@@ -7939,6 +7940,7 @@ test "ChannelReleasePublished and ReleasePromoted builders emit canonical releas
       promo_json.contains("\"ReleasePromoted\"") &&
       promo_json.contains("\"from\":\"Nightly\"") &&
       promo_json.contains("\"to\":\"Stable\"") &&
+      promo_json.contains("\"promoted_at_ms\":\"1780272500000\"") &&
       promo_json.contains("\"mooncakes_published\":true"),
     )
     .to_equal(true)

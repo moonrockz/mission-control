@@ -252,3 +252,53 @@ test "CLI parser accepts --storage journal and factory migrate, and rejects inap
     s.expect(mig_store_path is Err(UnknownOption(_))).to_equal(true)
   })
 }
+
+///|
+test "check_factory_journal_batches_quota measures complete encoded event IDs, JSON framing, and chunked batch headers" {
+  // Construct 2 chunked batches of 4096 small events in a single quarterly stream:
+  // Each event has a 64-char EventId + 720-byte payload (~5.9 MiB raw across 8192 events).
+  // Raw payload * 4/3 + 256 would estimate ~7.86 MiB (< 8 MiB blob limit),
+  // but complete `@journal.encode` output (including all 8192 EventIds, JSON
+  // per-event wrappers, and 2 batch headers) exceeds the 8 MiB single-blob limit!
+  let sid = @eventing.StreamId("factory/2026-q2")
+  let small_payload = Bytes::make(720, b'z')
+  let mut hist = @journal.History::from_committed([])
+  let planned_batches : Array[@journal.Batch] = []
+  let mut raw_total : Int32 = 0
+  for b_idx in 0..<2 {
+    let evs : Array[@journal.Event] = []
+    for e_idx in 0..<4096 {
+      let id = @eventing.EventId(
+        "mig-long-factory-event-identifier-padding-\{b_idx}-\{e_idx}-000000000000000",
+      )
+      evs.push(@journal.Event(id, small_payload))
+      raw_total += small_payload.length()
+    }
+    let batch = @journal.Batch(
+      @journal.BatchId("mig-chunk-\{b_idx}"),
+      sid,
+      hist.tail(sid),
+      evs[:],
+    )
+    hist = hist.append(batch)
+    planned_batches.push(batch)
+  }
+  let encoded_bytes = @utf8.encode(@journal.encode(planned_batches)).length()
+  @expect.expect(encoded_bytes > factory_journal_max_blob_bytes).to_equal(true)
+  let empty_hist = @journal.History::from_committed([])
+  // Rough raw-delta heuristic would have allowed it, whereas complete encoded batch quota refuses it!
+  let raw_est_ok : Result[Unit, FactoryJournalError] = Ok(
+    check_factory_journal_plan_quota(history=empty_hist, planned_deltas=[
+      (sid, raw_total),
+    ]),
+  ) catch {
+    e => Err(e)
+  }
+  let exact_refused : Result[Unit, FactoryJournalError] = Ok(
+    check_factory_journal_batches_quota(history=empty_hist, planned_batches~),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect(raw_est_ok is Ok(_)).to_equal(true)
+  @expect.expect(exact_refused is Err(QuotaExceeded(..))).to_equal(true)
+}

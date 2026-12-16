@@ -451,6 +451,92 @@ pub fn estimate_snapshot_journal_usage(
 }
 
 ///|
+/// Measures exact encoded `eventing-git` tree usage from a published snapshot
+/// PLUS all already-queued `pending` batches (accounting for every pending
+/// stream blob and manifest entry), returning both the combined `StateStoreUsage`
+/// and the seeded `batches_by_stream` map for incremental batch admission.
+pub fn effective_journal_usage_with_pending(
+  snap : JournalRevisionSnapshot,
+  pending : ReadOnlyArray[@journal.Batch],
+  branch~ : String = "__mission-control__",
+) -> (@state_store.StateStoreUsage, Map[String, Array[@journal.Batch]]) {
+  let mut usage = estimate_snapshot_journal_usage(snap, branch~)
+  let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+  for stream in snap.history.streams() {
+    batches_by_stream[stream.as_string()] = snap.history
+      .read(stream)
+      .iter()
+      .map(e => e.batch)
+      .collect()
+  }
+  for b in pending {
+    let stream_name = b.stream.as_string()
+    let prev_batches : Array[@journal.Batch] = match
+      batches_by_stream.get(stream_name) {
+      Some(existing) => existing
+      None => []
+    }
+    let is_new_stream = prev_batches.is_empty()
+    let prev_blob = encoded_stream_blob_bytes(prev_batches)
+    let next_batches = prev_batches.copy()
+    next_batches.push(b)
+    let next_blob = encoded_stream_blob_bytes(next_batches)
+    let manifest_delta = if is_new_stream {
+      @utf8.encode(stream_name).length() + 74
+    } else {
+      0
+    }
+    let blob_delta = if next_blob > prev_blob {
+      next_blob - prev_blob
+    } else {
+      0
+    }
+    let is_gov = stream_name.has_prefix("attest/") ||
+      stream_name.has_prefix("flags/") ||
+      stream_name.has_prefix("release/")
+    let largest = if next_blob > usage.largest_blob_bytes() {
+      next_blob
+    } else {
+      usage.largest_blob_bytes()
+    }
+    let clamp = (v : Int64) => {
+      if v > 2147483647L {
+        2147483647
+      } else {
+        v.to_int()
+      }
+    }
+    let next_ng_files = usage.non_governance_files() +
+      (if is_new_stream && !is_gov { 1 } else { 0 })
+    let next_ng_bytes = clamp(
+      usage.non_governance_bytes().to_int64() +
+      (if !is_gov {
+        blob_delta.to_int64() + manifest_delta.to_int64()
+      } else {
+        manifest_delta.to_int64()
+      }),
+    )
+    let next_gov_files = usage.governance_files() +
+      (if is_new_stream && is_gov { 1 } else { 0 })
+    let next_gov_bytes = clamp(
+      usage.governance_bytes().to_int64() +
+      (if is_gov { blob_delta.to_int64() } else { 0L }),
+    )
+    usage = @state_store.StateStoreUsage(
+      non_governance_files=next_ng_files,
+      non_governance_bytes=next_ng_bytes,
+      governance_files=next_gov_files,
+      governance_bytes=next_gov_bytes,
+      largest_blob_bytes=largest,
+    ) catch {
+      _ => usage
+    }
+    batches_by_stream[stream_name] = next_batches
+  }
+  (usage, batches_by_stream)
+}
+
+///|
 /// Admits a planned `@journal.Batch` against `usage` using the exact encoded
 /// `s-<hash>.json` blob size (via `@journal.encode`) plus `manifest.json`
 /// entry growth for new streams, updating `batches_by_stream` on success.
@@ -528,6 +614,7 @@ pub fn build_attestation_journal_batches(
   archive_bytes~ : Int32 = 0,
   largest_archive_bytes~ : Int32 = 0,
   archive_ids~ : ReadOnlyArray[String] = [],
+  pending~ : ReadOnlyArray[@journal.Batch] = [],
 ) -> ReadOnlyArray[@journal.Batch] raise AttestationStoreError {
   if preview.eligible.length() == 0 {
     raise NothingEligibleToPublish
@@ -546,15 +633,20 @@ pub fn build_attestation_journal_batches(
   let stream_keys = grouped.keys().collect()
   stream_keys.sort()
   let digest_hex = preview.selection_digest.as_str()[7:23].to_owned()
-  let mut usage = estimate_journal_usage(
+  let snap_for_quota : JournalRevisionSnapshot = {
+    commit_id: None,
     history,
+    archive_count,
+    archive_bytes,
+    largest_archive_bytes,
+    archive_ids,
+  }
+  let (initial_usage, batches_by_stream) = effective_journal_usage_with_pending(
+    snap_for_quota,
+    pending,
     branch~,
-    archive_count~,
-    archive_bytes~,
-    largest_archive_bytes~,
-    archive_ids~,
   )
-  let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+  let mut usage = initial_usage
   let batches : Array[@journal.Batch] = []
   for key in stream_keys {
     let atts = match grouped.get(key) {
@@ -745,6 +837,13 @@ pub async fn AttestationPublishService::confirm(
       actual=expected_selection_digest.as_str(),
     )
   }
+  let pending = self.journal.pending(repo_dir~, branch~) catch {
+    err =>
+      raise JournalFailed(
+        code=journal_error_to_wire_code(err),
+        detail=err.message(),
+      )
+  }
   let batches = build_attestation_journal_batches(
     preview,
     snap.history,
@@ -753,6 +852,7 @@ pub async fn AttestationPublishService::confirm(
     archive_bytes=snap.archive_bytes,
     largest_archive_bytes=snap.largest_archive_bytes,
     archive_ids=snap.archive_ids,
+    pending~,
   )
   let mut queued : Int32 = 0
   let mut committed : Int32 = 0

@@ -1024,4 +1024,61 @@ test "quota admission measures exact base64-encoded journal stream and manifest/
     err => Err(err.message())
   }
   assert_true(gov_res is Ok(_))
+
+  // Consecutive queue-only confirmations MUST include already-queued `pending`
+  // batches in quota admission: 3 published streams (~14.4 MiB) + 2 pending
+  // queued streams (~9.6 MiB) = ~24.0 MiB, so adding a 6th queued stream (~4.8 MiB)
+  // MUST be rejected (exceeds 28 MiB cap)!
+  let mut pub3 = @journal.History::from_committed([])
+  for i in 0..<3 {
+    let sid = @eventing.StreamId("wf/p_11223344/d/pub-\{i}")
+    let b = @journal.Batch(
+      @journal.BatchId("wf-pub-\{i}"),
+      sid,
+      pub3.tail(sid),
+      [@journal.Event(@eventing.EventId("ev-pub-\{i}"), payload_bytes)][:],
+    )
+    pub3 = pub3.append(b)
+  }
+  let pend_batches : Array[@journal.Batch] = []
+  for i in 0..<2 {
+    let sid = @eventing.StreamId("wf/p_11223344/d/pend-\{i}")
+    pend_batches.push(
+      @journal.Batch(
+        @journal.BatchId("wf-pend-\{i}"),
+        sid,
+        pub3.tail(sid),
+        [@journal.Event(@eventing.EventId("ev-pend-\{i}"), payload_bytes)][:],
+      ),
+    )
+  }
+  let snap3 : JournalRevisionSnapshot = {
+    commit_id: None,
+    history: pub3,
+    archive_count: 0,
+    archive_bytes: 0,
+    largest_archive_bytes: 0,
+    archive_ids: [],
+  }
+  let (eff_usage, eff_streams) = effective_journal_usage_with_pending(
+    snap3,
+    ReadOnlyArray::from_array(pend_batches),
+  )
+  assert_true(eff_usage.non_governance_bytes() > 24_000_000)
+  assert_eq(eff_usage.non_governance_files(), 6) // manifest + 3 published + 2 pending
+  let pend_overflow_sid = @eventing.StreamId("wf/p_11223344/d/pend-overflow")
+  let pend_overflow_batch = @journal.Batch(
+    @journal.BatchId("wf-pend-overflow"),
+    pend_overflow_sid,
+    pub3.tail(pend_overflow_sid),
+    [@journal.Event(@eventing.EventId("ev-pend-overflow"), payload_bytes)][:],
+  )
+  let pend_res : Result[@state_store.StateStoreUsage, String] = Ok(
+    admit_encoded_journal_batch(
+      eff_usage, pub3, eff_streams, pend_overflow_batch,
+    ),
+  ) catch {
+    err => Err(err.message())
+  }
+  assert_true(pend_res is Err(_))
 }

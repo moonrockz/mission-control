@@ -30,7 +30,7 @@ pub fn admit_encoded_journal_batch(@state_store.StateStoreUsage, @moonrockz/even
 
 pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machine) -> T noraise
 
-pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String]) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
+pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String], pending? : ReadOnlyArray[@moonrockz/eventing-git/core.Batch]) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
 
 pub fn check_openssh_version_output(String) -> (Int32, Int32) raise SshAttestationError
 
@@ -61,6 +61,8 @@ pub async fn derive_dictionary(&Machine, @moonrockz/mission-control-server/core.
 pub async fn derive_products(&Machine, @moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.HostEnv) -> @app.WorkspaceProducts noraise
 
 pub async fn derive_runs(&Machine, @moonrockz/mission-control-server/core.FolderPath, pull_requests~ : async () -> @moonrockz/mission-control-server/core.GitHubReport noraise, now~ : @app.UnixMillis, limit? : Int32, tips? : ReadOnlyArray[(@app.LineName, @app.RevisionId)]) -> @app.ProjectRuns noraise
+
+pub fn effective_journal_usage_with_pending(JournalRevisionSnapshot, ReadOnlyArray[@moonrockz/eventing-git/core.Batch], branch? : String) -> (@state_store.StateStoreUsage, Map[String, Array[@moonrockz/eventing-git/core.Batch]])
 
 pub fn encoded_stream_blob_bytes(Array[@moonrockz/eventing-git/core.Batch]) -> Int32
 

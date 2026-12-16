@@ -788,3 +788,27 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
   )
   assert_eq(recovered_proj.ignored_warnings.length(), 0)
 }
+
+///|
+test "workflow-emitted ChannelReleasePublished and ReleasePromoted JSON payloads decode through WireReleaseLedgerEvent" {
+  let pub_json =
+    #|{"ChannelReleasePublished":{"artifact_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","channel":"Preview","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mooncakes_published":false,"published_at_ms":"1780272000000","version":"0.19.0"}}
+  let promo_json =
+    #|{"ReleasePromoted":{"attestation_id":"att-promo-1","from":"Preview","mooncakes_published":true,"promoted_at_ms":"1780272500000","to":"Stable","version":"0.19.0"}}
+  let pub_wire : @app.WireReleaseLedgerEvent = @json.from_json(
+    @json.parse(pub_json),
+  )
+  let promo_wire : @app.WireReleaseLedgerEvent = @json.from_json(
+    @json.parse(promo_json),
+  )
+  assert_true(pub_wire is ChannelReleasePublished(channel=Preview, ..))
+  assert_true(promo_wire is ReleasePromoted(from=Preview, to=Stable, ..))
+  let pub_dom = domain_release_ledger_event(pub_wire)
+  let promo_dom = domain_release_ledger_event(promo_wire)
+  assert_true(
+    pub_dom is ChannelReleasePublished(published_at_ms=1_780_272_000_000L, ..),
+  )
+  assert_true(
+    promo_dom is ReleasePromoted(promoted_at_ms=1_780_272_500_000L, ..),
+  )
+}

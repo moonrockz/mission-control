@@ -478,13 +478,15 @@ async fn App::confirm_ledger_publication(
       )
       // Enforce consolidated state store reserved governance quotas (STORE-2, P1-5)
       // using exact encoded `eventing-git` stream/manifest/archive byte sizes
-      // across every planned `wf/` batch BEFORE appending to the journal so `wf/`
-      // writes can never starve `flags/ledger` kill switches or `attest/` revocations.
-      let mut projected_usage = estimate_snapshot_journal_usage(
+      // across published history, already-queued `pending` batches, AND every
+      // newly planned `wf/` batch BEFORE appending so repeated `queue_only`
+      // confirmations can never starve `flags/ledger` or `attest/`.
+      let (initial_usage, batches_by_stream) = effective_journal_usage_with_pending(
         published_rev,
+        pending,
         branch=branch.as_str(),
       )
-      let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+      let mut projected_usage = initial_usage
       for planned in plan.batches() {
         let b = planned.batch()
         let stream_name = b.stream.as_string()

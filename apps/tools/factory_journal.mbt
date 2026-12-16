@@ -489,6 +489,91 @@ pub fn chunk_journal_events(
 /// Enforces consolidated state store limits and the reserved governance quota
 /// (`64` files / `4 MiB` reserved exclusively for `attest/`, `flags/`, `release/`;
 /// `960` files / `28 MiB` cap for non-governance `wf/` + `factory/` + `manifest.json`
+/// + archives) using the COMPLETE `@journal.encode` output of the chunked batches
+/// (including every event ID, base64 payload, JSON framing, and batch header)
+/// BEFORE appending any batch (`STORE-2`, `P2-2`).
+pub fn check_factory_journal_batches_quota(
+  history~ : @journal.History,
+  planned_batches~ : Array[@journal.Batch],
+  archive_count~ : Int32 = 0,
+  archive_bytes~ : Int64 = 0L,
+) -> Unit raise FactoryJournalError {
+  let stream_batches : Map[String, Array[@journal.Batch]] = Map([])
+  let mut ng_files : Int64 = 1L + archive_count.to_int64()
+  let mut ng_bytes : Int64 = 128L + archive_bytes
+  let mut gov_files : Int64 = 0L
+  let mut gov_bytes : Int64 = 0L
+  for sid in history.streams() {
+    let sname = sid.as_string()
+    let batches = history.read(sid).iter().map(e => e.batch).collect()
+    stream_batches[sname] = batches
+    ng_bytes += 80L + sname.length().to_int64()
+    if is_governance_stream_name(sname) {
+      gov_files += 1L
+      gov_bytes += @utf8.encode(@journal.encode(batches)).length().to_int64()
+    } else {
+      ng_files += 1L
+    }
+  }
+  let touched_non_gov : Map[String, Bool] = Map([])
+  for batch in planned_batches {
+    let target_name = batch.stream.as_string()
+    guard is_factory_quarter_stream(target_name) else {
+      raise JournalFailure(
+        detail="factory journal may only write quarterly factory/<YYYY>-q<1..4> streams, got '\{target_name}'",
+      )
+    }
+    match stream_batches.get(target_name) {
+      Some(existing) => existing.push(batch)
+      None => {
+        ng_files += 1L
+        ng_bytes += 80L + target_name.length().to_int64()
+        stream_batches[target_name] = [batch]
+      }
+    }
+    touched_non_gov[target_name] = true
+  }
+  for sname, batches in stream_batches {
+    if is_governance_stream_name(sname) {
+      continue
+    }
+    let encoded_len = @utf8.encode(@journal.encode(batches)).length().to_int64()
+    ng_bytes += encoded_len
+    if touched_non_gov.contains(sname) &&
+      encoded_len > factory_journal_max_blob_bytes.to_int64() {
+      raise QuotaExceeded(
+        detail="stream '\{sname}' encoded blob (\{encoded_len} bytes) exceeds 8 MiB limit",
+      )
+    }
+  }
+  let total_files = ng_files + gov_files
+  let total_bytes = ng_bytes + gov_bytes
+  if ng_files > factory_journal_max_non_gov_files.to_int64() {
+    raise QuotaExceeded(
+      detail="non-governance file count (\{ng_files}) exceeds 960-file cap (64 files reserved for governance)",
+    )
+  }
+  if ng_bytes > factory_journal_max_non_gov_bytes.to_int64() {
+    raise QuotaExceeded(
+      detail="non-governance size (\{ng_bytes} bytes) exceeds 28 MiB cap (4 MiB reserved for governance)",
+    )
+  }
+  if total_files > factory_journal_max_total_files.to_int64() {
+    raise QuotaExceeded(
+      detail="total tree entries (\{total_files}) exceeds 1024-file eventing-git limit",
+    )
+  }
+  if total_bytes > factory_journal_max_total_bytes.to_int64() {
+    raise QuotaExceeded(
+      detail="total tree size (\{total_bytes} bytes) exceeds 32 MiB eventing-git limit",
+    )
+  }
+}
+
+///|
+/// Enforces consolidated state store limits and the reserved governance quota
+/// (`64` files / `4 MiB` reserved exclusively for `attest/`, `flags/`, `release/`;
+/// `960` files / `28 MiB` cap for non-governance `wf/` + `factory/` + `manifest.json`
 /// + archives) cumulatively across a multi-stream write plan BEFORE appending
 /// any batch (`STORE-2`, `P2-2`).
 pub fn check_factory_journal_plan_quota(

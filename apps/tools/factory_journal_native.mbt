@@ -140,12 +140,11 @@ async fn factory_journal_append_stream_events(
   }
   let stream_names = stream_events.keys().collect()
   stream_names.sort()
-  // Phase 1: Deduplicate, compute exact deltas, and enforce cumulative quota
-  // across ALL streams BEFORE calling `journal.append` on any batch (P2-2).
-  let planned_streams : Array[
-    (@eventing.StreamId, String, Array[@journal.Event]),
-  ] = []
-  let planned_deltas : Array[(@eventing.StreamId, Int32)] = []
+  // Phase 1: Deduplicate, verify contiguous per-change versions, construct all
+  // chunked `@journal.Batch` objects, and enforce complete `@journal.encode`
+  // cumulative quota across ALL streams BEFORE calling `journal.append` on any batch.
+  let planned_batches : Array[@journal.Batch] = []
+  let mut plan_history = initial_history
   let mut skipped : Int32 = 0
   for sname in stream_names {
     guard stream_events.get(sname) is Some(items) else { continue }
@@ -163,7 +162,6 @@ async fn factory_journal_append_stream_events(
       }
     }
     let to_write : Array[@journal.Event] = []
-    let mut delta_bytes_i64 : Int64 = 0L
     for pair in items {
       let (ev_id, payload) = pair
       let id_str = ev_id.as_string()
@@ -195,33 +193,10 @@ async fn factory_journal_append_stream_events(
           )
       }
       to_write.push(@journal.Event(ev_id, payload))
-      delta_bytes_i64 += payload.length().to_int64()
     }
     if to_write.is_empty() {
       continue
     }
-    let delta_bytes = if delta_bytes_i64 > 2147483647L {
-      2147483647
-    } else {
-      delta_bytes_i64.to_int()
-    }
-    planned_deltas.push((sid, delta_bytes))
-    planned_streams.push((sid, sname, to_write))
-  }
-  if planned_streams.is_empty() {
-    return (0, skipped)
-  }
-  check_factory_journal_plan_quota(
-    history=initial_history,
-    planned_deltas~,
-    archive_count~,
-    archive_bytes~,
-  )
-  // Phase 2: Chunk and append every batch after full cumulative admission passed.
-  let mut history = initial_history
-  let mut appended : Int32 = 0
-  for entry in planned_streams {
-    let (sid, sname, to_write) = entry
     let chunks = chunk_journal_events(to_write)
     for chunk in chunks {
       let id_strs = chunk.map(ev => ev.id.as_string())
@@ -230,7 +205,7 @@ async fn factory_journal_append_stream_events(
         stream_name=sname,
         event_ids=id_strs,
       )
-      let base = history.tail(sid)
+      let base = plan_history.tail(sid)
       let batch = @journal.Batch(batch_id, sid, base, chunk) catch {
         err =>
           raise JournalFailure(
@@ -238,22 +213,36 @@ async fn factory_journal_append_stream_events(
               format_journal_core_error(err),
           )
       }
-      let _ = journal.append(batch) catch {
+      plan_history = plan_history.append(batch) catch {
         err =>
           raise JournalFailure(
-            detail="failed appending batch to '\{sname}': " +
-              @debug.to_string(err),
-          )
-      }
-      history = history.append(batch) catch {
-        err =>
-          raise JournalFailure(
-            detail="failed advancing in-memory history for '\{sname}': " +
+            detail="failed advancing planned history for '\{sname}': " +
               format_journal_core_error(err),
           )
       }
-      appended += chunk.length()
+      planned_batches.push(batch)
     }
+  }
+  if planned_batches.is_empty() {
+    return (0, skipped)
+  }
+  check_factory_journal_batches_quota(
+    history=initial_history,
+    planned_batches~,
+    archive_count~,
+    archive_bytes~,
+  )
+  // Phase 2: Append every pre-admitted batch only after complete encoded quota passed.
+  let mut appended : Int32 = 0
+  for batch in planned_batches {
+    let _ = journal.append(batch) catch {
+      err =>
+        raise JournalFailure(
+          detail="failed appending batch to '\{batch.stream.as_string()}': " +
+            @debug.to_string(err),
+        )
+    }
+    appended += batch.events.length()
   }
   (appended, skipped)
 }

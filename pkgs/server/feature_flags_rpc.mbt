@@ -634,8 +634,14 @@ async fn App::flag_publish(
       ) catch {
         err => raise Refusal(journal_core_error_to_wire(err).1)
       }
-      let usage = estimate_snapshot_journal_usage(snap, branch=branch.as_str())
-      let batches_by_stream : Map[String, Array[@journal.Batch]] = Map([])
+      let existing_pending = journal.pending(repo_dir=ws.root, branch~) catch {
+        err => raise Refusal(err.message())
+      }
+      let (usage, batches_by_stream) = effective_journal_usage_with_pending(
+        snap,
+        existing_pending,
+        branch=branch.as_str(),
+      )
       let _ = admit_encoded_journal_batch(
         usage,
         snap.history,
