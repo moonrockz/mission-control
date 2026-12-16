@@ -109,7 +109,7 @@ async test "each Account sees only its own facts and a save keeps the others" {
     assert_eq(
       lee.data.account,
       Some({
-        person: person("Lee"),
+        person: Some(person("Lee")),
         identities: [{ id: "20", login: "lee-hub", }],
       }),
     )
@@ -309,5 +309,182 @@ async test "the stored rights and the registration of an instance stay the same"
       ToJson::to_json(InstanceFile::of(state.instance)),
       ToJson::to_json(file.instance),
     )
+  })
+}
+
+///|
+/// The shared instance where Lee joined without a directory entry.
+async fn shared_without_person(case : Case) -> SetupEnvelope {
+  let file = shared_by_two(case)
+  {
+    ..file,
+    instance: {
+      ..file.instance,
+      accounts: file.instance.accounts.map(a => {
+        if a.id == lee_account.to_string() {
+          { ..a, individual: None, }
+        } else {
+          a
+        }
+      }),
+    },
+    directory: {
+      ..file.directory,
+      individuals: file.directory.individuals.filter(i => i.party.name != "Lee"),
+    },
+  }
+}
+
+///|
+async test "an Account without an Individual links GitHub users and claims no record" {
+  with_case(async fn(case) {
+    let file = shared_without_person(case)
+    let sam = file.parse()
+    let lee = file.parse(viewer=lee_account)
+    let state = lee.state()
+    assert_eq(
+      lee.data.account,
+      Some({ person: None, identities: [{ id: "20", login: "lee-hub", }], }),
+    )
+    assert_eq((sam.needs_individual(), lee.needs_individual()), (true, false))
+    assert_true(lee.offered_people().is_empty())
+    let identity : @app.GitHubIdentity = { id: "21", login: "lee-two", }
+    let answer = (view : StoredSetup, action) => {
+      try view.github_review(action, Some(identity)) catch {
+        Refusal(text) => text
+      } noraise {
+        _ => "accepted"
+      }
+    }
+    // Lee cannot connect to a record, also not to one that nobody claimed.
+    for name in ["Sam", "Lee", "Pat"] {
+      let link : @app.IdentityLink = { person: person(name), identity, }
+      for action in [@app.SetupAction::LinkNew(link), ConfirmExisting(link)] {
+        assert_eq(answer(lee, action), "Link only to your own Individual.")
+      }
+    }
+    assert_eq(
+      answer(sam, LinkAccount(identity)),
+      "Choose your own Individual for this link.",
+    )
+    guard lee.github_review(LinkAccount(identity), Some(identity))
+      is Some(review) else {
+      fail("expected a review")
+    }
+    assert_true(review.relationships().is_empty())
+    let linked = review.confirm(
+      lee.data,
+      lee.account_id(),
+      lee.revision(review.subject()),
+      Verified(GitHubCli, identity),
+    )
+    assert_eq(linked.records, lee.data.records)
+    let after = case.app.record_change(state, lee.data, linked, Some(review))
+    let account = after.instance.account(lee_account).unwrap()
+    assert_true(account.individual is None)
+    assert_eq(
+      account.methods.filter(m => m.key is GitHub(_)).map(m => m.sign_in),
+      [true, false],
+    )
+    // The saved file gives the same view again.
+    let saved = SetupEnvelope::of(after, { ..lee, data: linked, })
+    assert_eq(saved.parse(viewer=lee_account).data, linked)
+    assert_eq(saved.parse().data, sam.data)
+  })
+}
+
+///|
+async test "the last way in of an Account without an Individual stays" {
+  with_case(async fn(case) {
+    let file = shared_without_person(case)
+    // Lee has only the GitHub user.
+    let lee = {
+      ..file,
+      instance: {
+        ..file.instance,
+        methods: file.instance.methods.filter(m => !(m.key is Password("lee"))),
+      },
+      profiles: [file.profiles[0], { ..file.profiles[1], passwords: [], }],
+    }.parse(viewer=lee_account)
+    let identity : @app.GitHubIdentity = { id: "20", login: "lee-hub", }
+    guard lee.github_review(Unlink(identity), None) is Some(review) else {
+      fail("expected a review")
+    }
+    let gone = review.confirm(
+      lee.data,
+      lee.account_id(),
+      lee.revision(review.subject()),
+      Disconnect,
+    )
+    assert_eq(gone.account, None)
+    let text = try
+      case.app.record_change(lee.state(), lee.data, gone, Some(review))
+    catch {
+      Refusal(text) => text
+      _ => "damaged"
+    } noraise {
+      _ => "removed"
+    }
+    assert_eq(
+      text, "Add a different way to sign in before you remove this one.",
+    )
+  })
+}
+
+///|
+async test "only a shared instance holds a link without an Individual" {
+  with_case(async fn(case) {
+    let path = case.app.folder.file("setup.json")
+    write_private(path, version_three())
+    let older = read_stored_setup(path)
+    // A new owner has account records and no Individual yet.
+    let fresh = case.app.upgrade_setup(StoredSetup::empty())
+    assert_true(fresh.state().person() is None && fresh.needs_individual())
+    let identity : @app.GitHubIdentity = { id: "21", login: "two", }
+    let refused = try
+      older.github_review(LinkAccount(identity), Some(identity))
+    catch {
+      Refusal(text) => text
+    } noraise {
+      _ => "accepted"
+    }
+    assert_eq(refused, "Choose your own Individual for this link.")
+    guard @json.parse(version_three()) is Object(file) &&
+      file["setup"] is Object(setup) &&
+      setup["account"] is Object(account) else {
+      fail("expected a setup of version 3")
+    }
+    account.remove("person")
+    let reads = text => {
+      try decode_setup(text) catch {
+        _ => false
+      } noraise {
+        _ => true
+      }
+    }
+    assert_true(reads(version_three()))
+    assert_false(reads(Json::object(file).stringify()))
+    assert_false(reads(Json::object(setup).stringify()))
+    // The personal file of this version also needs the Individual.
+    with_setup_app(case, async fn(app) {
+      assert_eq(app.password_refusal("sam", passphrase), None)
+    })
+    let personal : SetupEnvelope = @json.from_json(
+      @json.parse(@fs.read_file(path).text()),
+    )
+    ignore(personal.parse())
+    let without = {
+      ..personal,
+      instance: {
+        ..personal.instance,
+        accounts: personal.instance.accounts.map(a => { ..a, individual: None, }),
+      },
+    }
+    let refused = try without.parse() catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
   })
 }

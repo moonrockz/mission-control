@@ -14,6 +14,8 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  /// Link to an Account that has no Individual.
+  SelectAccount(remember~ : Bool)
   Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
@@ -40,6 +42,12 @@ pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
         "operation": "select",
         "person": ToJson::to_json(person),
         "existing": ToJson::to_json(existing),
+        "remember": ToJson::to_json(remember),
+      }
+    SelectAccount(remember~) =>
+      {
+        "operation": "select",
+        "person": Json::null(),
         "remember": ToJson::to_json(remember),
       }
     Reselect => { "operation": "reselect" }
@@ -115,6 +123,8 @@ pub(all) struct GitHubSelection {
   identity : GitHubIdentity
   account : PersonalAccount?
   records : ReadOnlyArray[PartyLink]
+  /// False for an Account that links without an Individual.
+  needs_individual : Bool
   can_remember : Bool
 }
 
@@ -122,7 +132,9 @@ pub(all) struct GitHubSelection {
 /// Server review fields shown before a link or disconnect can be confirmed.
 #derive(Eq, Debug)
 pub(all) struct GitHubConfirmation {
-  link : IdentityLink
+  identity : GitHubIdentity
+  /// Absent for an Account without an Individual.
+  person : Party?
   relationships : ReadOnlyArray[PartyLink]
   existing : Bool
   remember : Bool
@@ -206,6 +218,7 @@ pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
       "identity": identity,
       "directory": records,
       "account": account,
+      "needs_individual": needs_individual,
       "can_remember": available,
       ..
     } =>
@@ -213,11 +226,13 @@ pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
         identity: @json.from_json(identity),
         account: @json.from_json(account),
         records: ReadOnlyArray::from_array(@json.from_json(records)),
+        needs_individual: @json.from_json(needs_individual),
         can_remember: @json.from_json(available),
       })
     {
       "state": "review",
-      "link": link,
+      "identity": identity,
+      "person": person,
       "relationships": relationships,
       "existing": existing,
       "remember": remember,
@@ -225,7 +240,12 @@ pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
       ..
     } =>
       Review({
-        link: @json.from_json(link),
+        identity: @json.from_json(identity),
+        person: if person is Null {
+          None
+        } else {
+          Some(@json.from_json(person))
+        },
         relationships: ReadOnlyArray::from_array(@json.from_json(relationships)),
         existing: @json.from_json(existing),
         remember: @json.from_json(remember),
@@ -287,7 +307,11 @@ pub fn GitHubStorage::label(self : GitHubStorage, id : String) -> String {
 /// Explain the reviewed change to local credential storage.
 pub fn GitHubConfirmation::effect(self : GitHubConfirmation) -> String {
   if self.disconnect {
-    "Remove the local link and its saved credential. Keep the Individual and relationships. GitHub access is not revoked."
+    if self.person is Some(_) {
+      "Remove the local link and its saved credential. Keep the Individual and relationships. GitHub access is not revoked."
+    } else {
+      "Remove the local link and its saved credential. GitHub access is not revoked."
+    }
   } else if self.remember {
     "Save this credential in the secure store for this instance. Permissions stay the same."
   } else {
@@ -300,6 +324,8 @@ pub fn GitHubConfirmation::effect(self : GitHubConfirmation) -> String {
 pub fn GitHubConfirmation::confirmation(self : GitHubConfirmation) -> String {
   if self.disconnect {
     "Disconnect locally"
+  } else if self.person is None {
+    "Link GitHub to my Account"
   } else if self.existing {
     "This is me · Link GitHub"
   } else {

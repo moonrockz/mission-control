@@ -3658,7 +3658,8 @@ pub fn GitHubAnswer::parse(@json.Json) -> Self raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubConfirmation {
-  link : IdentityLink
+  identity : GitHubIdentity
+  person : Party?
   relationships : ReadOnlyArray[PartyLink]
   existing : Bool
   remember : Bool
@@ -3686,6 +3687,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  SelectAccount(remember~ : Bool)
   Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
@@ -3759,6 +3761,7 @@ pub(all) struct GitHubSelection {
   identity : GitHubIdentity
   account : PersonalAccount?
   records : ReadOnlyArray[PartyLink]
+  needs_individual : Bool
   can_remember : Bool
 }
 pub fn GitHubSelection::people(Self) -> Array[Party]
@@ -5392,7 +5395,7 @@ pub impl @json.ToJson for PartyRelation
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct PersonalAccount {
-  person : Party
+  person : Party?
   identities : ReadOnlyArray[GitHubIdentity]
 }
 pub impl @json.FromJson for PersonalAccount
@@ -8013,6 +8016,7 @@ pub(all) enum SetupAction {
   VerifyGitHub
   LinkNew(IdentityLink)
   ConfirmExisting(IdentityLink)
+  LinkAccount(GitHubIdentity)
   Unlink(GitHubIdentity)
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
@@ -8139,6 +8143,7 @@ pub fn SetupData::empty() -> Self
 pub fn SetupData::has_party(Self, Party) -> Bool
 pub fn SetupData::linked_products(Self) -> Array[SetupProduct]
 pub fn SetupData::parties(Self) -> Array[Party]
+pub fn SetupData::person(Self) -> Party?
 pub fn SetupData::relationships(Self, Party, memberships_only? : Bool) -> Array[PartyLink]
 pub fn SetupData::review_directory(Self, Party, ReadOnlyArray[PartyLink]) -> DirectoryEdit
 pub impl @json.FromJson for SetupData

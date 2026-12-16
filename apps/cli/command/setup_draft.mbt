@@ -85,13 +85,13 @@ async fn SetupSession::open_advice(
     Owner(None, _) => ()
     Factory(agent) => self.factory(suggested=agent)
     Teams(team) =>
-      if self.report.data.account is Some(account) {
+      if self.report.data.person() is Some(person) {
         (self.host.write)(
           Stdout(
             "My teams · " + team.label() + " · Toggle to change membership.",
           ),
         )
-        self.relationships(account.person, true, team~)
+        self.relationships(person, true, team~)
       }
     VerifiedProfile(identity) => {
       (self.host.write)(

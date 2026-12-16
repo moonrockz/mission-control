@@ -94,7 +94,7 @@ fn setup_caption(
         "My profile", "Your personal directory record and verified identities.",
         "",
       )
-    (Teams, _) if r.data.account is None =>
+    (Teams, _) if r.data.person() is None =>
       ("My teams", "Connect your profile to manage your memberships.", "")
     (Factory, _) if r.project is None || r.workspace is None =>
       (title, hint, "")
@@ -314,17 +314,21 @@ fn profile_fields(
         ]),
       )
     }
-    identities.push(
-      @html.div(class="flow", [
-        @assets.decorative_icon(Layers, size=Sm),
-        @html.b(a.person.label()),
-        @html.small("Individual · Confirmed by you"),
-        setup_button("View record", send(ViewRecord(a.person))),
-      ]),
-    )
+    if a.person is Some(person) {
+      identities.push(
+        @html.div(class="flow", [
+          @assets.decorative_icon(Layers, size=Sm),
+          @html.b(person.label()),
+          @html.small("Individual · Confirmed by you"),
+          setup_button("View record", send(ViewRecord(person))),
+        ]),
+      )
+    }
     fields.push(@html.div(class="sample", identities))
+    // Roles, products and teams belong to a directory record.
+    guard a.person is Some(person) else { return fields }
     for link in r.data.records {
-      if link.party == a.person && link.relation is Some(Holds(position)) {
+      if link.party == person && link.relation is Some(Holds(position)) {
         fields.push(
           setup_line(Target, position.role.label(), position.group.label()),
         )
@@ -333,11 +337,11 @@ fn profile_fields(
     fields.push(@html.h3("Direct responsibilities"))
     if !r.data.records
       .iter()
-      .any(l => l.party == a.person && l.relation is Some(Owns(_))) {
+      .any(l => l.party == person && l.relation is Some(Owns(_))) {
       fields.push(@html.p("No products owned directly."))
     }
     for edge in r.data.records {
-      if edge.party == a.person && edge.relation is Some(Owns(product)) {
+      if edge.party == person && edge.relation is Some(Owns(product)) {
         fields.push(setup_line(Package, product.name, "Direct owner"))
       }
     }
@@ -350,7 +354,7 @@ fn profile_fields(
       ),
     )
     for edge in r.data.records {
-      if edge.party == a.person && edge.relation is Some(MemberOf(team)) {
+      if edge.party == person && edge.relation is Some(MemberOf(team)) {
         let owned = r.data.records
           .iter()
           .filter_map(l => {
@@ -425,7 +429,7 @@ fn directory_fields(
   let data = r.data
   let p = d.person()
   let fields : Array[@html.Html] = []
-  if step is Teams && data.account is None {
+  if step is Teams && data.person() is None {
     return [setup_button("Set up my profile", send(Go(Profile)))]
   }
   match d.phase {

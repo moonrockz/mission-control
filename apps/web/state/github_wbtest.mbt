@@ -119,3 +119,34 @@ test "A lost GitHub confirmation and failed refresh retry status alone" {
   assert_true(loaded.setup.draft.github is Methods)
   assert_true(loaded.setup.problem.unwrap().contains("current link"))
 }
+
+///|
+test "an Account without an Individual goes to the review without a choice of people" {
+  let view = connected_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  let (opened, _) = view.model.setup_page(Profile, Setup::initial().draft)
+  let (busy, _) = step(opened, SetupChanged(GitHub(Token)))
+  let selection : @app.GitHubSelection = {
+    identity: { id: "20", login: "lee-hub", },
+    account: None,
+    records: [],
+    needs_individual: false,
+    can_remember: false,
+  }
+  let answer = (model : Model, selection) => {
+    step(
+      model,
+      SetupChanged(GitHubReply(model.setup.epoch, Some(Select(selection)))),
+    ).0
+  }
+  let (_, sent) = step(
+    answer(busy, selection),
+    SetupChanged(Submit(Profile, None)),
+  )
+  assert_true(sent[0] is Call(GitHub(_, SelectAccount(remember=false))))
+  // The owner of a personal instance still chooses a record first.
+  let owner = answer(busy, { ..selection, needs_individual: true, })
+  assert_true(owner.setup.draft.phase is Find)
+  let (_, none) = step(owner, SetupChanged(Submit(Profile, None)))
+  assert_true(none.is_empty())
+}

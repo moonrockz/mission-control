@@ -163,7 +163,7 @@ The server shows the setup as one Account sees it. The directory is the same for
 - A file with a missing, repeated or damaged profile is refused for each Account.
 - On a shared instance a link can name only the Individual that the Account already has. The choice of people offers no other record. Only an invitation makes that connection.
 - A shared user gets one display profile, made from their own Individual, login or GitHub user. The server does not ask the tools of the host.
-- An Account without an Individual cannot hold a GitHub link yet, because the setup contract names a person for each link. Task 4.3 changes this for a person who registers without a directory entry.
+- An Account without an Individual can hold GitHub links. Such a link names no person and changes no directory record. Only a shared instance has such Accounts, and only an invitation gives an Account an Individual. The owner of a personal instance still chooses their Individual first. Files before version 4 and personal files without that Individual are refused.
 - Until task 3.2 gives each request the Account of its caller, all requests use the view of the owner. The server opens only a personal instance that a trusted launch can use, so no second Account exists before that.
 
 ### SES-1. Bind every protected path

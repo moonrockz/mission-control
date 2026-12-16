@@ -48,7 +48,8 @@ struct GitHubReview {
   revision : GitHubLinkRevision
   previous : @app.GitHubIdentity?
   owner : @app.Party?
-  target : @app.Party
+  /// The Individual of the link. An Account without one links only itself.
+  target : @app.Party?
   relationships : ReadOnlyArray[@app.PartyLink]
   action : @app.SetupAction
   source : GitHubLinkMethod?
@@ -61,6 +62,14 @@ fn linked_identity(
 ) -> @app.GitHubIdentity? {
   guard data.account is Some(account) else { return None }
   account.identities.iter().find_first(i => i.id == id.to_string())
+}
+
+///|
+fn records_of(
+  data : @app.SetupData,
+  person : @app.Party?,
+) -> ReadOnlyArray[@app.PartyLink] {
+  data.records.filter(r => person is Some(p) && r.touches(p))
 }
 
 ///|
@@ -81,7 +90,14 @@ pub fn GitHubReview::prepare(
         raise InvalidSetup("Review the verified GitHub user.")
       }
       ignore(link_personal_identity(data, action, identity))
-      (party_of(link.person), Some(source))
+      (Some(party_of(link.person)), Some(source))
+    }
+    (LinkAccount(_), Verified(source, identity)) => {
+      guard GitHubSubject(identity).id == revision.subject else {
+        raise InvalidSetup("Review the verified GitHub user.")
+      }
+      ignore(link_personal_identity(data, action, identity))
+      (None, Some(source))
     }
     (Unlink(identity), Disconnect) => {
       guard data.account is Some(owner) &&
@@ -97,9 +113,9 @@ pub fn GitHubReview::prepare(
     account,
     revision,
     previous: linked_identity(data, revision.subject),
-    owner: data.account.map(a => a.person),
+    owner: data.person(),
     target,
-    relationships: data.records.filter(r => r.touches(target)),
+    relationships: records_of(data, target),
     action,
     source,
   }
@@ -132,11 +148,8 @@ pub fn GitHubReview::confirm(
   guard self.account == account &&
     self.revision == revision &&
     self.previous == linked_identity(data, revision.subject) &&
-    self.owner == data.account.map(a => a.person) &&
-    same_directory(
-      self.relationships,
-      data.records.filter(r => r.touches(self.target)),
-    ) else {
+    self.owner == data.person() &&
+    same_directory(self.relationships, records_of(data, self.target)) else {
     raise InvalidSetup(
       "The GitHub link or Individual changed. Review it again.",
     )

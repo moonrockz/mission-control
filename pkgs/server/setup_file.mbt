@@ -796,7 +796,11 @@ fn ProfileFile::parse(
   guard keys.iter().filter(k => k is Password(_)).count() == passwords.length() else {
     raise Refusal("Passwords and methods disagree in setup.json.")
   }
-  guard (person is Some(_) || identities.is_empty()) &&
+  guard (
+      person is Some(_) ||
+      identities.is_empty() ||
+      state.instance.access() is Shared(_)
+    ) &&
     keys.iter().filter(k => k is GitHub(_)).count() == identities.length() else {
     raise Refusal("GitHub links and methods disagree in setup.json.")
   }
@@ -807,7 +811,11 @@ fn ProfileFile::parse(
   }
   let data = @core.parse_setup({
     version: 2,
-    account: person.map(person => @app.PersonalAccount::{ person, identities, }),
+    account: if person is None && identities.is_empty() {
+      None
+    } else {
+      Some({ person, identities, })
+    },
     persona: self.persona,
     current: self.current,
     skipped: ReadOnlyArray::from_array(self.skipped),

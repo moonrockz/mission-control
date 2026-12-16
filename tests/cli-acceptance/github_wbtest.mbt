@@ -16,6 +16,7 @@ async fn account_answers(
   key~ : @command.DevicePromptAction = Cancel,
   expire~ : Bool = false,
   records~ : ReadOnlyArray[@app.PartyLink] = [],
+  needs_individual~ : Bool = true,
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
   let session : @command.GitHubSession = {
@@ -47,13 +48,24 @@ async fn account_answers(
             identity,
             account: None,
             records,
+            needs_individual,
             can_remember: !(action is Cli),
           })
         Select(person, existing~, remember~) =>
           Review({
-            link: { identity, person, },
+            identity,
+            person: Some(person),
             relationships: [],
             existing,
+            remember,
+            disconnect: false,
+          })
+        SelectAccount(remember~) =>
+          Review({
+            identity,
+            person: None,
+            relationships: [],
+            existing: false,
             remember,
             disconnect: false,
           })
@@ -97,7 +109,7 @@ async fn account_answers(
     device_io?,
     linked_account?=if linked {
       Some({
-        person: { kind: Individual, name: "Sam", identifier: None, },
+        person: Some({ kind: Individual, name: "Sam", identifier: None, }),
         identities: [identity],
       })
     } else {
@@ -301,5 +313,24 @@ async test "CLI can choose an existing Individual after a duplicate without reau
     Token,
     Select(person, existing=true, remember=false),
     Confirm(existing=true, remember=false),
+  ])
+}
+
+///|
+async test "CLI links an Account without an Individual and asks for no person" {
+  let actions = []
+  let output = account_answers(
+    ["6", "2", "", "y", ""],
+    actions,
+    needs_individual=false,
+  )
+  assert_false(output.contains("My own Individual"))
+  assert_true(output.contains("@sample · ID 123\n"))
+  assert_true(output.contains("Link GitHub to my Account"))
+  assert_true(output.contains("Identity linked."))
+  assert_eq(actions, [
+    Token,
+    SelectAccount(remember=false),
+    Confirm(existing=false, remember=false),
   ])
 }

@@ -589,14 +589,14 @@ fn setup_checklist(
               setup_line(Package, "Product", link.product.name)
             } else if step is Profile &&
               d.phase is Start &&
-              r.data.account is Some(a) {
+              r.data.person() is Some(person) {
               @html.div(class="mc-setup-person", [
                 @html.span(
                   class="mc-setup-avatar",
-                  @state.profile_initials(a.person.name),
+                  @state.profile_initials(person.name),
                 ),
                 @html.div([
-                  @html.strong(a.person.label()),
+                  @html.strong(person.label()),
                   @html.p(
                     s
                     .persona()

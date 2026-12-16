@@ -60,6 +60,7 @@ pub fn setup_access(action : @app.SetupAction) -> CommandAccess {
     Status
     | LinkNew(_)
     | ConfirmExisting(_)
+    | LinkAccount(_)
     | Unlink(_)
     | Persona(_)
     | Skip(_) => OwnAccount

@@ -284,6 +284,12 @@ fn github_fields(
           fields.append(directory_list(d, data, true, send))
         }
         Create => fields.append(person_fields(d, send))
+        _ if !v.needs_individual =>
+          fields.push(
+            @html.p(
+              "Your Account has no directory record. This link belongs only to your Account.",
+            ),
+          )
         _ => fields.push(relationships(data, d.person()))
       }
       if d.phase is (Inspect | Create) {
@@ -310,7 +316,7 @@ fn github_fields(
             ),
           )
         }
-        if v.account is None {
+        if v.needs_individual && v.account is None {
           fields.push(
             setup_button("Choose another Individual", send(Phase(Find))),
           )
@@ -319,16 +325,17 @@ fn github_fields(
       fields
     }
     ReviewLink(review) => {
-      let link = review.link
       fields.push(setup_line(Layers, "Instance", instance.to_string()))
       fields.push(
         setup_line(
           Link,
           "GitHub",
-          "@" + link.identity.login + " · ID " + link.identity.id,
+          "@" + review.identity.login + " · ID " + review.identity.id,
         ),
       )
-      fields.push(setup_line(Layers, "Individual", link.person.label()))
+      if review.person is Some(person) {
+        fields.push(setup_line(Layers, "Individual", person.label()))
+      }
       for edge in review.relationships {
         fields.push(@html.p(edge.summary()))
       }

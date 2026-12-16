@@ -248,7 +248,7 @@ async test "Back invalidates an outstanding confirmation without renewing the pr
     assert_true(site.account_test_call(confirm, handle~).status is Success)
     assert_true(site.account_test_call(confirm, handle~).status is Forbidden)
     let stored = read_stored_setup(case.app.folder.file("setup.json"))
-    assert_eq(stored.data.account.unwrap().person, person)
+    assert_eq(stored.data.person(), Some(person))
     assert_true(stored.entries.is_empty())
     assert_eq(backend.writes, 0)
     let disconnect = site.test_start()

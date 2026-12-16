@@ -81,9 +81,7 @@ test "law: either end of a membership edits the same edge and unlink preserves i
         s
         .expect(decoded.records, label="relationships survive unlink")
         .to_equal(by_person.records)
-        s
-        .expect(decoded.account.unwrap().person, label="same person")
-        .to_equal(person)
+        s.expect(decoded.person(), label="same person").to_equal(Some(person))
         s
         .expect(data.records.contains(link), label="previous value")
         .to_equal(false)

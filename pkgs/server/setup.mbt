@@ -98,7 +98,7 @@ fn decode_setup(text : String) -> StoredSetup raise {
       raise Refusal("Unsupported nested setup version.")
     }
     let account = @app.AccountId(stored.account_id)
-    let data = @core.parse_setup(stored.setup)
+    let data = parse_older_setup(stored.setup)
     check_github_history(account, data, stored.github_history)
     return {
       ..StoredSetup::empty(),
@@ -115,7 +115,16 @@ fn decode_setup(text : String) -> StoredSetup raise {
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  { ..StoredSetup::empty(), data: @core.parse_setup(data), }
+  { ..StoredSetup::empty(), data: parse_older_setup(data), }
+}
+
+///|
+/// The setup of a version before 4. Each Account there has an Individual.
+fn parse_older_setup(data : @app.SetupData) -> @app.SetupData raise {
+  guard !(data.account is Some({ person: None, .. })) else {
+    raise Refusal("Invalid personal entry in setup.json.")
+  }
+  @core.parse_setup(data)
 }
 
 ///|
@@ -163,8 +172,8 @@ fn App::upgrade_setup(
   } catch {
     err => raise Refusal(reason_of(err))
   }
-  let state = match stored.data.account {
-    Some(account) => self.confirm_person(state, account.person)
+  let state = match stored.data.person() {
+    Some(person) => self.confirm_person(state, person)
     None => state
   }
   let instance = import_links(state.instance, stored, (self.now)()) catch {
@@ -296,8 +305,8 @@ fn App::record_change(
     (true, true) => Replace
     (_, false) => Remove
   }
-  let state = if !(change is Remove) && after.account is Some(account) {
-    self.confirm_person(state, account.person)
+  let state = if !(change is Remove) && after.person() is Some(person) {
+    self.confirm_person(state, person)
   } else {
     state
   }
@@ -308,6 +317,10 @@ fn App::record_change(
     (self.now)(),
     account=state.account,
   ) catch {
+    LastMethod =>
+      raise Refusal(
+        "Add a different way to sign in before you remove this one.",
+      )
     _ => raise Refusal("The GitHub link changed. Review it again.")
   }
   { ..state, instance, }
@@ -339,7 +352,11 @@ async fn App::public_setup(
   request : @app.SetupRequest,
 ) -> @app.SetupReport raise Refusal {
   match request.action {
-    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | Unlink(_) =>
+    VerifyGitHub
+    | LinkNew(_)
+    | ConfirmExisting(_)
+    | LinkAccount(_)
+    | Unlink(_) =>
       raise Refusal(
         "Reopen Account with an updated client to review GitHub identities.",
       )
@@ -357,7 +374,8 @@ async fn App::guided_setup(
   let snapshot = read_stored_setup(path)
   let prior = snapshot.data
   let verified = match request.action {
-    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) => Some(self.verify_github())
+    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | LinkAccount(_) =>
+      Some(self.verify_github())
     _ => None
   }
   let review = snapshot.github_review(request.action, verified)

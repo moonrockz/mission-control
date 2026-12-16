@@ -193,7 +193,7 @@ fn people_list(
           _ => continue
         }
         let facts : Array[String] = []
-        if data.account is Some(a) && a.person == party {
+        if data.account is Some(a) && a.person == Some(party) {
           for identity in a.identities {
             facts.push("GitHub @" + identity.login)
           }

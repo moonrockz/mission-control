@@ -371,3 +371,51 @@ test "leadership requires a reviewed Individual and an existing group" {
     (Some(@core.parse_setup(dangling)) catch { _ => None }) is None,
   ).to_be_true()
 }
+
+///|
+test "an Account without an Individual links GitHub and changes no directory record" {
+  let id : @app.GitHubIdentity = { id: "123", login: "sam", }
+  let other : @app.GitHubIdentity = { id: "456", login: "other", }
+  let person : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let start = @core.apply_setup(
+    @app.SetupData::empty(),
+    Record({ party: person, relation: None, }),
+  )
+  let link = (data, action, verified) => {
+    Some(@core.link_personal_identity(data, action, verified)) catch {
+      _ => None
+    }
+  }
+  guard link(start, LinkAccount(id), id) is Some(first) &&
+    link(first, LinkAccount(other), other) is Some(both) else {
+    fail("expected two links")
+  }
+  assert_eq(both.account, Some({ person: None, identities: [id, other], }))
+  assert_eq(both.records, start.records)
+  assert_eq(@core.parse_setup(both), both)
+  assert_eq(@json.from_json(ToJson::to_json(both)), both)
+  // The links do not let the Account claim a record.
+  let named : @app.IdentityLink = { person, identity: id, }
+  assert_true(link(both, ConfirmExisting(named), id) is None)
+  assert_true(link(start, LinkAccount(id), other) is None)
+  // An Account with an Individual links through that Individual.
+  guard link(start, ConfirmExisting(named), id) is Some(owner) else {
+    fail("expected a link")
+  }
+  assert_true(link(owner, LinkAccount(other), other) is None)
+  // Nothing remains of the Account in the setup after its last link.
+  let removed = @core.apply_setup(
+    @core.apply_setup(both, Unlink(id)),
+    Unlink(other),
+  )
+  assert_eq(removed, start)
+  let damaged = Some(
+    @core.parse_setup({
+      ..start,
+      account: Some({ person: None, identities: [], }),
+    }),
+  ) catch {
+    _ => None
+  }
+  assert_true(damaged is None)
+}

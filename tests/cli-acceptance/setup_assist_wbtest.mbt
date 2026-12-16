@@ -446,7 +446,10 @@ async test "Assist setup · existing profile, team, repository and factory open 
   let team : @app.Party = { kind: Team, name: "Rovers", identifier: None, }
   let data : @app.SetupData = {
     ..f.offer.report.data,
-    account: Some({ person, identities: [{ login: "devon", id: "123", }], }),
+    account: Some({
+      person: Some(person),
+      identities: [{ login: "devon", id: "123", }],
+    }),
     records: [
       { party: team, relation: None, },
       { party: person, relation: None, },

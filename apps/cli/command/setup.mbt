@@ -109,7 +109,11 @@ fn setup_status(report : @app.SetupReport) -> String {
     }
   }
   if report.data.account is Some(a) {
-    lines.push("Account · Individual · " + a.person.label())
+    if a.person is Some(person) {
+      lines.push("Account · Individual · " + person.label())
+    } else {
+      lines.push("Account · No directory record")
+    }
     for id in a.identities {
       lines.push(
         "GitHub · @" +
@@ -120,7 +124,7 @@ fn setup_status(report : @app.SetupReport) -> String {
       )
     }
     for l in report.data.records {
-      if l.party == a.person && l.relation is Some(MemberOf(team)) {
+      if Some(l.party) == a.person && l.relation is Some(MemberOf(team)) {
         lines.push("My teams · " + team.label())
       }
     }
@@ -848,9 +852,10 @@ async fn SetupSession::run_review(
           "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
         )
       }
-      let (person, existing) = match verified.account {
-        Some(a) => (a.person, true)
-        None => {
+      let target : (@app.Party, Bool)? = match verified.account {
+        _ if !verified.needs_individual => None
+        Some({ person: Some(person), .. }) => Some((person, true))
+        _ => {
           let people = verified.people()
           for ;; {
             guard self.choose(
@@ -872,9 +877,9 @@ async fn SetupSession::run_review(
                 )
                 continue
               }
-              break (p, false)
+              break Some((p, false))
             } else {
-              break (people[i - 1], true)
+              break Some((people[i - 1], true))
             }
           }
         }
@@ -892,18 +897,22 @@ async fn SetupSession::run_review(
         )
         false
       }
-      reply = send(Select(person, existing~, remember~))
+      reply = send(
+        match target {
+          Some((person, existing)) => Select(person, existing~, remember~)
+          None => SelectAccount(remember~)
+        },
+      )
     }
     guard reply is Review(review) else { raise Refused("Review unavailable.") }
-    let id = review.link.identity
+    let id = review.identity
     write("Instance · " + self.server.instance.to_string())
     write(
       "GitHub · @" +
       id.login +
       " · ID " +
       id.id +
-      " · " +
-      review.link.person.label(),
+      review.person.map(p => " · " + p.label()).unwrap_or(""),
     )
     for l in review.relationships {
       write(l.summary())
@@ -1004,8 +1013,8 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
       Some(3) => self.party()
       Some(5) => self.account()
       Some(6) =>
-        match self.report.data.account {
-          Some(a) => self.relationships(a.person, true)
+        match self.report.data.person() {
+          Some(person) => self.relationships(person, true)
           None => (self.host.write)(Stdout("Set up My profile first."))
         }
       Some(7) => self.factory()

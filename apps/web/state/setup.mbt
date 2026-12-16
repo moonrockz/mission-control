@@ -399,12 +399,17 @@ pub fn Setup::persona(self : Setup) -> HomePersona? {
 pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
   guard self.report is Some(r) else { return None }
   match screen {
-    Profile => r.data.account.map(a => a.person.label())
+    Profile =>
+      r.data.account.map(a => {
+        a.person.map(p => p.label()).unwrap_or("GitHub identity")
+      })
     Teams =>
-      r.data.account.bind(a => {
+      r.data
+      .person()
+      .bind(person => {
         let count = r.data.records
           .iter()
-          .filter(l => l.party == a.person && l.relation is Some(MemberOf(_)))
+          .filter(l => l.party == person && l.relation is Some(MemberOf(_)))
           .count()
         if count == 0 {
           None
@@ -930,8 +935,7 @@ fn Model::update_setup(
         },
         selected: match action {
           Directory(edit) => Some(edit.party)
-          _ if setup.screen is Some(Teams) =>
-            report.data.account.map(a => a.person)
+          _ if setup.screen is Some(Teams) => report.data.person()
           _ => None
         },
         toggled: [],
@@ -1074,7 +1078,7 @@ fn Model::setup_page(
   draft : SetupDraft,
 ) -> (Model, Array[Effect]) {
   let selected = if screen is Teams {
-    self.setup.report.bind(r => r.data.account.map(a => a.person))
+    self.setup.report.bind(r => r.data.person())
   } else {
     draft.selected
   }

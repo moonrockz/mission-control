@@ -53,7 +53,7 @@ test "law: a GitHub ID identifies the same subject across local Accounts without
       let removed = @core.apply_setup(updated, Unlink(renamed))
       let duplicate = {
         ..first,
-        account: Some({ person, identities: [identity, renamed], }),
+        account: Some({ person: Some(person), identities: [identity, renamed], }),
       }
       let accepted = (Some(@core.parse_setup(duplicate)) catch { _ => None })
         is Some(_)

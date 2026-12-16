@@ -42,7 +42,8 @@ priv enum GitHubPhase {
   Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof, Bool)
   Review(
     @core.GitHubReview,
-    @app.IdentityLink,
+    @app.GitHubIdentity,
+    @app.Party?,
     @app.SetupAction,
     GitHubSelectionSnapshot?,
     @core.GitHubCredentialChoice,
@@ -198,11 +199,12 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
     }
     Selecting(identity, setup, _, available) =>
       Reply::json(Success, selection_reply(identity, setup, available))
-    Review(review, link, action, _, choice) =>
+    Review(review, identity, person, action, _, choice) =>
       Reply::json(Success, {
         "state": "review",
         "remember": ToJson::to_json(choice == Remember),
-        "link": ToJson::to_json(link),
+        "identity": ToJson::to_json(identity),
+        "person": person.map(p => ToJson::to_json(p)).unwrap_or(Json::null()),
         "relationships": ToJson::to_json(review.relationships()),
         "existing": ToJson::to_json(action is ConfirmExisting(_)),
         "disconnect": ToJson::to_json(action is Unlink(_)),
@@ -221,10 +223,20 @@ fn selection_reply(
   {
     "state": "select",
     "can_remember": ToJson::to_json(available),
+    "needs_individual": ToJson::to_json(setup.needs_individual()),
     "identity": ToJson::to_json(identity),
     "directory": ToJson::to_json(setup.offered_people()),
     "account": ToJson::to_json(setup.data.account),
   }
+}
+
+///|
+/// False for a person who joined a shared instance without a directory entry.
+/// Nothing but an invitation can give them an Individual, so their links have
+/// none. The owner of a personal instance chooses their Individual first.
+fn StoredSetup::needs_individual(self : StoredSetup) -> Bool {
+  guard self.owner is Recorded(state) else { return true }
+  !(state.instance.access() is Shared(_)) || state.person() is Some(_)
 }
 
 ///|
