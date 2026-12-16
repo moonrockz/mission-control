@@ -12,6 +12,19 @@ module.exports = ({ test, expect, open, stripItem }) => {
     await target.press("Enter");
   };
   const heading = (page, name) => form(page).getByRole("heading", { name, exact: true });
+  const choose = async (page, name) => {
+    await press(page, name);
+    // The old and new forms can both have a Review setup button.
+    await expect(button(form(page), name)).toHaveAttribute("aria-pressed", "true");
+  };
+  const reviewCopy = async (page, source) => {
+    await press(page, "Review setup");
+    await expect(heading(page, "Review setup")).toBeFocused();
+    // The source path is also visible while editing. Check the reviewed plan.
+    const review = form(page).locator(".mc-repository-paths");
+    await expect(review).toContainText("Original repository and all its files · " + source);
+    await expect(review).toContainText("Commit the Orbit Calendar sample locally");
+  };
   const isolate = async (page, machine) => {
     machine.isolateProviderHome(machine.folder("offline-home"));
     const hosts = new Set();
@@ -79,7 +92,7 @@ module.exports = ({ test, expect, open, stripItem }) => {
       const name = form(page).getByLabel("Repository name");
       await name.fill("my-starter");
       await expect(form(page).locator("code")).toContainText("my-starter");
-      await press(page, "Starter repository");
+      await choose(page, "Starter repository");
       await name.fill("../unsafe");
       await press(page, "Review setup");
       await expect(form(page).getByRole("alert")).toBeFocused();
@@ -97,7 +110,7 @@ module.exports = ({ test, expect, open, stripItem }) => {
       expect.soft(fs.existsSync(path.join(starter.path, "kb", "index.md"))).toBe(true);
       await button(page, "New repository").click();
       await name.fill("my-starter");
-      await press(page, "Starter repository");
+      await choose(page, "Starter repository");
       await press(page, "Review setup");
       await expect(button(form(page), "Apply setup")).toBeDisabled();
       await press(page, "Cancel");
@@ -127,9 +140,8 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await expect(form(page)).toContainText(starter.path);
       await expect(form(page).getByLabel("Knowledge base and data dictionary")).toHaveAccessibleDescription("Found");
       await expect(form(page).getByLabel("Product and team details")).toHaveAccessibleDescription("Not found");
-      await press(page, "Demo copy");
-      await press(page, "Review setup");
-      await expect(form(page)).toContainText(starter.path);
+      await choose(page, "Demo copy");
+      await reviewCopy(page, starter.path);
       await press(page, "Apply setup");
       await expect(button(page, "Reset demo")).toBeVisible();
       await page.reload();
@@ -169,10 +181,9 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await press(page, "Review setup");
       await expect(form(page).getByRole("heading", { level: 2 })).toHaveText(peer);
       await press(page, "Back");
-      await press(page, "Demo copy");
+      await choose(page, "Demo copy");
       await expect(workspace).toHaveValue(value);
-      await press(page, "Review setup");
-      await expect(form(page)).toContainText(peer);
+      await reviewCopy(page, peer);
       await page.keyboard.press("Escape");
       await expect(setup).toBeFocused();
       expect.soft(machine.git(peer, "status", "--porcelain")).toBe("");
