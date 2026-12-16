@@ -32,7 +32,7 @@ pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machi
 
 pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String], pending? : ReadOnlyArray[@moonrockz/eventing-git/core.Batch]) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
 
-pub fn check_merged_sync_quota(history~ : @moonrockz/eventing-git/core.History, additions~ : ReadOnlyArray[@moonrockz/eventing-git/core.Batch], branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String]) -> Result[@state_store.StateStoreUsage, String]
+pub fn check_merged_sync_quota(history~ : @moonrockz/eventing-git/core.History, additions~ : ReadOnlyArray[@moonrockz/eventing-git/core.Batch], branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String], non_governance_max_bytes? : Int32) -> Result[@state_store.StateStoreUsage, String]
 
 pub fn check_openssh_version_output(String) -> (Int32, Int32) raise SshAttestationError
 
