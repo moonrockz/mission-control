@@ -37,15 +37,19 @@ All automated model results use local doubles or synthetic guided returns. The i
 | --- | --- | --- |
 | macOS ARM64, web | Chromium, WebKit and Firefox exercised setup, issue planning, guided return, field editing, explicit save and return. Agents used the trusted launcher with each assistance override. | Cancellation, unavailable provider, oversized return, rejected evidence and preserved edits. A setup navigation failure at 0e859bb3 was corrected in 0dc6f5d7. The full suite exposed a color swatch selector collision after integration. Scoping it to the Color scheme group fixed all three engines. |
 | macOS ARM64, interactive CLI | Isolated setup and issue responses, editing and deliberate save, guided review, CLI health and same-session resume. | Cancellation with unsaved work, mismatched returns, withheld excerpts and stale authorization. |
-| Windows ARM64, web | The stand-alone host checks above reached a compiled test provider. | Combined Chromium at `0e859bb3` could not reliably find Git on the host. The web setup, issue and Agents cases failed. A successful host probe does not establish a web pass. |
-| Windows ARM64, interactive CLI | Issue planning passed on `0e859bb3`. | Two pseudo-terminal cancellation tests skipped. Other combined cases were blocked or failed. Across both clients 1 of 17 passed, 2 skipped and 14 failed. |
-| WSL2 ARM64, web | Chromium at `0e859bb3` exercised issue creation and return, setup, the inherited Agents session with a streamed follow-up and Studio. | Each of three override cases lacked a test distribution marker. Setup failed to return to suggestions. |
-| WSL2 ARM64, interactive CLI | The combined run passed all four issue cases across the two clients, six of seven setup cases, and CLI health, discovery and resume. | The three override setups failed in CLI configuration. Across both clients 13 of 17 passed. |
-| Linux outside WSL, web and CLI | Coverage selected in the pull request includes browser, native and portable jobs. | Await the results for this revision. |
+| Windows ARM64, web | At `43fff34a` Chromium exercised setup, issue planning, cancellation, Agents streaming and resume, and Studio across two runs. | The first run missed startup, focus or content deadlines. The ExistingConnection override and Studio needed a serial retry. |
+| Windows ARM64, interactive CLI | The frozen native build passed. Doctor, session checks and issue planning passed on the serial retry. | Combined web and CLI had 7 passes, 8 failures and 2 POSIX terminal skips. All 8 failures passed with one worker. Windows terminal cancellation remains unverified. |
+| WSL2 ARM64, web | At `43fff34a` Chromium passed setup, issue planning, web cancellation, Studio and Agents streaming and resume with all override cases. | The three override cases that lacked a distribution identity at `0e859bb3` now pass using the isolated fixture identity. A missing distribution is still refused. |
+| WSL2 ARM64, interactive CLI | The frozen native build, health and resume, manual and assisted workflows and both terminal cancellation scenarios passed. Combined web and CLI passed 17/17 with three workers. | A cancelled submission retained unsaved work. WSL does not exercise Windows ACL checks. |
+| Linux outside WSL | An isolated Ubuntu 24.04 x64 container under emulation passed 40/40 native host checks at `8779f94d` with pinned Bun 1.4.5. | The first run used an unavailable compiler shim and five doubles failed to build. These server checks do not verify a browser, terminal or live connection. |
 
 The combined server suite at `0e859bb3` passed 28/32 on Windows and 14/32 on WSL. Bun added an architecture marker even with an empty environment on ARM64 Windows. One setup case timed out. Several isolated fixtures omitted the WSL distribution. The production refusal for a missing distribution remains in force.
 
-The correction at `4031c06b50709098b651a98a54ee8c0bb05610d6` includes the main refresh, setup return, portable Git discovery, isolated user and system configuration, synthetic WSL marker and a check for the specific Windows ARM64 marker. Cancellation must now return its own reason within 15 seconds of acknowledged startup, before the provider timeout. Combined Windows and WSL reruns remain pending. The machine was unreachable at the last request. Use the results on the corrected build when they arrive. Keep installed binary probes, automated doubles and user attestations separate.
+The correction at `4031c06b50709098b651a98a54ee8c0bb05610d6` includes the main refresh, setup return, portable Git discovery, isolated user and system configuration, synthetic WSL marker and a check for the specific Windows ARM64 marker. Cancellation must now return its own reason within 15 seconds of acknowledged startup, before the provider timeout.
+
+At `43fff34a3a870bf9b79504d3a20013250b306af1`, the WSL server suite passed 34/40 during a concurrent Windows build and 40/40 on an unchanged rerun. Windows passed 37/40 and then 39/40. The remaining setup test reached its first input marker about 60 seconds after launch. Its single 60-second guard covered multiple provider processes. The timing is consistent with that guard expiring. The exact slow operation and the causes of the intermittent failures remain unproven.
+
+Candidate `8779f94d129ab0251b9ab6ed8d953ff282dfb5a1` gives only the two multi-process setup tests a five-minute guard for the workspace scenario after the provider compiles. All production limits, policy checks, cancellation deadlines and assertions remain unchanged. The fresh Windows ARM64 server run passed 40/40 on the first attempt, including both setup scenarios and both issue cancellations. Suites ran separately. POSIX-only cases remain excluded. The PR tracks later client and WSL results by revision.
 
 ## Repeat the isolated checks
 
@@ -53,17 +57,27 @@ Use disposable checkouts and private temporary, home and system and user configu
 
 ```text
 moon test pkgs/server/assist_host_wbtest.mbt pkgs/server/setup_assist_wbtest.mbt pkgs/agents/providers/claude --target native --deny-warn
-moon test pkgs/server/issue_plan_wbtest.mbt pkgs/server/issue_provider_wbtest.mbt pkgs/server/setup_assist_wbtest.mbt pkgs/server/setup_assist_preferences_wbtest.mbt pkgs/server/claude_bedrock_wbtest.mbt pkgs/server/claude_preferences_wbtest.mbt pkgs/server/agents_claude_wbtest.mbt --target native --deny-warn
+moon test pkgs/server/issue_plan_wbtest.mbt pkgs/server/issue_provider_wbtest.mbt pkgs/server/setup_assist_wbtest.mbt pkgs/server/setup_assist_preferences_wbtest.mbt pkgs/server/claude_bedrock_wbtest.mbt pkgs/server/claude_preferences_wbtest.mbt pkgs/server/agents_claude_wbtest.mbt --target native --deny-warn -j 2
 moon build apps/cli/native --target native --frozen --deny-warn
 ```
 
-Set `MISSION_CONTROL_TEST_CLI` to the absolute path of the emitted native executable and `NODE_PATH` to the parent node_modules directory of the pinned Playwright test package. Use Chromium on the Windows and WSL hosts. Run all three engines for the integration gate.
+Set `MISSION_CONTROL_TEST_CLI` to the absolute path of the emitted native executable and `NODE_PATH` to the parent node_modules directory of the pinned Playwright test package. Run one suite at a time. Use Chromium with one worker on the Windows and WSL hosts. Run all three engines for the integration gate.
 
 ```text
-playwright test -c tests/launch-browser/playwright.config.cjs --project=chromium -g "Issue planning|Assist setup|managed Claude"
+playwright test -c tests/launch-browser/playwright.config.cjs --project=chromium --workers=1 -g "Issue planning|Assist setup|managed Claude"
 ```
 
 ## Local integration gate
+
+### Planning merge and rerun
+
+PR revision `43fff34a` failed three native Linux tests in form assistance, concurrent attestation publication and agent authoring. After integrating `df8dfd39` at `b24ec12e`, each case passed in a network-isolated Ubuntu container and passed again at `8779f94d`. The image needed the OpenSSH tools used by the signing fixture. These runs do not establish the original failure cause. Check the new CI result on the PR.
+
+Integration `7b68879e9e0540138721e3352c6ea39e1dfe4e14` has the same tree as `8779f94d`. On macOS ARM64 the merged application first passed 326/327 browser launch cases. Chromium missed the Roadmap validation alert. The revised test waits for Save to become enabled and uses an isolated provider home. It passed 9/9 repeated checks. The entire launch suite then passed 327/327 across Chromium, WebKit and Firefox with the same release executable. Storage passed 3/3, browser policy 39/39 and supplementary checks 6/6. Both launch suites passed 11/11. The changes after the merge affect test fixtures only.
+
+The merged workspace passed Wasm 4,528/4,528, Wasm GC 3,121/3,121, JavaScript 4,598/4,598 and native 4,768/4,768. On the corrected tree, the full server package passed 687/687 on native and 666/666 on Wasm. The focused host suite passed 40/40 on each. Formatting, lint, validation, bundle freshness and the site checks passed.
+
+### Earlier campaign checks
 
 The integration revision `442ffc3ca706e6e0e33c3a07325a97e3988f08b0` has the same tree as the correction above. On macOS ARM64, formatting, lint, validation, bundle freshness and OpenSpec checks passed. The last seven files changed test fixtures only. The affected tests passed again on that tree, with 40/40 each on native and Wasm and 51/51 launch cases across the three browsers with the release executable.
 
