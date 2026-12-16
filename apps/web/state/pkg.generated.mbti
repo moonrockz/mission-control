@@ -2398,7 +2398,6 @@ pub(all) enum HomePersona {
   Engineer
 }
 pub fn HomePersona::all() -> ReadOnlyArray[Self]
-pub fn HomePersona::emphasis(Self) -> String
 pub fn HomePersona::equal(Self, Self) -> Bool
 pub fn HomePersona::key(Self) -> String
 pub fn HomePersona::label(Self) -> String

@@ -248,7 +248,7 @@ html { scrollbar-gutter:auto !important; }
 .mc-doc-head h2 { margin:0.375rem 0 0.25rem; font-size:1.35rem; font-weight:700; letter-spacing:-0.02em; overflow-wrap:break-word; }
 .mc-doc-head-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.25rem 0.5rem; }
 .mc-doc-head .mc-document-meta { display:flex; align-items:center; flex-wrap:wrap; gap:0.375rem; color:var(--rui-muted-foreground); font-size:0.75rem; }
-.mc-doc-head-actions { display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem; margin-inline-end:-0.5rem; }
+.mc-doc-head-actions { display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem; margin-inline:-0.5rem; }
 /* The reading controls are one quiet line below the title. */
 .mc-review-canvas .mc-reading-strip-wrap { margin-bottom:1rem; }
 .mc-review-canvas .mc-reading-time-pill { border-color:transparent; background:none; padding-inline:0 0.25rem; }
@@ -2040,6 +2040,7 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-shell-root .mc-diagram-img { filter:var(--mc-diagram-filter); }
 .mc-layout-button svg, .mc-reader button svg { pointer-events:none; }
 .mc-shell-root[data-focus=zen] .mc-review-canvas :is(.mc-document-meta,.mc-kb-crumb-btn,.mc-kicker) { display:none !important; }
+.mc-shell-root[data-focus=zen] .mc-doc-head-actions { margin-inline-start:auto; }
 .mc-shell-root[data-focus=zen] .mc-doc-head h2 { margin-block:.5rem !important; }
 .mc-shell-root[data-focus=zen] .mc-reading-strip-wrap { margin-block:.5rem; }
 .mc-review-canvas .mc-reading-strip-wrap:has(.mc-narration-bar) { position:sticky; top:0; background:var(--rui-background); z-index:5; padding-block:.25rem; }

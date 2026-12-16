@@ -22,8 +22,8 @@ When you first open Home in a new instance, setup opens automatically.
 A link to a project still takes you there. If you already use Mission Control,
 open the checklist from **Today**. You can start without a repository.
 Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup**, beside the name of your persona, keeps your saved choices. Select any checklist
-entry to revisit it. On a small screen, use **Setup step**.
+to Today. **Resume setup**, beside the name of your persona, keeps your
+saved choices. Select any checklist entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
