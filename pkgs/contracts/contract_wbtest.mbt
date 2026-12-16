@@ -393,8 +393,8 @@ test "versions: three parts without leading zeros" {
 }
 
 ///|
-test "the channel of a build from the repository is stable" {
-  assert_eq(Channel::current(), Stable)
+test "develop builds use the dev channel" {
+  assert_eq(Channel::current(), Dev)
 }
 
 ///|

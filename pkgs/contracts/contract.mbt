@@ -1952,9 +1952,9 @@ pub fn Channel::grade(self : Channel) -> ChannelGrade {
 }
 
 ///|
-/// The channel of this build. A build from the repository is `Stable`.
+/// Builds on develop use the dev instance by default.
 pub fn Channel::current() -> Channel {
-  Stable
+  Dev
 }
 
 ///|
