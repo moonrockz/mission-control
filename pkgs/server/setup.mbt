@@ -135,11 +135,13 @@ async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
 }
 
 ///|
-/// Give a file of an older version its account records. The Account ID of
-/// version 3 stays, and older files get their one owner here. Each link becomes
-/// a method that cannot sign in. The caller holds the configuration lock and
-/// saves the result. The exact older file stays beside the new one.
-async fn App::upgrade_setup(
+/// Give a setup of an older version its account records, without a change of the
+/// file. The Account ID of version 3 stays, and older files get their one owner
+/// here. Each link becomes a method that cannot sign in.
+///
+/// The instance ID comes from the private, random Account ID. A review of an
+/// older file therefore still agrees when the confirmation upgrades it again.
+fn App::upgrade_setup(
   self : App,
   stored : StoredSetup,
 ) -> StoredSetup raise Refusal {
@@ -150,7 +152,9 @@ async fn App::upgrade_setup(
   }
   let state : InstanceState = {
     instance: @accounts.Instance::personal(
-      @accounts.InstanceId(self.new_private_id()),
+      @accounts.InstanceId(
+        @runs.sha256_hex(@utf8.encode("instance/" + owner.to_string())),
+      ),
       owner,
     ),
     individuals: [],
@@ -166,15 +170,6 @@ async fn App::upgrade_setup(
   let instance = import_links(state.instance, stored, (self.now)()) catch {
     _ =>
       raise Refusal("Cannot upgrade setup.json. No setup changes were saved.")
-  }
-  let path = self.folder.file("setup.json")
-  if (@fs.exists(path) catch { _ => true }) {
-    let text = @fs.read_file(path).text() catch {
-      err => raise Refusal("Cannot read setup.json. " + reason_of(err))
-    }
-    (self.replace_setup)(self.folder.file("setup.before-version-4.json"), text) catch {
-      _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
-    }
   }
   { ..stored, owner: Recorded({ ..state, instance, }), }
 }
@@ -804,6 +799,28 @@ async fn App::save_setup(
 }
 
 ///|
+/// Keep the exact older file beside the new one. The version 4 file replaces
+/// `setup.json`, and an earlier release cannot open it.
+async fn App::keep_older_setup(self : App, path : String) -> Unit raise Refusal {
+  if !(@fs.exists(path) catch { _ => true }) {
+    return
+  }
+  let text = @fs.read_file(path).text() catch {
+    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+  }
+  let json = @json.parse(text) catch {
+    _ => raise Refusal("Cannot read setup.json.")
+  }
+  if json is { "version": 4, .. } {
+    return
+  }
+  (self.replace_setup)(self.folder.file("setup.before-version-4.json"), text) catch {
+    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
+  }
+}
+
+///|
+/// The caller holds the configuration lock.
 async fn App::write_stored_setup(
   self : App,
   stored : StoredSetup,
@@ -814,6 +831,7 @@ async fn App::write_stored_setup(
   }
   let path = self.folder.file("setup.json")
   let file = SetupEnvelope::of(state, stored)
+  self.keep_older_setup(path)
   (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
     _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
   }

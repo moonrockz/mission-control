@@ -231,8 +231,7 @@ async fn App::start_github_sign_in(
 /// alone never permits it. `account` is the Account of the client, which the
 /// trusted local launch or a session identifies.
 ///
-/// A file of an older version has no account records to review. It gets them
-/// here, because the owner asks for a change.
+/// The start changes no file. The confirmation upgrades an older one.
 #warnings("-unused_value")
 async fn App::start_github_enable(
   self : App,
@@ -240,18 +239,11 @@ async fn App::start_github_enable(
   account : @app.AccountId,
   subject : @app.GitHubUserId,
 ) -> (@core.Secret, @device.Prompt) {
-  let instance = {
-    self.config_write_lock.acquire()
-    defer self.config_write_lock.release()
-    let stored = read_stored_setup(self.folder.file("setup.json"))
-    let upgraded = self.upgrade_setup(stored)
-    guard upgraded.owner is Recorded({ instance, .. }) else {
-      raise Refusal("Missing Account ID.")
-    }
-    if !(stored.owner is Recorded(_)) && stored.account_id() == Some(account) {
-      self.write_stored_setup(upgraded)
-    }
-    instance
+  let stored = self.upgrade_setup(
+    read_stored_setup(self.folder.file("setup.json")),
+  )
+  guard stored.owner is Recorded({ instance, .. }) else {
+    raise Refusal("Missing Account ID.")
   }
   let review = instance.review_method(
     account,
@@ -373,8 +365,8 @@ async fn App::confirm_github_enable(
 }
 
 ///|
-/// Keep a link, but refuse sign-in with it. This ends its sessions and each
-/// approval that waits.
+/// Keep a link, but refuse sign-in with it. This ends its sessions, and an
+/// approval that waits for it can no longer give one.
 #warnings("-unused_value")
 async fn App::disable_github_sign_in(
   self : App,
@@ -408,7 +400,9 @@ async fn App::change_instance(
 ) -> Unit {
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
-  let stored = read_stored_setup(self.folder.file("setup.json"))
+  let stored = self.upgrade_setup(
+    read_stored_setup(self.folder.file("setup.json")),
+  )
   guard stored.owner is Recorded(state) else {
     raise Refusal("Missing Account ID.")
   }

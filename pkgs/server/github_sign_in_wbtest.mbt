@@ -471,3 +471,33 @@ async test "approvals that wait do not start unbounded work" {
     assert_eq(app.github_sign_ins.live.length(), 1)
   })
 }
+
+///|
+async test "a start that does not finish leaves an older file as it is" {
+  with_github_app(async fn(app, github, path) {
+    let copy = app.folder.file("setup.before-version-4.json")
+    let start = async fn(id : String) {
+      app.start_github_enable(view("1"), sam_account, subject(id)).0.to_text()
+    }
+    // A user who is not linked, a GitHub that does not answer, and a cancel.
+    assert_eq(
+      github_refusal(() => start("8")),
+      Some("Review the GitHub users of your Account again."),
+    )
+    assert_eq(github.asked, [])
+    github.before.val = _ => fail("no network")
+    assert_true(github_refusal(() => start("7")) is Some(_))
+    assert_eq(app.github_sign_ins.live.length(), 0)
+    github.before.val = _ => ()
+    app.cancel_github_approval(view("1"), start("7"))
+    let handle = app.approve(github, start("7"))
+    assert_eq(@fs.read_file(path).text(), version_three())
+    assert_false(@fs.exists(copy))
+    app.confirm_github_enable(view("1"), handle, sam_account)
+    ignore(app.sign_in_with_github(github))
+    assert_eq(@fs.read_file(copy).text(), version_three())
+    // A later change keeps the copy of the older file.
+    app.disable_github_sign_in(sam_account, subject("7"))
+    assert_eq(@fs.read_file(copy).text(), version_three())
+  })
+}

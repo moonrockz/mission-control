@@ -50,7 +50,7 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the password verifiers, the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.
 
 - The first saved change writes version 4. The removal of a credential that waits for cleanup is such a change, and a start of the server does this work. A read never writes. The server first saves the exact older file as `setup.before-version-4.json`, and it refuses the change when it cannot save that copy.
-- The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a link from before the history counts as one change. A removed subject keeps its position. No upgraded link can sign in.
+- The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a link from before the history counts as one change. A removed subject keeps its position. No upgraded link can sign in. The instance ID comes from the private, random Account ID, so a review of an older file still agrees at the confirmation.
 - The parser accepts a file only when all its facts agree. An inconsistent file never becomes an instance, and the server leaves it unchanged.
 - A new field needs a new version. The reader refuses a file with a field that it does not know, because its next save would lose that fact.
 - This server refuses a file whose policy requires sign-in, because it cannot enforce that policy yet. Tasks 3.1 and 4.1 remove this refusal for their modes.
@@ -125,6 +125,27 @@ Use at least 15 characters, allow at least 64, check a local weak-password list,
 For GitHub, start a fresh Moon-Lander device grant for sign-in. Bind its purpose, provider, instance, client, expiry and policy revision. Verify the current subject again before confirmation. Cancel and discard late replies on client loss. Never reuse a PAT, a saved credential, a link review or the host's GitHub CLI. A link operation needs a current user and a separate confirmation. Shared users cannot run verification as the host's GitHub CLI user.
 
 Track link and sign-in enablement separately. Migrate every GitHub link as link-only. Enrollment needs proof of the current Account and fresh device proof of the chosen subject, followed by explicit sign-in confirmation. For a new owner, invitation or eligible first sign-in, show and confirm that binding as part of creation. An existing subject without an enabled binding cannot start another registration. Disabling, unlinking or replacing a method advances its generation and invalidates pending approvals and sessions for the old generation under the writer lock. Count automatic OS trust only while enabled. Recheck the remaining methods before disabling any method or changing policy.
+
+#### GitHub approval
+
+`pkgs/server/github_sign_in.mbt` holds the approvals that wait, in memory only. It is a different registry from the link reviews, and no operation in it takes a token.
+
+- One approval belongs to one client and one purpose: sign in, or permit sign-in with one named link. A new start of a client replaces its earlier approval. Each approval has its own private handle.
+- The person gets at most 15 minutes to approve on GitHub, or less when GitHub says so. Then they get 5 minutes to look at the user and confirm. The server asks GitHub for the user again at the confirmation and compares the stable ID.
+- A cancel, a lost client, a replacement and the end of the time remove the approval. A reply that comes later finds nothing and changes nothing. Only the confirmation writes a file.
+- A sign-in compares the subject with the records from the start. A link that is replaced, removed, or disabled and enabled again in that time gives no session.
+- A user who is unknown, not linked or linked only gets one and the same refusal.
+- The server holds at most 16 approvals, one for each client. A person with 16 clients can therefore keep others waiting. Task 3.1 limits the clients of one computer user, because only the verified launch knows that user.
+
+#### Facts of one Account
+
+The server shows the setup as one Account sees it. The directory is the same for all. The persona, the links, their history, the credential references and the passwords come only from the profile of that Account. The facts of the other Accounts stay beside it unchanged, and only a save and the check of a password read them.
+
+- A file with a missing, repeated or damaged profile is refused for each Account.
+- On a shared instance a link can name only the Individual that the Account already has. The choice of people offers no other record. Only an invitation makes that connection.
+- A shared user gets one display profile, made from their own Individual, login or GitHub user. The server does not ask the tools of the host.
+- An Account without an Individual cannot hold a GitHub link yet, because the setup contract names a person for each link. Task 4.3 changes this for a person who registers without a directory entry.
+- Until task 3.2 gives each request the Account of its caller, all requests use the view of the owner. The server opens only a personal instance that a trusted launch can use, so no second Account exists before that.
 
 ### SES-1. Bind every protected path
 
