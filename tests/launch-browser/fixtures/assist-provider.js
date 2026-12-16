@@ -4,8 +4,10 @@ import fs from "node:fs";
 const exe = process.execPath;
 const args = process.argv.slice(2);
 const marker = suffix => fs.existsSync(exe + suffix);
+const names = Object.keys(process.env).map(key => key.toUpperCase());
 if (["--help", "--version"].includes(args[0])) {
-  if (process.env.ANTHROPIC_API_KEY) process.exit(2);
+  if (names.some(key => /^(ANTHROPIC_|CLAUDE_CODE_|AWS_)/.test(key))) process.exit(2);
+  fs.writeFileSync(exe + "." + args[0].slice(2) + "-keys", JSON.stringify(names));
   const flags = "--restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --json-schema --bare --no-session-persistence --system-prompt";
   const missing = marker(".missing") ? fs.readFileSync(exe + ".missing", "utf8") : "";
   const help = flags.split(" ").map(flag => flag === missing
@@ -14,13 +16,27 @@ if (["--help", "--version"].includes(args[0])) {
   console.log(args[0] === "--version" ? "2.1.345-test" : help);
   process.exit(0);
 }
-if (process.env.ANTHROPIC_API_KEY !== "synthetic-for-offline-test") process.exit(3);
+if (process.env.CLAUDE_CODE_USE_BEDROCK === "1") {
+  const expected = {
+    AWS_ACCESS_KEY_ID: "fixture-id",
+    AWS_SECRET_ACCESS_KEY: "fixture-secret",
+    AWS_SESSION_TOKEN: "fixture-session",
+    AWS_REGION: "us-east-1",
+    AWS_EC2_METADATA_DISABLED: "true",
+    ANTHROPIC_MODEL: "us.anthropic.claude-sonnet-4-6",
+  };
+  if (names.includes("ANTHROPIC_API_KEY") ||
+      Object.entries(expected).some(([key, value]) => process.env[key] !== value)) process.exit(3);
+} else if (process.env.ANTHROPIC_API_KEY !== "synthetic-for-offline-test") process.exit(3);
+fs.writeFileSync(exe + ".turn-keys", JSON.stringify(names));
 fs.writeFileSync(exe + ".args", args.join("\n") + "\n");
 const safe = ["PATH", "HOME", "TMPDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 fs.writeFileSync(exe + ".env", Object.entries(process.env)
   .map(([k, v]) => safe.includes(k) ? k + "=" + v + "\n" : k + "\n").join(""));
 fs.writeFileSync(exe + ".cwd", process.cwd());
-fs.appendFileSync(exe + ".stdin", fs.readFileSync(0, "utf8"));
+const input = fs.readFileSync(0, "utf8");
+fs.appendFileSync(exe + ".stdin", input);
+const issue = Array.isArray(JSON.parse(input).sources);
 if (marker(".wait")) {
   fs.writeFileSync(exe + ".started", "active");
   await Bun.sleep(90000);
@@ -41,6 +57,9 @@ if (marker(".failure")) {
 }
 console.log(JSON.stringify({
   type: "result", subtype: "success", is_error: false, session_id: "offline",
-  result: "Discard this reply", structured_output: { picks: ["product-0", "owner-0", "owner-0", "foreign", "repository"] },
+  result: "Discard this reply",
+  structured_output: issue
+    ? { suggestions: [{ field: "why", text: "People miss reminders.", evidence: marker(".foreign") ? "s999" : "s1" }] }
+    : { picks: ["product-0", "owner-0", "owner-0", "foreign", "repository"] },
 }));
 if (marker(".exit")) process.exit(1);

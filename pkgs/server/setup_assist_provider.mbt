@@ -28,33 +28,36 @@ fn setup_input(
 ///|
 async fn App::setup_provider(
   self : App,
-  snapshot : @app.SetupAssistOffer,
+  offer : @app.SetupAssistOffer,
   request : @app.SetupAssistRequest,
   active : ActiveAgentTurn,
 ) -> @app.SetupAssistOffer raise Refusal {
-  let workspace : @app.WorkspaceRef? = match
-    (snapshot.report.workspace, snapshot.report.project) {
-    (Some(ws), Some(p)) => Some({ project: p.id, workspace: ws.id, })
-    _ => None
-  }
-  let offer = { ..snapshot, providers: ["claude"], }
-  guard request.action is Suggest(selection) else {
-    let host = "Provider host · " + self.assist_host_label() + "."
-    return match
-      self.restricted_assist_result(workspace, active, None, () => ()) {
-      Ok(_) => { ..offer, notice: Some(host), }
-      Err(problem) =>
-        { ..snapshot, notice: Some(host + " " + problem.notice()), }
-    }
+  guard request.action is Suggest(selection) &&
+    !offer.guided &&
+    offer.usage is Some(ApiKey | ExistingConnection) &&
+    offer.notice is None else {
+    raise Refusal(
+      offer.notice.unwrap_or("Check Claude Code settings or continue manually."),
+    )
   }
   let disclosure = selection.disclosure(offer)
   if disclosure.problem is Some(problem) {
     raise Refusal(problem)
   }
   let input = setup_input(disclosure.candidates, selection)
-  guard self.restricted_assist(workspace, active, Some(input), () => {
-      ignore(self.setup_snapshot(request))
-    })
+  consume_assist_request(self.agents.setup_offers, selection.stamp)
+  let workspace : @app.WorkspaceRef? = match
+    (offer.report.workspace, offer.report.project) {
+    (Some(ws), Some(p)) => Some({ project: p.id, workspace: ws.id, })
+    _ => None
+  }
+  guard self.restricted_assist(
+      workspace,
+      active,
+      Some(input),
+      () => ignore(self.setup_snapshot(request)),
+      existing=offer.usage is Some(ExistingConnection),
+    )
     is Some(output) else {
     raise Refusal(setup_changed)
   }

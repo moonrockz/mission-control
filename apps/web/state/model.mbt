@@ -697,6 +697,8 @@ pub struct Model {
   products_selection : ProductsSelection
   /// Active Today role perspective on Home (default `Engineer`).
   setup : Setup
+  issues : IssueDesk
+  claude : ClaudeSettings
   home_persona : HomePersona
   /// Active Home sub-view (`Today` or `MyReviews`).
   home_view : HomeView
@@ -980,6 +982,8 @@ pub fn Model::Model(
     setup: Setup::initial(),
     home_persona: Engineer,
     home_view: Today,
+    issues: IssueDesk::initial(),
+    claude: ClaudeSettings::initial(),
     work_loads: [],
     work_epochs: [],
     reviews_loads: [],
@@ -2228,6 +2232,8 @@ pub(all) enum Msg {
   TodayProjectChosen(@app.ProjectId?)
   /// Select a row in the action list.
   TodayActionChosen(TodayKey)
+  IssuePlan(IssueEvent)
+  ClaudePreference(ClaudeEvent)
   /// Reveal the run table from the Today summary.
   TodayRunsRequested
   /// User navigated from a focused Today work item to a linked product or component in Products.
@@ -2730,6 +2736,8 @@ pub(all) enum ServerCall {
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
   AssistSetup(Int32, @app.SetupAssistRequest)
+  PlanIssue(Int32, @app.IssuePlanRequest)
+  ClaudeSettingsCall(Int32, @app.ClaudePreferenceAction)
   GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
@@ -4211,7 +4219,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     SetHomePersona(home_persona) => {
       // Keep even an implicit first selection when the new perspective reorders the list.
-      let selection = self.today().selected_action.map(a => a.key())
+      let selection = self.today().selection()
       let moved = if self.strip is Home {
         { ..self, home_persona, settings: Closed, sidebar_hover: None, }
       } else {
@@ -4720,6 +4728,7 @@ fn settings_tab_label(tab : SettingsTab) -> String {
     Dictionary => "Data Dictionary"
     Reading => "Reading"
     Perspectives => "Perspectives"
+    ClaudeCode => "Claude Code"
   }
 }
 
@@ -5673,6 +5682,14 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let (next, effects) = next.sync_issue_plan(model, msg, effects)
+  let next = if model.settings is Closed &&
+    next.settings is Open(_) &&
+    model.setup.panel.visible() {
+    { ..next, setup: { ..next.setup, panel: next.setup.panel.restart(), }, }
+  } else {
+    next
+  }
   let next = if model.setup.panel.visible() &&
     (
       !(next.strip is Home && next.home_view is Today) ||
@@ -7545,7 +7562,10 @@ fn step_alone(
         live_inspector: LiveInspectorClosed,
         ui_config_save: UiConfigSaveIdle,
       }
-      if tab == Mounts {
+      if tab is ClaudeCode {
+        let (next, fx) = base.claude_event(Read)
+        (next, [FocusSettingsBack, ..fx])
+      } else if tab == Mounts {
         let (next, src_effects) = base.ensure_active_sources(force=true)
         (next, [FocusSettingsBack, ..src_effects])
       } else {
@@ -7564,7 +7584,9 @@ fn step_alone(
         ui_config_save: UiConfigSaveIdle,
         config_file_save: ConfigFileSaveIdle,
       }
-      if tab == Mounts {
+      if tab is ClaudeCode {
+        base.claude_event(Read)
+      } else if tab == Mounts {
         base.ensure_active_sources(force=true)
       } else if tab == Appearance || tab == Dictionary {
         base.ensure_ui_config(workspace=base.active_workspace_ref(), force=true)
@@ -7572,8 +7594,9 @@ fn step_alone(
         (base, [])
       }
     }
+    ClaudePreference(event) => model.claude_event(event)
     CloseSettings =>
-      ({ ..model, settings: Closed, brand_error: None, }, [KeepFocus])
+      { ..model, settings: Closed, brand_error: None, }.resume_after_settings()
     AppearanceCycled => {
       let appearance = model.appearance.next()
       ({ ..model, appearance, }, [StoreAppearance(appearance)])
@@ -8036,6 +8059,7 @@ fn step_alone(
         model,
         [FocusElementId("mc-today-flight"), ShowElement("mc-today-flight")],
       )
+    IssuePlan(event) => model.step_issue(event)
     TodayActionChosen(key) => {
       let fx : Array[Effect] = if model.window is Small {
         [Focus(TodayDetail), ShowElement(FocusTarget::TodayDetail.id())]

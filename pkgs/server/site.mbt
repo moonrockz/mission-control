@@ -120,6 +120,8 @@ fn Site::handlers(self : Site) -> Handlers {
     private_request: (request, read) => {
       match request.path {
         "/api/setup/assist" => self.setup_assist_post(request, read)
+        "/api/issue/plan" =>
+          self.setup_assist_post(request, read, command=@app.issue_plan.name())
         "/api/account/github" => self.github_request(request, read)
         _ => Reply(NotFound)
       }

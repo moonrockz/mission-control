@@ -188,6 +188,33 @@ fn TestApp::record_call(
           ),
         ),
       )
+    ClaudeSettingsCall(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("claude_preferences"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(ClaudePreference(Reply(epoch, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(ClaudePreference(Reply(epoch, Err(msg)))),
+      })
+    PlanIssue(_, { action: List, .. }) => ()
+    PlanIssue(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("issue_plan"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(IssuePlan(Reply(epoch, req.target, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(IssuePlan(Reply(epoch, req.target, Err(msg)))),
+      })
     AssistSetup(epoch, req) =>
       self.calls.push({
         route: @app.wire_name("setup_assist"),

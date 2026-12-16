@@ -54,6 +54,28 @@ pub fn start_server_call(
         info => send(@state.InfoRead(info)),
         failed,
       )
+    ClaudeSettingsCall(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.claude_preferences,
+        request,
+        reply => send(@state.ClaudePreference(Reply(epoch, Ok(reply)))),
+        error => {
+          send(@state.ClaudePreference(Reply(epoch, Err(failure_text(error)))))
+        },
+      )
+    PlanIssue(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.issue_plan,
+        request,
+        reply => send(@state.IssuePlan(Reply(epoch, request.target, Ok(reply)))),
+        error => {
+          send(
+            @state.IssuePlan(
+              Reply(epoch, request.target, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
     AssistSetup(epoch, request) =>
       client.invoke_with_callbacks(
         @app.setup_assist,

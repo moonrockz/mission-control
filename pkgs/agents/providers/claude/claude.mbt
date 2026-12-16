@@ -84,11 +84,13 @@ let required_claude_flags : ReadOnlyArray[String] = [
 /// Probes the resolved Claude Code CLI executable for `--version` and `--help`
 /// isolation flags under a bounded timeout. Setup also requires a private
 /// working directory and support for stateless turns without tools or hooks.
+/// An explicit API connection requires bare mode even for stateful turns.
 pub async fn probe_claude(
   config : ClaudeProviderConfig,
   env_vars : Map[String, String],
   platform : @common.HostPlatform,
   setup_dir? : @core.WorkingDir,
+  require_bare~ : Bool = false,
 ) -> @common.ProviderAvailability {
   if !config.enabled {
     return Disabled
@@ -127,7 +129,7 @@ pub async fn probe_claude(
       timeout_ms=config.probe_timeout_ms,
     ) {
     Some((0, out, err)) =>
-      if setup_dir is Some(_) {
+      if setup_dir is Some(_) || require_bare {
         out
       } else {
         out + "\n" + err
@@ -144,6 +146,11 @@ pub async fn probe_claude(
         reason="unsupported Claude CLI version or missing isolation flag \{flag}",
       )
     }
+  }
+  if require_bare && !assist_options(help_text).contains("--bare") {
+    return Unusable(
+      reason="The API key connection requires Claude Code with --bare support.",
+    )
   }
   if setup_dir is Some(_) {
     let options = assist_options(help_text)

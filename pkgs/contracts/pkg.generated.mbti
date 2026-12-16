@@ -125,6 +125,7 @@ pub fn Command::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 pub fn ConfigCommand::equal(Self, Self) -> Bool
 pub fn ConfigCommand::not_equal(Self, Self) -> Bool
@@ -398,6 +399,7 @@ pub impl @json.ToJson for Version
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkCommand {
+  Plan
   ProjectInspect
   ProjectLink
   ProjectList

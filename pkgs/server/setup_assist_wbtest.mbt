@@ -311,34 +311,108 @@ async test "Assist setup native host does not start a session or submit credenti
         workspace: Some(ws.workspace),
         action: Inspect,
       }
+      let trusted = @core.FolderPath(bin, test_platform())
+      let config = trusted.child("mission-control.toml").to_string()
+      let passthrough =
+        #|[agents.providers.claude]
+        #|env_passthrough = ["CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "ANTHROPIC_MODEL"]
+      @fs.write_file(config, passthrough)
+      let inherited_app = {
+        ..app,
+        host_env: {
+          ..bedrock_fixture([
+            ("PATH", bin),
+            ("AWS_ACCESS_KEY_ID", "fixture-id"),
+            ("AWS_SECRET_ACCESS_KEY", "fixture-secret"),
+          ]),
+          user_config_dir: Some(trusted),
+        },
+      }
+      let inherited = inherited_app.setup_assist(request)
+      let checked = inherited_app.setup_assist({
+        ..request,
+        action: Recheck(inherited.stamp),
+      })
+      let unreviewed = { ..inherited.initial_selection(), sources: [], }
+      let rejected = inherited_app.setup_refused(request, Suggest(unreviewed))
+      @fs.remove(config)
+      let invalidated = inherited_app.setup_refused(
+        request,
+        Recheck(inherited.stamp),
+      )
+      @expect.expect_all(s => {
+        s.expect(inherited.usage).to_equal(Some(ExistingConnection))
+        s.expect(inherited.guided).to_be_false()
+        s.expect(inherited.providers).to_equal(["claude"])
+        s.expect(inherited.notice).to_equal(None)
+        s.expect(checked).to_equal(inherited)
+        s.expect(rejected).to_be_true()
+        s.expect(invalidated).to_be_true()
+      })
+      let unset = app.setup_assist(request)
+      let forged = { ..unset.initial_selection(), provider: "claude", }
+      let denied = app.setup_refused(request, Suggest(forged))
+      let initial = app.claude_preferences(ReadPreferences)
+      let subscription = app.claude_preferences(
+        SaveMethod(Subscription, initial.revision),
+      )
+      let guided = app.setup_assist(request)
+      let guided_denied = app.setup_refused(
+        request,
+        Suggest({ ..forged, stamp: guided.stamp, }),
+      )
+      let saved = app.claude_preferences(
+        SaveMethod(ApiKey, subscription.revision),
+      )
+      let stale_guided = app.setup_refused(
+        request,
+        Suggest({ ..forged, stamp: guided.stamp, }),
+      )
+      let setup_path = app.folder.file("setup.json")
+      let before = @fs.read_file(setup_path).binary()
       let offer : @app.SetupAssistOffer = @json.from_json(
         app.call(@app.setup_assist.name(), ToJson::to_json(request)),
       )
-      guard offer.providers is ["claude"] else {
+      guard offer.providers is ["claude"] && offer.notice is None else {
         fail("Expected Claude provider")
       }
+      let current = app.setup_assist({
+        ..request,
+        action: Recheck(offer.stamp),
+      })
       let selected = offer.initial_selection().toggle("readme")
       let bad : @app.SetupAssistSelection = {
         ..selected,
         work: "token=do-not-send",
       }
-      let refused = (Some(
-          app.setup_assist({ ..request, action: Suggest(bad), }),
-        ) catch {
-          _ => None
-        })
-        is None
+      let refused = app.setup_refused(request, Suggest(bad))
       let sent = @fs.exists(exe + ".stdin")
+      let probed = @fs.exists(exe + ".probe")
       let result = app.setup_assist({ ..request, action: Suggest(selected), })
       let args = @fs.read_file(exe + ".args").text()
       let cwd = @fs.read_file(exe + ".cwd").text().trim().to_owned()
       let env = @fs.read_file(exe + ".env").text()
       let input = @fs.read_file(exe + ".stdin").text()
-      let saved = @fs.exists(app.folder.file("setup.json"))
+      let after = @fs.read_file(setup_path).binary()
+      let qualified = @fs.exists(exe + ".probe")
       let nonce = @fs.exists(app.folder.file("agent-run.nonce"))
       let scratch_exists = @fs.exists(cwd)
       let packet = args + env + cwd + input
       @expect.expect_all(s => {
+        s.expect(unset.usage).to_equal(None)
+        s.expect(unset.providers.is_empty()).to_be_true()
+        s.expect(unset.notice is Some(_)).to_be_true()
+        s.expect(denied).to_be_true()
+        s.expect(guided.guided).to_be_true()
+        s.expect(guided.providers.is_empty()).to_be_true()
+        s.expect(guided_denied).to_be_true()
+        s.expect(stale_guided).to_be_true()
+        s.expect(offer.usage).to_equal(Some(ApiKey))
+        s.expect(offer.guided).to_be_false()
+        s.expect(offer.host).to_equal(saved.host)
+        s.expect(current).to_equal(offer)
+        s.expect(probed).to_be_false()
+        s.expect(qualified).to_be_true()
         s.expect(refused).to_be_true()
         s.expect(sent).to_be_false()
         s.expect(result.picks).to_equal(["product-0", "owner-0"])
@@ -369,7 +443,7 @@ async test "Assist setup native host does not start a session or submit credenti
           ] {
           s.expect(packet.contains(forbidden)).to_be_false()
         }
-        s.expect(saved).to_be_false()
+        s.expect(after).to_equal(before)
         s.expect(nonce).to_be_false()
         s.expect(app.agents.store.val is None).to_be_true()
         s.expect(scratch_exists).to_be_false()
@@ -379,8 +453,12 @@ async test "Assist setup native host does not start a session or submit credenti
           "--system-prompt", "--tools", "--bare", "--no-session-persistence", "--strict-mcp-config",
         ] {
         @fs.write_file(exe + ".missing", name)
-        let missing_flag = app.setup_assist(request)
-        @expect.expect(missing_flag.providers.is_empty()).to_be_true()
+        let fresh = app.setup_assist(request)
+        let missing_flag = app.setup_refused(
+          request,
+          Suggest({ ..selected, stamp: fresh.stamp, }),
+        )
+        @expect.expect(missing_flag).to_be_true()
       }
       @fs.remove(exe + ".missing")
       @fs.write_file(exe + ".failure", "billing_error")
@@ -420,15 +498,7 @@ async test "Assist setup native host does not start a session or submit credenti
       @fs.write_file(exe + ".wait", "")
       @async.with_task_group(group => {
         let pending = group.spawn(() => {
-          (Some(
-            app.setup_assist({
-              ..request,
-              action: Suggest(separate.initial_selection()),
-            }),
-          ) catch {
-            _ => None
-          })
-          is None
+          app.setup_refused(request, Suggest(separate.initial_selection()))
         })
         @async.with_timeout(60000, () => {
           while !@fs.exists(exe + ".started") {
@@ -456,13 +526,41 @@ async test "Assist setup native host does not start a session or submit credenti
         "kb/products/moonbase/product.md",
         setup_assist_charter.replace_all(old="Moonbase", new="Changed"),
       )
-      let stale = (Some(
-          app.setup_assist({ ..request, action: Recheck(result.stamp), }),
-        ) catch {
-          _ => None
-        })
-        is None
+      let stale = app.setup_refused(request, Recheck(result.stamp))
       @expect.expect(stale).to_be_true()
+      @fs.remove(exe + ".wait")
+      for phase in [".probe", ".turn"] {
+        let marker = exe + phase
+        @fs.remove(marker)
+        @fs.write_file(marker + ".hold", "")
+        let preview = app.setup_assist(request)
+        let input_before = @fs.read_file(exe + ".stdin").binary()
+        @async.with_task_group(group => {
+          let pending = group.spawn(() => {
+            app.setup_refused(request, Suggest(preview.initial_selection()))
+          })
+          @async.with_timeout(60000, () => {
+            while !@fs.exists(marker) {
+              @async.sleep(10)
+            }
+          })
+          let start = app.claude_preferences(ReadPreferences)
+          let other = app.claude_preferences(
+            SaveMethod(Subscription, start.revision),
+          )
+          ignore(app.claude_preferences(SaveMethod(ApiKey, other.revision)))
+          @fs.remove(marker + ".hold")
+          let rejected = pending.wait()
+          @expect.expect_all(s => {
+            s.expect(rejected).to_be_true()
+            s
+            .expect(app.agents.setup_offers.contains(preview.stamp))
+            .to_be_false()
+          })
+        })
+        let input_after = @fs.read_file(exe + ".stdin").binary()
+        @expect.expect(input_after == input_before).to_equal(phase == ".probe")
+      }
     })
   })
 }

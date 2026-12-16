@@ -110,12 +110,33 @@ fn RestrictedAssistInput::turn(
 }
 
 ///|
-fn restricted_config(config : @core.AgentsConfigResult) -> Bool {
+fn restricted_config(
+  config : @core.AgentsConfigResult,
+  existing~ : Bool = false,
+) -> Bool {
   let provider = config.trusted.provider("claude")
   !config.has_errors() &&
   provider.enabled &&
   provider.extra_args.is_empty() &&
-  provider.env_passthrough.is_empty() &&
+  (
+    provider.env_passthrough.is_empty() ||
+    (
+      existing &&
+      provider.env_passthrough
+      .iter()
+      .all(k => {
+        k
+        is ("AWS_PROFILE"
+        | "AWS_SESSION_TOKEN"
+        | "AWS_SECRET_ACCESS_KEY"
+        | "AWS_ACCESS_KEY_ID"
+        | "AWS_REGION"
+        | "ANTHROPIC_MODEL"
+        | "CLAUDE_CODE_USE_BEDROCK"
+        | "AWS_EC2_METADATA_DISABLED")
+      })
+    )
+  ) &&
   !(config.trusted.effective_mcp_mode("claude") is Required) &&
   @core.effective_allowed_mutations(
     [ReadOnly],
@@ -131,8 +152,10 @@ async fn App::restricted_assist(
   active : ActiveAgentTurn,
   input : RestrictedAssistInput?,
   recheck : async () -> Unit raise Refusal,
+  existing~ : Bool = false,
 ) -> Json? raise Refusal {
-  match self.restricted_assist_result(workspace, active, input, recheck) {
+  match
+    self.restricted_assist_result(workspace, active, input, recheck, existing~) {
     Ok(result) => result
     Err(problem) => raise Refusal(problem.notice())
   }
@@ -147,6 +170,7 @@ async fn App::restricted_assist_result(
   active : ActiveAgentTurn,
   input : RestrictedAssistInput?,
   recheck : async () -> Unit raise Refusal,
+  existing~ : Bool = false,
 ) -> Result[Json?, AssistUnavailable] raise Refusal {
   let host = self.host_env
   let platform = agent_host_platform(host.platform)
@@ -155,16 +179,39 @@ async fn App::restricted_assist_result(
     .any(pair => pair.0.to_upper() == "ANTHROPIC_BASE_URL" && !pair.1.is_empty()) {
     return Err(UnsupportedEndpoint)
   }
-  guard host.env_vars
-    .iter()
-    .find_first(pair => {
-      pair.0 == "ANTHROPIC_API_KEY" && !pair.1.trim().is_empty()
-    })
-    is Some(key) else {
-    return Err(MissingCredential)
+  let route = if existing {
+    match self.claude_existing_route() {
+      Ok(route) if !route.guided => Some(route)
+      Ok(_) =>
+        raise Refusal("Use the reviewed external transfer for this connection.")
+      Err(reason) => raise Refusal(reason)
+    }
+  } else {
+    if host.env_vars
+      .iter()
+      .any(pair => {
+        pair.0.to_upper()
+        is ("CLAUDE_CODE_USE_BEDROCK"
+        | "CLAUDE_CODE_USE_VERTEX"
+        | "CLAUDE_CODE_USE_FOUNDRY"
+        | "ANTHROPIC_AUTH_TOKEN") &&
+        !pair.1.is_empty()
+      }) {
+      raise Refusal(
+        "Check conflicting routes in Claude Code settings. No request was sent.",
+      )
+    }
+    if !host.env_vars
+      .iter()
+      .any(pair => pair.0 == "ANTHROPIC_API_KEY" && !pair.1.trim().is_empty()) {
+      return Err(MissingCredential)
+    }
+    None
   }
   let config = load_agents_config_from_disk(None, host)
-  guard restricted_config(config) else { return Err(UntrustedConfig) }
+  guard restricted_config(config, existing~) else {
+    return Err(UntrustedConfig)
+  }
   let provider = config.trusted.provider("claude")
   let roots = self.projects.registered_roots().iter().collect()
   if workspace is Some(ws) {
@@ -247,6 +294,14 @@ async fn App::restricted_assist_result(
   }
   let cfg = @agent_claude.ClaudeProviderConfig(
     executable_override=Some(real.to_string()),
+    env_passthrough=if existing {
+      [
+        "CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN", "AWS_EC2_METADATA_DISABLED", "ANTHROPIC_MODEL",
+      ]
+    } else {
+      []
+    },
   )
   let availability = @agent_claude.probe_claude(
     cfg,
@@ -261,12 +316,18 @@ async fn App::restricted_assist_result(
   let working_dir = @agents_core.WorkingDir(dir.to_string()) catch {
     _ => return Err(UnsafeStorage)
   }
-  let turn = packet.turn(working_dir, provider.model)
+  let turn = packet.turn(
+    working_dir,
+    match route {
+      Some(r) => Some(r.model)
+      None => provider.model
+    },
+  )
   guard setup_unmanaged_host(host, protected_dirs) else {
     return Err(HostPolicy)
   }
   let latest = load_agents_config_from_disk(None, host)
-  guard restricted_config(latest) && latest.trusted == config.trusted else {
+  guard restricted_config(latest, existing~) && latest.trusted == config.trusted else {
     return Err(UntrustedConfig)
   }
   guard reverify_assist_scratch_on_machine(self.machine, scratch) is Ok(_) else {
@@ -276,7 +337,6 @@ async fn App::restricted_assist_result(
     _ => return Err(UnsafeStorage)
   }
   defer (remove_tree(dir) catch { _ => () })
-  recheck()
   guard self.machine.real_path(dir) is Resolved(current) &&
     dir.same_folder(current) &&
     restrict_assist_directory(dir, protected_dirs) else {
@@ -291,7 +351,18 @@ async fn App::restricted_assist_result(
     return Err(UnsupportedProvider)
   }
   let env = restricted_env(dir)
-  env[key.0] = key.1
+  match route {
+    Some(r) => r.apply(host, env)
+    None => {
+      guard host.env_vars
+        .iter()
+        .find_first(pair => pair.0 == "ANTHROPIC_API_KEY")
+        is Some(key) else {
+        return Err(MissingCredential)
+      }
+      env[key.0] = key.1
+    }
+  }
   let runner = @agent_claude.ClaudeCliProvider(
     availability~,
     config=cfg,
@@ -300,6 +371,9 @@ async fn App::restricted_assist_result(
   ) catch {
     _ => return Err(UnsupportedProvider)
   }
+  // Windows directory protection may have waited on a separate ACL process.
+  // Authorize the live sources after all probes, immediately before dispatch.
+  recheck()
   if active.cancel_requested.val || self.agents.shutting_down {
     return Err(RequestCancelled)
   }
@@ -339,6 +413,13 @@ async fn App::restricted_assist_result(
     return Err(RequestTimedOut)
   }
   guard outcome.status() is Completed else {
+    if existing &&
+      problem
+      is (Some(Authentication) | Some(Billing) | Some(ProviderFailed) | None) {
+      raise Refusal(
+        "Bedrock request failed. Check AWS session validity, IAM access, model and region in Claude Code settings.",
+      )
+    }
     return Err(problem.unwrap_or(ProviderFailed))
   }
   guard outcome.structured_output() is Some(output) else {
@@ -348,7 +429,7 @@ async fn App::restricted_assist_result(
     return Err(HostPolicy)
   }
   let final_config = load_agents_config_from_disk(None, host)
-  guard restricted_config(final_config) &&
+  guard restricted_config(final_config, existing~) &&
     final_config.trusted == config.trusted else {
     return Err(UntrustedConfig)
   }

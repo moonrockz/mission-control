@@ -392,6 +392,7 @@ fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       @html.strong("Today"),
       @assets.decorative_icon(ChevronRight, size=Sm),
       @html.text(model.home_persona.label()),
+      track_issue(model, emit),
     ]),
     @html.h1(
       id=@state.main_title_id,

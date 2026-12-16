@@ -18,6 +18,7 @@ fn assist_sources(
   let offer = review.offer
   let input = review.input
   let fields = [assist_header(Bot, [@html.h2("What can the agent use?")])]
+  fields.push(@html.small("Provider host · " + offer.host))
   if offer.report.workspace is None {
     fields.push(
       @html.p("Choose a repository in setup for product and file suggestions."),
@@ -51,7 +52,9 @@ fn assist_sources(
       ]),
     )
   }
-  if offer.providers.is_empty() {
+  if offer.usage is None || offer.notice is Some(_) {
+    fields.push(setup_button("Open Claude Code settings", send(Preferences)))
+  } else if offer.providers.is_empty() && !offer.guided {
     if offer.notice is None {
       fields.push(
         @html.p("No read-only provider is available. Continue manually."),
@@ -60,22 +63,26 @@ fn assist_sources(
   } else {
     fields.push(
       @html.div(class="assist-fields", [
-        @html.label([
-          @html.text("Read-only provider"),
-          @html.select(
-            on_change=id => send(Provider(id)),
-            offer.providers
-            .iter()
-            .map(id => {
-              @html.option(
-                value=id,
-                selected=id == input.provider,
-                @app.setup_provider_label(id),
-              )
-            })
-            .to_array(),
-          ),
-        ]),
+        if offer.guided {
+          @html.b("Claude Code · External session")
+        } else {
+          @html.label([
+            @html.text("Read-only provider"),
+            @html.select(
+              on_change=id => send(Provider(id)),
+              offer.providers
+              .iter()
+              .map(id => {
+                @html.option(
+                  value=id,
+                  selected=id == input.provider,
+                  @app.setup_provider_label(id),
+                )
+              })
+              .to_array(),
+            ),
+          ])
+        },
         if offer.can_create() {
           setup_field(
             "Product name (optional)",
@@ -103,7 +110,8 @@ fn assist_sources(
     fields.push(
       @html.p(
         class="assist-note",
-        "The provider receives facts about selected sources and your work description. Leave out private details. Your answers stay protected.",
+        claude_disclosure(offer.usage, offer.guided) +
+        " Only share facts and work details that are safe to send.",
       ),
     )
     let facts = disclosure.candidates
@@ -477,9 +485,13 @@ fn setup_assist_view(
     )
   }
   let (title, fields, left, right) = match s.panel {
-    Inspecting | Asking(_) | Checking(_) => {
+    Inspecting(_)
+    | Asking(_)
+    | Checking(_)
+    | Preparing(_)
+    | Returning(_, _, _) => {
       let status = match s.panel {
-        Inspecting => "Checking available sources and providers…"
+        Inspecting(_) => "Checking available sources and providers…"
         Asking(_) => "Asking the read-only provider…"
         _ => "Checking for changes…"
       }
@@ -490,10 +502,30 @@ fn setup_assist_view(
         @html.nothing,
       )
     }
-    Unavailable =>
-      ("Assist setup", [], manual, primary("Check again", Open, false))
+    Unavailable(_) =>
+      (
+        "Assist setup",
+        [setup_button("Open Claude Code settings", send(Preferences))],
+        manual,
+        primary("Check again", Open, false),
+      )
+    External(_, packet, response) =>
+      (
+        "Claude Code · External session",
+        [
+          handoff_fields(packet, response, text => send(Response(text))),
+          setup_button("Change sources", send(Back)),
+        ],
+        manual,
+        primary("Validate response", ReadReturn, response.trim().is_empty()),
+      )
     Sources(review) => {
-      let disclosure = review.input.disclosure(review.offer)
+      let external = review.offer.guided
+      let disclosure = if external {
+        review.input.manual_disclosure(review.offer)
+      } else {
+        review.input.disclosure(review.offer)
+      }
       (
         "Assist setup",
         assist_sources(review, disclosure, send),
@@ -505,7 +537,22 @@ fn setup_assist_view(
             setup_button("Back to suggestions", send(Back)),
           ])
         },
-        primary("Suggest answers", Ask, disclosure.problem is Some(_)),
+        primary(
+          if external {
+            "Prepare handoff"
+          } else if review.sent {
+            "Review sources again"
+          } else {
+            "Suggest answers"
+          },
+          Ask,
+          !review.sent &&
+          (
+            review.offer.usage is None ||
+            review.offer.notice is Some(_) ||
+            disclosure.problem is Some(_)
+          ),
+        ),
       )
     }
     Suggestions(review) => {
@@ -513,7 +560,13 @@ fn setup_assist_view(
       let box = [
         assist_header(Bot, [
           @html.b(@app.setup_provider_label(review.input.provider)),
-          @html.small("· Read-only"),
+          @html.small(
+            if review.offer.guided {
+              "· External session"
+            } else {
+              "· Read-only"
+            },
+          ),
           @html.button(
             type_="button",
             class="push",

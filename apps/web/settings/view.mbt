@@ -55,6 +55,7 @@ pub fn overlay(
       }
   }
   let body = match tab {
+    ClaudeCode => claude_settings_tab(model.claude, emit)
     Workflow =>
       settings_workflow_tab(
         project_name,
@@ -114,6 +115,7 @@ pub fn overlay(
             "Appearance & Layout",
             model.color_scheme.label(),
           ),
+          rail_item(ClaudeCode, "Claude Code", ""),
           rail_item(
             Dictionary,
             "Data Dictionary",
@@ -176,6 +178,7 @@ pub fn overlay(
               Dictionary => "settings-dictionary"
               Reading => "settings-reading"
               Perspectives => "settings-perspectives"
+              ClaudeCode => "settings-claude"
             },
             body,
           ),
@@ -2201,7 +2204,13 @@ fn settings_summary_tab(
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
     Perspectives => "Perspectives & Keyboard Shortcuts"
-    Workflow | Studio | Mounts | Appearance | Dictionary | Reading => "Settings"
+    Workflow
+    | Studio
+    | Mounts
+    | Appearance
+    | Dictionary
+    | Reading
+    | ClaudeCode => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],

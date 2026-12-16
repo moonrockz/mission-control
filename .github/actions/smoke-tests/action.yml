@@ -169,6 +169,7 @@ runs:
         MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
       run: |
         moon test pkgs/server/setup_assist_wbtest.mbt --deny-warn --target native -f 'Assist setup native host*'
+        moon test pkgs/server/issue_provider_wbtest.mbt --deny-warn --target native -f 'Assist native journey*'
 
     - name: Test workspace comment files, path spelling and links
       if: ${{ !cancelled() }}

@@ -628,6 +628,8 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_projects.name(),
   guided_setup.name(),
   setup_assist.name(),
+  issue_plan.name(),
+  claude_preferences.name(),
   add_project.name(),
   open_project.name(),
   remove_project.name(),

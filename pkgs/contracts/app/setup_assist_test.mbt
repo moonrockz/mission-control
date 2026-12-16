@@ -23,6 +23,9 @@ fn moonbase_offer() -> @app.SetupAssistOffer raise {
   }
   {
     stamp: "revision",
+    guided: false,
+    usage: Some(ApiKey),
+    host: "Linux",
     providers: ["claude"],
     readme: [0],
     picks: ["product-0", "owner-0", "product-0", "invented"],

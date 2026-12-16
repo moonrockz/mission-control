@@ -704,6 +704,13 @@ pub fn OutputFormat::not_equal(Self, Self) -> Bool
 pub fn OutputFormat::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PlanStart {
+  Saved
+  Inspect(@core.IssueLocator)
+  Open(@app.WorkItemRef)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PortOption {
   AnyPort
   OnPort(@core.Port)
@@ -894,6 +901,7 @@ pub(all) enum Request {
   ProfilesList(OutputFormat)
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  ConfigClaude(InstanceRequest)
   ProjectAdd(ProjectAddRequest)
   ProjectRemove(String, InstanceRequest)
   ProjectList(InstanceRequest)
@@ -1187,6 +1195,7 @@ pub fn WebRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkOperation {
+  Plan(PlanStart)
   Query(@app.IntakeQuery)
   Projects(@app.WorkItemRef, inspect~ : Bool)
   LinkProject(@app.WorkItemRef, String)

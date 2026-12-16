@@ -45,7 +45,10 @@ fn SetupFixture::SetupFixture() -> SetupFixture {
     offer: {
       report,
       stamp: "current",
-      providers: ["codex", "claude"],
+      providers: ["claude"],
+      usage: Some(ApiKey),
+      guided: false,
+      host: "Linux",
       readme: [0],
       picks: ["product-0", "owner-0", "unknown", "product-0"],
       notice: None,
@@ -124,7 +127,9 @@ async fn SetupFixture::run(
   let lines = answers.iter()
   let host : @command.Host = {
     ..base,
-    read_stdin_line: Some(fn() { lines.next().map(line => Line(line)) }),
+    read_stdin_line: Some(fn() {
+      lines.next().map(line => Line(return_for_packet(line, output)))
+    }),
     write: fn(out) noraise {
       match out {
         Stdout(text) | Stderr(text) | StdoutText(text) | StderrText(text) =>
@@ -297,13 +302,13 @@ async test "Assist setup · no submission before consent, no skip on EOF, no sta
 }
 
 ///|
-async test "Assist setup · choose provider and sources, preserve deliberate clears on manual return" {
+async test "Assist setup · choose sources, preserve deliberate clears on manual return" {
   let f = SetupFixture()
   let data = { ..f.offer.report.data, persona: Some("architect"), }
   f.offer = { ..f.offer, report: { ..f.offer.report, data, }, }
-  // Change provider and exclude README, clear the proposed component, visit
+  // Exclude README, clear the proposed component, visit
   // the manual checklist, then try to review the same proposal.
-  f.run(["9", "2", "2", "6", "1", "3", "4", "", "", "9", "1"])
+  f.run(["9", "6", "1", "3", "4", "", "", "9", "1"])
   let choice = {
     ..f.offer.initial_selection().toggle("readme"),
     provider: "claude",
@@ -473,7 +478,7 @@ async test "Assist setup · existing profile, team, repository and factory open 
     for
       expected in [
         "Use this registered repository", "My profile · @devon", "[ ] Devon belongs to Rovers",
-        "Enter for codex",
+        "Enter for claude",
       ] {
       s.expect(f.output.contains(expected), label=expected).to_equal(true)
     }
@@ -494,6 +499,17 @@ impl @command.Launcher for AcceptanceLauncher with fn wait_for_setup(
   } else {
     Some(result)
   }
+}
+
+///|
+async test "Assist setup · asking again needs a new source offer and confirmation" {
+  let f = SetupFixture()
+  f.run(["8", "1", "2", "1", ""])
+  let send = @app.SetupAssistAction::Suggest(f.offer.initial_selection())
+  @expect.expect_all(s => {
+    s.expect(f.requests).to_equal([Inspect, send, Inspect, send])
+    s.expect(f.actions).to_equal([])
+  })
 }
 
 ///|
@@ -525,5 +541,66 @@ async test "Assist setup · Back from checklist review keeps both unsaved items"
     s.expect(f.output.contains("Look up Moonrockz")).to_equal(true)
     s.expect(f.output.contains("Link to Moonbase")).to_equal(true)
     s.expect(f.actions).to_equal([])
+  })
+}
+
+///|
+async test "Assist setup · guided subscription needs no server key and rejects revoked access before export" {
+  let prefix = ["8", "Review subscription handoff", "yes"]
+  let stale = SetupFixture()
+  stale.offer = { ..stale.offer, usage: Some(Subscription), guided: true, }
+  stale.stale = true
+  stale.run(prefix)
+  let fresh = SetupFixture()
+  fresh.offer = {
+    ..fresh.offer,
+    providers: [],
+    usage: Some(Subscription),
+    guided: true,
+  }
+  fresh.run([..prefix, "return picks", "1", "1"])
+  @expect.expect_all(s => {
+    s.expect(stale.output.contains("instructions")).to_equal(false)
+    s.expect(stale.requests).to_equal([Inspect, Recheck("current")])
+    s.expect(fresh.output.contains("Your setup draft")).to_equal(true)
+    s
+    .expect(
+      fresh.output.contains("External permissions and billing unverified"),
+    )
+    .to_equal(true)
+    s
+    .expect(fresh.requests)
+    .to_equal([
+      Inspect,
+      Recheck("current"),
+      Recheck("current"),
+      Recheck("current"),
+    ])
+    s.expect(fresh.actions).to_equal([])
+  })
+}
+
+///|
+async test "Assist setup · existing Claude connection may require a trusted handoff" {
+  let guided = SetupFixture()
+  guided.offer = {
+    ..guided.offer,
+    providers: [],
+    usage: Some(ExistingConnection),
+    guided: true,
+  }
+  guided.run(["8", "Review handoff", "yes", "return picks", "1", "1"])
+  let direct = SetupFixture()
+  direct.offer = { ..direct.offer, usage: Some(ExistingConnection), }
+  direct.run(["8", "Suggest answers"])
+  @expect.expect_all(s => {
+    s.expect(guided.output.contains("Your setup draft")).to_equal(true)
+    s.expect(guided.output.contains("Subscription")).to_equal(false)
+    s
+    .expect(guided.output.contains("provider, region and model"))
+    .to_equal(true)
+    s.expect(guided.requests.iter().any(a => a is Suggest(_))).to_equal(false)
+    s.expect(direct.requests.iter().any(a => a is Suggest(_))).to_equal(true)
+    s.expect(direct.output.contains("instructions")).to_equal(false)
   })
 }

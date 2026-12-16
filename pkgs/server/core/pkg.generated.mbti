@@ -457,6 +457,8 @@ pub fn is_workspace_mount_key(String) -> Bool
 
 pub fn isolated_git_settings() -> ReadOnlyArray[GitSetting]
 
+pub fn issue_section(String, String) -> String
+
 pub fn join_bundle_and_doc_rel(String, String) -> Result[AuthoringRelPath, String]
 
 pub let jsonl_attributes_line : String
@@ -750,6 +752,8 @@ pub fn review_file(AuthoringRelPath, @okf.Link) -> Result[ReviewFile, ReviewLink
 pub fn review_snapshot_id(AuthoringRelPath, Bytes, ArrayView[@app.ReviewFile]) -> String
 
 pub let reviews_history_schema_version : Int32
+
+pub fn revise_issue_sections(String, purpose~ : String, scope~ : String) -> String
 
 pub fn root_config_file_of(@packs.KbSettings, ReadOnlyArray[@packs.SettingProblem], (String, String)?) -> String
 
@@ -3503,6 +3507,7 @@ pub(all) struct RawWorkItem {
   url : String?
   assignee : String?
   assignee_github : String?
+  github_node : String?
   assigned_to_actor : Bool
   unassigned_visible : Bool
   activity : String?

@@ -1,10 +1,20 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum WorkOperation {
+  Plan(PlanStart)
   Query(@app.IntakeQuery)
   Projects(@app.WorkItemRef, inspect~ : Bool)
   LinkProject(@app.WorkItemRef, String)
   Change(@app.IntakeChange)
+}
+
+///|
+/// Start with saved issues, a GitHub URL or a specific saved work item.
+#derive(Eq, Debug)
+pub(all) enum PlanStart {
+  Saved
+  Inspect(@core.IssueLocator)
+  Open(@app.WorkItemRef)
 }
 
 ///|
@@ -39,7 +49,8 @@ fn parse_work(
       _ if !arg.has_prefix("-") => raise UnexpectedArgument(arg)
       _ => {
         let allowed = match arg {
-          "--format" | "--instance" | "--workspace" => true
+          "--format" => !(verb is Plan)
+          "--instance" | "--workspace" => true
           "--expect" => verb is (Track | ProjectLink)
           "--slug" => verb is (Promote | Materialize)
           "--bundle"
@@ -68,6 +79,26 @@ fn parse_work(
     format = parse_format(s)
   }
   let operation : WorkOperation = match verb {
+    Plan =>
+      match operand {
+        None => Plan(Saved)
+        Some(value) if @core.IssueLocator::parse(value) is Some(locator) =>
+          Plan(Inspect(locator))
+        Some(value) => {
+          guard value.has_prefix("work-") else {
+            raise InvalidValue(
+              "URL or ITEM", value, "use a GitHub issue URL or a work item ID",
+            )
+          }
+          let item = @app.WorkItemRef(value) catch {
+            _ =>
+              raise InvalidValue(
+                "URL or ITEM", value, "use a GitHub issue URL or a work item ID",
+              )
+          }
+          Plan(Open(item))
+        }
+      }
     List => {
       if operand is Some(s) {
         raise UnexpectedArgument(s)

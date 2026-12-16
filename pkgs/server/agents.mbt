@@ -692,6 +692,7 @@ fn check_trusted_agents_config_errors(
 async fn probe_builtin_providers_internal(
   config : @core.AgentsConfigResult,
   host_env : @core.HostEnv,
+  require_bare~ : Bool = false,
 ) -> Array[ProbedBuiltInProvider] noraise {
   if format_trusted_agents_config_errors(config) is Some(err_reason) {
     let default_id = config.trusted.default_provider
@@ -750,7 +751,12 @@ async fn probe_builtin_providers_internal(
     extra_args=claude_tcfg.extra_args,
     env_passthrough=claude_tcfg.env_passthrough,
   )
-  let claude_avail = @agent_claude.probe_claude(claude_pcfg, env_map, platform) catch {
+  let claude_avail = @agent_claude.probe_claude(
+    claude_pcfg,
+    env_map,
+    platform,
+    require_bare~,
+  ) catch {
     err => @agent_common.ProviderAvailability::Unusable(reason=reason_of(err))
   }
   let claude_supported : ReadOnlyArray[@app.AgentMutationPolicyDto] = match
@@ -1246,6 +1252,7 @@ fn agent_session_stream_id(
 ///|
 priv struct LoadedSession {
   stream_id : @eventing.StreamId
+  claude_binding : AgentClaudeBinding?
   state : @agents_core.SessionState
   summary : @agents_core.SessionSummaryView
   transcript : @agents_core.SessionTranscriptView
@@ -1276,7 +1283,14 @@ async fn AgentService::load_session(
   let mut transcript = transcript_view.initial()
   let mut last_ver : @eventing.StreamVersion? = None
   let decoded_events : Array[(Int64, @agents_core.SessionEvent)] = []
+  let mut claude_binding = None
   for item in stored {
+    if item.metadata().get("claude_route") is Some(route) {
+      claude_binding = Some({
+        route,
+        profile: item.metadata().get("claude_profile"),
+      })
+    }
     let ev = codec.decode(item.event_type(), item.data()) catch {
       err =>
         raise Refusal(
@@ -1296,6 +1310,7 @@ async fn AgentService::load_session(
   }
   {
     stream_id,
+    claude_binding,
     state,
     summary,
     transcript,
@@ -1351,6 +1366,7 @@ async fn AgentService::commit_command(
   session_id : String,
   loaded : LoadedSession,
   command : @agents_core.SessionCommand,
+  claude_binding~ : AgentClaudeBinding? = None,
 ) -> (LoadedSession, Array[(Int64, @agents_core.SessionEvent)]) raise Refusal {
   let decider = @agents_core.agent_session_decider()
   let codec = @agents_core.session_event_codec()
@@ -1367,7 +1383,12 @@ async fn AgentService::commit_command(
       err =>
         raise Refusal("Failed to encode agent event: \{@debug.to_string(err)}")
     }
-    proposed.push(encoded.to_proposed_event(event_id=self.next_event_id()))
+    proposed.push(
+      encoded.to_proposed_event(
+        event_id=self.next_event_id(),
+        metadata?=claude_binding.map(b => b.metadata()),
+      ),
+    )
   }
   let expected : @eventing.ExpectedVersion = match loaded.version {
     None => NoStream
@@ -1420,6 +1441,11 @@ async fn AgentService::commit_command(
   self.notify_waiters(session_id)
   let next_loaded : LoadedSession = {
     stream_id: loaded.stream_id,
+    claude_binding: if claude_binding is Some(_) {
+      claude_binding
+    } else {
+      loaded.claude_binding
+    },
     state,
     summary,
     transcript,
@@ -2196,23 +2222,12 @@ async fn App::start_agent_session(
     Some(sc) => { ..self.host_env, env_vars: sc.safe_env(), }
     None => self.host_env
   }
-  let probed = probe_builtin_providers_internal(config, probe_host_env)
-  let chosen = pick_provider_for_session(
-    probed,
+  let (chosen, connection) = self.agent_session_provider(
+    config,
+    probe_host_env,
     request.provider_id,
-    config.effective_preferred_provider(),
+    ws_folder,
   )
-  match chosen.availability {
-    Available(..) => ()
-    NotFound =>
-      raise Refusal("Agent provider '\{chosen.id}' executable was not found.")
-    Disabled =>
-      raise Refusal(
-        "Agent provider '\{chosen.id}' is disabled in trusted configuration.",
-      )
-    Unusable(reason~) =>
-      raise Refusal("Agent provider '\{chosen.id}' is unusable: \{reason}")
-  }
   if !chosen.effective_allowed_mutations.contains(requested_policy_dto) {
     raise Refusal(
       "Mutation policy \{@debug.to_string(requested_policy_dto)} is not allowed for provider '\{chosen.id}' under trusted configuration.",
@@ -2326,6 +2341,7 @@ async fn App::start_agent_session(
   lock.acquire()
   defer lock.release()
   let initial = self.agents.load_session(store, sid_str)
+  let claude_binding = self.bind_agent_connection(initial, chosen, connection)
   let after_start = if initial.state.status() == Uninitialized {
     let (s, _) = self.agents.commit_command(
       store,
@@ -2343,6 +2359,7 @@ async fn App::start_agent_session(
         client_request_id~,
         start_request_digest~,
       ),
+      claude_binding~,
     )
     s
   } else {
@@ -2384,6 +2401,11 @@ async fn App::start_agent_session(
       owner=self.agents.own_turn_owner(),
       client_request_id~,
     ),
+    claude_binding=if initial.state.status() == Uninitialized {
+      None
+    } else {
+      claude_binding
+    },
   )
   let start_sequence = if turn_events.length() > 0 {
     turn_events[0].0
@@ -2512,19 +2534,12 @@ async fn App::send_agent_turn(
       summary=msg,
     )
   }
-  let probed = probe_builtin_providers_internal(config, self.host_env)
-  let chosen = pick_provider_for_session(probed, Some(provider_id_str), None)
-  match chosen.availability {
-    Available(..) => ()
-    NotFound =>
-      raise Refusal("Agent provider '\{chosen.id}' executable was not found.")
-    Disabled =>
-      raise Refusal(
-        "Agent provider '\{chosen.id}' is disabled in trusted configuration.",
-      )
-    Unusable(reason~) =>
-      raise Refusal("Agent provider '\{chosen.id}' is unusable: \{reason}")
-  }
+  let (chosen, connection) = self.agent_session_provider(
+    config,
+    self.host_env,
+    Some(provider_id_str),
+    ws_folder,
+  )
   let policy_dto = mutation_policy_to_dto(loaded.state.mutation_policy())
   if !chosen.effective_allowed_mutations.contains(policy_dto) {
     raise Refusal(
@@ -2564,6 +2579,7 @@ async fn App::send_agent_turn(
   let orientation = self.agent_orientation(
     workspace_ref, ws_folder, advisory_paths,
   )
+  let claude_binding = self.bind_agent_connection(loaded, chosen, connection)
   let before_turn = match
     (loaded.state.session_id(), loaded.state.provider_id()) {
     (Some(existing_sid), Some(existing_pid)) => {
@@ -2589,6 +2605,7 @@ async fn App::send_agent_turn(
         sid,
         loaded,
         RecordProvenance(provenance=followup_prov),
+        claude_binding~,
       )
       updated
     }
