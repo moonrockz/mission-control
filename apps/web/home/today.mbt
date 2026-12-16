@@ -394,6 +394,7 @@ fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     home_navigation(model, emit),
     @html.div(class="mc-today-trail", [
       @html.strong(model.home_persona.label()),
+      track_issue(model, emit),
       if setup_needs_space(model.setup) {
         @html.nothing
       } else {

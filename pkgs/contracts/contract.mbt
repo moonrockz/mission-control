@@ -82,6 +82,7 @@ pub(all) enum ProfilesCommand {
 #derive(Eq, Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 
 ///|
@@ -212,6 +213,7 @@ pub(all) enum IntentCommand {
 ///|
 #derive(Eq, Debug)
 pub(all) enum WorkCommand {
+  Plan
   ProjectInspect
   ProjectLink
   ProjectList
@@ -453,6 +455,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Config(Claude),
   Project(Add),
   Project(Remove),
   Project(List),
@@ -507,6 +510,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Intent(Adopt),
   Intent(Materialize),
   Intent(Reconcile),
+  Work(Plan),
   Work(Inspect),
   Work(Track),
   Work(List),
@@ -707,6 +711,7 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Config)
         Some("show") => (Config(Show), args[2:])
+        Some("claude") => (Config(Claude), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("project") =>
@@ -824,6 +829,7 @@ pub fn Command::parse(
             Some("list") => (Work(ProjectList), args[3:])
             Some(_) => raise unknown(3)
           }
+        Some("plan") => (Work(Plan), args[2:])
         Some("inspect") => (Work(Inspect), args[2:])
         Some("track") => (Work(Track), args[2:])
         Some("list") => (Work(List), args[2:])
@@ -1082,6 +1088,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Config(Claude) => ["config", "claude"]
     Project(verb) =>
       [
         "project",
@@ -1230,6 +1237,7 @@ pub fn Command::path(self : Command) -> Array[String] {
     Work(ProjectInspect) => ["work", "project", "inspect"]
     Work(ProjectLink) => ["work", "project", "link"]
     Work(ProjectList) => ["work", "project", "list"]
+    Work(Plan) => ["work", "plan"]
     Work(Inspect) => ["work", "inspect"]
     Work(Track) => ["work", "track"]
     Work(List) => ["work", "list"]
@@ -1449,6 +1457,8 @@ pub fn Command::description(self : Command) -> String {
     Kb(Rules(Test)) => "Run the test cases of rule packs"
     Kb(Profiles(List)) => "List the built-in profiles"
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
+    Config(Claude) =>
+      "Check or change Claude Code Preferences for this instance"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
     Project(Add) => "Add a folder to the project list"
@@ -1528,6 +1538,8 @@ pub fn Command::description(self : Command) -> String {
       "Preview visible GitHub Projects for a tracked issue"
     Work(ProjectLink) => "Save or refresh one confirmed GitHub Project link"
     Work(ProjectList) => "List saved GitHub Project observations offline"
+    Work(Plan) =>
+      "Plan a GitHub issue interactively, review a proposal or follow it in Today"
     Work(Inspect) =>
       "Preview a GitHub issue, Discussion or failed Actions attempt"
     Work(Track) => "Track a confirmed GitHub source in this workspace"
@@ -1860,7 +1872,7 @@ pub impl @json.FromJson for Version with fn from_json(json, path) {
 ///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
-let current_version : String = "0.18.0"
+let current_version : String = "0.19.0"
 
 ///|
 /// The version of this module. It matches the workspace version.

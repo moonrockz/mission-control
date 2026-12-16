@@ -80,6 +80,10 @@ pub let change_work : @proton_contract.Command[ChangeIntake, WorkReply]
 
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
+pub fn claude_diagnostics(String, ClaudeSurface, ClaudeStage, ClaudeReason) -> String
+
+pub let claude_preferences : @proton_contract.Command[ClaudePreferenceAction, ClaudePreferences]
+
 pub let compact_ledger_detail : @proton_contract.Command[CompactLedgerDetailRequest, LedgerCompactionReply]
 
 pub let confirm_ledger_archive : @proton_contract.Command[ConfirmLedgerArchiveRequest, LedgerArchiveConfirmReply]
@@ -187,6 +191,14 @@ pub fn is_valid_iso_date(String) -> Bool
 pub fn is_valid_semver(String) -> Bool
 
 pub fn is_work_reference(String) -> Bool
+
+pub fn issue_handoff(IssuePlanReply, IssueDecision, String) -> String raise HandoffError
+
+pub let issue_plan : @proton_contract.Command[IssuePlanRequest, IssuePlanReply]
+
+pub fn issue_return(IssuePlanReply, IssueDecision, String, String) -> IssuePlanReply raise HandoffError
+
+pub fn issue_suggestions(IssueDecision, ReadOnlyArray[IssueExcerpt], @json.Json) -> ReadOnlyArray[IssueSuggestion] raise HandoffError
 
 pub fn json_text_exceeds_depth(String, Int32) -> Bool
 
@@ -402,6 +414,8 @@ pub fn review_setup_advice(SetupReport, ReadOnlyArray[SetupAdvice]) -> Result[Re
 
 pub let run_healths : ReadOnlyArray[RunHealth]
 
+pub fn safe_assist_failure(String) -> String?
+
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
 
 pub let save_product_resource : @proton_contract.Command[SaveProductResourceRequest, ProductMutationReply]
@@ -420,11 +434,15 @@ pub let set_thread_state : @proton_contract.Command[SetThreadState, WorkspaceCom
 
 pub let setup_assist : @proton_contract.Command[SetupAssistRequest, SetupAssistOffer]
 
+pub fn setup_handoff(SetupAssistOffer, SetupAssistSelection, String) -> String raise HandoffError
+
 pub fn setup_personas() -> Array[(String, String)]
 
 pub fn setup_product_draft(String, String?, String, String, String?) -> CreateProductDraft
 
 pub fn setup_provider_label(String) -> String
+
+pub fn setup_return(SetupAssistOffer, SetupAssistSelection, String, String) -> SetupAssistOffer raise HandoffError
 
 pub let show_ledger_archive_detail : @proton_contract.Command[ShowLedgerArchiveDetailRequest, LedgerArchiveDetailReply]
 
@@ -609,6 +627,16 @@ pub(all) suberror DiagnosticNameError {
 pub fn DiagnosticNameError::equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::not_equal(Self, Self) -> Bool
 pub fn DiagnosticNameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror HandoffError {
+  InvalidSelection
+  TooLarge
+  InvalidResponse
+  WrongStamp
+  UnknownReference
+  ConflictingSuggestions
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InstanceNameError {
@@ -2479,6 +2507,69 @@ pub fn ChosenFolder::to_json(Self) -> @json.Json
 pub fn ChosenFolder::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ChosenFolder
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeMethod {
+  ApiKey
+  Subscription
+  ExistingConnection
+}
+pub impl @json.FromJson for ClaudeMethod
+pub impl @json.ToJson for ClaudeMethod
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudePreferenceAction {
+  ReadPreferences
+  CheckAccount
+  CheckMethod(ClaudeMethod)
+  SaveMethod(ClaudeMethod, String)
+  ClearMethod(String)
+  SaveDefault(ClaudeMethod, String)
+  ResetDefault(String)
+}
+pub impl @json.FromJson for ClaudePreferenceAction
+pub impl @json.ToJson for ClaudePreferenceAction
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ClaudePreferences {
+  usage : ClaudeMethod?
+  account_default : ClaudeMethod?
+  override_method : ClaudeMethod?
+  account_profile_id : String?
+  assist_profile_id : String?
+  host : String
+  revision : String
+  notice : String
+  available : Bool
+  guided : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeReason {
+  Unavailable
+  Refused
+  Cancelled
+  TimedOut
+  InvalidResponse
+  Other
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeStage {
+  Configuration
+  AgentFirstTurn
+  AgentFollowup
+  AssistSetup
+  IssueAssistance
+  GuidedHandoff
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClaudeSurface {
+  Terminal
+  Web
+  Desktop
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type CommentId
 pub fn CommentId::CommentId(String) -> Self raise CommentIdError
@@ -4036,6 +4127,124 @@ pub impl @json.FromJson for IntentSyncStatusRequest
 pub impl @json.ToJson for IntentSyncStatusRequest
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueContext {
+  decision : IssueDecision
+  candidate : String
+  excerpt : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssueDecision {
+  Related
+  Draft
+  Scope
+  ExplainChanges
+  NextAction
+  ExplainChecks
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssueEdit {
+  CreateProposal(IssueProposal)
+  Link(String)
+  Import(IssueImport)
+  Reconcile(IssueImport)
+  Review(String)
+  MarkReady(String)
+  Handoff(IssueHandoff)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueExcerpt {
+  reference : String
+  text : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueHandoff {
+  revision : Int32
+  producer : String
+  evidence : String
+  checks : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueImport {
+  comparison : String
+  bundle : String
+  purpose : String
+  scope : String
+  producer : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IssuePlanAction {
+  List
+  Inspect(String)
+  Track(String, String)
+  Open(WorkItemRef)
+  Follow(WorkItemRef, Bool)
+  Preview(WorkItemRef, IssueEdit)
+  Confirm(WorkItemRef, IssueEdit, String)
+  Sources(WorkItemRef, IssueContext)
+  Suggest(WorkItemRef, IssueContext, String)
+  Recheck(WorkItemRef, IssueContext, String)
+  Cancel(String)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct IssuePlanReply {
+  guided : Bool
+  usage : ClaudeMethod?
+  host : String
+  rows : ReadOnlyArray[IssuePlanRow]
+  candidates : ReadOnlyArray[String]
+  bundles : ReadOnlyArray[String]
+  preview : String?
+  stamp : String
+  sources : ReadOnlyArray[IssueExcerpt]
+  suggestions : ReadOnlyArray[IssueSuggestion]
+  notice : String?
+}
+pub impl @json.FromJson for IssuePlanReply
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssuePlanRequest {
+  target : WorkspaceRef
+  action : IssuePlanAction
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssuePlanRow {
+  work : WorkView
+  pending : Bool
+  reviewed : Bool
+  comparison : String
+  followed : Bool
+  slug : String?
+  proposal : String?
+  purpose : String
+  scope : String
+  product : String?
+  drift : Bool
+  tasks_done : Int32
+  tasks_total : Int32
+  pull_request : String?
+  ready : Bool
+  handed_off : Bool
+  notice : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueProposal {
+  slug : String
+  why : String
+  changes : String
+  examples : String
+  questions : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct IssueSnapshot {
   url : String
   node_id : String
@@ -4047,6 +4256,13 @@ pub fn IssueSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn IssueSnapshot::not_equal(Self, Self) -> Bool
 pub fn IssueSnapshot::to_json(Self) -> @json.Json
 pub fn IssueSnapshot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueSuggestion {
+  field : String
+  text : String
+  evidence : String
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ItemDecisionReplay {
@@ -7845,6 +8061,9 @@ pub(all) struct SetupAssistCandidate {
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SetupAssistOffer {
+  guided : Bool
+  usage : ClaudeMethod?
+  host : String
   report : SetupReport
   stamp : String
   providers : ReadOnlyArray[String]
@@ -7855,6 +8074,7 @@ pub(all) struct SetupAssistOffer {
 pub fn SetupAssistOffer::can_create(Self) -> Bool
 pub fn SetupAssistOffer::candidates(Self, SetupAssistSelection) -> Array[SetupAssistCandidate]
 pub fn SetupAssistOffer::initial_selection(Self) -> SetupAssistSelection
+pub fn SetupAssistOffer::manual_review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::review(Self, SetupAssistSelection) -> Array[SetupAdvice]
 pub fn SetupAssistOffer::sources(Self) -> Array[SetupAssistSource]
 pub impl @json.FromJson for SetupAssistOffer
@@ -7875,6 +8095,7 @@ pub(all) struct SetupAssistSelection {
   title : String
 }
 pub fn SetupAssistSelection::disclosure(Self, SetupAssistOffer) -> SetupDisclosure
+pub fn SetupAssistSelection::manual_disclosure(Self, SetupAssistOffer) -> SetupDisclosure
 pub fn SetupAssistSelection::problem(Self, SetupAssistOffer) -> String?
 pub fn SetupAssistSelection::toggle(Self, String) -> Self
 pub impl @json.FromJson for SetupAssistSelection
@@ -14426,6 +14647,7 @@ pub(all) struct WorkItem {
   revision : String?
   updated_at : String?
   read_only : Bool
+  github_node : String?
   linked_sources : ReadOnlyArray[WorkItemSourceLink]
   product_path : String?
   capability_path : String?

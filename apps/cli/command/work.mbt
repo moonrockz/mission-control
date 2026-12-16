@@ -82,6 +82,11 @@ async fn work_command(
   }
   let reply = try {
     match request.operation {
+      Plan(start) => {
+        let session : IssueSession = { host, server, target, ended: false, }
+        session.run(start)
+        return command.writer.done(ExitCode::success())
+      }
       Projects(item, inspect~) => {
         let result = host.call(server, @app.query_work_projects, {
           target,

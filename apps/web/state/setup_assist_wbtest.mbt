@@ -31,6 +31,9 @@ fn assist_fixture() -> @app.SetupAssistOffer raise {
       verified: None,
     },
     stamp: "fresh",
+    guided: false,
+    usage: Some(ApiKey),
+    host: "Linux",
     providers: ["codex", "claude"],
     readme: [0],
     picks: ["product-0", "owner-0"],
@@ -101,7 +104,19 @@ test "Assist setup requires consent and ignores late, cancelled and changed repl
   (turn.success)(ToJson::to_json(offer).stringify())
   assert_true(view.model.setup.panel is Asking(_))
   view.reply("setup_assist", { ..offer, stamp: "stale", })
-  assert_eq(view.model.setup.panel, Unavailable)
+  guard view.model.setup.panel is Unavailable(Some(previous)) else {
+    fail("Expected a fresh review before retry")
+  }
+  assert_eq(previous.work, input.work)
+  assert_eq(previous.sources, input.sources)
+  view.assist(Open)
+  view.reply("setup_assist", { ..offer, stamp: "fresh", })
+  guard view.model.setup.panel is Sources(next) else {
+    fail("Expected sources")
+  }
+  assert_eq(next.input.stamp, "fresh")
+  assert_eq(next.input.work, input.work)
+  assert_false(view.waiting().contains(@app.wire_name("setup_assist")))
   view.assist(Continue)
   assert_eq(view.model.setup.panel, Closed)
   assert_true(view.model.setup.staged.is_empty())

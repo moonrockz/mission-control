@@ -71,6 +71,20 @@ const isolatedGitConfig = folder => {
   ].join("\n");
 };
 
+// Resolve Git before reducing PATH. Scoop and portable Git can live outside
+// Program Files. Keep the installation's own tools, never the shim directory.
+function fixtureTools(runGit, cwd) {
+  if (process.platform !== "win32") return ["/usr/bin", "/bin"];
+  const helpers = runGit(cwd, "--exec-path");
+  if (!path.isAbsolute(helpers)) {
+    throw new Error("Cannot locate the test Git installation.");
+  }
+  const candidates = [path.resolve(helpers, "../../../cmd"), path.resolve(helpers, "../../bin"), helpers];
+  const git = candidates.find(dir => fs.existsSync(path.join(dir, "git.exe")));
+  if (!git) throw new Error("Cannot find git.exe in the test Git installation.");
+  return [path.join(process.env.SystemRoot, "System32"), git];
+}
+
 const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
@@ -118,6 +132,8 @@ const test = base.extend({
     const machine = {
       root,
       env,
+      fixtureTools: () => fixtureTools(runGit, root),
+      isolateProviderHome: home => isolateProviderHome(machine, home),
       setEnv: (key, value) => { env[key] = value; },
       run,
       runWithInput,
@@ -1362,7 +1378,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Clicking the sidebar brand emblem opens Appearance & Branding directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+  await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.getByRole("button", { name: "Monogram", exact: true }).click();
   await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
@@ -3773,6 +3789,8 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
 });
 
 
+require("./agents-claude.cjs")({ test, open, title, stripItem });
+
 test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
   const repo = machine.gitRepo("agent-ui-demo");
@@ -5524,6 +5542,7 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
     { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
     { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
   ];
+  isolateProviderHome(machine, machine.folder("roadmap-home"));
   machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
 
   machine.run("project", "add", repo);
@@ -5552,6 +5571,7 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   await main.getByRole("button", { name: "New campaign…" }).press("Enter");
   await expect(at("mc-rm-campaign")).toBeFocused();
   await page.keyboard.type("Decision log");
+  await expect(at("mc-rm-links-save")).toBeEnabled();
   // A link without a reason is refused, and the selection stays.
   const why = await at("mc-rm-why").inputValue();
   await at("mc-rm-why").fill("");
@@ -6282,34 +6302,56 @@ test("Delivery checks has complete results without a [dry] section", async ({ pa
 });
 
 
-// Local CLI double with the same transport as Studio Assist form. It never
-// opens a network connection or receives credentials from the test machine.
+// The server reads both system and user configuration before searching
+// PATH. Keep every root inside this fixture, including Windows case aliases.
+function isolateProviderHome(machine, home) {
+  const tools = machine.fixtureTools();
+  for (const key of Object.keys(machine.env)) {
+    if (!/^(GIT_.*|GH_CONFIG_DIR|MISSION_CONTROL_(HOME|INSTANCE|BACKGROUND)|USER|USERNAME|SystemRoot|WINDIR|ComSpec|PATHEXT)$/i.test(key)) {
+      delete machine.env[key];
+    }
+  }
+  Object.assign(machine.env, {
+    HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"),
+    APPDATA: path.join(home, "Roaming"), LOCALAPPDATA: path.join(home, "Local"),
+    PROGRAMDATA: path.join(home, "ProgramData"), TMPDIR: home, TEMP: home, TMP: home,
+    PATH: tools.join(path.delimiter),
+  });
+  if (process.platform === "linux" && /microsoft|wsl/i.test(os.release())) {
+    machine.env.WSL_DISTRO_NAME = "fixture-provider";
+  }
+  return tools;
+}
+
+function conflictingProviderHome(machine) {
+  const outside = machine.folder("unselected-config");
+  const dir = path.join(outside, "mission-control");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "mission-control.toml"), "[agents.providers.claude]\nenabled = false\n");
+  for (const name of ["AppData", "LOCALAPPDATA", "ProgramData", "XDG_CONFIG_HOME"]) {
+    machine.env[name] = outside;
+  }
+  return () => expect(Object.values(machine.env)).not.toContain(outside);
+}
+
+// Compile a native offline double for the same process contract on every OS.
+// The test never gives the server credentials or settings from the developer.
+const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
 function setupProvider(machine) {
   const bin = path.join(machine.root, "assist-bin");
   const home = path.join(machine.root, "assist-home");
-  const calls = path.join(machine.root, "setup-requests");
+  const exe = setupExecutable(machine.root);
   fs.mkdirSync(bin);
   fs.mkdirSync(home);
-  for (const key of Object.keys(machine.env)) {
-    if (/^(ANTHROPIC|CLAUDE|OPENAI|CODEX)_/i.test(key)) delete machine.env[key];
-  }
-  machine.setEnv("HOME", home);
-  machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+  const tools = isolateProviderHome(machine, home);
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
   machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
-  machine.setEnv("PATH", [bin, "/usr/bin", "/bin"].join(path.delimiter));
-  const result = JSON.stringify({
-    type: "result", subtype: "success", is_error: false, session_id: "offline",
-    result: "Reviewed", structured_output: { picks: ["product-0", "owner-0", "foreign"] },
-  });
-  fs.writeFileSync(path.join(bin, "claude"), [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then echo "claude 2.1.345-test"; exit 0; fi',
-    'if [ "$1" = "--help" ]; then echo "claude --restricted --bare --no-session-persistence --system-prompt --json-schema --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"; exit 0; fi',
-    'cat >> "$(dirname "$0")/../setup-requests"',
-    "echo '" + result + "'",
-    "",
-  ].join("\n"), { mode: 0o755 });
-  return calls;
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  return exe + ".stdin";
 }
 
 function moonbaseSetup(machine) {
@@ -6325,27 +6367,25 @@ function moonbaseSetup(machine) {
   ].join("\n"));
   fs.writeFileSync(path.join(repo, "README.md"), "[Charter](kb/" + charter + ")\nprivate-readme-body\n");
   machine.runWithInput("1\n\n", "setup", repo);
+  const saved = machine.runWithInput("1\napi key\nsave\n\n", "config", "claude");
+  expect(saved).toContain("Account default · API key");
   return repo;
 }
 
 for (const codexOnly of [true, false]) {
   test("Assist setup keeps manual answers with " + (codexOnly ? "only Codex" : "no provider"), async ({ page, machine }) => {
-    test.skip(process.platform === "win32", "POSIX provider double");
     const calls = setupProvider(machine);
-    const bin = path.join(machine.root, "assist-bin");
-    fs.unlinkSync(path.join(bin, "claude"));
+    const exe = setupExecutable(machine.root);
     if (codexOnly) {
-      fs.writeFileSync(path.join(bin, "codex"), [
-        "#!/bin/sh",
-        'echo unexpected >> "$(dirname "$0")/../setup-requests"',
-        "exit 1",
-      ].join("\n"), { mode: 0o755 });
+      fs.renameSync(exe, path.join(path.dirname(exe), process.platform === "win32" ? "codex.exe" : "codex"));
+    } else {
+      fs.unlinkSync(exe);
     }
     const repo = moonbaseSetup(machine);
     const file = path.join(machine.instance, "setup.json");
     const before = fs.readFileSync(file, "utf8");
-    const log = machine.runWithInput("9\n", "setup");
-    expect(log).toContain("Setup needs a provider with all tools disabled");
+    const log = machine.runWithInput("9\n1\n", "setup");
+    expect(log).toContain("Install native Claude Code outside the repository");
     expect(log).toContain("Setup checklist");
     await open(page, machine.link(), "#/home");
     await page.locator("#mc-open-setup").click();
@@ -6354,8 +6394,9 @@ for (const codexOnly of [true, false]) {
     await setup.getByRole("button", { name: /Create a product/ }).click();
     await setup.getByLabel("Product name").fill("Keep this draft");
     await setup.getByRole("button", { name: "Assist setup" }).click();
-    await expect(setup).toContainText("Setup needs a provider with all tools disabled");
-    await expect(setup.getByRole("button", { name: "Suggest answers" })).toBeDisabled();
+    await setup.getByRole("button", { name: "Suggest answers" }).click();
+    await expect(setup).toContainText("Install native Claude Code outside the repository");
+    await expect(setup.getByRole("button", { name: "Open Claude Code settings" })).toBeVisible();
     await setup.getByRole("button", { name: "Continue manually" }).click();
     await expect(setup.getByLabel("Product name")).toHaveValue("Keep this draft");
     expect(fs.readFileSync(file, "utf8")).toBe(before);
@@ -6364,8 +6405,95 @@ for (const codexOnly of [true, false]) {
   });
 }
 
+test("Assist setup refuses a failed process and cancels a pending web request without saving", async ({ page, machine }) => {
+  const calls = setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".exit", "");
+  const log = machine.runWithInput("9\n1\n", "setup");
+  expect(log).toContain("continue manually");
+  expect(log).not.toMatch(/Discard this reply|Private provider diagnostic|Review setup suggestions/);
+  expect(fs.existsSync(calls)).toBe(true);
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Assist setup").click();
+  await expect(setup).toContainText("Provider host");
+  await button("Suggest answers").click();
+  await expect(setup).toContainText("could not finish");
+  await expect(setup).not.toContainText("Discard this reply");
+  await button("Continue manually").click();
+  fs.unlinkSync(exe + ".exit");
+  fs.writeFileSync(exe + ".wait", "");
+  await button("Assist setup").click();
+  await button("Suggest answers").click();
+  await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+  await button("Cancel").click();
+  await expect(setup).toContainText("Request cancelled");
+  await button("Continue manually").click();
+  await expect(setup).not.toContainText("Review setup suggestions");
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+});
+
+test("Assist setup cancels a pending provider from an interactive terminal", async ({ machine }) => {
+  test.skip(process.platform === "win32", "The console test needs a POSIX pseudo-terminal. Windows runs the same provider and cancellation through the server.");
+  setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".wait", "");
+  const term = require("node:child_process").spawn("bun", [path.join(__dirname, "fixtures", "assist-terminal.js"), cli], {
+    cwd: machine.root, env: { ...machine.env, SETUP_PATH: machine.env.PATH, PATH: process.env.PATH },
+  });
+  let output = "";
+  term.stdout.on("data", chunk => { output += chunk.toString(); });
+  term.stderr.resume();
+  try {
+    await expect.poll(() => output.includes("waiting")).toBe(true);
+    await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+    term.stdin.write("\n");
+    await expect.poll(() => output.includes("cancelled")).toBe(true);
+    await expect.poll(() => term.exitCode).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  } finally {
+    term.stdin.end();
+  }
+});
+
+test("Assist setup rejects an oversized guided return before reviewing a corrected response", async ({ page, machine }) => {
+  const calls = setupProvider(machine);
+  moonbaseSetup(machine);
+  const saved = machine.runWithInput("6\nsubscription\nsave\n\n", "config", "claude");
+  expect(saved).toContain("Assistance override · Subscription");
+  const file = path.join(machine.instance, "setup.json");
+  const before = fs.readFileSync(file, "utf8");
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Assist setup").click();
+  await button("Prepare handoff").click();
+  const request = JSON.parse(await setup.getByLabel("Request for Claude Code").inputValue());
+  expect(JSON.stringify(request)).not.toMatch(/private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  const returned = JSON.stringify({ stamp: request.stamp, picks: ["product-0"] });
+  await setup.getByLabel("Returned JSON").fill(returned.padEnd(65536, " ") + "x");
+  await button("Validate response").click();
+  await expect(setup.getByRole("alert")).toContainText("Check the complete JSON");
+  await setup.getByLabel("Returned JSON").fill(returned);
+  await button("Validate response").click();
+  await expect(setup.getByRole("heading", { name: "Review setup suggestions" })).toBeFocused();
+  await button("Review draft").click();
+  await button("Apply to draft").click();
+  await expect(setup.getByRole("heading", { name: "Your setup draft" })).toBeFocused();
+  expect(fs.readFileSync(file, "utf8")).toBe(before);
+  expect(fs.existsSync(calls)).toBe(false);
+});
+
 test("Assist setup in the CLI reviews only permitted sources and keeps a draft across manual return", async ({ machine }) => {
-  test.skip(process.platform === "win32", "POSIX provider double");
   const calls = setupProvider(machine);
   const repo = moonbaseSetup(machine);
   const file = path.join(machine.instance, "setup.json");
@@ -6383,8 +6511,9 @@ test("Assist setup in the CLI reviews only permitted sources and keeps a draft a
 });
 
 test("Assist setup reviews Moonbase without saving and resumes a deliberate link in the CLI", async ({ page, machine }) => {
-  test.skip(process.platform === "win32", "POSIX provider double");
+  const checkRoots = conflictingProviderHome(machine);
   const calls = setupProvider(machine);
+  checkRoots();
   const repo = moonbaseSetup(machine);
   const before = machine.git(repo, "status", "--porcelain");
   const file = path.join(machine.instance, "setup.json");
@@ -6419,6 +6548,8 @@ test("Assist setup reviews Moonbase without saving and resumes a deliberate link
   await button("Component").click();
   await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
   await button("Sources (2)").click();
+  await expect(button("Review sources again")).toBeEnabled();
+  await expect(button("Suggest answers")).toHaveCount(0);
   await button("Back to suggestions").click();
   await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
   await button("Team").click();
@@ -7495,3 +7626,293 @@ for (const cycle of [false, true]) {
     }
   });
 }
+
+function calendarWorkspace(machine, withProvider = false) {
+  const repo = machine.gitRepo("calendar");
+  const bundle = path.join(repo, "kb", "calendar");
+  fs.mkdirSync(bundle, { recursive: true });
+  fs.writeFileSync(path.join(bundle, "index.md"), '---\nokf_version: "0.3"\ntitle: Calendar\n---\n');
+  const bin = machine.folder("calendar-tools");
+  const home = machine.folder("calendar-home");
+  const tools = isolateProviderHome(machine, home);
+  const exe = path.join(bin, process.platform === "win32" ? "gh.exe" : "gh");
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "calendar-issue.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline GitHub fixture. " + build.stderr);
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  if (withProvider) {
+    setupProvider(machine);
+    machine.setEnv("PATH", [bin, machine.env.PATH].join(path.delimiter));
+  }
+  machine.run("project", "add", repo);
+  return repo;
+}
+
+const calendarURL = "https://github.com/example/calendar/issues/42";
+function planIssue(machine, repo, ref, answers) {
+  const result = spawnSync(cli, ["work", "plan", ref], {
+    cwd: repo, env: machine.env, input: answers.join("\n") + "\n",
+    windowsHide: true, encoding: "utf8", timeout: 40_000,
+  });
+  if (result.status !== 0) throw new Error(hideSecrets(result.stderr || "Issue planning stopped."));
+  return result.stdout;
+}
+
+test("Issue planning in the CLI keeps manual fields and saves only an edited, reviewed response", async ({ machine }) => {
+  const repo = calendarWorkspace(machine, true);
+  const input = setupExecutable(machine.root) + ".stdin";
+  const file = path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md");
+  const first = planIssue(machine, repo, calendarURL, [
+    "Track and continue", "New change", "calendar-reminders", "Why", "My first reason",
+    "Draft with AI", "", "What changes", "Keep the alert", "Preview before saving", "", "", "yes", "",
+  ]);
+  expect(first).toContain("mission-control config claude");
+  expect(first).toContain("My first reason");
+  expect(fs.existsSync(input)).toBe(false);
+  expect(fs.existsSync(file)).toBe(false);
+  const item = first.match(/Tracked · (work-\S+)/)[1];
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const reviewed = planIssue(machine, repo, item, [
+    "New change", "calendar-reminders", "What changes", "My manual scope",
+    "Draft with AI", "", "yes", "Edit and use", "My revised reason", "yes",
+    "Preview before saving", "yes", "Import to Knowledge", "1", "Producer reference",
+    "pm:maya", "Preview before saving", "yes", "Follow privately on Today", "",
+  ]);
+  expect(reviewed).toContain("People miss reminders.");
+  expect(reviewed).toContain("Following privately");
+  const sent = fs.readFileSync(input, "utf8");
+  expect(JSON.parse(sent).sources).toHaveLength(1);
+  expect(sent).not.toMatch(/I_PRIVATE_42|My manual scope|github\.com|calendar-reminders/);
+  const proposal = fs.readFileSync(file, "utf8");
+  expect(proposal).toContain("My revised reason");
+  expect(proposal).toContain("My manual scope");
+  expect(proposal).not.toMatch(/People miss reminders|I_PRIVATE_42/);
+  const draft = fs.readFileSync(path.join(repo, "kb", "calendar", "calendar-reminders.md"), "utf8");
+  expect(draft).toContain("My manual scope");
+  expect(draft).toContain("status: Draft");
+  expect(draft).not.toContain("I_PRIVATE_42");
+  expect(reviewed).not.toContain("Mark reviewed Draft Ready");
+  const handoff = planIssue(machine, repo, item, [
+    "Request handoff review", "pm:maya", "yes", "Mark reviewed Draft Ready", "pm:maya", "yes",
+    "Request handoff review", "pm:maya", "yes", "Hand off the reviewed revision",
+    "pm:maya", "review:calendar", "test,lint", "yes", "",
+  ]);
+  expect(handoff).toContain("Handoff · Recorded");
+  expect(handoff).toContain("Change calendar-reminders from revision");
+  expect(fs.readFileSync(file, "utf8")).toBe(proposal);
+  expect(fs.readFileSync(input, "utf8")).toBe(sent);
+});
+
+test("Issue planning in the CLI cancels a real pending turn without losing the unsaved draft", async ({ machine }) => {
+  test.skip(process.platform === "win32", "A POSIX pseudo-terminal is required for this cancellation check.");
+  const repo = calendarWorkspace(machine, true);
+  const first = planIssue(machine, repo, calendarURL, ["Track only"]);
+  const item = first.match(/Tracked · (work-\S+)/)[1];
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const exe = setupExecutable(machine.root);
+  fs.writeFileSync(exe + ".wait", "");
+  const term = require("node:child_process").spawn("bun", [path.join(__dirname, "fixtures", "issue-terminal.js"), cli, item], {
+    cwd: repo, env: { ...machine.env, SETUP_PATH: machine.env.PATH, PATH: process.env.PATH },
+  });
+  let result = "";
+  term.stdout.on("data", chunk => { result += chunk.toString(); });
+  term.stderr.resume();
+  try {
+    await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+    term.stdin.write("\n");
+    await expect.poll(() => result.includes("preserved")).toBe(true);
+    await expect.poll(() => term.exitCode).toBe(0);
+    expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md"))).toBe(false);
+  } finally {
+    term.stdin.end();
+  }
+});
+
+test("Issue planning preserves edits through Claude Code settings and returns to the followed row", async ({ page, machine }) => {
+  const repo = calendarWorkspace(machine);
+  const bundle = path.join(repo, "kb", "calendar");
+  await open(page, machine.link(), "#/home");
+  const pressButton = async name => {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeEnabled();
+    await button.press("Enter");
+  };
+  await pressButton("Track issue");
+  const editor = page.locator(".mc-issue-scroll");
+  const heading = name => editor.getByRole("heading", { name, exact: true });
+  const field = name => editor.getByRole("textbox", { name, exact: true });
+  await expect(heading("Track a GitHub issue")).toBeFocused();
+  await field("Issue URL").fill("https://github.com/example/calendar/issues/42");
+  await pressButton("Inspect issue");
+  await pressButton("Track & continue");
+  await field("Change name").fill("calendar-reminders");
+  await field("Why").fill("Preserve my edits");
+  await pressButton("Today");
+  await expect(page.getByRole("button", { name: /Keep reminders when events move.*Following privately/ })).toHaveCount(0);
+  await pressButton("Track issue");
+  await pressButton("example/calendar #42 · Keep reminders when events move");
+  await pressButton("Choose OpenSpec change");
+  await expect(field("Why")).toHaveValue("Preserve my edits");
+  await pressButton("Draft with AI");
+  await field("Temporary issue excerpt (optional)").fill("Omit this temporary excerpt");
+  await pressButton("Review sources");
+  await pressButton("Open Claude Code settings");
+  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  await expect(settings.getByRole("heading", { name: "Claude Code", exact: true })).toBeVisible();
+  await pressButton("Change default");
+  const connection = settings.getByRole("combobox", { name: "Default connection" });
+  await expect(connection).toBeFocused();
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(connection).toBeFocused();
+  expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize(originalViewport);
+  await connection.selectOption("api-key");
+  await expect(settings).toContainText("Credits or charges may apply");
+  await pressButton("Cancel");
+  await expect(settings.getByRole("button", { name: "Change default" })).toBeFocused();
+  await pressButton("Change default");
+  await connection.selectOption("subscription");
+  await pressButton("Save default");
+  await expect(settings).toContainText("Default saved for new requests.");
+  await pressButton("Use a different connection for assistance");
+  await settings.getByRole("combobox", { name: "Assistance connection" }).selectOption("api-key");
+  await pressButton("Save override");
+  await expect(settings).toContainText("Override saved. Agents and Studio are unchanged.");
+  await pressButton("Use account default");
+  await pressButton("Restore default");
+  await expect(settings).toContainText("Assistance now follows your account default.");
+  await pressButton("Review diagnostics");
+  await settings.getByLabel("Stage").selectOption("Agent follow-up");
+  const summary = settings.getByLabel("Diagnostic summary");
+  await expect(summary).toHaveValue(/agent_followup/);
+  await expect(summary).not.toHaveValue(/Preserve my edits|Omit this temporary|I_PRIVATE_42|github\.com/);
+  await summary.fill("Reviewed locally");
+  await pressButton("Discard summary");
+  await expect(summary).toHaveCount(0);
+  await pressButton("Back to Workspace");
+  await pressButton("Review sources");
+  await pressButton("Prepare handoff");
+  const request = JSON.parse(await field("Request for Claude Code").inputValue());
+  expect.soft(JSON.stringify(request)).not.toMatch(/Preserve my edits|Omit this temporary|I_PRIVATE_42|github\.com/);
+  expect(request.sources).toHaveLength(1);
+  const returned = JSON.stringify({ stamp: request.stamp, suggestions: [
+    { field: "why", text: "Do not replace the manual explanation", evidence: request.sources[0].reference },
+    { field: "changes", text: "Preserve reminders when rescheduling", evidence: request.sources[0].reference },
+  ] });
+  await field("Returned JSON").fill(returned.padEnd(65536, " ") + "x");
+  await pressButton("Validate response");
+  await expect(editor.getByRole("alert")).toContainText("does not match");
+  await field("Returned JSON").fill(returned);
+  await pressButton("Validate response");
+  await expect(editor.getByRole("checkbox", { name: "Why" })).not.toBeChecked();
+  await pressButton("Apply to draft");
+  await expect(field("Why")).toHaveValue("Preserve my edits");
+  await expect(field("What changes")).toHaveValue("Preserve reminders when rescheduling");
+  const proposal = path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md");
+  expect(fs.existsSync(proposal)).toBe(false);
+  await pressButton("Preview proposal");
+  await expect(editor).toContainText("Preserve my edits");
+  expect(fs.existsSync(proposal)).toBe(false);
+  await pressButton("Create draft");
+  await pressButton("Import to Knowledge");
+  await pressButton("Check scope");
+  await field("Temporary Knowledge excerpt (optional)").fill("Only one-time reminders are in scope.");
+  await editor.getByRole("checkbox", { name: "Include this excerpt" }).check();
+  await pressButton("Review sources");
+  await expect(editor).toContainText("Only one-time reminders are in scope.");
+  await expect(editor).toContainText("Provider host");
+  await pressButton("Continue manually");
+  await expect(editor.getByRole("button", { name: "Check scope" })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark", contrast: "more" });
+  await field("Producer").fill("pm:maya");
+  expect.soft(await editor.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await pressButton("Preview import");
+  await pressButton("Create KB draft & link");
+  await expect(heading("Product intent")).toBeVisible();
+  const product = fs.readFileSync(path.join(bundle, "calendar-reminders.md"), "utf8");
+  expect.soft(product).not.toMatch(/I_PRIVATE_42|Omit this temporary/);
+  expect.soft(fs.readFileSync(proposal, "utf8")).not.toMatch(/I_PRIVATE_42|Omit this temporary/);
+  await pressButton("Issue");
+  await pressButton("Follow privately on Today");
+  await expect(editor.getByRole("button", { name: "Stop following" })).toBeVisible();
+  await pressButton("Today");
+  const selected = page.getByRole("button", { name: /Keep reminders when events move.*Following privately/ });
+  await expect(selected).toBeFocused();
+  await page.getByRole("button", { name: /Knowledge · Draft/ }).press("Enter");
+  await expect(heading("Product intent")).toBeFocused();
+  const original = fs.readFileSync(proposal, "utf8");
+  await field("Producer").fill("pm:maya");
+  await pressButton("Preview handoff review");
+  await pressButton("Request handoff review");
+  await pressButton("Preview Ready status");
+  await pressButton("Mark Ready");
+  await expect(editor).toContainText("The Ready revision has not been recorded");
+  await expect(editor.getByRole("button", { name: "Preview handoff", exact: true })).toHaveCount(0);
+  await pressButton("Review Ready revision");
+  await pressButton("Request handoff review");
+  await field("Review evidence").fill("review:calendar");
+  await field("Required checks (comma separated)").fill("test,lint");
+  await pressButton("Preview handoff");
+  await pressButton("Confirm handoff");
+  await expect(heading("Delivery evidence")).toBeFocused();
+  await expect(editor).toContainText("No merge recorded");
+  expect(fs.readFileSync(proposal, "utf8")).toBe(original);
+  await pressButton("Today");
+  await expect(selected).toBeFocused();
+  await pressButton("Manage following");
+  await pressButton("Stop following");
+  await expect(editor.getByRole("button", { name: "Follow privately on Today" })).toBeVisible();
+  await pressButton("Today");
+  await expect(selected).toHaveCount(0);
+  expect(fs.readFileSync(proposal, "utf8")).toBe(original);
+});
+
+test("Issue planning in the web client cancels, retries and edits an isolated request before saving", async ({ page, machine }) => {
+  const checkRoots = conflictingProviderHome(machine);
+  const repo = calendarWorkspace(machine, true);
+  checkRoots();
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const exe = setupExecutable(machine.root);
+  await open(page, machine.link(), "#/home");
+  const press = name => page.getByRole("button", { name, exact: true }).press("Enter");
+  const editor = page.locator(".mc-issue-scroll");
+  const field = name => editor.getByRole("textbox", { name, exact: true });
+  await press("Track issue");
+  await field("Issue URL").fill(calendarURL);
+  await press("Inspect issue");
+  await press("Track & continue");
+  await field("Change name").fill("calendar-reminders");
+  await field("What changes").fill("Keep the time");
+  await press("Draft with AI");
+  await press("Review sources");
+  await expect(editor).toContainText("Provider host");
+  expect(fs.existsSync(exe + ".stdin")).toBe(false);
+  fs.writeFileSync(exe + ".wait", "");
+  await press("Get suggestions");
+  await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+  await press("Cancel");
+  await expect(field("What changes")).toHaveValue("Keep the time");
+  fs.unlinkSync(exe + ".wait");
+  await press("Draft with AI");
+  await press("Review sources");
+  fs.writeFileSync(exe + ".exit", "");
+  await press("Get suggestions");
+  await expect(editor.getByRole("alert")).toBeVisible();
+  await expect(editor).not.toContainText("Private provider diagnostic");
+  fs.unlinkSync(exe + ".exit");
+  await press("Review sources");
+  await press("Get suggestions");
+  await expect(field("Why")).toHaveValue("People miss reminders.");
+  await field("Why").fill("Revised explanation");
+  await press("Apply to draft");
+  await expect(field("Why")).toHaveValue("Revised explanation");
+  await expect(field("What changes")).toHaveValue("Keep the time");
+  expect(fs.readFileSync(exe + ".stdin", "utf8")).not.toMatch(/Keep the time|I_PRIVATE_42|github\.com/);
+  expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders"))).toBe(false);
+});

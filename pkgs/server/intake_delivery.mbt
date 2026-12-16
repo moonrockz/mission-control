@@ -83,6 +83,11 @@ async fn App::publish_work(
     Ok(r) => r
     Err(reason) => return Refused(reason)
   }
+  if self.has_issue_reservation(ws.ws_ref, input.item) {
+    return Refused(
+      "Open the linked issue plan to continue without creating a second copy.",
+    )
+  }
   guard item.promotion is Some(p) && p.view.complete else {
     return Refused("Promote a reviewed Draft first.")
   }

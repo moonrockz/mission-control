@@ -1312,6 +1312,7 @@ pub fn BrandConfig::of_stored(text : String) -> BrandConfig {
 /// A section of the full-page Settings overlay.
 #derive(Eq, Debug)
 pub(all) enum SettingsTab {
+  ClaudeCode
   Workflow
   Studio
   Adapters

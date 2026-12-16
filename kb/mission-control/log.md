@@ -2,6 +2,7 @@
 
 ## 2026-12-16
 
+* **Update**: The owner confirmed [the next results of Mission Control](/plans/next-results.md) with its order, its confidence and the conditions of each milestone.
 * **Creation**: Added a draft of [the next results of Mission Control](/plans/next-results.md) with four milestones and one workstream. The owner has not confirmed it.
 * **Update**: The section `Today` of [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md) now has the three planning types.
 

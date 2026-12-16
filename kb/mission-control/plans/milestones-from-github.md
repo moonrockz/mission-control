@@ -5,7 +5,7 @@ id: milestones-from-github
 owner: Product owner
 workstream: /plans/work-intake.md
 tags: [plan, milestone, intake, github]
-status: draft
+status: stable
 description: A team that plans with GitHub milestones sees them in the roadmap, with no second list to keep up to date.
 ---
 

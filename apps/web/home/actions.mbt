@@ -354,6 +354,30 @@ fn work_details(
     }
   }
   let children : Array[@html.Html] = []
+  if hw.issue is None &&
+    item.source_kind is GitHub &&
+    item.kind is Issue &&
+    item.url is Some(url) &&
+    item.github_node is Some(node) &&
+    @app.github_work_repository(url) is Some((_, Issues)) {
+    children.push(
+      @html.button(
+        type_="button",
+        class="mc-today-primary",
+        attrs=@ui.enabled_attrs(!model.home_scope_locked()),
+        on_click=emit(
+          IssuePlan(
+            InspectWork(
+              { project: hw.project.id, workspace: hw.workspace, },
+              url,
+              node,
+            ),
+          ),
+        ),
+        "Track issue in Plan",
+      ),
+    )
+  }
   if !meta.is_empty() {
     children.push(@html.div(class="mc-today-badges", meta))
   }
@@ -428,6 +452,9 @@ fn focused_panel(
   item : @state.ActionItem,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  if item is ConnectedWork(hw) && hw.issue is Some(issue) {
+    return issue_panel(model, issue, Some(hw), emit)
+  }
   let text = action_text(model, item)
   let controls = match item {
     ConnectedWork(hw) => work_details(model, hw, emit)
@@ -595,7 +622,12 @@ fn action_items(
   facts : TodayFacts,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  let selected = facts.selected_action.map(a => a.key())
+  let selected = facts.selection()
+  let workspaces = if facts.following.is_empty() {
+    []
+  } else {
+    model.issue_workspaces()
+  }
   let list = @html.section(
     class="mc-today-actions",
     attrs=@html.Attrs::build().aria_label("Action items"),
@@ -650,11 +682,50 @@ fn action_items(
           assignment_sources(facts),
         ])
       },
+      if !facts.following.is_empty() {
+        @html.fragment([
+          @html.h3(class="mc-today-panel-title", "Following"),
+          @html.ul(
+            class="mc-today-list",
+            facts.following
+            .iter()
+            .map(issue => {
+              let workspace = workspaces
+                .iter()
+                .find_first(w => w.0 == issue.target)
+                .map(w => w.1)
+                .unwrap_or("")
+              action_row(
+                {
+                  icon: Repo,
+                  source: "GitHub",
+                  reference: issue_label(issue.issue),
+                  status: issue.issue.state,
+                  title: issue.issue.title,
+                  subtitle: "Following privately · " + workspace,
+                  summary: "",
+                },
+                issue.key(),
+                selected == Some(issue.key()),
+                emit,
+              )
+            })
+            .collect(),
+          ),
+        ])
+      } else {
+        @html.nothing
+      },
     ],
   )
   match facts.selected_action {
     Some(item) =>
       @html.div(class="mc-today-grid", [list, focused_panel(model, item, emit)])
+    None if facts.selected_follow is Some(issue) =>
+      @html.div(class="mc-today-grid", [
+        list,
+        issue_panel(model, issue, None, emit),
+      ])
     None => list
   }
 }

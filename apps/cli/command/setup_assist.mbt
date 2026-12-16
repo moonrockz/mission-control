@@ -1,6 +1,7 @@
 ///|
 /// Keep edits separate from the applied draft until the person accepts the preview.
 priv struct SetupSuggestions {
+  usage : @app.ClaudeMethod
   offer : @app.SetupAssistOffer
   selection : @app.SetupAssistSelection
   items : ReadOnlyArray[@app.SetupAdvice]
@@ -40,7 +41,7 @@ async fn SetupSession::advice_request(
       send()
     }
   } catch {
-    _ => {
+    failure => {
       // A transport timeout can leave the provider running on the server.
       if action is Suggest(input) {
         self.suggestions = None
@@ -54,11 +55,7 @@ async fn SetupSession::advice_request(
         }
       }
       // Provider diagnostics can contain source material. Keep them off the terminal.
-      (self.host.write)(
-        Stdout(
-          "Could not check setup. Reopen Assist setup or continue manually.",
-        ),
-      )
+      (self.host.write)(Stdout(assist_problem(failure)))
       return None
     }
   }
@@ -76,8 +73,22 @@ async fn SetupSession::advice_request(
     )
     return None
   }
-  if result.notice is Some(note) {
+  if action is Suggest(_) &&
+    result.notice is Some(message) &&
+    @app.safe_assist_failure(message) is Some(note) {
     (self.host.write)(Stdout(note))
+    if !result.picks.is_empty() &&
+      result.usage is Some(_) &&
+      message == "Some suggestions did not match the selected sources." {
+      return Some({ ..result, notice: None, })
+    }
+    return None
+  }
+  if result.notice is Some(_) || result.usage is None {
+    (self.host.write)(
+      Stdout(assist_problem(Refused(result.notice.unwrap_or("")))),
+    )
+    return None
   }
   Some(result)
 }
@@ -89,22 +100,30 @@ async fn SetupSession::sources(
   offer : @app.SetupAssistOffer,
   initial : @app.SetupAssistSelection,
 ) -> SetupSuggestions? raise LaunchFailure {
-  guard !offer.providers.is_empty() else {
-    if offer.notice is Some(_) {
-      return None
-    }
-    (self.host.write)(
-      Stdout("No read-only provider is available. Continue manually."),
-    )
+  guard offer.usage is Some(usage) &&
+    offer.notice is None &&
+    valid_connection(usage, offer.guided) &&
+    (offer.guided || offer.providers.contains("claude")) else {
+    (self.host.write)(Stdout(assist_unavailable))
     return None
   }
   let sources = offer.sources()
-  let mut selection = initial
+  let mut selection = { ..initial, provider: "claude", }
   while !self.ended {
-    (self.host.write)(Stdout("Assist setup · What can the agent use?"))
+    (self.host.write)(
+      Stdout(
+        "Assist setup · " + usage_label(usage) + " · What can the agent use?",
+      ),
+    )
     let labels = [
-      "Suggest answers",
-      "Read-only provider · " + @app.setup_provider_label(selection.provider),
+      if usage is Subscription {
+        "Review subscription handoff"
+      } else if offer.guided {
+        "Review handoff"
+      } else {
+        "Suggest answers"
+      },
+      "Reset source selection",
       if selection.work == "" {
         "Describe your work (optional)"
       } else {
@@ -123,15 +142,20 @@ async fn SetupSession::sources(
       }
       labels.push(mark + source.label + "\n   " + source.detail)
     }
+    let disclosure = if offer.guided {
+      selection.manual_disclosure(offer)
+    } else {
+      selection.disclosure(offer)
+    }
     (self.host.write)(
       Stdout(
         "Only selected facts and your work description go to the provider. Leave out private details.",
       ),
     )
-    for candidate in offer.candidates(selection) {
-      (self.host.write)(Stdout("· " + candidate.fact))
+    for candidate in disclosure.candidates {
+      (self.host.write)(Stdout("· " + candidate.id + " · " + candidate.fact))
     }
-    if !selection.work.is_empty() && selection.problem(offer) is None {
+    if !selection.work.is_empty() && disclosure.problem is None {
       (self.host.write)(Stdout("Your description · " + selection.work))
     }
     match
@@ -146,11 +170,20 @@ async fn SetupSession::sources(
       ) {
       None => return None
       Some(0) => {
-        if selection.problem(offer) is Some(reason) {
+        if disclosure.problem is Some(reason) {
           (self.host.write)(Stdout(reason))
           continue
         }
+        if offer.guided {
+          return self.guided_setup_exchange(usage, offer, selection)
+        }
         guard self.advice_request(Suggest(selection)) is Some(answer) else {
+          return None
+        }
+        if answer.usage != Some(usage) ||
+          answer.guided ||
+          answer.host != offer.host {
+          (self.host.write)(Stdout(assist_unavailable))
           return None
         }
         let items = answer.review(selection)
@@ -160,23 +193,17 @@ async fn SetupSession::sources(
               "No suggestions from these sources. Try another source or continue manually.",
             ),
           )
-          continue
+          return None
         }
         return Some({
+          usage,
           offer: answer,
           selection,
           items: ReadOnlyArray::from_array(items),
         })
       }
       Some(1) =>
-        if self.choose(
-            "Read-only provider",
-            offer.providers.iter().map(@app.setup_provider_label).to_array(),
-            enter="go back",
-          )
-          is Some(i) {
-          selection = { ..selection, provider: offer.providers[i], }
-        }
+        selection = { ..selection, sources: offer.initial_selection().sources, }
       Some(2) => {
         let work = self.ask(
           "How do you work? Describe your responsibilities. Enter clears the description.",
@@ -320,7 +347,10 @@ async fn SetupSession::review_advice(
     is Some(0) else {
     return false
   }
-  guard self.advice_request(Recheck(suggestions.offer.stamp)) is Some(fresh) else {
+  guard self.advice_request(Recheck(suggestions.offer.stamp)) is Some(fresh) &&
+    fresh.usage == Some(suggestions.usage) &&
+    fresh.host == suggestions.offer.host &&
+    fresh.guided == suggestions.offer.guided else {
     self.suggestions = None
     return false
   }
@@ -373,7 +403,13 @@ async fn SetupSession::assist(self : SetupSession) -> Unit raise LaunchFailure {
       Stdout(
         "Review setup suggestions · " +
         @app.setup_provider_label(selection.provider) +
-        " · Read-only",
+        (if review.offer.guided {
+          " · " +
+          usage_label(review.usage) +
+          " · External permissions and billing unverified"
+        } else {
+          " · Read-only"
+        }),
       ),
     )
     let labels = ["Review draft", "Sources (\{selection.sources.length()})"]
@@ -417,7 +453,35 @@ async fn SetupSession::assist(self : SetupSession) -> Unit raise LaunchFailure {
             "Asking again replaces these suggestions. Your applied draft stays separate.",
           ),
         )
-        if self.sources(review.offer, selection) is Some(replacement) {
+        // A previous request consumed send permission. Obtain a fresh stamp
+        // before showing a new selection, even if the visible facts match.
+        guard self.advice_request(Inspect) is Some(fresh) else {
+          self.suggestions = None
+          return
+        }
+        let same = fresh.report == review.offer.report &&
+          fresh.readme == review.offer.readme &&
+          fresh.host == review.offer.host &&
+          fresh.usage == review.offer.usage &&
+          fresh.guided == review.offer.guided
+        if !same {
+          self.suggestions = None
+          (self.host.write)(
+            Stdout(
+              "The sources or connection changed. Select the permitted sources again.",
+            ),
+          )
+        }
+        let next = {
+          ..selection,
+          stamp: fresh.stamp,
+          sources: if same {
+            selection.sources
+          } else {
+            []
+          },
+        }
+        if self.sources(fresh, next) is Some(replacement) {
           self.suggestions = Some(replacement)
         } else if self.suggestions is None {
           return
@@ -436,4 +500,52 @@ async fn SetupSession::assist(self : SetupSession) -> Unit raise LaunchFailure {
       }
     }
   }
+}
+
+///|
+/// A guided handoff never calls Suggest or imports external prose.
+async fn SetupSession::guided_setup_exchange(
+  self : SetupSession,
+  usage : @app.ClaudeMethod,
+  offer : @app.SetupAssistOffer,
+  selection : @app.SetupAssistSelection,
+) -> SetupSuggestions? noraise {
+  let draft = @debug.to_string(self.draft)
+  let packet = @app.setup_handoff(offer, selection, draft) catch {
+    _ => {
+      (self.host.write)(
+        Stdout(
+          "Check the selected sources and remove private text before a handoff.",
+        ),
+      )
+      return None
+    }
+  }
+  let fresh = async fn() noraise {
+    self.advice_request(Recheck(offer.stamp)) is Some(current) &&
+    current.usage == Some(usage) &&
+    current.guided &&
+    current.host == offer.host
+  }
+  guard self.host.guided_response(usage, packet, fresh) is Some(response) else {
+    return None
+  }
+  let answer = @app.setup_return(
+    offer,
+    selection,
+    @debug.to_string(self.draft),
+    response,
+  ) catch {
+    _ => {
+      (self.host.write)(Stdout(bad_return))
+      return None
+    }
+  }
+  let items = answer.manual_review(selection)
+  Some({
+    offer: answer,
+    selection,
+    usage,
+    items: ReadOnlyArray::from_array(items),
+  })
 }

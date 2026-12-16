@@ -1161,18 +1161,22 @@ test "quota admission measures exact base64-encoded journal stream and manifest/
 }
 
 ///|
-async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance quota across two clones before pushing" {
+/// The data and the limit are 1% of the real ones. The full size has 25 MiB in
+/// each clone and needs minutes of one processor. The test above checks the
+/// real limit.
+async test "NativeEventingGitJournal::sync rechecks the merged non-governance quota across two clones before pushing" {
   with_folder("mc-server-sync-quota-", async fn(tmp) {
     let (repo_a, repo_b) = init_bare_and_two_clones(tmp)
     let bare = below(tmp, "origin.git")
     let branch = @workflow_ledger.JournalBranchName("__mission-control__")
-    let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal()
+    let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal(
+      non_governance_max_bytes=@state_store.non_governance_max_bytes / 100,
+    )
 
-    // Seed exact 25.0 MiB of non-governance workflow streams on `__mission-control__`
-    // (five `wf/pad-<i>` streams, 4 x 983,040 B events each -> 5.0 MiB encoded each,
-    // staying below both the 1 MiB per-event limit and the 4 MiB per-batch limit).
+    // Seed 90% of the limit with workflow streams on `__mission-control__`
+    // (five `wf/pad-<i>` streams, 4 x 9,830 B events each).
     let empty_hist = @journal.History::from_committed([])
-    let wf_chunk = Bytes::make(983_040, b'w')
+    let wf_chunk = Bytes::make(9_830, b'w')
     for idx in 0..<5 {
       let sid = @eventing.StreamId("wf/pad-\{idx}")
       let evs : Array[@journal.Event] = []
@@ -1200,7 +1204,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       assert_true(synced.outcome is Confirmed)
     }
 
-    // Clone B syncs the same ~25.6 MiB baseline.
+    // Clone B syncs the same baseline.
     let init_b = journal.sync(
       repo_dir=repo_b,
       branch~,
@@ -1209,9 +1213,9 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     )
     assert_true(init_b.outcome is Confirmed)
 
-    // Both clones independently queue disjoint ~2.0 MiB `wf/` streams against
-    // the ~25.6 MiB baseline (each passes local 28.0 MiB quota: ~27.6 MiB <= 28.0 MiB).
-    let add_chunk = Bytes::make(524_288, b'z') // 3 x 512 KiB raw -> ~2.0 MiB base64
+    // Both clones independently queue disjoint `wf/` streams of 7% of the limit
+    // against the baseline, so each one passes the limit alone.
+    let add_chunk = Bytes::make(5_242, b'z')
     let sid_a = @eventing.StreamId("wf/p_11111111/d/disjoint-a")
     let sid_b = @eventing.StreamId("wf/p_22222222/d/disjoint-b")
     let evs_a : Array[@journal.Event] = []
@@ -1235,7 +1239,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     ignore(journal.append(repo_dir=repo_a, branch~, batch=batch_a))
     ignore(journal.append(repo_dir=repo_b, branch~, batch=batch_b))
 
-    // Clone A syncs first -> succeeds (~27.5 MiB <= 28.0 MiB).
+    // Clone A syncs first -> succeeds.
     let sync_a = journal.sync(
       repo_dir=repo_a,
       branch~,
@@ -1247,7 +1251,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       "rev-parse", "refs/heads/__mission-control__",
     ])
 
-    // Clone B syncs -> merged history is ~29.0 MiB > 28.0 MiB non-governance cap!
+    // Clone B syncs -> the merged history is larger than the non-governance cap!
     // MUST fail closed with JournalLimitExceeded BEFORE pushing, leaving origin untouched!
     let sync_b_res : Result[JournalSyncSnapshot, JournalAdapterError] = Ok(
       journal.sync(

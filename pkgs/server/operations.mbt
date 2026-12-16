@@ -492,6 +492,8 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.list_projects, (app, _) => app.list_projects()),
   on(@app.guided_setup, App::public_setup),
   on(@app.setup_assist, App::setup_assist),
+  on(@app.issue_plan, App::issue_plan),
+  on(@app.claude_preferences, App::claude_preferences),
   on(@app.add_project, App::add_project),
   on(@app.open_project, App::open_project),
   on(@app.remove_project, App::remove_project),

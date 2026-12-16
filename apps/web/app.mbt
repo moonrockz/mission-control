@@ -327,7 +327,15 @@ fn perspective_toggle(
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   match model.perspective {
-    Plan => @plan.view_switch(model.plan_view, emit)
+    Plan =>
+      @html.fragment([
+        @plan.view_switch(model.plan_view, emit),
+        if model.issues.plan is None {
+          @home.track_issue(model, emit)
+        } else {
+          @html.nothing
+        },
+      ])
     Build =>
       @html.span(
         style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
@@ -356,6 +364,9 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
+  if model.issues.plan is Some(plan) {
+    return canvas_only(@home.issue_view(model, plan, emit))
+  }
   if model.strip is Process {
     return canvas_only(
       if model.process_view is Workflow {
