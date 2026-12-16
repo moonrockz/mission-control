@@ -139,6 +139,35 @@ async test "version 4 keeps the owner, the links, their history and their creden
 }
 
 ///|
+async test "a version 3 file from before saved credentials opens and upgrades" {
+  with_case(async fn(case) {
+    let path = case.app.folder.file("setup.json")
+    guard @json.parse(version_three()) is Object(fields) else {
+      fail("expected a setup file")
+    }
+    fields.remove("github_store")
+    let original = Json::object(fields).stringify()
+    write_private(path, original)
+    let before = read_stored_setup(path)
+    assert_true(before.entries.is_empty())
+    assert_eq(before.history.length(), 3)
+    with_setup_app(case, async fn(app) {
+      assert_eq(app.refuses(setup_edit), None)
+    })
+    let after = read_stored_setup(path)
+    assert_true(after.entries.is_empty())
+    assert_eq(after.account_id(), before.account_id())
+    assert_eq(
+      after.history.map(e => (e.subject, e.action)),
+      before.history.map(e => (e.subject, e.action)),
+    )
+    assert_eq(after.data, { ..before.data, persona: Some("engineer"), })
+    let kept = case.app.folder.file("setup.before-version-4.json")
+    assert_eq(@fs.read_file(kept).text(), original)
+  })
+}
+
+///|
 async test "an interrupted upgrade leaves the exact older file" {
   with_case(async fn(case) {
     let path = case.app.folder.file("setup.json")
