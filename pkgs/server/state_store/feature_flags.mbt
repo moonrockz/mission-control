@@ -23,7 +23,8 @@ pub(all) enum TargetPlatform {
 /// `release/ledger` post-release verification records.
 pub fn TargetPlatform::smoke_platform(self : TargetPlatform) -> SmokePlatform {
   match self {
-    LinuxX64 | LinuxArm64 => Linux
+    LinuxX64 => Linux
+    LinuxArm64 => LinuxArm64
     DarwinArm64 => Macos
     DarwinX64 => DarwinX64
     WindowsX64 => Windows

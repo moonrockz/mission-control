@@ -699,6 +699,7 @@ pub(all) enum SmokePlatform {
   Macos
   Windows
   Linux
+  LinuxArm64
   DarwinX64
   WindowsArm64
 }

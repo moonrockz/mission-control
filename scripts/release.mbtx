@@ -1080,6 +1080,11 @@ fn verify_attestation_record_json(
     "smoke:windows-arm64" =>
       scope_json
       is { "SmokePlatform": { "platform": String("WindowsArm64"), .. }, .. }
+    "smoke:linux" =>
+      scope_json is { "SmokePlatform": { "platform": String("Linux"), .. }, .. }
+    "smoke:linux-arm64" =>
+      scope_json
+      is { "SmokePlatform": { "platform": String("LinuxArm64"), .. }, .. }
     "channel:stable" =>
       scope_json is { "ChannelPromotion": { "to": String("Stable"), .. }, .. }
     "gate:mooncakes-publish" =>
@@ -1157,8 +1162,8 @@ fn trusted_ci_job_platform(job_name : String) -> String? {
     "Smoke (windows-arm64)" => Some("windows-arm64")
     "Smoke (linux-x64)"
     | "Smoke (linux-x64-musl)"
-    | "Smoke (linux-arm64)"
     | "Smoke desktop app (linux-x64)" => Some("linux")
+    "Smoke (linux-arm64)" => Some("linux-arm64")
     _ => None
   }
 }
@@ -1349,9 +1354,10 @@ fn verify_ci_run_job_json(
   let expected_slug = match expected_platform.to_lower() {
     "darwinx64" | "darwin-x64" => "darwin-x64"
     "windowsarm64" | "windows-arm64" => "windows-arm64"
+    "linuxarm64" | "linux-arm64" => "linux-arm64"
     "macos" => "macos"
     "windows" => "windows"
-    "linux" => "linux"
+    "linux" | "linux-x64" | "linuxx64" => "linux"
     other => other
   }
   for item in jobs_arr {
@@ -1540,6 +1546,10 @@ fn extract_platform_smoke_candidates(
         "darwin-x64"
       Some({ "SmokePlatform": { "platform": String("WindowsArm64"), .. }, .. }) =>
         "windows-arm64"
+      Some({ "SmokePlatform": { "platform": String("Linux"), .. }, .. }) =>
+        "linux"
+      Some({ "SmokePlatform": { "platform": String("LinuxArm64"), .. }, .. }) =>
+        "linux-arm64"
       _ => continue
     }
     let issued_at_ms = json_int64_field(root, "issued_at_ms").unwrap_or(0L)
@@ -1737,7 +1747,7 @@ fn evaluate_promotion_platform_outcomes(
         )
     }
   }
-  let secondary_platforms = ["darwin-x64", "windows-arm64"]
+  let secondary_platforms = ["darwin-x64", "windows-arm64", "linux-arm64"]
   for plat in secondary_platforms {
     if latest.get(plat) is Some((_, _, _, false)) &&
       !waived.get(plat).unwrap_or(false) {

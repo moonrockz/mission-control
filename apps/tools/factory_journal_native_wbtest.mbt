@@ -657,3 +657,140 @@ async test "factory --storage journal serializes concurrent local writes and rej
     ]),
   )
 }
+
+///|
+async test "factory_journal_sync rechecks merged 28 MiB non-governance cap across two clones before pushing" {
+  let tmp = @async_fs.realpath(@async_fs.tmpdir(prefix="mc-fac-qsync-"))
+  defer (@async.protect_from_cancel(async fn() {
+    @host.remove_tree(@extension.RepositoryPath(tmp)) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let empty_cfg = "\{tmp}/empty-gitconfig"
+  @async_fs.write_file(empty_cfg, b"", create_mode=CreateOrTruncate)
+  let git_env = clean_mig_git_env(empty_cfg)
+  let bare = "\{tmp}/origin.git"
+  let clone1 = "\{tmp}/clone-1"
+  let clone2 = "\{tmp}/clone-2"
+  @async_fs.mkdir(bare)
+  ignore(
+    run_mig_git_ok(bare, ["init", "--bare", "--initial-branch=main"], git_env),
+  )
+  ignore(run_mig_git_ok(tmp, ["clone", bare, clone1], git_env))
+  @async_fs.write_file(
+    "\{clone1}/README.md",
+    b"quota test\n",
+    create_mode=CreateOrTruncate,
+  )
+  ignore(run_mig_git_ok(clone1, ["add", "README.md"], git_env))
+  ignore(run_mig_git_ok(clone1, ["commit", "-m", "init"], git_env))
+  ignore(run_mig_git_ok(clone1, ["branch", "-M", "main"], git_env))
+  ignore(run_mig_git_ok(clone1, ["push", "-u", "origin", "main"], git_env))
+
+  // Seed exact 25 MiB of non-governance workflow streams on `__mission-control__`
+  // (five `wf/pad-<i>` streams, 1 batch of 4 x 983,040 B events each -> exact
+  // 5.0 MiB base64 per stream -> 25.0 MiB total < 28.0 MiB cap).
+  let branch = JournalBranchName("__mission-control__")
+  let origin_remote = @factory.BranchName("origin")
+  let j1 = open_native_factory_journal(clone1, branch)
+  let empty_hist = @journal.History::from_committed([])
+  let wf_chunk = Bytes::make(983_040, b'w') // base64 -> 1.25 MiB per event
+  for idx in 0..<5 {
+    let sid = @eventing.StreamId("wf/pad-\{idx}")
+    let evs : Array[@journal.Event] = []
+    for ev_idx in 0..<4 {
+      evs.push(
+        @journal.Event(@eventing.EventId("ev-wf-\{idx}-\{ev_idx}"), wf_chunk),
+      )
+    }
+    let batch = @journal.Batch(
+      @journal.BatchId("seed-wf-\{idx}"),
+      sid,
+      empty_hist.tail(sid),
+      evs[:],
+    )
+    ignore(j1.append(batch))
+    let seed_sync = factory_journal_sync(clone1, branch, origin_remote)
+    @expect.expect(seed_sync.outcome is Confirmed).to_equal(true)
+  }
+
+  // Clone 2 sees the exact same 25.0 MiB baseline!
+  ignore(run_mig_git_ok(tmp, ["clone", bare, clone2], git_env))
+  let sync_c2_init = factory_journal_sync(clone2, branch, origin_remote)
+  @expect.expect(sync_c2_init.outcome is Confirmed).to_equal(true)
+
+  // Each clone independently queues ~2.0 MiB of disjoint factory events
+  // (3 x 524,288 B events -> ~2.0 MiB encoded each) against the 25.0 MiB baseline
+  // (each passes local 28.0 MiB quota: ~27.0 MiB <= 28.0 MiB; merged ~29.0 MiB > 28.0 MiB).
+  let pad_chunk = "x".repeat(524_288)
+  let ts = 1_775_001_600_000L // 2026-04-01 -> factory/2026-q2
+  let stream_name = factory_quarter_stream_name(ts)
+  let cid1 = @factory.ChangeId("add-quota-c1")
+  let cid2 = @factory.ChangeId("add-quota-c2")
+  let c1_events : Array[(@eventing.EventId, Bytes)] = []
+  let c2_events : Array[(@eventing.EventId, Bytes)] = []
+  for k in 0..<3 {
+    let ver = (k + 1).to_int64()
+    let e1 = encode_factory_journal_envelope(
+      change_id=cid1,
+      version=ver,
+      timestamp_ms=ts + ver * 1000L,
+      event=ChangeClosed(
+        outcome=Abandoned(reason=@factory.NonEmptyText(pad_chunk)),
+      ),
+    )
+    let e2 = encode_factory_journal_envelope(
+      change_id=cid2,
+      version=ver,
+      timestamp_ms=ts + ver * 1000L,
+      event=ChangeClosed(
+        outcome=Abandoned(reason=@factory.NonEmptyText(pad_chunk)),
+      ),
+    )
+    c1_events.push((@eventing.EventId("ev-q-c1-\{k}"), e1))
+    c2_events.push((@eventing.EventId("ev-q-c2-\{k}"), e2))
+  }
+  // Both local appends succeed against the 25 MiB baseline!
+  ignore(
+    factory_journal_append_stream_events(
+      clone1,
+      branch,
+      Map([(stream_name, c1_events)]),
+      "q-c1",
+    ),
+  )
+  ignore(
+    factory_journal_append_stream_events(
+      clone2,
+      branch,
+      Map([(stream_name, c2_events)]),
+      "q-c2",
+    ),
+  )
+
+  // Clone 1 syncs first -> succeeds (~27 MiB <= 28 MiB).
+  let s1 = factory_journal_sync(clone1, branch, origin_remote)
+  @expect.expect(s1.outcome is Confirmed).to_equal(true)
+  let origin_tip_after_c1 = run_mig_git_ok(
+    bare,
+    ["rev-parse", "refs/heads/__mission-control__"],
+    git_env,
+  )
+
+  // Clone 2 tries to sync -> merged history is ~29 MiB > 28 MiB non-governance cap!
+  // MUST fail closed with QuotaExceeded BEFORE pushing, leaving origin untouched!
+  let s2_res : Result[JournalSyncSummary, FactoryJournalError] = Ok(
+    factory_journal_sync(clone2, branch, origin_remote),
+  ) catch {
+    err => Err(err)
+  }
+  @expect.expect(s2_res is Err(QuotaExceeded(..))).to_equal(true)
+  let origin_tip_after_c2 = run_mig_git_ok(
+    bare,
+    ["rev-parse", "refs/heads/__mission-control__"],
+    git_env,
+  )
+  @expect.expect(origin_tip_after_c2).to_equal(origin_tip_after_c1)
+}

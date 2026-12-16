@@ -486,28 +486,73 @@ pub fn chunk_journal_events(
 }
 
 ///|
+fn factory_estimate_manifest_bytes(
+  branch : String,
+  stream_names : Array[String],
+  archive_count : Int32,
+  archive_ids : ReadOnlyArray[String],
+) -> Int64 {
+  let sorted_streams = stream_names.copy()
+  sorted_streams.sort()
+  let placeholder_hex = "0".repeat(64)
+  let streams_json : Array[Json] = []
+  for sname in sorted_streams {
+    streams_json.push(
+      Json::array([Json::string(sname), Json::string(placeholder_hex)]),
+    )
+  }
+  let archives_json : Array[Json] = []
+  if !archive_ids.is_empty() {
+    let sorted_ids = archive_ids.iter().collect()
+    sorted_ids.sort()
+    for id in sorted_ids {
+      archives_json.push(Json::string(id))
+    }
+  } else {
+    for _ in 0..<archive_count {
+      archives_json.push(Json::string(placeholder_hex))
+    }
+  }
+  let manifest_json = Json::object({
+    "format": Json::number(1.0),
+    "branch": Json::string(branch),
+    "streams": Json::array(streams_json),
+    "archives": Json::array(archives_json),
+  })
+  @utf8.encode(manifest_json.stringify()).length().to_int64()
+}
+
+///|
 /// Enforces consolidated state store limits and the reserved governance quota
 /// (`64` files / `4 MiB` reserved exclusively for `attest/`, `flags/`, `release/`;
 /// `960` files / `28 MiB` cap for non-governance `wf/` + `factory/` + `manifest.json`
 /// + archives) using the COMPLETE `@journal.encode` output of the chunked batches
-/// (including every event ID, base64 payload, JSON framing, and batch header)
-/// BEFORE appending any batch (`STORE-2`, `P2-2`).
+/// (including every event ID, base64 payload, JSON framing, batch header, exact
+/// `manifest.json` overhead, and sealed archives) BEFORE appending or pushing
+/// (`STORE-2`, `P2-2`).
 pub fn check_factory_journal_batches_quota(
   history~ : @journal.History,
   planned_batches~ : Array[@journal.Batch],
+  branch~ : String = "__mission-control__",
   archive_count~ : Int32 = 0,
   archive_bytes~ : Int64 = 0L,
+  archive_ids~ : ReadOnlyArray[String] = [],
+  check_all_factory_blobs~ : Bool = false,
 ) -> Unit raise FactoryJournalError {
   let stream_batches : Map[String, Array[@journal.Batch]] = Map([])
-  let mut ng_files : Int64 = 1L + archive_count.to_int64()
-  let mut ng_bytes : Int64 = 128L + archive_bytes
+  let eff_archive_count = if archive_ids.length() > archive_count {
+    archive_ids.length()
+  } else {
+    archive_count
+  }
+  let mut ng_files : Int64 = 1L + eff_archive_count.to_int64()
+  let mut ng_bytes : Int64 = archive_bytes
   let mut gov_files : Int64 = 0L
   let mut gov_bytes : Int64 = 0L
   for sid in history.streams() {
     let sname = sid.as_string()
     let batches = history.read(sid).iter().map(e => e.batch).collect()
     stream_batches[sname] = batches
-    ng_bytes += 80L + sname.length().to_int64()
     if is_governance_stream_name(sname) {
       gov_files += 1L
       gov_bytes += @utf8.encode(@journal.encode(batches)).length().to_int64()
@@ -527,11 +572,20 @@ pub fn check_factory_journal_batches_quota(
       Some(existing) => existing.push(batch)
       None => {
         ng_files += 1L
-        ng_bytes += 80L + target_name.length().to_int64()
         stream_batches[target_name] = [batch]
       }
     }
     touched_non_gov[target_name] = true
+  }
+  let all_stream_names = stream_batches.keys().collect()
+  let manifest_bytes = factory_estimate_manifest_bytes(
+    branch, all_stream_names, eff_archive_count, archive_ids,
+  )
+  ng_bytes += manifest_bytes
+  if manifest_bytes > factory_journal_max_blob_bytes.to_int64() {
+    raise QuotaExceeded(
+      detail="manifest.json (\{manifest_bytes} bytes) exceeds 8 MiB limit",
+    )
   }
   for sname, batches in stream_batches {
     if is_governance_stream_name(sname) {
@@ -539,7 +593,9 @@ pub fn check_factory_journal_batches_quota(
     }
     let encoded_len = @utf8.encode(@journal.encode(batches)).length().to_int64()
     ng_bytes += encoded_len
-    if touched_non_gov.contains(sname) &&
+    let must_check_blob = touched_non_gov.contains(sname) ||
+      (check_all_factory_blobs && is_factory_quarter_stream(sname))
+    if must_check_blob &&
       encoded_len > factory_journal_max_blob_bytes.to_int64() {
       raise QuotaExceeded(
         detail="stream '\{sname}' encoded blob (\{encoded_len} bytes) exceeds 8 MiB limit",

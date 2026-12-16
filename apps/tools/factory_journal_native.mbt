@@ -54,7 +54,7 @@ fn open_native_factory_journal(
 async fn factory_journal_effective_state(
   repo_root : String,
   branch_name : JournalBranchName,
-) -> (@journal.History, Int32, Int64) raise FactoryJournalError {
+) -> (@journal.History, Int32, Int64, ReadOnlyArray[String]) raise FactoryJournalError {
   let journal = open_native_factory_journal(repo_root, branch_name)
   let rev = journal.published() catch {
     err =>
@@ -64,10 +64,13 @@ async fn factory_journal_effective_state(
       )
   }
   let mut archive_bytes : Int64 = 0L
+  let archive_ids : Array[String] = []
   for arch in rev.archives {
     archive_bytes += @utf8.encode(arch.encode()).length().to_int64()
+    archive_ids.push(arch.identity().hex())
   }
   let archive_count = rev.archives.length()
+  let archive_ids_ro = ReadOnlyArray::from_array(archive_ids)
   let pending = journal.pending() catch {
     err =>
       raise JournalFailure(
@@ -76,7 +79,7 @@ async fn factory_journal_effective_state(
       )
   }
   if pending.is_empty() {
-    return (rev.history, archive_count, archive_bytes)
+    return (rev.history, archive_count, archive_bytes, archive_ids_ro)
   }
   let planned = rev.history.plan(
     pending,
@@ -93,7 +96,7 @@ async fn factory_journal_effective_state(
       detail="pending factory journal batches have \{planned.conflicts.length()} conflict(s) against published revision",
     )
   }
-  (planned.history, archive_count, archive_bytes)
+  (planned.history, archive_count, archive_bytes, archive_ids_ro)
 }
 
 ///|
@@ -104,7 +107,9 @@ async fn factory_journal_effective_history(
   repo_root : String,
   branch_name : JournalBranchName,
 ) -> @journal.History raise FactoryJournalError {
-  let (history, _, _) = factory_journal_effective_state(repo_root, branch_name)
+  let (history, _, _, _) = factory_journal_effective_state(
+    repo_root, branch_name,
+  )
   history
 }
 
@@ -122,7 +127,7 @@ async fn factory_journal_append_stream_events(
   expected_change_versions~ : Map[String, Int64] = Map([]),
 ) -> (Int32, Int32) raise FactoryJournalError {
   let journal = open_native_factory_journal(repo_root, branch_name)
-  let (initial_history, archive_count, archive_bytes) = factory_journal_effective_state(
+  let (initial_history, archive_count, archive_bytes, archive_ids) = factory_journal_effective_state(
     repo_root, branch_name,
   )
   let existing_by_change = decode_factory_journal_history(initial_history)
@@ -229,8 +234,10 @@ async fn factory_journal_append_stream_events(
   check_factory_journal_batches_quota(
     history=initial_history,
     planned_batches~,
+    branch=branch_name.as_string(),
     archive_count~,
     archive_bytes~,
+    archive_ids~,
   )
   // Phase 2: Append every pre-admitted batch only after complete encoded quota passed.
   let mut appended : Int32 = 0
@@ -298,6 +305,32 @@ async fn factory_journal_sync(
         commit_id=published.commit_id(),
       )
     }
+    // Recheck the complete merged history (including remote archives and
+    // manifest overhead) against the 28 MiB / 960-file non-governance cap and
+    // 8 MiB per-stream blob limit BEFORE every push attempt so concurrent
+    // clones cannot exhaust the reserved 4 MiB / 64-file governance quota!
+    let pub_rev = journal.published() catch {
+      err =>
+        raise JournalFailure(
+          detail="journal published read failed for '\{branch_name}': " +
+            @debug.to_string(err),
+        )
+    }
+    let mut pub_archive_bytes : Int64 = 0L
+    let pub_archive_ids : Array[String] = []
+    for arch in pub_rev.archives {
+      pub_archive_bytes += @utf8.encode(arch.encode()).length().to_int64()
+      pub_archive_ids.push(arch.identity().hex())
+    }
+    check_factory_journal_batches_quota(
+      history=publication.plan.history,
+      planned_batches=[],
+      branch=branch_name.as_string(),
+      archive_count=pub_rev.archives.length(),
+      archive_bytes=pub_archive_bytes,
+      archive_ids=ReadOnlyArray::from_array(pub_archive_ids),
+      check_all_factory_blobs=true,
+    )
     let sent = publication.push() catch {
       err =>
         raise JournalFailure(

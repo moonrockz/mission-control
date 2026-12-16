@@ -489,6 +489,7 @@ fn build_attestation_body_from_record_req(
           Macos => Macos
           Windows => Windows
           Linux => Linux
+          LinuxArm64 => LinuxArm64
           DarwinX64 => DarwinX64
           WindowsArm64 => WindowsArm64
         },

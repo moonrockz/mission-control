@@ -96,8 +96,8 @@ pub fn trusted_ci_job_platform(job_name : String) -> SmokePlatform? {
     "Smoke (windows-arm64)" => Some(WindowsArm64)
     "Smoke (linux-x64)"
     | "Smoke (linux-x64-musl)"
-    | "Smoke (linux-arm64)"
     | "Smoke desktop app (linux-x64)" => Some(Linux)
+    "Smoke (linux-arm64)" => Some(LinuxArm64)
     _ => None
   }
 }

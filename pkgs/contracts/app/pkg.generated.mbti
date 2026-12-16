@@ -12989,6 +12989,7 @@ pub(all) enum WireSmokePlatform {
   Macos
   Windows
   Linux
+  LinuxArm64
   DarwinX64
   WindowsArm64
 }

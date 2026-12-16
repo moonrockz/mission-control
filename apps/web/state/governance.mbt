@@ -354,12 +354,13 @@ fn parse_gov_scope(raw : String) -> Result[@app.WireAttestationScope, String] {
     match s[6:].to_lower() {
       "macos" => Ok(SmokePlatform(platform=Macos))
       "windows" => Ok(SmokePlatform(platform=Windows))
-      "linux" => Ok(SmokePlatform(platform=Linux))
+      "linux" | "linux-x64" => Ok(SmokePlatform(platform=Linux))
+      "linux-arm64" => Ok(SmokePlatform(platform=LinuxArm64))
       "darwin-x64" => Ok(SmokePlatform(platform=DarwinX64))
       "windows-arm64" => Ok(SmokePlatform(platform=WindowsArm64))
       _ =>
         Err(
-          "Smoke platform must be macos, windows, linux, darwin-x64, or windows-arm64.",
+          "Smoke platform must be macos, windows, linux, linux-arm64, darwin-x64, or windows-arm64.",
         )
     }
   } else if s.has_prefix("gate:") {

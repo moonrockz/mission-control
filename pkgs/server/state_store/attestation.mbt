@@ -352,6 +352,7 @@ pub(all) enum SmokePlatform {
   Macos
   Windows
   Linux
+  LinuxArm64
   DarwinX64
   WindowsArm64
 }
@@ -598,6 +599,7 @@ fn wire_smoke_platform(p : SmokePlatform) -> @app.WireSmokePlatform {
     Macos => Macos
     Windows => Windows
     Linux => Linux
+    LinuxArm64 => LinuxArm64
     DarwinX64 => DarwinX64
     WindowsArm64 => WindowsArm64
   }
@@ -609,6 +611,7 @@ fn domain_smoke_platform(p : @app.WireSmokePlatform) -> SmokePlatform {
     Macos => Macos
     Windows => Windows
     Linux => Linux
+    LinuxArm64 => LinuxArm64
     DarwinX64 => DarwinX64
     WindowsArm64 => WindowsArm64
   }

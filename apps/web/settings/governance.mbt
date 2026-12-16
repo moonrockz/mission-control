@@ -54,6 +54,7 @@ fn smoke_platform_label(p : @app.WireSmokePlatform) -> String {
     Macos => "macos"
     Windows => "windows"
     Linux => "linux"
+    LinuxArm64 => "linux-arm64"
     DarwinX64 => "darwin-x64"
     WindowsArm64 => "windows-arm64"
   }

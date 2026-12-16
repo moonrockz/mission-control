@@ -601,6 +601,7 @@ pub(all) enum WireSmokePlatform {
   Macos
   Windows
   Linux
+  LinuxArm64
   DarwinX64
   WindowsArm64
 }
@@ -611,6 +612,7 @@ pub impl ToJson for WireSmokePlatform with fn to_json(self) {
     Macos => Json::string("Macos")
     Windows => Json::string("Windows")
     Linux => Json::string("Linux")
+    LinuxArm64 => Json::string("LinuxArm64")
     DarwinX64 => Json::string("DarwinX64")
     WindowsArm64 => Json::string("WindowsArm64")
   }
@@ -623,6 +625,7 @@ pub impl @json.FromJson for WireSmokePlatform with fn from_json(json, path) {
     "Macos" => Macos
     "Windows" => Windows
     "Linux" => Linux
+    "LinuxArm64" => LinuxArm64
     "DarwinX64" => DarwinX64
     "WindowsArm64" => WindowsArm64
     _ => raise path.error("unknown WireSmokePlatform '\{tag}'")

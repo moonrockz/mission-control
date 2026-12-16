@@ -90,12 +90,13 @@ fn parse_smoke_platform_token(
   match raw.to_lower() {
     "macos" => Macos
     "windows" => Windows
-    "linux" => Linux
+    "linux" | "linux-x64" | "linuxx64" => Linux
+    "linux-arm64" | "linuxarm64" => LinuxArm64
     "darwin-x64" | "darwinx64" => DarwinX64
     "windows-arm64" | "windowsarm64" => WindowsArm64
     _ =>
       raise InvalidValue(
-        flag, raw, "expected macos, windows, linux, darwin-x64, or windows-arm64",
+        flag, raw, "expected macos, windows, linux, linux-arm64, darwin-x64, or windows-arm64",
       )
   }
 }

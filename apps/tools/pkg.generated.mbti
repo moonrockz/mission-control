@@ -28,7 +28,7 @@ pub fn check_error_text(Error) -> String
 
 pub async fn check_factory(@openspec-ext.RepositoryPath, CheckScope, Format, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
 
-pub fn check_factory_journal_batches_quota(history~ : @core.History, planned_batches~ : Array[@core.Batch], archive_count? : Int32, archive_bytes? : Int64) -> Unit raise FactoryJournalError
+pub fn check_factory_journal_batches_quota(history~ : @core.History, planned_batches~ : Array[@core.Batch], branch? : String, archive_count? : Int32, archive_bytes? : Int64, archive_ids? : ReadOnlyArray[String], check_all_factory_blobs? : Bool) -> Unit raise FactoryJournalError
 
 pub fn check_factory_journal_non_governance_quota(history~ : @core.History, target_stream~ : @eventing.StreamId, delta_bytes~ : Int32) -> Unit raise FactoryJournalError
 

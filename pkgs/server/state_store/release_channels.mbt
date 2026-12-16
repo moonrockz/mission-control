@@ -712,6 +712,7 @@ pub fn ReleaseVersionProjection::to_wire(
   let verifs : Array[@app.WirePlatformVerification] = []
   let platforms : ReadOnlyArray[SmokePlatform] = [
     Linux,
+    LinuxArm64,
     Macos,
     Windows,
     DarwinX64,

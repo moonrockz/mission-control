@@ -1061,3 +1061,245 @@ test "workflow-emitted ChannelReleasePublished and ReleasePromoted JSON payloads
     promo_dom is ReleasePromoted(promoted_at_ms=1_780_272_500_000L, ..),
   )
 }
+
+///|
+test "Linux x64 smoke verification does not satisfy Linux ARM64 flag evaluation or CI verification" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "d".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  let run_json =
+    #|{"id":8888,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/release.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let jobs_json =
+    #|{"jobs":[{"id":201,"run_id":8888,"name":"Smoke (linux-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":202,"run_id":8888,"name":"Smoke (linux-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:00Z"}]}
+  let x64_pass_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-linux-x64-pass"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=Linux),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("linux-x64 smoke passed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("8888", field="workflow_run_id"),
+      job_id=NonEmptyText("201", field="job_id"),
+      job_name=NonEmptyText("Smoke (linux-x64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+  // Cross-arch substitution: presenting passing linux-x64 job as LinuxArm64 MUST fail!
+  let x64_as_arm64 = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-linux-x64-as-arm64"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=LinuxArm64),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("cross-arch spoof"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("8888", field="workflow_run_id"),
+      job_id=NonEmptyText("201", field="job_id"),
+      job_name=NonEmptyText("Smoke (linux-x64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=LinuxArm64,
+    ),
+  )
+  let arm64_fail_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-linux-arm64-fail"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Commit(commit_sha=GitCommitId(sha), version=Some(v)),
+      scope=SmokePlatform(platform=LinuxArm64),
+      disposition=Failed,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("linux-arm64 smoke failed"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_060_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("8888", field="workflow_run_id"),
+      job_id=NonEmptyText("202", field="job_id"),
+      job_name=NonEmptyText("Smoke (linux-arm64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=LinuxArm64,
+    ),
+  )
+  assert_eq(
+    verify_ci_run_job_response_with_timestamp(
+      run_json,
+      jobs_json,
+      att=x64_pass_att,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    Ok(1_780_272_000_000L),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_json,
+      jobs_json,
+      att=x64_as_arm64,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(CiJobNotSucceeded(..)),
+  )
+  assert_eq(
+    verify_ci_run_job_response_with_timestamp(
+      run_json,
+      jobs_json,
+      att=arm64_fail_att,
+      expected_repo=Some("moonrockz/mission-control"),
+    ),
+    Ok(1_780_272_060_000L),
+  )
+
+  let flag_key = FlagKey("linux.native-accel")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Preview, Stable],
+    platforms=Some([LinuxX64, LinuxArm64]),
+    min_version=None,
+    require_verified_release=true,
+  )
+  let flag_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-flag-linux-accel"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=None),
+      scope=FeatureFlag(
+        flag_key~,
+        rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+      ),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("enable verified linux platforms"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_900_000L,
+      expires_at_ms=None,
+    ),
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+  let atts : ReadOnlyArray[Attestation] = [
+    x64_pass_att, arm64_fail_att, flag_att,
+  ]
+  let rel_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_900_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=Linux,
+        outcome=Passed,
+        attestation_id=x64_pass_att.id(),
+        recorded_at_ms=1_780_272_000_000L,
+      ),
+      PostReleaseVerificationRecorded(
+        version=v,
+        platform=LinuxArm64,
+        outcome=Failed(detail="linux-arm64 smoke failed"),
+        attestation_id=arm64_fail_att.id(),
+        recorded_at_ms=1_780_272_060_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof=_ => None,
+    evidence_timestamp_ms=att => {
+      if att.id() == x64_pass_att.id() {
+        Some(1_780_272_000_000L)
+      } else if att.id() == arm64_fail_att.id() {
+        Some(1_780_272_060_000L)
+      } else {
+        None
+      }
+    },
+  )
+  let wire_rel = rel_proj.versions.get(v).unwrap().to_wire()
+  assert_eq(wire_rel.verifications.length(), 2)
+  assert_eq(wire_rel.verifications[0].platform, @app.WireSmokePlatform::Linux)
+  assert_eq(
+    wire_rel.verifications[0].outcome,
+    @app.WireVerificationOutcome::Passed,
+  )
+  assert_eq(
+    wire_rel.verifications[1].platform,
+    @app.WireSmokePlatform::LinuxArm64,
+  )
+  assert_true(wire_rel.verifications[1].outcome is Failed(..))
+
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=flag_rule,
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_271_950_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof=_ => None,
+  )
+  // LinuxX64 has passing Linux smoke -> Enabled!
+  let eval_x64 = evaluate_feature_flag(
+    key=flag_key,
+    version=v,
+    platform=LinuxX64,
+    release_projection=rel_proj,
+    flag_projection=flag_proj,
+    attestations=atts,
+    local_overrides=Map([]),
+    now_ms=1_780_272_100_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(eval_x64 is Enabled(..))
+  // LinuxArm64 has failing LinuxArm64 smoke -> MUST stay Disabled!
+  let eval_arm64 = evaluate_feature_flag(
+    key=flag_key,
+    version=v,
+    platform=LinuxArm64,
+    release_projection=rel_proj,
+    flag_projection=flag_proj,
+    attestations=atts,
+    local_overrides=Map([]),
+    now_ms=1_780_272_100_000L,
+    verify_proof=_ => None,
+  )
+  assert_true(eval_arm64 is Disabled(..))
+}
