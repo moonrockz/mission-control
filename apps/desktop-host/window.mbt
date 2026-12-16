@@ -122,7 +122,7 @@ async fn open_window(
   go_home()
   let end = @async.now() + first_app_limit_millis
   for server = server {
-    match run_app(instance, source, server, start) {
+    match run_app(instance, source, server, start, reads) {
       Ended(exit) => break exit
       NotReached(reason) => {
         guard @async.now() < end else {
@@ -173,8 +173,9 @@ async fn run_app(
   source : ServerSource,
   server : @server.RunningServer,
   start : WindowStart,
+  tasks : @async.TaskGroup[Unit],
 ) -> AppEnd raise AppFailure {
-  let window = MainWindow(instance, source, server)
+  let window = MainWindow(instance, source, server, tasks)
   let project = match start {
     Recorded(project) => Some(project)
     Usual(_) => None
@@ -183,7 +184,7 @@ async fn run_app(
   // Only the first app of an instance runs its setup. A later one brings the window of the
   // first one to the front and opens no project.
   let mut is_first = false
-  let app = @proton.App(window_config(instance, server, link))
+  let app = @proton.App(window_config(instance, server, link, tasks))
   app
   ..identifier(@desktop.app_identifier(instance))
   ..single_instance()
@@ -249,6 +250,7 @@ fn window_config(
   instance : @app.InstanceName,
   server : @server.RunningServer,
   link : String,
+  tasks : @async.TaskGroup[Unit],
 ) -> @proton.WindowConfig {
   let pages = "\{server.address()}/"
   @proton.WindowConfig(
@@ -256,15 +258,66 @@ fn window_config(
     Url(link),
     width=1200,
     height=800,
-    web_contents_policy=WebContentsPolicy(navigation_handler=(_, request) => {
-      // The page has native rights, so no other page opens in the window.
-      if request.url.has_prefix(pages) {
-        Allow
-      } else {
+    web_contents_policy=WebContentsPolicy(
+      new_window_handler=(_, request) => {
+        // No external page ever runs in the privileged renderer.
+        if @desktop.github_device_page(
+            request.url,
+            user_gesture=request.user_gesture,
+          )
+          is Some(page) {
+          open_device_page(page, tasks) catch {
+            _ => ()
+          }
+        }
         Deny
-      }
-    }),
+      },
+      navigation_handler=(_, request) => {
+        // The page has native rights, so no other page opens in the window.
+        if request.url.has_prefix(pages) {
+          Allow
+        } else {
+          Deny
+        }
+      },
+    ),
   )
+}
+
+///|
+/// The approval view also shows the address if no browser is installed.
+async fn open_device_page(
+  page : String,
+  tasks : @async.TaskGroup[Unit],
+) -> Unit {
+  let (program, args) = match platform {
+    Windows => {
+      guard @env.get_env_var("SystemRoot") is Some(root) else { return }
+      let folder = @core.FolderPath(root, platform)
+      let exe = @core.FolderPath::resolve("System32\\rundll32.exe", folder)
+      (exe.to_string(), ["url.dll,FileProtocolHandler", page])
+    }
+    MacOs => ("/usr/bin/open", [page])
+    Linux => ("/usr/bin/xdg-open", [page])
+  }
+  let null_device = if platform is Windows { "NUL" } else { "/dev/null" }
+  let input = @process.redirect_from_file(null_device)
+  let output = @process.redirect_to_file(null_device)
+  let pid = @process.spawn_orphan(
+    program,
+    args,
+    stdin=input,
+    stdout=output,
+    stderr=output,
+    no_console_window=true,
+  )
+  // Unix keeps the exit status until the parent collects it. xdg-open can
+  // live as long as the browser, so the window must not wait for it.
+  if platform is (MacOs | Linux) {
+    tasks.spawn_bg(no_wait=true, allow_failure=true, () => {
+      ignore(@process.wait_pid(pid))
+    })
+  }
 }
 
 ///|
@@ -306,6 +359,7 @@ let window_prefix : String = "main"
 priv struct MainWindow {
   instance : @app.InstanceName
   source : ServerSource
+  tasks : @async.TaskGroup[Unit]
   mut server : @server.RunningServer
   /// Proton gives the first window the ID `main`.
   mut id : String
@@ -318,8 +372,17 @@ fn MainWindow::MainWindow(
   instance : @app.InstanceName,
   source : ServerSource,
   server : @server.RunningServer,
+  tasks : @async.TaskGroup[Unit],
 ) -> MainWindow {
-  { instance, source, server, id: window_prefix, number: 1, is_busy: false, }
+  {
+    instance,
+    source,
+    server,
+    tasks,
+    id: window_prefix,
+    number: 1,
+    is_busy: false,
+  }
 }
 
 ///|
@@ -371,7 +434,10 @@ async fn MainWindow::replace(
   let number = self.number + 1
   let id = "\{window_prefix}-\{number}"
   let windows = context.windows()
-  let window = windows.create(id, window_config(self.instance, server, link))
+  let window = windows.create(
+    id,
+    window_config(self.instance, server, link, self.tasks),
+  )
   let old = windows.find(self.id)
   self.server = server
   self.id = id

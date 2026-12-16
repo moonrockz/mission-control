@@ -240,6 +240,8 @@ fn effect_command(
       })
     CopyText(text, btn_id) =>
       @cmd.custom_cmd(_ => @browser.copy_code_text(text, btn_id))
+    CopyGitHubCode(choice) =>
+      @cmd.custom_cmd(_ => @browser.copy_github_code(choice))
     EndConnection => @connection.end_connection_cmd(connection)
     ReadSourceSelection(root_id) =>
       @browser.read_source_selection_cmd(root_id, points => {
@@ -285,6 +287,11 @@ fn update_with_sheet(
     .iter()
     .map(effect => effect_command(effect, next, open_sheet, emit, connection))
     .to_array()
+  // Retire pending clipboard work in this update, before the DOM repaints.
+  if model.setup.draft.github is Approval(code, _) &&
+    !(next.setup.draft.github is Approval(current, _) && current == code) {
+    cmds.push(@cmd.custom_cmd(_ => @browser.retire_github_copy()))
+  }
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_config_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
