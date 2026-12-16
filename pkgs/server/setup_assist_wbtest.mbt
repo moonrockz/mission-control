@@ -307,14 +307,25 @@ async fn App::setup_fixture_app(
 }
 
 ///|
+/// Each scenario launches multiple probes and turns. Windows checks policy
+/// and protects each scratch directory in separate processes. Bound the whole
+/// fixture independently of each probe, turn and cancellation deadline.
+async fn with_setup_processes(
+  run : async (App, @app.WorkspaceRef, String) -> Unit,
+) -> Unit {
+  with_workspace_app(
+    "private-checkout",
+    setup_assist_workspace,
+    run,
+    fixture_timeout_ms=300_000,
+  )
+}
+
+///|
 async test "Assist setup native host does not start a session or submit credentials, paths, deselected sources or existing answers" {
   with_folder("setup-provider-", async fn(bin) {
     let exe = offline_assist_provider(bin)
-    with_workspace_app("private-checkout", setup_assist_workspace, async fn(
-      original,
-      ws,
-      root,
-    ) {
+    with_setup_processes(async fn(original, ws, root) {
       let app = original.setup_fixture_app(bin, root)
       let request : @app.SetupAssistRequest = {
         project: Some(ws.project),
@@ -513,11 +524,7 @@ async test "Assist setup native host does not start a session or submit credenti
 async test "Assist setup native host cancels a pending turn and invalidates consent during probe and dispatch" {
   with_folder("setup-provider-", async fn(bin) {
     let exe = offline_assist_provider(bin)
-    with_workspace_app("private-checkout", setup_assist_workspace, async fn(
-      original,
-      ws,
-      root,
-    ) {
+    with_setup_processes(async fn(original, ws, root) {
       let app = original.setup_fixture_app(bin, root)
       let request : @app.SetupAssistRequest = {
         project: Some(ws.project),

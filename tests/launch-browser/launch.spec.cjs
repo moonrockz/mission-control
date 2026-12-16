@@ -5441,6 +5441,7 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
     { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
     { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
   ];
+  isolateProviderHome(machine, machine.folder("roadmap-home"));
   machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
 
   machine.run("project", "add", repo);
@@ -5469,6 +5470,7 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   await main.getByRole("button", { name: "New campaign…" }).press("Enter");
   await expect(at("mc-rm-campaign")).toBeFocused();
   await page.keyboard.type("Decision log");
+  await expect(at("mc-rm-links-save")).toBeEnabled();
   // A link without a reason is refused, and the selection stays.
   const why = await at("mc-rm-why").inputValue();
   await at("mc-rm-why").fill("");
