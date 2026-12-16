@@ -8,11 +8,13 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.19.0] - 2026-12-16
 
-Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. You can track issues, discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue.
+Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. Track issues, discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue. **Assist setup** shows the sources behind each suggestion and lets you choose what to save.
 
-Open **Process** to inspect a workflow, send feedback about a stage and check the result in a later build. **Zen** hides surrounding panels while you work. **Reading** opens Markdown documents with text controls and optional narration.
+Open **Process** to inspect a workflow and send feedback about a stage. **Home → Today** shows which changes are ready to verify. **Zen** hides surrounding panels, and **Reading** opens Markdown documents with text controls and optional narration.
 
-Mission Control now applies built-in rules to subclasses you declare in RDF while preserving their exact types. **Upgrade every client before recording an effort with a custom kind.** Older versions cannot read the workflow ledger once it contains one.
+Teams can now record signed attestations, manage feature flags and track releases by channel. You can opt in to sharing those records through the `__mission-control__` Git branch.
+
+Mission Control applies built-in rules to subclasses you declare in RDF while preserving their exact types. **Upgrade every client before recording an effort with a custom kind.** Older versions cannot read the workflow ledger once it contains one.
 
 ### ⚠️ Breaking changes
 
@@ -20,11 +22,19 @@ Mission Control now applies built-in rules to subclasses you declare in RDF whil
 
 ### 🚀 Features
 
+- *(web)* Add Zen, Reading and accessible appearance settings ([#245](https://github.com/moonrockz/mission-control/pull/245)) by @DamianReeves
+- *(state-store)* Add dictionary terms, consolidated store core, channel grades, and status RPC by @DamianReeves
+- *(attestations)* Add 4-target core, canonical digest, JSONL store, journal publisher, and SSH signer by @DamianReeves
+- *(attestations)* Wire CLI commands, JSONL schemas, server RPCs, tool exposure, and acceptance tests by @DamianReeves
+- *(release,flags)* Add release channel ledger, feature flags, CLI, RPCs, schemas, and acceptance tests by @DamianReeves
+- *(release)* Upgrade release workflow with channels, attestations, protected environment, and post-release verification by @DamianReeves
+- *(web)* Add Attestations and Feature Flags Settings tabs with host-side signing confirmation by @DamianReeves
+- *(state-store,release)* Upgrade to eventing-git 0.6.1 and wire post-release __mission-control__ writes by @DamianReeves
+- *(tools)* Add __mission-control__ journal storage and verified factory migrate by @DamianReeves
 - *(work)* Track GitHub issues through reviewed intent and verified delivery by @DamianReeves
 - *(work)* Track GitHub Discussions alongside issues by @DamianReeves
 - *(work)* Link GitHub Projects to tracked issues by @DamianReeves
 - *(work)* Track failed GitHub Actions attempts as independent work by @DamianReeves
-- *(web)* Add Zen, Reading and accessible appearance settings ([#245](https://github.com/moonrockz/mission-control/pull/245)) by @DamianReeves
 - *(factory)* Audit user journeys and review outcomes independently by @DamianReeves
 - *(web)* Inspect workflows in Process and return to the same work by @DamianReeves
 - *(feedback)* Track accepted outcomes through handoff and return checks by @DamianReeves
@@ -37,28 +47,53 @@ Mission Control now applies built-in rules to subclasses you declare in RDF whil
 - *(accounts)* Save GitHub credentials by consent and recover interrupted changes by @DamianReeves
 - *(accounts)* Link GitHub identities from Account and CLI setup by @DamianReeves
 - *(accounts)* Integrate GitHub identity linking into wave 1 by @DamianReeves
-- *(accounts)* Define User and map GitHub verification journeys by @DamianReeves
-- *(accounts)* Improve GitHub token linking and review recovery by @DamianReeves
 - *(ci)* Optimize release MTTR, remove flaky timing gates, and add delivery-auditor ([#250](https://github.com/moonrockz/mission-control/pull/250)) by @DamianReeves
 - *(knowledge)* [**breaking**] Honor the types that a workspace declares in RDF ([#256](https://github.com/moonrockz/mission-control/pull/256)) by @DamianReeves
+- *(accounts)* Define User and map GitHub verification journeys by @DamianReeves
+- *(accounts)* Improve GitHub token linking and review recovery by @DamianReeves
 - *(account)* Check selected GitHub repository lists for a linked login ([#262](https://github.com/moonrockz/mission-control/pull/262)) by @DamianReeves
 - *(account)* Guide GitHub device approval and let users copy the one-time code ([#264](https://github.com/moonrockz/mission-control/pull/264)) by @DamianReeves
+- *(setup)* Review source-backed suggestions in Home and the CLI ([#265](https://github.com/moonrockz/mission-control/pull/265)) by @DamianReeves
 
 ### 🐛 Bug fixes
 
+- *(state-store,release)* Address code review security, quota, schema, and cross-platform findings by @DamianReeves
+- *(release,tools)* Harden post-release verification, journal replay conflict detection, quotas, and migration checks by @DamianReeves
 - *(work)* Parse failed Actions attempts and group server work providers by @DamianReeves
 - *(server)* Show the reason when a server cannot start by @DamianReeves
 - *(feedback)* Keep decisions and guidance aligned with responsibility by @DamianReeves
 - *(accounts)* Keep identity review open for duplicate names and clarify reuse by @DamianReeves
 - *(accounts)* Invalidate pending link state and protect review handles by @DamianReeves
+- Address CI test failures and Codex P1 review findings by @DamianReeves
+- Dispatch shared journal replay by namespace, enforce exact arch verification, and emit Failed smoke attestations by @DamianReeves
+- *(state-store)* Enforce promotion smoke evidence, rule-bound flag attestations, and journal write locking by @DamianReeves
+- *(state-store)* Serialize local JSONL writes, match exact CI jobs, measure encoded quotas, and preserve wasm AdapterUnavailable by @DamianReeves
 - *(web)* Include the current workflow and stage in feedback by @DamianReeves
+- *(state-store)* Restrict CiRunJobRef dispositions, require owner SSH revocations, and reject superseded verification replays by @DamianReeves
+- *(release,tools)* Bind CI platform evidence to smoke scope and enforce cross-quarter factory journal conflicts by @DamianReeves
+- *(release,server,tools)* Encode release timestamps as strings and enforce exact pending/batch quotas by @DamianReeves
+- *(state-store,release,web)* Bind CI evidence chronology to authenticated job metadata and scope governance UI to active project by @DamianReeves
+- *(tools,state-store,web)* Recheck merged governance reserve on sync and preserve Linux architecture in smoke verification by @DamianReeves
+- *(server,tools,release)* Recheck merged governance quotas on server sync and normalize LinuxArm64 CI platforms by @DamianReeves
+- *(state-store)* Enforce promotion eligibility in release ledger fold and restrict smoke waivers to pre-1.0 versions by @DamianReeves
+- *(release)* Persist verified smoke evidence from synchronous release.yml jobs by @DamianReeves
+- *(release-channels)* Authenticate initial ChannelReleasePublished events and prevent quota test timeout by @DamianReeves
+- *(release)* Align release job condition and YAML line length by @DamianReeves
+- *(attestations)* Enforce live GitHub admin authority for SSH signatures and scrub private paths across all fields by @DamianReeves
+- *(web)* Show pending feedback checks when Today opens by @DamianReeves
+- *(web)* Read feedback once while Home opens by @DamianReeves
+- *(web)* Keep an opened check while startup finishes by @DamianReeves
+- *(release)* Enforce revocation expiry parity in scripts/release.mbtx by @DamianReeves
+- *(tools)* Dispatch factory journal replay by stream namespace by @DamianReeves
 
 ### 📚 Documentation
 
-- *(openspec)* Plan four GitHub work intake journeys by @DamianReeves
-- *(openspec)* Sync work intake and archive four GitHub journeys by @DamianReeves
 - *(openspec)* Archive focus modes and sync UI requirements ([#248](https://github.com/moonrockz/mission-control/pull/248)) by @DamianReeves
 - Plan the Scala port and shared contract evidence ([#246](https://github.com/moonrockz/mission-control/pull/246)) by @DamianReeves
+- *(openspec)* Propose consolidated state store, attestations, channels, and flags by @DamianReeves
+- *(web-ui)* Add Settings Attestations and Feature Flags screenshots by @DamianReeves
+- *(openspec)* Plan four GitHub work intake journeys by @DamianReeves
+- *(openspec)* Sync work intake and archive four GitHub journeys by @DamianReeves
 - Record that the vocabulary is open and add planning terms ([#249](https://github.com/moonrockz/mission-control/pull/249)) by @DamianReeves
 - *(openspec)* Define the Process and feedback pilot by @DamianReeves
 - *(openspec)* Archive Process and feedback pilot after verification by @DamianReeves
@@ -66,10 +101,10 @@ Mission Control now applies built-in rules to subclasses you declare in RDF whil
 - *(kb)* Bring the product decisions 0001 to 0025 to main ([#252](https://github.com/moonrockz/mission-control/pull/252)) by @DamianReeves
 - *(accounts)* Sync and archive GitHub identity linking by @DamianReeves
 - *(accounts)* Put GitHub credential recovery next to linking steps by @DamianReeves
+- *(openspec)* Archive honor-declared-subtypes and sync the specs ([#257](https://github.com/moonrockz/mission-control/pull/257)) by @DamianReeves
 - *(accounts)* Define sign-in and enrollment for personal and shared instances by @DamianReeves
 - *(accounts)* Close shared access and sign-in gaps found in review by @DamianReeves
 - *(accounts)* Map independent GitHub reads to product intent and delivery by @DamianReeves
-- *(openspec)* Archive honor-declared-subtypes and sync the specs ([#257](https://github.com/moonrockz/mission-control/pull/257)) by @DamianReeves
 - *(openspec)* Sync and archive completed Home, setup, People and authoring changes by @DamianReeves
 - *(openspec)* Propose milestones, workstreams and roadmaps ([#258](https://github.com/moonrockz/mission-control/pull/258)) by @DamianReeves
 
@@ -80,6 +115,7 @@ Mission Control now applies built-in rules to subclasses you declare in RDF whil
 - *(server)* Let the failing program write its own record by @DamianReeves
 - *(launch)* Give long scenarios time on a slow Windows runner by @DamianReeves
 - *(web)* Wait for dialog and diagram changes and use macOS WebKit keyboard navigation by @DamianReeves
+- *(web)* Wait for the closed inspector before the next key by @DamianReeves
 
 ### ⚙️ Maintenance
 
@@ -87,9 +123,15 @@ Mission Control now applies built-in rules to subclasses you declare in RDF whil
 - *(accounts)* Integrate the Windows native ledger fix from main by @DamianReeves
 - *(accounts)* Integrate GitHub intake and process feedback from main by @DamianReeves
 - *(accounts)* Integrate declared subtype proposal from main by @DamianReeves
+- Merge origin/main into feat/openspec-attestations-channels-store by @DamianReeves
 - *(accounts)* Integrate current main and regenerate the web bundle by @DamianReeves
 - *(openspec)* Integrate main after the GitHub linking merge by @DamianReeves
+- Merge latest origin/main and regenerate web bundle by @DamianReeves
+- Merge origin/main and regenerate web bundle by @DamianReeves
 - *(web)* Integrate account changes and regenerate the feedback UI bundle by @DamianReeves
+- Merge main and regenerate web UI bundle by @DamianReeves
+- *(web)* Integrate GitHub device approval and regenerate the UI bundle by @DamianReeves
+- *(web)* Integrate setup suggestions and regenerate the UI bundle by @DamianReeves
 
 **Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.18.0...v0.19.0
 

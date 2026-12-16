@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/flag.evaluation/0.1.json",
+  "title": "flag.evaluation record, version 0.1",
+  "description": "Out-of-band feature flag evaluation outcome emitted by flag evaluate. The object under the key \"flag.evaluation\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": ["project", "evaluation", "warnings"],
+  "properties": {
+    "project": { "type": "string", "x-since": "0.1.0" },
+    "evaluation": { "type": "object", "x-since": "0.1.0" },
+    "warnings": { "type": "array", "items": { "type": "string" }, "x-since": "0.1.0" }
+  }
+}

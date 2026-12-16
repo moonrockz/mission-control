@@ -36,10 +36,17 @@ pub fn build_args(
     "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
     "--restricted", "--strict-mcp-config", "--disable-slash-commands",
   ]
+  let setup = request.context().action_id().as_string() == "assist-setup"
   match request.mutation_policy() {
     ReadOnly => {
       args.push("--tools")
-      args.push("Read,Glob,Grep")
+      if setup {
+        args.push("")
+        args.push("--bare")
+        args.push("--no-session-persistence")
+      } else {
+        args.push("Read,Glob,Grep")
+      }
     }
     WorkspaceWrite => {
       args.push("--tools")
@@ -63,7 +70,7 @@ pub fn build_args(
   }
   let sys_ctx = request.context().system_context()
   if !sys_ctx.trim().is_empty() {
-    args.push("--append-system-prompt")
+    args.push(if setup { "--system-prompt" } else { "--append-system-prompt" })
     args.push(sys_ctx)
   }
   if request.effort() is Some(level) {

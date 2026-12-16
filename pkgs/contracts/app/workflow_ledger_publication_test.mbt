@@ -4,6 +4,8 @@
 ///|
 test "WireJournalBranchName enforces Git journal rules and blocks reserved branches case-insensitively" {
   let valid = @app.WireJournalBranchName("workflow-ledger")
+  let consolidated = @app.WireJournalBranchName("__mission-control__")
+  let leading_underscore = @app.WireJournalBranchName("_mc_internal-1")
   let upper = @app.WireJournalBranchName("Team_Ledger-2")
   let max_valid = @app.WireJournalBranchName("a".repeat(128))
   let invalid_inputs = [
@@ -28,6 +30,11 @@ test "WireJournalBranchName enforces Git journal rules and blocks reserved branc
   @expect.expect_all(s => {
     s.expect(valid.to_string()).to_equal("workflow-ledger")
     s.expect(@app.WireJournalBranchName::default_branch()).to_equal(valid)
+    s.expect(consolidated.to_string()).to_equal("__mission-control__")
+    s
+    .expect(@app.WireJournalBranchName::default_state_store_branch())
+    .to_equal(consolidated)
+    s.expect(leading_underscore.to_string()).to_equal("_mc_internal-1")
     s.expect(upper.to_string()).to_equal("Team_Ledger-2")
     s.expect(max_valid.to_string().length()).to_equal(128)
     for raw in invalid_inputs {

@@ -111,6 +111,10 @@ pub fn journal_core_error_to_wire(
 pub struct JournalRevisionSnapshot {
   commit_id : String?
   history : @journal.History
+  archive_count : Int32
+  archive_bytes : Int32
+  largest_archive_bytes : Int32
+  archive_ids : ReadOnlyArray[String]
 }
 
 ///|

@@ -23,6 +23,8 @@ The server continues in the background when the command and the terminal end.
 Without a folder, `web` opens **Home**. It keeps the deepest registered checkout or plain
 folder containing the current directory in context, or your last project if none matches.
 You can [start setup](home.md#set-up-from-home) even with an empty project list.
+For optional [setup suggestions](assist-setup.md), choose the sources
+and read-only provider before sending a request.
 To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]
@@ -345,22 +347,13 @@ The desktop app of an instance is in `desktop/<name>` below the base folder, if 
 
 ### Upgrade or recover your setup
 
-Before an upgrade, stop the instance and keep a private backup of `setup.json`.
-Opening Account leaves a version 1 or 2 file unchanged. The first time you save
-a change, such as a new default persona, Mission Control writes version 3 with
-an Account ID for this instance. Your directory, relationships and existing
-GitHub links stay in place. You can do this offline.
-
-When you link, update or disconnect a GitHub account, Mission Control saves
-the change and its history together. The history keeps the numeric GitHub ID
-after you disconnect. If someone changes the same link while you confirm it,
-reopen Account and review the current link before trying again.
-
-If a save fails, reopen Account to check the last saved settings. If the file
-is damaged or a previous release cannot read version 3, stop the instance and
-keep a copy of the file. Use a compatible release to read it. Restoring your
-backup replaces any changes made since that backup. Do not edit the version
-number by hand.
+Before upgrading, stop the instance and back up `setup.json`. Opening Account
+leaves v1/v2 files unchanged; the first save upgrades to v3 with an Account ID
+offline while keeping your directory, relationships, and GitHub links. GitHub
+link changes save alongside their history (preserving numeric IDs after
+disconnect). If a save conflicts or fails, reopen Account to review current
+settings. Never edit the version field by hand; restore a backup with a
+compatible release if needed.
 
 ### Before you move an instance or change its store
 
@@ -388,6 +381,21 @@ Remove-Item Env:MISSION_CONTROL_HOME
 ```
 
 Each command needs the same value. Without it, `stop` stops your own server.
+
+## Attestations and feature flags
+
+Open **Settings → Attestations** to verify, record, host-sign, and revoke
+commit- and release-bound attestations against
+`origin/main:.config/mission-control-signers` (keys stay on your host via
+`ssh-keygen -Y sign`, never in browser memory):
+
+![Settings Attestations with signed records and host-signing form](/assets/screenshots/settings-attestations.png)
+
+Open **Settings → Feature Flags** to inspect the resolved runtime channel,
+evaluate flags, enable attestation-backed rollouts, or trigger a **Kill
+Switch** without rebuilding:
+
+![Settings Feature Flags with runtime channel and kill-switch controls](/assets/screenshots/settings-feature-flags.png)
 
 ## Next steps
 

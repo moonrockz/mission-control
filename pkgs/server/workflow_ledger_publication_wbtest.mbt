@@ -210,7 +210,14 @@ impl WorkflowLedgerGitJournal for FailSecondAppendJournal with fn published(
   let empty = @journal.History::from_committed([]) catch {
     _ => abort("empty history")
   }
-  { commit_id: None, history: empty, }
+  {
+    commit_id: None,
+    history: empty,
+    archive_count: 0,
+    archive_bytes: 0,
+    largest_archive_bytes: 0,
+    archive_ids: [],
+  }
 }
 
 ///|
@@ -566,7 +573,14 @@ impl WorkflowLedgerGitJournal for SyncingMemoryJournal with fn published(
 ) {
   ignore(repo_dir)
   ignore(branch)
-  { commit_id: self.commit_id.val, history: self.history.val, }
+  {
+    commit_id: self.commit_id.val,
+    history: self.history.val,
+    archive_count: 0,
+    archive_bytes: 0,
+    largest_archive_bytes: 0,
+    archive_ids: [],
+  }
 }
 
 ///|
@@ -622,7 +636,14 @@ impl WorkflowLedgerGitJournal for SyncingMemoryJournal with fn sync(
     Conflicted(planned.conflicts)
   }
   {
-    revision: { commit_id: self.commit_id.val, history: self.history.val, },
+    revision: {
+      commit_id: self.commit_id.val,
+      history: self.history.val,
+      archive_count: 0,
+      archive_bytes: 0,
+      largest_archive_bytes: 0,
+      archive_ids: [],
+    },
     pending: ReadOnlyArray::from_array(self.queued),
     outcome,
   }

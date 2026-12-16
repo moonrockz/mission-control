@@ -34,7 +34,7 @@ pub let max_stdout_line_bytes : Int32
 
 pub fn resolve_path_folders(Map[String, String], HostPlatform) -> ReadOnlyArray[String]
 
-pub async fn run_probe_command(AbsoluteExecutable, ArrayView[String], Map[String, String], timeout_ms? : Int32) -> (Int32, String, String)?
+pub async fn run_probe_command(AbsoluteExecutable, ArrayView[String], Map[String, String], timeout_ms? : Int32, working_dir? : @core.WorkingDir) -> (Int32, String, String)?
 
 pub async fn run_streaming_cli(AbsoluteExecutable, ReadOnlyArray[String], working_dir~ : @core.WorkingDir, env~ : Map[String, String], platform~ : HostPlatform, on_line~ : (String) -> Unit, grace_ms? : Int32, max_line_bytes? : Int32, stdin_text? : String?, cancel_signal? : async () -> Unit, on_spawn? : (Int32) -> () -> Unit) -> StreamingCliResult
 

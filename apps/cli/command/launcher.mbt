@@ -116,6 +116,13 @@ pub(all) enum StopOutcome {
 /// The servers, the browser and the desktop app of the machine. The shell gives the real ones, and tests
 /// give a launcher in memory.
 pub(open) trait Launcher {
+  /// The interactive terminal can cancel a pending setup request. Scripted
+  /// clients leave their next answer in the input stream until review.
+  async fn wait_for_setup(
+    Self,
+    async () -> @app.SetupAssistOffer raise LaunchFailure,
+    (async () -> StdinLine?)?,
+  ) -> @app.SetupAssistOffer? raise LaunchFailure = _
   /// A private interaction. The host owns protected input and review handles.
   async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   /// Finds the server of an instance, or starts one in the background, and waits until
@@ -266,3 +273,8 @@ pub extend ToolPostReply with Eq::{not_equal, equal}
 
 ///|
 pub extend ToolPostReply with @debug.Debug::{to_repr}
+
+///|
+impl Launcher with fn wait_for_setup(_, send, _) {
+  Some(send())
+}

@@ -1,0 +1,251 @@
+# Post-release asynchronous cross-OS verification for NonProduction releases.
+#
+# Dispatched by `.github/workflows/release.yml` with `--ref v<version>` so `github.sha`
+# always equals the exact release commit SHA (closing P1-2).
+# Runs clean-runner archive + desktop install smoke BEFORE repo checkout on one `macos-latest`
+# runner (`verify-macos`) and one `windows-latest` runner (`verify-windows`), plus secondary
+# architectures (`macos-15-intel`, `windows-11-arm`), and records per-job `CiRunJobRef`
+# verification summaries for `attest/<YYYY>` and `release/ledger`.
+
+name: Post-Release Verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version to verify (e.g. 0.19.0)
+        type: string
+        required: true
+      commit_sha:
+        description: Expected exact commit SHA for tag v<version> (defaults to github.sha)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-release-verify-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  MISE_EXPERIMENTAL: 'true'
+
+jobs:
+  verify-macos:
+    name: Verify macOS (darwin-arm64)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download published release assets and verify checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'checksums.txt' \
+            --pattern 'desktop.json' \
+            --pattern 'mission-control-darwin-arm64.tar.gz' \
+            --pattern 'mission-control-desktop-darwin-arm64.tar.gz' \
+            --pattern 'mission-control-desktop-engine-darwin-arm64.tar.gz'
+          (
+            cd dist
+            grep -E \
+              -e ' mission-control-darwin-arm64\.tar\.gz$' \
+              -e ' desktop\.json$' \
+              -e ' mission-control-desktop-darwin-arm64\.tar\.gz$' \
+              -e ' mission-control-desktop-engine-darwin-arm64\.tar\.gz$' \
+              checksums.txt | shasum -a 256 -c -
+          )
+
+      - name: Verify darwin-arm64 archive version and desktop install on clean runner
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir smoke base
+          tar -xzf "dist/mission-control-darwin-arm64.tar.gz" -C smoke
+          bin="$PWD/smoke/mission-control"
+          chmod +x "$bin" || true
+          out="$("$bin" version)"
+          echo "$out"
+          pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
+          if ! grep -Eq "$pattern" <<<"$out"; then
+            echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+          export MISSION_CONTROL_HOME="$PWD/base"
+          installed="$("$bin" desktop install --from dist --instance smoke --format jsonl)"
+          echo "$installed"
+          version="$(jq -r '."desktop.installed".version' <<<"$installed" | tr -d '\r')"
+          if [ "$version" != "$EXPECTED" ]; then
+            echo "::error::installed app version $version != $EXPECTED"; exit 1
+          fi
+          rm -rf dist smoke base
+
+      - name: Checkout exact release tag
+        uses: actions/checkout@v6
+
+      - name: Run platform smoke tests
+        uses: ./.github/actions/smoke-tests
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke-darwin-x64:
+    name: Smoke (darwin-x64)
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify darwin-x64 archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist smoke
+          gh release download "v${EXPECTED}" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'checksums.txt' \
+            --pattern 'mission-control-darwin-x64.tar.gz'
+          (cd dist && grep ' mission-control-darwin-x64\.tar\.gz$' checksums.txt | shasum -a 256 -c -)
+          tar -xzf "dist/mission-control-darwin-x64.tar.gz" -C smoke
+          bin="$PWD/smoke/mission-control"
+          chmod +x "$bin" || true
+          out="$("$bin" version)"
+          echo "$out"
+          pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
+          if ! grep -Eq "$pattern" <<<"$out"; then
+            echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+
+  verify-windows:
+    name: Verify Windows (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download published release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'checksums.txt' \
+            --pattern 'desktop.json' \
+            --pattern 'mission-control-windows-x64.zip' \
+            --pattern 'mission-control-desktop-windows-x64.tar.gz' \
+            --pattern 'mission-control-desktop-engine-windows-x64.tar.gz'
+          (
+            cd dist
+            grep -E \
+              -e ' mission-control-windows-x64\.zip$' \
+              -e ' desktop\.json$' \
+              -e ' mission-control-desktop-windows-x64\.tar\.gz$' \
+              -e ' mission-control-desktop-engine-windows-x64\.tar\.gz$' \
+              checksums.txt | sha256sum -c -
+          )
+
+      - name: Unpack windows-x64 archive
+        shell: pwsh
+        run: Expand-Archive -Path "dist/mission-control-windows-x64.zip" -DestinationPath smoke
+
+      - name: Verify windows-x64 archive version and desktop install on clean runner
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          bin="$PWD/smoke/mission-control.exe"
+          out="$("$bin" version)"
+          echo "$out"
+          pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
+          if ! grep -Eq "$pattern" <<<"$out"; then
+            echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+          mkdir base
+          MISSION_CONTROL_HOME="$(cygpath -w "$PWD/base")"
+          export MISSION_CONTROL_HOME
+          installed="$("$bin" desktop install --from dist --instance smoke --format jsonl)"
+          echo "$installed"
+          version="$(jq -r '."desktop.installed".version' <<<"$installed" | tr -d '\r')"
+          if [ "$version" != "$EXPECTED" ]; then
+            echo "::error::installed app version $version != $EXPECTED"; exit 1
+          fi
+          rm -rf dist smoke base
+
+      - name: Checkout exact release tag
+        uses: actions/checkout@v6
+
+      - name: Run platform smoke tests
+        uses: ./.github/actions/smoke-tests
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke-windows-arm64:
+    name: Smoke (windows-arm64)
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify windows-arm64 archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "v${EXPECTED}" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'checksums.txt' \
+            --pattern 'mission-control-windows-arm64.zip'
+          (cd dist && grep ' mission-control-windows-arm64\.zip$' checksums.txt | sha256sum -c -)
+
+      - name: Unpack windows-arm64 archive
+        shell: pwsh
+        run: Expand-Archive -Path "dist/mission-control-windows-arm64.zip" -DestinationPath smoke
+
+      - name: Check windows-arm64 archive version
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          bin="$PWD/smoke/mission-control.exe"
+          out="$("$bin" version)"
+          echo "$out"
+          pattern="(^|[^0-9.])${EXPECTED//./\\.}([^0-9.]|$)"
+          if ! grep -Eq "$pattern" <<<"$out"; then
+            echo "::error::mission-control version did not print $EXPECTED"; exit 1
+          fi
+
+  record-verification:
+    name: Record CiRunJobRef post-release verification results
+    runs-on: ubuntu-latest
+    needs: [verify-macos, smoke-darwin-x64, verify-windows, smoke-windows-arm64]
+    if: always()
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout exact release tag
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record CiRunJobRef attestations and release/ledger verifications on __mission-control__
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: mise run release:record-post-release -- "$VERSION" "$COMMIT_SHA" "$RUN_ID"

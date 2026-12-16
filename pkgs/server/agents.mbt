@@ -900,6 +900,8 @@ priv struct AgentService {
   session_locks : Map[String, @async.Mutex]
   workspace_apply_locks : Map[String, @async.Mutex]
   active_turns : Map[String, ActiveAgentTurn]
+  /// Fresh setup offer IDs to evidence digests. No prompts or personal values.
+  setup_offers : Map[String, String]
   children : ProviderChildren
   stream_waiters : Map[String, Array[@cond_var.Cond]]
   spawner : Ref[((async () -> Unit) -> Unit)?]
@@ -958,6 +960,7 @@ fn AgentService::new(
     session_locks: Map([]),
     workspace_apply_locks: Map([]),
     active_turns: Map([]),
+    setup_offers: Map([]),
     children: ProviderChildren(),
     stream_waiters: Map([]),
     spawner: Ref(None),

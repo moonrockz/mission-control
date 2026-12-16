@@ -599,6 +599,7 @@ pub async fn run_probe_command(
   args : ArrayView[String],
   env : Map[String, String],
   timeout_ms~ : Int32 = default_probe_timeout_ms,
+  working_dir? : @core.WorkingDir,
 ) -> (Int32, String, String)? {
   @async.with_timeout_opt(timeout_ms, async fn() {
     for attempt = 0; attempt < 4; attempt = attempt + 1 {
@@ -608,6 +609,7 @@ pub async fn run_probe_command(
         let (code, stdout_data, stderr_data) = @process.collect_output(
           exe.as_string(),
           args,
+          cwd?=working_dir.map(dir => dir.as_string()[:]),
           extra_env=env,
           inherit_env=false,
           stdin=stdin_in,

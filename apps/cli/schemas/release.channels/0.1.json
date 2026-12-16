@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/release.channels/0.1.json",
+  "title": "release.channels record, version 0.1",
+  "description": "Release channel catalog and grades emitted by release channels. The object under the key \"release.channels\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": ["project", "channels"],
+  "properties": {
+    "project": { "type": "string", "x-since": "0.1.0" },
+    "channels": { "type": "array", "items": { "type": "object" }, "x-since": "0.1.0" }
+  }
+}

@@ -74,6 +74,7 @@ pub(all) enum GitHubCopy {
 /// A change to the draft stays local until Save.
 #derive(Eq, Debug)
 pub(all) enum SetupEvent {
+  Assist(SetupAssistEvent)
   GitHub(@app.GitHubIntent)
   GitHubReply(Int32, @app.GitHubAnswer?)
   CopyUserCode(GitHubCopy)
@@ -322,6 +323,11 @@ pub(all) enum SetupDestination {
 /// The setup session and the last confirmed server state.
 #derive(Eq, Debug)
 pub struct Setup {
+  // Account confirmation temporarily invalidates the private report.
+  refresh_context : (@app.ProjectId?, @app.WorkspaceId?)?
+  panel : SetupPanel
+  edits : ReadOnlyArray[(SetupStep, SetupDraft)]
+  staged : ReadOnlyArray[@app.SetupAdvice]
   people : PeopleSection
   account_view : Bool
   studio : @app.CatalogSource?
@@ -337,6 +343,10 @@ pub struct Setup {
 ///|
 fn Setup::initial() -> Setup {
   {
+    refresh_context: None,
+    panel: Closed,
+    edits: [],
+    staged: [],
     screen: None,
     people: Directory,
     account_view: false,
@@ -463,6 +473,7 @@ fn Model::request_setup(
   let epoch = self.setup.epoch + 1
   let setup = {
     ..self.setup,
+    panel: Closed,
     epoch,
     pending: true,
     destination: match destination {
@@ -509,7 +520,26 @@ fn Model::setup_event(
   if s.report is None && event is (GitHub(_) | ShowToken) {
     return (self, [])
   }
+  if s.panel.visible() &&
+    !(event is (Assist(_) | Begin(_) | Resume | Account(_) | Close)) {
+    return (self, [])
+  }
+  let (next, fx) = self.update_setup(event)
+  if event is (Edit(_) | Toggle(_) | New(_) | Choose(_) | PickProduct(_, _)) ||
+    (event is Phase(_) && next.setup.screen is Some(page) && s.has_edits(page)) {
+    return ({ ..next, setup: next.setup.remember_step(), }, fx)
+  }
+  (next, fx)
+}
+
+///|
+fn Model::update_setup(
+  self : Model,
+  event : SetupEvent,
+) -> (Model, Array[Effect]) {
+  let s = self.setup
   match event {
+    Assist(event) => self.assist_event(event)
     CopyUserCode(choice) => {
       guard s.screen is Some(Profile) && s.draft.github is Approval(_, _) else {
         return (self, [])
@@ -598,7 +628,7 @@ fn Model::setup_event(
         home_view: Today,
         account_menu_open: false,
         setup: {
-          ..s,
+          ..s.end_assist(),
           studio: None,
           account_view: event is Account(_),
           screen: None,
@@ -637,16 +667,19 @@ fn Model::setup_event(
             s.draft.openspec_schema,
           )
       }
-      self.setup_page(screen, {
-        ..seeded,
-        role: self.home_persona,
-        path: s.draft.path,
-        factory_agents,
-        factory_profile,
-        openspec_schema,
-        update_gitattributes: s.draft.update_gitattributes,
-        run_openspec_init: s.draft.run_openspec_init,
-      })
+      self.setup_page(
+        screen,
+        s.restore_step(screen, {
+          ..seeded,
+          role: self.home_persona,
+          path: s.draft.path,
+          factory_agents,
+          factory_profile,
+          openspec_schema,
+          update_gitattributes: s.draft.update_gitattributes,
+          run_openspec_init: s.draft.run_openspec_init,
+        }),
+      )
     }
     Phase(phase) =>
       self.setup_page(s.screen.unwrap_or(Profile), { ..s.draft, phase, })
@@ -771,7 +804,7 @@ fn Model::setup_event(
         {
           ..self,
           setup: {
-            ..s,
+            ..s.end_assist(),
             screen: None,
             draft: Setup::initial().draft,
             destination: Outside,
@@ -831,6 +864,8 @@ fn Model::setup_event(
         ..s,
         pending: false,
         report: Some(report),
+        refresh_context: None,
+        staged: s.staged.filter(row => row.problem(report) is None),
         screen: if auto {
           Some(Profile)
         } else {
@@ -932,6 +967,29 @@ fn Model::setup_event(
         (Register(_), Some(SetupStep::Catalog)) if !report.links().is_empty() =>
           Some(setup.next_step())
         _ => setup.screen
+      }
+      let previous_context = s.refresh_context.unwrap_or(
+        (
+          s.report.bind(r => r.project.map(p => p.id)),
+          s.report.bind(r => r.workspace.map(w => w.id)),
+        ),
+      )
+      let setup = match action {
+        _ if screen is None ||
+          previous_context !=
+          (report.project.map(p => p.id), report.workspace.map(w => w.id)) =>
+          setup.end_assist()
+        Register(_) => setup.forget_step(Repository)
+        Persona(_) => setup.forget_step(Role)
+        Product(_) | CreateReviewed(_) => setup.forget_step(Catalog)
+        ApplyFactorySetup(_) => setup.forget_step(Factory)
+        Directory(_) => setup.forget_step(s.screen.unwrap_or(People))
+        Skip(_) => setup.forget_step(s.screen.unwrap_or(ReviewSetup))
+        _ => setup
+      }
+      let draft = match screen {
+        Some(page) if screen != s.screen => setup.restore_step(page, draft)
+        _ => draft
       }
       let mut next = {
         ..self,
