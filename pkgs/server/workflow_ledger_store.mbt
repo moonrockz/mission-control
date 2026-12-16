@@ -498,13 +498,13 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
     copies=resolved_proj.child("repairs"),
     now=self.now,
   )
-  let opened = @jsonl_core.JsonlStore::open(files, config) catch {
-    // The ledger completed the last line, so the file is good now.
-    _ if files.take_completed() =>
-      @jsonl_core.JsonlStore::open(files, config) catch {
-        err => raise ledger_open_error(files, raw_dir, err)
-      }
-    err => raise ledger_open_error(files, raw_dir, err)
+  // Each stop for a completed last line leaves one more good file, so the open
+  // starts again until no file needs a line ending.
+  let opened = for ;; {
+    break @jsonl_core.JsonlStore::open(files, config) catch {
+      _ if files.take_completed() => continue
+      err => raise ledger_open_error(files, raw_dir, err)
+    }
   }
   self.project_stores[project_id] = opened
   Some(opened)

@@ -226,6 +226,52 @@ async test "a complete last record with no line ending stays" {
 }
 
 ///|
+async test "one read completes the last line of each file of a project" {
+  with_kept_ledger([["E1"]], (ledger, store, _) => {
+    for name in ["d-one", "d-two"] {
+      ignore(
+        store.append(
+          ledger.project,
+          @workflow_ledger.DiscoveryId(name),
+          expected_version_of(0L),
+          [
+            DiscoveryRecorded(
+              fact_id=@workflow_ledger.FactId("f-\{name}"),
+              project=ledger.project,
+              discovery_id=@workflow_ledger.DiscoveryId(name),
+              title=@workflow_ledger.DiscoveryTitle("Title \{name}"),
+              producer=@workflow_ledger.ProducerRef("pm:alex"),
+              source_ref=@workflow_ledger.SourceRef("notes/\{name}.md"),
+              rationale=@workflow_ledger.Rationale("A record of the test"),
+              recorded_at=@app.UnixMillis(1_765_700_000_000L),
+            ),
+          ],
+        ),
+      )
+    }
+    let streams = ledger.project_dir().child("streams").to_string()
+    let files = @fs.readdir(streams, sort=true)
+    assert_eq(files.length(), 3)
+    let good : Array[String] = []
+    for name in files {
+      good.push(@fs.read_file("\{streams}/\{name}").text())
+    }
+    for number, name in files {
+      @fs.write_file(
+        "\{streams}/\{name}",
+        good[number].trim_end(chars="\n").to_owned(),
+        create_mode=CreateOrTruncate,
+      )
+    }
+    assert_eq(ledger.names(), ["E1"])
+    for number, name in files {
+      assert_eq(@fs.read_file("\{streams}/\{name}").text(), good[number])
+    }
+    assert_eq(ledger.copies(), [])
+  })
+}
+
+///|
 async test "an unfinished write goes to a copy, and the earlier records stay" {
   with_kept_ledger([["E1"], ["E2"], ["E3", "E4", "E5"]], (ledger, _, good) => {
     let lines = good.split("\n").map(line => line.to_owned()).collect()
