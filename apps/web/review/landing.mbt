@@ -624,8 +624,6 @@ fn live_review_landing_view(
           @html.nothing
         },
       ]),
-      decision_landing_entry(model, emit),
-      comments_landing_entry(model, emit),
       if !intent.items.is_empty() {
         @html.section(
           style=["display:flex;flex-direction:column;gap:0.625rem"],
@@ -653,6 +651,10 @@ fn live_review_landing_view(
       } else {
         @html.nothing
       },
+      @html.div(class="mc-review-tools", [
+        decision_landing_entry(model, emit),
+        comments_landing_entry(model, emit),
+      ]),
       if domains.length() > 1 {
         @html.section(
           style=["display:flex;flex-direction:column;gap:0.625rem"],

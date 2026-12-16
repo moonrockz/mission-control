@@ -285,9 +285,11 @@ fn work_details(
       !repositories.contains(repo) {
       repositories.push(repo)
       meta.push(
-        setup_button(
+        @rui.button(
+          variant=Ghost,
+          size=Sm,
+          on_click=emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
           "Check repository access · " + repo.to_string(),
-          emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
         ),
       )
     }
@@ -495,9 +497,11 @@ fn focused_panel(
       @html.div(class="mc-automation-actions", [
         host_action(pr.url, text.reference, "Open pull request"),
         if @app.github_work_repository(pr.url) is Some((repo, list)) {
-          setup_button(
+          @rui.button(
+            variant=Ghost,
+            size=Sm,
+            on_click=emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
             "Check repository access",
-            emit(SetupChanged(RepositoryRead(FromWork(repo, list)))),
           )
         } else {
           @html.nothing
@@ -623,14 +627,11 @@ fn action_items(
         @html.p(class="mc-today-muted", "Nothing needs you now.")
       } else {
         @html.fragment([
-          @html.p(
-            class="mc-today-context",
-            if facts.persona is Engineer && facts.work_configured {
-              "Assigned to you"
-            } else {
-              facts.persona.emphasis()
-            },
-          ),
+          if facts.persona is Engineer && facts.work_configured {
+            @html.p(class="mc-today-context", "Assigned to you")
+          } else {
+            @html.nothing
+          },
           @html.ul(
             class="mc-today-list",
             facts.action_items

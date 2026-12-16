@@ -218,6 +218,26 @@ const cardRemove = (page, name) =>
     .getByRole("group", { name: `Actions for ${name}`, exact: true })
     .getByRole("button", { name: "Remove project from list" });
 
+// Playwright calls an element visible when a parent with hidden overflow cuts it off. This check
+// compares its box with the box of each parent that cuts, and with the window.
+async function expectNotCut(locator, what, { vertical = true } = {}) {
+  const cut = await locator.evaluate((el, vertical) => {
+    const box = el.getBoundingClientRect();
+    const out = (outer, name) => {
+      if (box.left < outer.left - 1 || box.right > outer.right + 1) return name;
+      return vertical && (box.top < outer.top - 1 || box.bottom > outer.bottom + 1) ? name : null;
+    };
+    if (box.width === 0 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible") return "itself";
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === "visible") continue;
+      const by = out(parent.getBoundingClientRect(), parent.className || parent.tagName);
+      if (by) return by;
+    }
+    return out({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, "the window");
+  }, vertical);
+  expect(cut, `${what} is cut`).toBeNull();
+}
+
 test("Test Voice replaces active speech and reports the browser error code", async ({ page, machine }) => {
   await page.addInitScript(() => {
     const calls = [];
@@ -1494,10 +1514,21 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
   const bar = page.locator(".mc-shell-bar");
   const switcher = bar.getByRole("button", { name: /Switch project or workspace/ });
   const tabs = bar.getByRole("tablist", { name: "Delivery view" });
+  // The top bar has the grade with its score, so the project header does not repeat it.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const view of ["Build", "Review"]) {
+    await tabs.getByRole("tab", { name: `Switch to ${view}` }).click();
+    await expect(switcher.locator(".mc-grade")).toHaveText(/^[A-F] · \d+(\.\d+)?$/);
+    await expect(page.locator(".mc-project-strip")).toContainText("Score floor");
+    await expect(page.locator(".mc-project-strip .mc-grade")).toHaveCount(0);
+  }
+  // A long decimal score must fit too.
+  await switcher.locator(".mc-grade-score").evaluate(el => (el.textContent = " · 99.5"));
   for (const width of [320, 390, 1000, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(tabs).toBeVisible();
     await expect(switcher.locator(".mc-grade")).toBeVisible();
+    await expectNotCut(switcher.locator(".mc-grade"), `the grade at ${width} px`);
     // The title and the branch end with an ellipsis when they do not fit.
     const cuts = await switcher.locator(".mc-cut").evaluateAll(els => els.map(el => getComputedStyle(el).textOverflow));
     expect(cuts.length).toBeGreaterThanOrEqual(2);
@@ -1507,6 +1538,14 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
     const b = await tabs.boundingBox();
     const apart = a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
     expect(apart, `the switcher overlaps the Delivery switch at ${width} px`).toBe(true);
+    // It also keeps apart from each button of the first line.
+    const covered = await bar.locator("button").evaluateAll((els, a) =>
+      els
+        .filter(el => el.getClientRects().length > 0 && !el.querySelector(".mc-grade"))
+        .map(el => ({ name: el.getAttribute("aria-label") || el.textContent, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.left < a.x + a.width - 1 && box.right > a.x + 1 && box.top < a.y + a.height - 1 && box.bottom > a.y + 1)
+        .map(({ name }) => name), a);
+    expect(covered, `buttons below the switcher at ${width} px`).toEqual([]);
     // Each control of the top bar is inside the viewport.
     const outside = await bar.locator("button").evaluateAll((els, viewport) =>
       els
@@ -1516,6 +1555,61 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
         .map(({ name }) => name), width);
     expect(outside, `controls outside the viewport at ${width} px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("Review of a requirement is complete on a phone and in the default inspector", async ({ page, machine }) => {
+  const repo = machine.gitRepo("field-manuals");
+  const change = path.join(repo, "openspec", "changes", "search-without-a-signal");
+  fs.mkdirSync(path.join(change, "specs", "search"), { recursive: true });
+  fs.writeFileSync(path.join(change, "proposal.md"), "# Search without a signal\n\n## Why\nField engineers lose signal.\n");
+  fs.writeFileSync(
+    path.join(change, "specs", "search", "spec.md"),
+    "# Search\n\n## ADDED Requirements\n\n### Requirement: Results without a signal\nWHEN a device has no signal, the search SHALL show results from the device.\n\n#### Scenario: Saved manual\n- **WHEN** an engineer searches underground\n- **THEN** the search shows the saved manual\n",
+  );
+  machine.run("project", "add", repo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, machine.run("web", "--no-open"), `#/projects/${machine.projectId("field-manuals")}`);
+  await title(page, "field-manuals");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Search without a signal/ }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "1 req" }).click();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Requirements specification · Proposed");
+
+  // An open thread adds its count to the tab, and each name of a tab is complete.
+  await page.getByRole("button", { name: "Comments of the document" }).click();
+  await page.getByLabel("New comment on this document").fill("Which manuals are saved?");
+  await page.locator(".mc-comment-new button").click();
+  const names = page.locator(".mc-dock-inspector .mc-side-tab");
+  await expect(names).toHaveText(["Metadata", "Comments1", "Scoring"]);
+  for (const name of await names.all()) {
+    await expectNotCut(name, "an inspector tab");
+    for (const part of await name.locator("span").filter({ hasText: /./ }).all()) await expectNotCut(part, "the name of an inspector tab");
+  }
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const card = page.locator(".mc-spec-req");
+    await card.scrollIntoViewIfNeeded();
+    for (const part of await page.locator(".mc-doc-head button, .mc-doc-head h2, .mc-reading-strip > *, .mc-spec-req-head *").all())
+      if (await part.isVisible()) await expectNotCut(part, `a part of the document at ${width} px`, { vertical: false });
+    // No word of the title is on two lines, and the badges do not overlap the title.
+    const heading = card.locator(".mc-spec-req-title");
+    const broken = await heading.evaluate(el => {
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+      return [...text.data.matchAll(/\S+/g)]
+        .filter(word => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        })
+        .map(word => word[0]);
+    });
+    expect(broken, `words on two lines at ${width} px`).toEqual([]);
+    const top = await heading.boundingBox();
+    const badges = await card.locator(".mc-spec-req-meta").boundingBox();
+    expect(badges.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
   }
 });
 
@@ -1880,7 +1974,7 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   // Review opens the landing page first; clicking the active change enters its live reading packet.
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Live Audit Trail/ }).click();
-  await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Proposal");
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Audit Spec" }).click();
   await expect(page.getByText("Emit audit event")).toBeVisible();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" }).click();
@@ -2339,10 +2433,11 @@ test("Review reading packet keeps docs visible with many active changes and show
   const outline = page.getByRole("complementary", { name: "Reading Packet" });
   await expect(outline).toBeVisible();
 
-  // Active change switcher shows humanized title and slug, NOT generic "Proposal".
+  // Active change switcher shows humanized title, with the slug in its tooltip, NOT generic "Proposal".
   const trigger = outline.getByRole("button", { name: /Switch active change: Review Orders Scale \(1 of 5\)/ });
   await expect(trigger).toBeVisible();
-  await expect(trigger).toContainText("review-orders-scale");
+  await expect(trigger).toContainText("Review Orders Scale");
+  await expect(trigger).toHaveAttribute("title", /review-orders-scale/);
 
   // Reading packet docs are immediately visible in canonical order with meaningful context.
   const docItems = outline.locator(".mc-out-item");

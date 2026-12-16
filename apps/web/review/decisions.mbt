@@ -47,11 +47,7 @@ fn decision_landing_entry(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     None =>
       (
         "Inspect live Rego decision replay digests, approval completeness, and DRY source comparison.",
-        [
-          @html.span(class="mc-pill-brand", "Finding"),
-          @html.span(class="mc-chip-tag", "Compare source"),
-          @html.span(class="mc-chip-tag", "Scoring rules"),
-        ],
+        [],
       )
   }
   @html.section(class="mc-comments-entry", [

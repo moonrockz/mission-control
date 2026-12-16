@@ -156,9 +156,11 @@ test "scenario First page: Today displays the current perspective and question" 
   assert_true(html.contains("Entire suite"))
   assert_true(
     text_of(html).contains(
-      "TodayEngineerWhat should I work on, and what can I reuse?",
+      "EngineerWhat should I work on, and what can I reuse?",
     ),
   )
+  // The tab has the name of the view, so nothing else repeats it.
+  assert_eq(html.split(">Today<").count() - 1, 1)
   assert_true(html.contains("<h1"))
 }
 

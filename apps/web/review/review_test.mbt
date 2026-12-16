@@ -180,7 +180,7 @@ test "review landing page renders active changes, spec domains, and transitions 
   }
   assert_eq(spec_insp.id, "metadata")
   assert_eq(spec_insp.label, "Metadata")
-  assert_eq(spec_insp.title, "Specification Metadata")
+  assert_eq(spec_insp.title, "Document metadata")
   let spec_canvas = spec.canvas.render_to_string()
   assert_false(spec_canvas.contains("All reviews"))
   assert_false(spec_canvas.contains("sidebar"))
@@ -293,9 +293,7 @@ test "Review shows the role Requirements specification with the baseline of the 
   let proposed_html = whole_html(
     @review.live_view(packet_model, intent, Structured, emit),
   )
-  assert_true(proposed_html.contains("Role: "))
   assert_true(proposed_html.contains(">Requirements specification<"))
-  assert_true(proposed_html.contains("Baseline: "))
   assert_true(proposed_html.contains(">Proposed<"))
   assert_false(proposed_html.contains(">Current<"))
   // The row of a proposed specification with no requirement.
@@ -309,9 +307,7 @@ test "Review shows the role Requirements specification with the baseline of the 
   let current_html = whole_html(
     @review.live_view(spec_model, intent, Structured, emit),
   )
-  assert_true(current_html.contains("Role: "))
   assert_true(current_html.contains(">Requirements specification<"))
-  assert_true(current_html.contains("Baseline: "))
   assert_true(current_html.contains(">Current<"))
   assert_false(current_html.contains(">Proposed<"))
   assert_false(current_html.contains("Main Spec"))

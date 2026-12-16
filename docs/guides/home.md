@@ -22,7 +22,7 @@ When you first open Home in a new instance, setup opens automatically.
 A link to a project still takes you there. If you already use Mission Control,
 open the checklist from **Today**. You can start without a repository.
 Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup** keeps your saved choices. Select any checklist
+to Today. **Resume setup**, beside the name of your persona, keeps your saved choices. Select any checklist
 entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
@@ -208,7 +208,7 @@ You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
 
 ![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
 
-The breadcrumb shows the current persona. The question, ordering and
+The line above the question shows the current persona. The question, ordering and
 main button change with it. Your selected item, profile and permissions stay
 the same.
 

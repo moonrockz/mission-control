@@ -491,6 +491,12 @@ fn render_ears_pattern_breakdown_from_view(
       }
     }
   }
+  let counted = event_driven +
+    ubiquitous +
+    state_driven +
+    optional_feat +
+    unwanted +
+    complex
   let rows : Array[@html.Html] = []
   let add_row = (name : String, count : Int32) => {
     if count > 0 {
@@ -510,7 +516,8 @@ fn render_ears_pattern_breakdown_from_view(
   add_row("optional-feature", optional_feat)
   add_row("unwanted-behaviour", unwanted)
   add_row("complex", complex)
-  if rows.is_empty() {
+  // One requirement shows its pattern on its card, so a count adds nothing.
+  if counted <= 1 {
     return @html.nothing
   }
   @html.div(
@@ -625,7 +632,7 @@ fn render_view_reqs_group_header(
     },
     attrs=hdr_attrs,
     [
-      @html.span(class="mc-kicker", "\{label_title} (\{req_count})"),
+      @html.span(class="mc-spec-reqs-title", "\{label_title} (\{req_count})"),
       @html.span(class="mc-struct-heading-tools", [
         if !req_time_label.is_empty() {
           @html.span(class="mc-section-time-badge", [
