@@ -28,7 +28,7 @@ WHEN a user names a milestone in a new link or outcome, the ledger SHALL look fo
 WHEN a user selects a link or an outcome of a milestone for publication, the ledger SHALL publish the identifier of the milestone and SHALL NOT publish the path or the text of its document.
 
 #### Scenario: Second clone
-- **WHEN** a second clone with the same documents reads the shared journal
+- **WHEN** a second clone with the same documents reads the shared journal and selects the shared scope
 - **THEN** its planning data counts the published work for the milestone
 
 ### Requirement: Workstream as a kind of effort
@@ -43,11 +43,19 @@ The ledger SHALL accept `workstream` as a built-in kind of effort. WHEN a worksp
 - **THEN** the planning data shows the effort as a workstream with the kind `Platform Stream`
 
 ### Requirement: No new feature push
-IF a user registers a new effort with the kind `feature-push`, THEN the ledger SHALL record nothing and SHALL name the kinds that it accepts. WHEN a recorded effort has this kind, the ledger SHALL read it and accept links and observations for it.
+IF a user names an effort of the kind `feature-push` that no record of the project has, in a registration, a link or an outcome, THEN the ledger SHALL record nothing and SHALL name the kinds that it accepts. WHEN a record of the project has the effort with this kind, the ledger SHALL read it and accept links and observations for it.
 
 #### Scenario: New registration
 - **WHEN** a user registers an effort with the kind `feature-push`
 - **THEN** the message says that the kind accepts no new effort and names `epic` and `campaign`
+
+#### Scenario: Link to an effort that the ledger does not have
+- **WHEN** a user links work to `effort:feature-push:s` and no record has the effort `s`
+- **THEN** the ledger records nothing, and a later registration of `s` as an epic starts with correct links
+
+#### Scenario: Effort with links and no registration
+- **WHEN** an earlier version recorded a link to `effort:feature-push:q3` with no registration, and a user links more work to it
+- **THEN** the ledger accepts the link
 
 #### Scenario: Effort of an earlier version
 - **WHEN** a user links work to a feature push that v0.18.0 recorded

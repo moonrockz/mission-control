@@ -18,7 +18,7 @@ An example from this repository: the workstream `Work intake` runs the campaign 
 - Mission Control counts the work for a milestone from the ledger. Only a person records that a milestone is reached.
 - A new view `Roadmap` in Products shows the roadmaps, the milestones and the work for each one. `mission-control planning list` gives the same data.
 - An opt-in profile `planning` checks the documents.
-- **BREAKING** The ledger refuses a new effort of the kind `feature-push`. A feature is a result and not a kind of work. Efforts of that kind that exist stay readable, and they accept links.
+- **BREAKING** The ledger refuses a new effort of the kind `feature-push`. A feature is a result and not a kind of work. Efforts of that kind that the ledger has stay readable, and they accept links.
 
 ### Concepts
 
@@ -73,5 +73,6 @@ The model comes from [decision 0026](../../../kb/mission-control/decisions/0026-
 | --- | --- |
 | Documents | A document that has the type `Milestone`, `Roadmap` or `Workstream` today shows in the new view. It gets new findings only when the workspace uses the profile `planning` |
 | Declared types | `Milestone`, `Roadmap` and `Workstream` become names of built-in types. A workspace that declared its own class with one of these labels gets the warning `declared-type-invalid` |
-| Stored ledger and shared journal | An earlier version cannot read a ledger after the first link or outcome for a milestone. Other records do not change |
+| Stored ledger and shared journal | An earlier version cannot read a ledger after the first link or outcome for a milestone, or after the first effort with a declared subclass of `Workstream`. v0.18.0 also cannot read an effort of the kind `Workstream`. Other records do not change |
+| Rule pack with the name `planning` | `[kb] use = ["planning"]` selects the built-in profile from this version. A workspace with a pack at that path writes `./planning`. Mission Control reports the conflict |
 | MoonBit source | New cases in the enums for effort kinds, ledger entities and built-in profiles. The release notes give the step for each one |

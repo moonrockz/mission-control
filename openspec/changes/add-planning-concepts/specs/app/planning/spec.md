@@ -40,6 +40,21 @@ The system SHALL count for each milestone the distinct efforts, work items and p
 - **WHEN** the ledger of the project is damaged
 - **THEN** the planning view shows the documents and the reason why the work is unknown, and does not show zero
 
+### Requirement: Source of the planning work
+The planning data SHALL use one scope of the ledger at a time, private or shared, and SHALL name it in the reply. The scope SHALL be private when the user selects none, as for the ledger reports. The system SHALL NOT add the records of the two scopes together.
+
+#### Scenario: Clone with no local records
+- **WHEN** a second clone has only the shared journal and a user selects the shared scope
+- **THEN** the planning data counts the published work
+
+#### Scenario: Correction that is not published
+- **WHEN** a user retracts a link locally and does not publish the retraction
+- **THEN** the private scope does not count the link, and the shared scope counts it
+
+#### Scenario: Private scope is empty
+- **WHEN** the private scope has no record and the shared scope has some
+- **THEN** the view says that the shared scope has records, and does not show only zeros
+
 ### Requirement: Result of a milestone
 The system SHALL show a milestone as reached only when the latest valid outcome in the ledger for that milestone is `Achieved`, and SHALL show who recorded it and when. The system SHALL NOT derive the result from merged pull requests, from closed work items or from the target date.
 
@@ -56,7 +71,11 @@ The system SHALL show a milestone as reached only when the latest valid outcome 
 - **THEN** the milestone is not reached
 
 ### Requirement: Target date of a milestone
-WHILE the target date of a milestone is before the current date and the milestone is not reached, the system SHALL show the milestone as overdue.
+WHILE the target date of a milestone is before the current date and the milestone is not reached, the system SHALL show the milestone as overdue. WHEN the target is a month, the target date SHALL be the last day of that month.
+
+#### Scenario: Target is a month
+- **WHEN** a milestone has the target `2027-01` and the current date is 2027-01-31
+- **THEN** the milestone is not overdue, and it is overdue on 2027-02-01
 
 #### Scenario: Day of the target
 - **WHEN** the current date is the target date

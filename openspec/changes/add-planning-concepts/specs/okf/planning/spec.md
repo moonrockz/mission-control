@@ -51,8 +51,19 @@ WHERE a workspace uses the profile `planning`, the system SHALL check its active
 - **WHEN** a user runs `mission-control kb validate` for a workspace that the server shows
 - **THEN** both report the same planning findings
 
+#### Scenario: Command for one bundle
+- **WHEN** a user runs `mission-control kb validate` for one bundle, and a milestone in it names a workstream in a mounted bundle of the workspace
+- **THEN** the command finds the workstream, as the server does, and reports findings only for the selected bundle
+
+### Requirement: Name of the planning profile
+WHEN `[kb] use` has the name `planning`, the system SHALL use the built-in profile. IF a rule pack or a policy file is at the path `planning`, THEN the system SHALL report that the name selects the profile and that `./planning` selects the file.
+
+#### Scenario: Pack with the same name
+- **WHEN** a workspace has `use = ["planning"]` and a rule pack at that path from an earlier version
+- **THEN** the report tells the user to write `./planning`, and with that text the rules of the pack run as before
+
 ### Requirement: Content of a milestone
-WHERE the profile `planning` is in use, the system SHALL report `milestone-missing-owner` for a milestone with no `owner`, and `milestone-missing-conditions` for a milestone with no list item in a section `Conditions`. IF `target` is not an ISO date, THEN the system SHALL report `milestone-invalid-target`. Each rule SHALL have the severity warning.
+WHERE the profile `planning` is in use, the system SHALL report `milestone-missing-owner` for a milestone with no `owner`, and `milestone-missing-conditions` for a milestone with no list item in a section `Conditions`. IF `target` is not a date `YYYY-MM-DD` or a month `YYYY-MM`, THEN the system SHALL report `milestone-invalid-target`. Each rule SHALL have the severity warning.
 
 #### Scenario: Complete milestone
 - **WHEN** a milestone has an owner, one condition and no target date
@@ -67,15 +78,34 @@ WHERE the profile `planning` is in use, the system SHALL report `milestone-missi
 - **THEN** the system reports `milestone-missing-conditions` for it
 
 ### Requirement: Identifier of a planning document
-The identifier of a milestone or of a workstream SHALL be the text of `id`. WHERE the profile `planning` is in use, the system SHALL report `planning-invalid-id` when the text is not a valid identifier of the ledger or is not present, and `planning-duplicate-id` when two active milestones or two active workstreams of the workspace have the same one.
+The identifier of a milestone or of a workstream SHALL be the text of `id`, with 1 to 64 ASCII letters, digits, `-` or `_`, and a letter or a digit first. WHERE the profile `planning` is in use, the system SHALL report `planning-invalid-id` when the text does not obey this rule or is not present.
 
 #### Scenario: File is moved
 - **WHEN** a user moves a milestone to a different folder and keeps its `id`
 - **THEN** its links in the ledger still count
 
-#### Scenario: Same identifier two times
+#### Scenario: Wrong first character
+- **WHEN** a milestone has the id `_beta`
+- **THEN** the system reports `planning-invalid-id`, and the ledger refuses the same text
+
+### Requirement: Permanent identifier
+An identifier SHALL name one milestone or one workstream of a project for all time. WHERE the profile `planning` is in use, the system SHALL report `planning-duplicate-id` with each file when two milestones or two workstreams that the workspace can read have the same identifier, also when one of them is archived.
+
+#### Scenario: Same identifier in a mount
 - **WHEN** a milestone in the workspace and a milestone in a mounted bundle have the id `beta`
 - **THEN** the system reports `planning-duplicate-id` with both files, and does not count work for one of them by a guess
+
+#### Scenario: Identifier of an archived milestone
+- **WHEN** a user archives the milestone `beta` after it was reached and writes a different milestone with the id `beta`
+- **THEN** the system reports `planning-duplicate-id`, and the new milestone does not show as reached
+
+#### Scenario: Merge of two branches
+- **WHEN** two branches each add a milestone with the id `beta` and a user merges them
+- **THEN** the system reports `planning-duplicate-id` with both files
+
+#### Scenario: Document is restored
+- **WHEN** a user removes the document of `beta` and later adds a document with the id `beta`
+- **THEN** the system treats it as the same milestone, with its earlier links and results
 
 #### Scenario: Different types
 - **WHEN** a milestone and a workstream have the id `intake`

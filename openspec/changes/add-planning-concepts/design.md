@@ -56,11 +56,15 @@ One alternative was to keep milestones only in the ledger. The target would then
 
 ### DOC-2. A document has its own `id`
 
-The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: 1 to 64 letters, digits, `-` or `_`.
+The link `milestone:traceable-intake` must stay correct when the team moves the file. The identifier is thus a field and not the path. It follows the rule of an effort identifier: `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. The document reader, the wire form and the ledger use one function for it.
 
 The alternative was the file name when `id` is missing. A new file name would then separate the milestone from its history, and no message would say why. The rule `planning-invalid-id` reports a missing one.
 
-Two active documents of one type with the same identifier are ambiguous. The ledger then refuses a new link, and the view shows both documents with no work and with the reason.
+Two documents of one type with the same identifier are ambiguous. The ledger then refuses a new link, and the view shows both documents with no work and with the reason.
+
+An identifier is permanent. If the team archives the milestone `beta` after it was reached, and then writes a different target with the id `beta`, the new target would inherit the result. An archived document thus keeps its identifier and counts as a duplicate. A merge of two branches gives the same report.
+
+When the first document is removed and not archived, the files show no duplicate. The system then reads the new document as the same milestone, restored. The view shows the date and the producer of the result, so a person can see an old one. The guide tells the team to archive a milestone and not to remove it. The alternative was a generated identifier such as a UUID. It prevents the reuse, but a person cannot write or read it in a link.
 
 ### DOC-3. A workstream has a document and is an effort
 
@@ -75,6 +79,12 @@ A milestone names its workstream in the document, because the plan says which li
 A team that uses the profile `product` today must not get new findings because it has a document with the type `Milestone`. The rules are thus in a separate profile. A shared bundle with only roadmaps can use `planning` without the rules for products.
 
 The two profiles share the functions that resolve a path and the definitions of the keys `owner`, `products` and `archived`. A test makes sure that the pair has no conflict.
+
+The text `planning` in `[kb] use` can be the path of a rule pack today, because each name that is not built-in is a path. The built-in name wins from this version, so the pack would stop in silence. The system therefore looks for a file at that path and reports it. The text `./planning` selects the pack.
+
+#### Look-up across bundles
+
+`kb validate` loads only the bundles that the user selects, and the server loads each bundle and mount of the workspace. A link into a mount would then be broken in the command and correct in the server. The planning rules thus get two sets: the bundles to report on, and the bundles of the workspace to look in. The command loads the second set only when the profile `planning` is in use.
 
 ### RDM-1. The roadmap gives the order, and the confidence is an open value
 
@@ -97,7 +107,17 @@ The order of the list is the plan. The system does not sort by date, because a t
 
 The campaign gets the link `contributes-to` with the target `milestone:traceable-intake`. The ledger needs the new entity `Milestone` with the project and the identifier.
 
-The alternative was the entity `Artifact` with the path of the document. Earlier versions can read it, but the ledger could then not refuse a wrong direction, and an effort would count its own milestone as an artifact. Earlier versions cannot read the new entity, so the release notes give the same warning as for a declared kind. The warning is about the first link, not about the upgrade.
+The alternative was the entity `Artifact` with the path of the document. Earlier versions can read it, but the ledger could then not refuse a wrong direction, and an effort would count its own milestone as an artifact. Earlier versions cannot read the new entity.
+
+A declared subclass of `Workstream` has the same effect, because the record of a declared kind has its built-in ancestor, and an earlier reader refuses an ancestor that it does not know. These are the first records that close a ledger for an earlier version:
+
+| First record | v0.18.0 | A version with #256 and without this change |
+| --- | --- | --- |
+| Effort of the kind `Workstream` | Cannot read | Reads it as an unknown kind |
+| Effort of a declared subclass of `Workstream` | Cannot read | Cannot read |
+| Link or outcome for a milestone | Cannot read | Cannot read |
+
+When this change is in the same release as #256, only v0.18.0 and earlier have this limit. The upgrade alone changes no record.
 
 A link needs a document at the time of the record, so a spelling mistake does not become a milestone. After that, the ledger does not need the document.
 
@@ -125,6 +145,8 @@ The ledger already starts at an effort and follows `contributes-to` and `execute
 
 The view shows counts and not a percentage. The ledger knows the pull requests that somebody linked, and not the work that nobody wrote down. `3 of 4` would look like an exact progress.
 
+The ledger has two scopes that do not mix: the private records of the clone, and the shared journal. The planning data uses one of them, as the ledger reports do, with private as the default. A sum of both would count a published fact two times or bring back a link that a person retracted and did not publish. A clone with no private record would show only zeros, so the view then names the shared scope.
+
 ### LED-3. Only a recorded outcome reaches a milestone
 
 The conditions are prose, so a person must say that they are true. The ledger has the observation `outcome` with the status `Achieved`. The milestone becomes a possible subject of it, and a correction works as for each other fact. The ledger uses the last outcome that is not retracted, superseded or disputed. Thus, when a person retracts the last one, the outcome before it counts again.
@@ -149,6 +171,8 @@ stateDiagram-v2
 
 The owner agreed that a feature is a result. The kind `feature-push` mixes the two. The ledger refuses a new effort of this kind and names `epic` and `campaign`.
 
+The refusal is also for a link or an outcome. The ledger accepts a link to an effort that nobody registered, so a refusal only at the registration would let a script start a new feature push with a link. An effort is known when a registration or an earlier link or outcome of the project names it.
+
 Records of v0.18.0 have the kind, so the enum case, the class and the label stay. A registration that repeats the same data as the record succeeds, as it does for each kind today, because scripts repeat commands. A class that a team declared below `mc:FeaturePush` also stays valid, because a team made that decision in its own vocabulary.
 
 The alternative was a warning for one release. The project is before 1.0 and a warning in a script is easily missed.
@@ -156,6 +180,8 @@ The alternative was a warning for one release. The project is before 1.0 and a w
 ### VOC-1. The new names are built-in names
 
 `Milestone`, `Roadmap` and `Workstream` go to the vocabulary and to the reserved names. A workspace that declared its own `Workstream` with #256 gets the warning `declared-type-invalid`. Its efforts in the ledger have the IRI of its class, so they keep their kind. The guide gives two solutions: use the built-in class, or change the label.
+
+A class with no built-in ancestor gives no report, also when it has the label `Milestone`. This is the rule of #256 for each built-in name: an ontology that has nothing to do with Mission Control gives no new warnings.
 
 `.mission-control/dictionary/local.ttl` has the same three terms as glossary entries. They are concepts and not classes, so they do not conflict. This change adds a `skos:exactMatch` from each entry to its class.
 
@@ -173,6 +199,8 @@ The worker that reads the product catalog has the bundles, the mounts and the ty
 
 When the ledger cannot be read, the reply has the documents and the reason. A count is then absent and not zero.
 
+`--type milestone` gives also the declared subtypes, because the type index knows the built-in ancestor of each one. `--type "Release Gate"` gives only that exact type. The index does not keep the steps between two declared types, and no other part needs them.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -181,13 +209,32 @@ When the ledger cannot be read, the reply has the documents and the reason. A co
 | A team writes a plan and nobody links the work | The view shows a milestone with no work clearly, and gives the command that adds a link |
 | A person declares a milestone as reached too early | The view shows who recorded it and lists the conditions beside the result. A correction removes it |
 | A document with the type `Milestone` has a different meaning today | The rules are opt-in. The view shows the document, and `archived: true` removes it |
+| A withdrawal that is published before its link is lost in the shared journal today | This is a fault of the ledger and not of this change. It has its own tracker item, and task 2.7 depends on it |
 | A large workspace makes the view slow | The reader uses the cache of the product catalog. A test measures no time, and a benchmark records it |
 
 ## Migration Plan
 
 1. No file changes. A team starts with one milestone document and the profile `planning`.
-2. A script that registers a `feature-push` must use a different kind, such as `epic`.
-3. To go back, remove the documents and the profile. Records in the ledger for a milestone stay and need this version or a later one.
+2. A script that registers a `feature-push`, or links work to a new one, must use a different kind, such as `epic`.
+3. A workspace with a rule pack at the path `planning` writes `./planning` in `[kb] use`.
+4. To go back, remove the documents and the profile. The records of LED-1 stay in the ledger and need this version or a later one.
+
+## Adversarial review
+
+One independent review on 2026-12-16 checked the proposal at commit `89ddfab8` and said that it does not hold. This design has the corrections. A finding closes when the tests of its task pass.
+
+| Finding | Decision | Task |
+| --- | --- | --- |
+| 1. A declared workstream also closes the ledger for earlier versions | LED-1 | 2.1, 2.5 |
+| 2. A new milestone can inherit the result of an old one with the same identifier | DOC-2 | 1.3, 2.3 |
+| 3. The type index cannot list the subtypes of a declared type | SRV-1 | 3.3 |
+| 4. A withdrawal that is published first is lost | Risks, a separate tracker item | 2.7 |
+| 5. The plan does not say which scope of the ledger it uses | LED-2 | 3.1 |
+| 6. The command and the server look in different bundles | DOC-4 | 1.4 |
+| 7. The profile name hides a rule pack with the same path | DOC-4 | 1.4 |
+| 8. A link can start a new feature push | LED-4 | 2.6 |
+| 9. An unrelated class with a reserved label gives no report | VOC-1 | 1.1 |
+| 10. The rule for the first character of an identifier is missing | DOC-2 | 1.2 |
 
 ## Open Questions
 
