@@ -1604,10 +1604,17 @@ test("Review of a requirement is complete on a phone and in the default inspecto
   await page.locator(".mc-comment-new button").click();
   const names = page.locator(".mc-dock-inspector .mc-side-tab");
   await expect(names).toHaveText(["Metadata", "Comments1", "Scoring"]);
-  for (const name of await names.all()) {
-    await expectNotCut(name, "an inspector tab");
-    for (const part of await name.locator("span").filter({ hasText: /./ }).all()) await expectNotCut(part, "the name of an inspector tab");
+  async function checkInspectorTabs() {
+    for (const name of await names.all()) {
+      await expectNotCut(name, "an inspector tab");
+      for (const part of await name.locator("span").filter({ hasText: /./ }).all()) await expectNotCut(part, "the name of an inspector tab");
+    }
   }
+  await checkInspectorTabs();
+  // Exercise wider text even on machines with a narrow system font.
+  const style = await page.addStyleTag({ content: ".mc-dock-inspector .mc-side-tab { letter-spacing: 0.12em; }" });
+  await checkInspectorTabs();
+  await style.evaluate(el => el.remove());
 
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 900 });

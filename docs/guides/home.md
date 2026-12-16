@@ -5,10 +5,9 @@ order: 2
 ---
 # Home, Today and My reviews
 
-Press `1` or select **Home** in the left strip. The address ends in
-`#/home`. Use **Today** to choose your next action and **My reviews** to
-see who needs a response. Home remembers your open project and workspace
-when you return to **Delivery**.
+Press `1` or select **Home** in the left strip (`#/home`). **Today** helps you
+choose your next action. **My reviews** shows who needs a response.
+**Delivery** remembers your project and workspace.
 
 For a trial decision, look under **Your improvement work** or
 **Waiting on others**. Choose a plan to [review its evidence and
@@ -18,13 +17,12 @@ compare the results](improvement-workbench.md).
 
 ## Set up from Home
 
-When you first open Home in a new instance, setup opens automatically.
-A link to a project still takes you there. If you already use Mission Control,
-open the checklist from **Today**. You can start without a repository.
-Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup**, above the question of Today, opens the checklist again
-with your saved choices. Select any checklist entry to revisit it. On a small screen,
-use **Setup step**.
+Setup opens on your first visit to Home. Project links still open the project.
+You can start without a repository.
+
+Choose **Skip for now** to skip a question or **Finish later** to return to
+**Today**. Above the question, **Resume setup** reopens your saved checklist.
+Select any entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
@@ -42,14 +40,12 @@ use **Setup step**.
 
 ![Skills and factory setup screen for the moonbase repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
 
-A **perspective** groups information and actions for a kind of work. Home
-helps you choose what to do next. Knowledge helps you understand project
-documents. A **persona** sets priorities within a perspective. You can switch
-personas without changing permissions.
+A **perspective** groups related actions. Home helps you choose your next task.
+Knowledge helps you read project documents. Your **persona** sets priorities
+within a perspective. Switching personas keeps your permissions.
 
 You can also [resume in a terminal](project-commands.md#resume-setup).
-To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
-when you are ready.
+To see assignments on Today, [connect a personal work source](#connect-personal-work-sources).
 
 ## Assist setup
 
