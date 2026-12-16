@@ -1,0 +1,171 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Enforce protected GitHub Environment declarations (`environment:`) on `publish`,
+/// `release`, and `promote` in `.github/workflows/release.yml`, and exact `commit-sha`
+/// checkout in `publish`.
+/// Run from the repository root via `mise run checks` or `mise run validate:factory`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx checks/baseline/release-environment/check.mbtx"
+
+///|
+let protected_jobs : Array[String] = [
+  "verify-promotion", "publish", "release", "promote",
+]
+
+///|
+#derive(Eq, Debug)
+enum EnvironmentViolation {
+  ParseFailure(String)
+  MissingProtectedJob(String)
+  MissingEnvironment(String)
+  PublishMissingCommitShaCheckout
+}
+
+///|
+fn EnvironmentViolation::describe(self : EnvironmentViolation) -> String {
+  match self {
+    ParseFailure(detail) =>
+      ".github/workflows/release.yml: cannot parse workflow YAML (\{detail})"
+    MissingProtectedJob(job) =>
+      ".github/workflows/release.yml: missing required protected job `\{job}`"
+    MissingEnvironment(job) =>
+      ".github/workflows/release.yml: job `\{job}` must declare a protected `environment:` (e.g. `release-production`)"
+    PublishMissingCommitShaCheckout =>
+      ".github/workflows/release.yml: `publish` job must check out `needs.plan.outputs.commit-sha` so promotion publishes the exact attested commit"
+  }
+}
+
+///|
+fn extract_environment_name(job : Map[String, @yaml.Yaml]) -> String? {
+  match job.get("environment") {
+    Some(String(name)) if name.trim() != "" => Some(name.trim().to_owned())
+    Some(Map(m)) =>
+      match m.get("name") {
+        Some(String(name)) if name.trim() != "" => Some(name.trim().to_owned())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn publish_checks_out_commit_sha(job : Map[String, @yaml.Yaml]) -> Bool {
+  guard job.get("steps") is Some(Array(steps)) else { return false }
+  for step in steps {
+    guard step is Map(s) else { continue }
+    guard s.get("uses") is Some(String(uses)) &&
+      uses.has_prefix("actions/checkout@") else {
+      continue
+    }
+    if s.get("with") is Some(Map(with_map)) &&
+      with_map.get("ref") is Some(String(ref_expr)) &&
+      ref_expr.contains("needs.plan.outputs.commit-sha") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn check_release_workflow(yaml_text : String) -> Array[EnvironmentViolation] {
+  let violations : Array[EnvironmentViolation] = []
+  let docs = @yaml.Yaml::load_from_string(yaml_text) catch {
+    _ => return [ParseFailure("invalid YAML")]
+  }
+  guard docs is [Map(doc)] else {
+    return [ParseFailure("expected one YAML mapping")]
+  }
+  guard doc.get("jobs") is Some(Map(jobs)) else {
+    return [ParseFailure("missing jobs mapping")]
+  }
+  for job_name in protected_jobs {
+    match jobs.get(job_name) {
+      Some(Map(job)) => {
+        if extract_environment_name(job) is None {
+          violations.push(MissingEnvironment(job_name))
+        }
+        if job_name == "publish" && !publish_checks_out_commit_sha(job) {
+          violations.push(PublishMissingCommitShaCheckout)
+        }
+      }
+      _ => violations.push(MissingProtectedJob(job_name))
+    }
+  }
+  violations
+}
+
+///|
+async fn main {
+  guard @env.args().length() <= 1 else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let text = @fs.read_file(".github/workflows/release.yml").text()
+  let violations = check_release_workflow(text)
+  if violations.is_empty() {
+    println(
+      "✅ Release environment protection passed (publish, release, and promote declare protected environments).",
+    )
+  } else {
+    for v in violations {
+      eprintln("❌ \{v.describe()}")
+    }
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async test "valid release fixture passes environment protection" {
+  let text = @fs.read_file("fixtures/valid-release.yml").text()
+  @expect.expect(check_release_workflow(text)).to_equal([])
+}
+
+///|
+async test "missing environment and commit-sha checkout fail closed" {
+  let text = @fs.read_file("fixtures/defect-missing-environment.yml").text()
+  @expect.expect(check_release_workflow(text)).to_equal([
+    MissingProtectedJob("verify-promotion"),
+    MissingEnvironment("publish"),
+    PublishMissingCommitShaCheckout,
+    MissingEnvironment("promote"),
+  ])
+}
+
+///|
+async test "real repository release.yml passes environment protection" {
+  let text = @fs.read_file("../../../.github/workflows/release.yml").text()
+  @expect.expect(check_release_workflow(text)).to_equal([])
+}

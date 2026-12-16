@@ -1159,6 +1159,33 @@ fn options_of(
           format,
         ],
       )
+    Attest(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
+    Release(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
+    Flag(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
     Doctor =>
       (
         "",

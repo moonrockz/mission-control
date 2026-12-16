@@ -24,6 +24,9 @@ pub(all) enum Command {
   Agent(AgentCommand)
   Tool(ToolCommand)
   Decision(DecisionCommand)
+  Attest(AttestCommand)
+  Release(ReleaseCommand)
+  Flag(FlagCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -321,6 +324,55 @@ pub(all) enum DecisionCommand {
 }
 
 ///|
+/// A verb of `attest publish` or `flag publish` for explicit digest-bound
+/// publication to the consolidated `__mission-control__` state store.
+#derive(Eq, Debug)
+pub(all) enum StatePublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+
+///|
+/// A verb of the `attest` noun, which records, inspects, verifies, revokes,
+/// and publishes signed or CI-verified attestations.
+#derive(Eq, Debug)
+pub(all) enum AttestCommand {
+  Record
+  List
+  Show
+  Verify
+  Revoke
+  Publish(StatePublishCommand)
+}
+
+///|
+/// A verb of the `release` noun, which inspects channel grades, promotes
+/// verified releases without rebuilding, and records post-release checks.
+#derive(Eq, Debug)
+pub(all) enum ReleaseCommand {
+  Status
+  Channels
+  Promote
+  VerifyPostRelease
+}
+
+///|
+/// A verb of the `flag` noun, which manages and evaluates out-of-band runtime
+/// feature flags on `__mission-control__`.
+#derive(Eq, Debug)
+pub(all) enum FlagCommand {
+  List
+  Show
+  Set
+  Enable
+  Disable
+  Evaluate
+  Publish(StatePublishCommand)
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -358,6 +410,11 @@ pub(all) enum Noun {
   Agent
   Tool
   Decision
+  Attest
+  AttestPublish
+  Release
+  Flag
+  FlagPublish
 }
 
 ///|
@@ -494,6 +551,29 @@ pub let commands : ReadOnlyArray[Command] = [
   Tool(Call),
   Decision(Evaluate),
   Decision(Replay),
+  Attest(Record),
+  Attest(List),
+  Attest(Show),
+  Attest(Verify),
+  Attest(Revoke),
+  Attest(Publish(Preview)),
+  Attest(Publish(Confirm)),
+  Attest(Publish(Sync)),
+  Attest(Publish(Status)),
+  Release(Status),
+  Release(Channels),
+  Release(Promote),
+  Release(VerifyPostRelease),
+  Flag(List),
+  Flag(Show),
+  Flag(Set),
+  Flag(Enable),
+  Flag(Disable),
+  Flag(Evaluate),
+  Flag(Publish(Preview)),
+  Flag(Publish(Confirm)),
+  Flag(Publish(Sync)),
+  Flag(Publish(Status)),
   Web,
   Token,
   Desktop(Open),
@@ -530,6 +610,9 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Agent,
   Tool,
   Decision,
+  Attest,
+  Release,
+  Flag,
 ]
 
 ///|
@@ -819,6 +902,54 @@ pub fn Command::parse(
         Some("replay") => (Decision(Replay), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("attest") =>
+      match verb(1) {
+        None => raise MissingVerb(Attest)
+        Some("record") => (Attest(Record), args[2:])
+        Some("list") => (Attest(List), args[2:])
+        Some("show") => (Attest(Show), args[2:])
+        Some("verify") => (Attest(Verify), args[2:])
+        Some("revoke") => (Attest(Revoke), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(AttestPublish)
+            Some("preview") => (Attest(Publish(Preview)), args[3:])
+            Some("confirm") => (Attest(Publish(Confirm)), args[3:])
+            Some("sync") => (Attest(Publish(Sync)), args[3:])
+            Some("status") => (Attest(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some(_) => raise unknown(2)
+      }
+    Some("release") =>
+      match verb(1) {
+        None => raise MissingVerb(Release)
+        Some("status") => (Release(Status), args[2:])
+        Some("channels") => (Release(Channels), args[2:])
+        Some("promote") => (Release(Promote), args[2:])
+        Some("verify-post-release") => (Release(VerifyPostRelease), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("flag") =>
+      match verb(1) {
+        None => raise MissingVerb(Flag)
+        Some("list") => (Flag(List), args[2:])
+        Some("show") => (Flag(Show), args[2:])
+        Some("set") => (Flag(Set), args[2:])
+        Some("enable") => (Flag(Enable), args[2:])
+        Some("disable") => (Flag(Disable), args[2:])
+        Some("evaluate") => (Flag(Evaluate), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(FlagPublish)
+            Some("preview") => (Flag(Publish(Preview)), args[3:])
+            Some("confirm") => (Flag(Publish(Confirm)), args[3:])
+            Some("sync") => (Flag(Publish(Sync)), args[3:])
+            Some("status") => (Flag(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some(_) => raise unknown(2)
+      }
     Some(_) => raise unknown(1)
   }
 }
@@ -891,6 +1022,8 @@ pub fn Command::parse_help(
         LedgerPublish,
         LedgerReport,
         LedgerArchive,
+        AttestPublish,
+        FlagPublish,
         WorkProject,
       ]
       for group in groups {
@@ -1151,6 +1284,63 @@ pub fn Command::path(self : Command) -> Array[String] {
           Replay => "replay"
         },
       ]
+    Attest(Publish(verb)) =>
+      [
+        "attest",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
+    Attest(verb) =>
+      [
+        "attest",
+        match verb {
+          Record => "record"
+          List => "list"
+          Show => "show"
+          Verify => "verify"
+          Revoke => "revoke"
+          Publish(_) => "publish"
+        },
+      ]
+    Release(verb) =>
+      [
+        "release",
+        match verb {
+          Status => "status"
+          Channels => "channels"
+          Promote => "promote"
+          VerifyPostRelease => "verify-post-release"
+        },
+      ]
+    Flag(Publish(verb)) =>
+      [
+        "flag",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
+    Flag(verb) =>
+      [
+        "flag",
+        match verb {
+          List => "list"
+          Show => "show"
+          Set => "set"
+          Enable => "enable"
+          Disable => "disable"
+          Evaluate => "evaluate"
+          Publish(_) => "publish"
+        },
+      ]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -1213,6 +1403,11 @@ pub fn Command::noun(self : Command) -> Noun? {
     Agent(_) => Some(Agent)
     Tool(_) => Some(Tool)
     Decision(_) => Some(Decision)
+    Attest(Publish(_)) => Some(AttestPublish)
+    Attest(_) => Some(Attest)
+    Release(_) => Some(Release)
+    Flag(Publish(_)) => Some(FlagPublish)
+    Flag(_) => Some(Flag)
   }
 }
 
@@ -1404,6 +1599,47 @@ pub fn Command::description(self : Command) -> String {
       "Evaluate the Rego delivery decision policy for a workspace or canonical input"
     Decision(Replay) =>
       "Replay a recorded Rego delivery decision and verify against drift"
+    Attest(Record) =>
+      "Record a typed, commit- or artifact-digest-bound attestation locally"
+    Attest(List) => "List local and published attestations"
+    Attest(Show) =>
+      "Show one attestation with its digest and verification status"
+    Attest(Verify) =>
+      "Verify an attestation signature, signer authority, expiry, and revocation"
+    Attest(Revoke) =>
+      "Append an immutable revocation for an existing attestation"
+    Attest(Publish(Preview)) =>
+      "Preview shareable attestations and compute the confirmation digest"
+    Attest(Publish(Confirm)) =>
+      "Confirm attestation publication bound to a preview digest"
+    Attest(Publish(Sync)) =>
+      "Synchronize pending attestation batches with the state journal"
+    Attest(Publish(Status)) =>
+      "Inspect attestation publication receipts and capacity status"
+    Release(Status) =>
+      "Show release channel, verification, and promotion status"
+    Release(Channels) =>
+      "List release channels and their Non-Production or Production grades"
+    Release(Promote) =>
+      "Promote a verified Non-Production release to Stable without rebuilding"
+    Release(VerifyPostRelease) =>
+      "Inspect or record asynchronous post-release verification results"
+    Flag(List) => "List out-of-band feature flags and their active rules"
+    Flag(Show) => "Show one feature flag rule and verification requirements"
+    Flag(Set) => "Create or update a scoped feature flag rule locally"
+    Flag(Enable) => "Enable a feature flag for a channel or verified release"
+    Flag(Disable) =>
+      "Disable a feature flag immediately with a kill-switch reason"
+    Flag(Evaluate) =>
+      "Evaluate a feature flag for a channel, platform, and version"
+    Flag(Publish(Preview)) =>
+      "Preview feature flag updates and compute the confirmation digest"
+    Flag(Publish(Confirm)) =>
+      "Confirm feature flag publication bound to a preview digest"
+    Flag(Publish(Sync)) =>
+      "Synchronize pending feature flag batches with the state journal"
+    Flag(Publish(Status)) =>
+      "Inspect feature flag publication receipts and capacity status"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -1447,6 +1683,11 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Agent => ["agent"]
     Tool => ["tool"]
     Decision => ["decision"]
+    Attest => ["attest"]
+    AttestPublish => ["attest", "publish"]
+    Release => ["release"]
+    Flag => ["flag"]
+    FlagPublish => ["flag", "publish"]
   }
 }
 
@@ -1489,6 +1730,15 @@ pub fn Noun::description(self : Noun) -> String {
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
     Decision => "Evaluate and replay deterministic Rego delivery decisions"
+    Attest =>
+      "Record, verify, revoke, and publish commit- and digest-bound attestations"
+    AttestPublish =>
+      "Preview, confirm, synchronize, and inspect attestation publication"
+    Release =>
+      "Inspect channel grades, post-release verification, and release promotion"
+    Flag => "Manage and evaluate out-of-band runtime feature flags"
+    FlagPublish =>
+      "Preview, confirm, synchronize, and inspect feature flag publication"
   }
 }
 
@@ -1610,21 +1860,64 @@ pub fn version() -> Version {
 }
 
 ///|
-/// How a build is published.
+/// Stability classification of a release channel (`CHAN-1`).
 #derive(Eq, Debug)
-pub(all) enum Channel {
-  Stable
-  Insiders
-  Nightly
+pub(all) enum ChannelGrade {
+  NonProduction
+  Production
 }
 
 ///|
-/// The name of the channel: `stable`, `insiders` or `nightly`.
+/// The JSON form of a channel grade is its exact MoonBit constructor name.
+pub impl ToJson for ChannelGrade with fn to_json(self) {
+  let name = match self {
+    NonProduction => "NonProduction"
+    Production => "Production"
+  }
+  Json::string(name)
+}
+
+///|
+pub impl @json.FromJson for ChannelGrade with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  match text {
+    "NonProduction" => NonProduction
+    "Production" => Production
+    _ =>
+      raise path.error("\"\{text}\" is not one of: NonProduction, Production")
+  }
+}
+
+///|
+/// How a build is published.
+#derive(Eq, Debug)
+pub(all) enum Channel {
+  Dev
+  Nightly
+  Insiders
+  Preview
+  Stable
+}
+
+///|
+/// The name of the channel: `dev`, `nightly`, `insiders`, `preview` or `stable`.
 pub fn Channel::name(self : Channel) -> String {
   match self {
-    Stable => "stable"
-    Insiders => "insiders"
+    Dev => "dev"
     Nightly => "nightly"
+    Insiders => "insiders"
+    Preview => "preview"
+    Stable => "stable"
+  }
+}
+
+///|
+/// The stability grade of this channel: `NonProduction` for `Dev`, `Nightly`,
+/// `Insiders`, and `Preview`; `Production` for `Stable` (`CHAN-1`).
+pub fn Channel::grade(self : Channel) -> ChannelGrade {
+  match self {
+    Dev | Nightly | Insiders | Preview => NonProduction
+    Stable => Production
   }
 }
 
@@ -1638,9 +1931,11 @@ pub fn Channel::current() -> Channel {
 /// The JSON form of a channel is its exact MoonBit constructor name.
 pub impl ToJson for Channel with fn to_json(self) {
   let name = match self {
-    Stable => "Stable"
-    Insiders => "Insiders"
+    Dev => "Dev"
     Nightly => "Nightly"
+    Insiders => "Insiders"
+    Preview => "Preview"
+    Stable => "Stable"
   }
   Json::string(name)
 }
@@ -1649,11 +1944,15 @@ pub impl ToJson for Channel with fn to_json(self) {
 pub impl @json.FromJson for Channel with fn from_json(json, path) {
   let text : String = @json.from_json(json, path~)
   match text {
-    "Stable" => Stable
-    "Insiders" => Insiders
+    "Dev" => Dev
     "Nightly" => Nightly
+    "Insiders" => Insiders
+    "Preview" => Preview
+    "Stable" => Stable
     _ =>
-      raise path.error("\"\{text}\" is not one of: Stable, Insiders, Nightly")
+      raise path.error(
+        "\"\{text}\" is not one of: Dev, Nightly, Insiders, Preview, Stable",
+      )
   }
 }
 
@@ -1791,6 +2090,42 @@ pub extend Channel with ToJson::{to_json}
 
 ///|
 pub extend Channel with @json.FromJson::{from_json}
+
+///|
+pub extend ChannelGrade with Eq::{not_equal, equal}
+
+///|
+pub extend ChannelGrade with @debug.Debug::{to_repr}
+
+///|
+pub extend ChannelGrade with ToJson::{to_json}
+
+///|
+pub extend ChannelGrade with @json.FromJson::{from_json}
+
+///|
+pub extend StatePublishCommand with Eq::{not_equal, equal}
+
+///|
+pub extend StatePublishCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend AttestCommand with Eq::{not_equal, equal}
+
+///|
+pub extend AttestCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend ReleaseCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend FlagCommand with Eq::{not_equal, equal}
+
+///|
+pub extend FlagCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend WorkflowCommand with Eq::{not_equal, equal}

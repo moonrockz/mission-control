@@ -647,6 +647,8 @@ pub fn parse_workspace_policy_config(ArrayView[(String, String)]) -> WorkspacePo
 
 pub fn parse_workspace_reviews_config(ArrayView[(String, String)]) -> WorkspaceReviewsConfig
 
+pub fn parse_workspace_state_store_config(ArrayView[(String, String)]) -> WorkspaceStateStoreConfig
+
 pub fn parse_workspace_work_config(ArrayView[(String, String)]) -> WorkspaceWorkConfig
 
 pub fn parse_workspace_workflow_ledger_config(ArrayView[(String, String)]) -> WorkspaceWorkflowLedgerConfig
@@ -2741,9 +2743,11 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 
 #derive(Eq, @debug.Debug)
 type InstanceFolder
+pub fn InstanceFolder::attestations_dir(Self) -> FolderPath
 pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::canonical_key(Self) -> String
 pub fn InstanceFolder::equal(Self, Self) -> Bool
+pub fn InstanceFolder::feature_flags_dir(Self) -> FolderPath
 pub fn InstanceFolder::file(Self, String) -> String
 pub fn InstanceFolder::intent_sync_links(Self) -> String
 pub fn InstanceFolder::lock(Self) -> String
@@ -2754,6 +2758,7 @@ pub fn InstanceFolder::path(Self) -> String
 pub fn InstanceFolder::platform(Self) -> Platform
 pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
+pub fn InstanceFolder::release_channels_dir(Self) -> FolderPath
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath
@@ -4599,6 +4604,16 @@ pub struct WorkspaceScorecards {
   doc_replies : Map[String, @app.ScorecardReply]
   problems : @app.WorkspaceProblems
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkspaceStateStoreConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  explicit_branch : Bool
+  problems : ReadOnlyArray[String]
+}
+pub fn WorkspaceStateStoreConfig::defaults() -> Self
+pub fn WorkspaceStateStoreConfig::is_configured(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkspaceWorkConfig {

@@ -545,7 +545,7 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-settings-main { flex:1; min-width:0; min-height:0; overflow:auto; padding:1.25rem 1.75rem 2rem; display:flex; flex-direction:column; }
 @media (max-width:48rem) {
   .mc-settings-page { flex-direction:column; overflow-y:auto; }
-  .mc-settings-rail { width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:13rem; }
+  .mc-settings-rail { box-sizing:border-box; width:100%; border-right:0; border-bottom:1px solid var(--rui-border); max-height:13rem; }
   .mc-settings-main { flex:none; overflow:visible; padding:1rem; }
 }
 .mc-set-nav { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.625rem; border-radius:0.5rem; border:1px solid transparent; background:transparent; color:var(--rui-muted-foreground); font:inherit; font-size:0.75rem; font-weight:550; width:100%; }

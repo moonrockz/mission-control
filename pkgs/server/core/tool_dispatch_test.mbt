@@ -24,13 +24,13 @@ fn sample_ws_b() -> @app.WorkspaceRef {
 
 ///|
 test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag" {
-  // External ReadOnly: 21 HostedAndExternal ReadOnly + 14 ExternalOnly ReadOnly = 35
+  // External ReadOnly: 21 HostedAndExternal ReadOnly + 23 ExternalOnly ReadOnly = 44
   let ext_ro = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: false,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_ro.tools.length(), 35)
+  assert_eq(ext_ro.tools.length(), 44)
   assert_true(ext_ro.tools.iter().any(fn(t) { t.id == "list_workspace_work" }))
   assert_true(
     ext_ro.tools.iter().any(fn(t) { t.id == "list_workspace_reviews" }),
@@ -38,6 +38,7 @@ test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag
   assert_true(
     ext_ro.tools.iter().any(fn(t) { t.id == "read_workspace_decision" }),
   )
+  assert_true(ext_ro.tools.iter().any(fn(t) { t.id == "state_store_status" }))
   assert_false(
     ext_ro.tools.iter().any(fn(t) { t.id == "submit_review_response" }),
   )
@@ -45,13 +46,20 @@ test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag
     assert_eq(t.effect, ReadOnly)
     assert_true(t.exposure != InternalRpcOnly)
   }
-  // External with allow_writes=true: all 51 exposed tools
+  // External with allow_writes=true: all 60 exposed tools
   let ext_rw = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: true,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_rw.tools.length(), 51)
+  assert_eq(ext_rw.tools.length(), 60)
+  for
+    blocked in [
+      "attest_record", "attest_revoke", "attest_publish", "release_promote", "flag_set",
+      "flag_enable", "flag_disable", "flag_publish",
+    ] {
+    assert_false(ext_rw.tools.iter().any(fn(t) { t.id == blocked }))
+  }
   assert_false(
     ext_rw.tools.iter().any(fn(t) { t.id == "submit_review_response" }),
   )
@@ -69,6 +77,9 @@ test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag
   )
   assert_false(
     hosted_ro.tools.iter().any(fn(t) { t.id == "submit_review_response" }),
+  )
+  assert_false(
+    hosted_ro.tools.iter().any(fn(t) { t.id == "state_store_status" }),
   )
   for t in hosted_ro.tools {
     assert_eq(t.exposure, HostedAndExternal)

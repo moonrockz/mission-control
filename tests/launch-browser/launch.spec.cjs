@@ -7363,6 +7363,13 @@ test("Issue planning preserves edits through Claude Code settings and returns to
   await pressButton("Change default");
   const connection = settings.getByRole("combobox", { name: "Default connection" });
   await expect(connection).toBeFocused();
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(connection).toBeFocused();
+  expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize(originalViewport);
   await connection.selectOption("api-key");
   await expect(settings).toContainText("Credits or charges may apply");
   await pressButton("Cancel");

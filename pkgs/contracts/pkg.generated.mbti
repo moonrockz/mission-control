@@ -62,20 +62,49 @@ pub(all) enum ApprovalCommand {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AttestCommand {
+  Record
+  List
+  Show
+  Verify
+  Revoke
+  Publish(StatePublishCommand)
+}
+pub fn AttestCommand::equal(Self, Self) -> Bool
+pub fn AttestCommand::not_equal(Self, Self) -> Bool
+pub fn AttestCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Channel {
-  Stable
-  Insiders
+  Dev
   Nightly
+  Insiders
+  Preview
+  Stable
 }
 pub fn Channel::current() -> Self
 pub fn Channel::equal(Self, Self) -> Bool
 pub fn Channel::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Channel::grade(Self) -> ChannelGrade
 pub fn Channel::name(Self) -> String
 pub fn Channel::not_equal(Self, Self) -> Bool
 pub fn Channel::to_json(Self) -> @json.Json
 pub fn Channel::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Channel
 pub impl @json.ToJson for Channel
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelGrade {
+  NonProduction
+  Production
+}
+pub fn ChannelGrade::equal(Self, Self) -> Bool
+pub fn ChannelGrade::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChannelGrade::not_equal(Self, Self) -> Bool
+pub fn ChannelGrade::to_json(Self) -> @json.Json
+pub fn ChannelGrade::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChannelGrade
+pub impl @json.ToJson for ChannelGrade
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
@@ -99,6 +128,9 @@ pub(all) enum Command {
   Agent(AgentCommand)
   Tool(ToolCommand)
   Decision(DecisionCommand)
+  Attest(AttestCommand)
+  Release(ReleaseCommand)
+  Flag(FlagCommand)
   Web
   Token
   Desktop(DesktopCommand)
@@ -162,6 +194,20 @@ pub(all) enum DictionaryCommand {
 pub fn DictionaryCommand::equal(Self, Self) -> Bool
 pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
 pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlagCommand {
+  List
+  Show
+  Set
+  Enable
+  Disable
+  Evaluate
+  Publish(StatePublishCommand)
+}
+pub fn FlagCommand::equal(Self, Self) -> Bool
+pub fn FlagCommand::not_equal(Self, Self) -> Bool
+pub fn FlagCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HelpTarget {
@@ -279,6 +325,11 @@ pub(all) enum Noun {
   Agent
   Tool
   Decision
+  Attest
+  AttestPublish
+  Release
+  Flag
+  FlagPublish
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -324,6 +375,17 @@ pub fn ProjectCommand::not_equal(Self, Self) -> Bool
 pub fn ProjectCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReleaseCommand {
+  Status
+  Channels
+  Promote
+  VerifyPostRelease
+}
+pub fn ReleaseCommand::equal(Self, Self) -> Bool
+pub fn ReleaseCommand::not_equal(Self, Self) -> Bool
+pub fn ReleaseCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RulesCommand {
   List
   Show
@@ -346,6 +408,17 @@ pub(all) enum RunCommand {
 pub fn RunCommand::equal(Self, Self) -> Bool
 pub fn RunCommand::not_equal(Self, Self) -> Bool
 pub fn RunCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StatePublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+pub fn StatePublishCommand::equal(Self, Self) -> Bool
+pub fn StatePublishCommand::not_equal(Self, Self) -> Bool
+pub fn StatePublishCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolCommand {

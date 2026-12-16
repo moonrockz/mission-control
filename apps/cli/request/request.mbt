@@ -834,6 +834,23 @@ pub(all) enum Request {
   ToolCall(ToolCallRequest)
   DecisionEvaluate(DecisionEvaluateRequest)
   DecisionReplay(DecisionReplayRequest)
+  AttestRecord(AttestRecordCliRequest)
+  AttestList(AttestListCliRequest)
+  AttestShow(AttestShowCliRequest)
+  AttestVerify(AttestVerifyCliRequest)
+  AttestRevoke(AttestRevokeCliRequest)
+  AttestPublish(AttestPublishCliRequest)
+  ReleaseStatus(ReleaseStatusCliRequest)
+  ReleaseChannels(ReleaseChannelsCliRequest)
+  ReleasePromote(ReleasePromoteCliRequest)
+  ReleaseVerifyPostRelease(ReleaseVerifyPostReleaseCliRequest)
+  FlagList(FlagListCliRequest)
+  FlagShow(FlagShowCliRequest)
+  FlagSet(FlagSetCliRequest)
+  FlagEnable(FlagEnableCliRequest)
+  FlagDisable(FlagDisableCliRequest)
+  FlagEvaluate(FlagEvaluateCliRequest)
+  FlagPublish(FlagPublishCliRequest)
 }
 
 ///|
@@ -945,6 +962,23 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ToolCall(r) => r.instance.format
     DecisionEvaluate(r) => r.format
     DecisionReplay(r) => r.format
+    AttestRecord(r) => r.instance.format
+    AttestList(r) => r.instance.format
+    AttestShow(r) => r.instance.format
+    AttestVerify(r) => r.instance.format
+    AttestRevoke(r) => r.instance.format
+    AttestPublish(r) => r.instance.format
+    ReleaseStatus(r) => r.instance.format
+    ReleaseChannels(r) => r.instance.format
+    ReleasePromote(r) => r.instance.format
+    ReleaseVerifyPostRelease(r) => r.instance.format
+    FlagList(r) => r.instance.format
+    FlagShow(r) => r.instance.format
+    FlagSet(r) => r.instance.format
+    FlagEnable(r) => r.instance.format
+    FlagDisable(r) => r.instance.format
+    FlagEvaluate(r) => r.instance.format
+    FlagPublish(r) => r.instance.format
   }
 }
 

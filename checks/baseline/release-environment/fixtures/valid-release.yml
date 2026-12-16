@@ -1,0 +1,31 @@
+name: Release
+on:
+  workflow_dispatch:
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  verify-promotion:
+    environment: release-production
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  publish:
+    environment: release-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.commit-sha || github.sha }}
+  release:
+    environment: release-production
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  promote:
+    environment:
+      name: release-production
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

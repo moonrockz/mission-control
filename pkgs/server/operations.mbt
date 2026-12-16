@@ -151,6 +151,10 @@ priv struct App {
   live_runs : LiveRunService
   /// Private event-sourced workflow ledger service (`add-workflow-ledger`).
   workflow_ledger : WorkflowLedgerService
+  /// Online GitHub Actions per-job verifier for `CiRunJobRef` attestations.
+  ci_job_verifier : Ref[&CiRunJobVerifier]
+  /// Online GitHub collaborator permission verifier for SSH-backed attestations.
+  authority_verifier : Ref[&ActorAuthorityVerifier]
   agent_feedback : Ref[ImprovementService?]
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
@@ -199,6 +203,7 @@ fn App::App(
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
   trigger_session? : &TriggerSession,
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
@@ -315,6 +320,8 @@ fn App::App(
       git_journal=workflow_ledger_git_journal,
       report_index=workflow_ledger_report_index,
     ),
+    ci_job_verifier: Ref(default_ci_run_job_verifier()),
+    authority_verifier: Ref(authority_verifier),
     agent_feedback: Ref(None),
     trigger_session,
     registered_roots: initial_roots,
@@ -708,6 +715,26 @@ let operations : ReadOnlyArray[Operation] = [
     app.show_ledger_archive_detail(req)
   }),
   on(@app.restore_ledger_detail, (app, req) => app.restore_ledger_detail(req)),
+  on(@app.state_store_status, (app, req) => app.state_store_status(req)),
+  on(@app.attest_list, (app, req) => app.attest_list(req)),
+  on(@app.attest_show, (app, req) => app.attest_show(req)),
+  on(@app.attest_verify, (app, req) => app.attest_verify(req)),
+  on(@app.attest_record, (app, req) => app.attest_record(req)),
+  on(@app.attest_revoke, (app, req) => app.attest_revoke(req)),
+  on(@app.attest_publish, (app, req) => app.attest_publish(req)),
+  on(@app.release_status, (app, req) => app.release_status(req)),
+  on(@app.release_channels, (app, req) => app.release_channels(req)),
+  on(@app.release_promote, (app, req) => app.release_promote(req)),
+  on(@app.release_verify_post_release, (app, req) => {
+    app.release_verify_post_release(req)
+  }),
+  on(@app.flag_list, (app, req) => app.flag_list(req)),
+  on(@app.flag_show, (app, req) => app.flag_show(req)),
+  on(@app.flag_evaluate, (app, req) => app.flag_evaluate(req)),
+  on(@app.flag_set, (app, req) => app.flag_set(req)),
+  on(@app.flag_enable, (app, req) => app.flag_enable(req)),
+  on(@app.flag_disable, (app, req) => app.flag_disable(req)),
+  on(@app.flag_publish, (app, req) => app.flag_publish(req)),
   on(@app.query_intake, (app, req) => app.query_intake(req)),
   on(@app.change_intake, (app, req) => app.change_intake(req)),
   on(@app.query_work, (app, req) => app.query_work(req)),

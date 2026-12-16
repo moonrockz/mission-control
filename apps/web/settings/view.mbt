@@ -30,7 +30,7 @@ pub fn overlay(
           @html.nothing
         } else {
           @html.span(
-            style=["font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75"],
+            style=["font-family:var(--mc-mono);font-size:0.625rem"],
             badge,
           )
         },
@@ -54,6 +54,18 @@ pub fn overlay(
         Idle => "—"
       }
   }
+  let attest_badge = match model.governance().attestations {
+    GovReady(reply) => "\{reply.items.length()}"
+    GovLoading => "Loading…"
+    GovFailed(_) => "Error"
+    GovIdle => "SSH"
+  }
+  let flags_badge = match model.governance().flags {
+    GovReady(reply) => "\{reply.flags.length()}"
+    GovLoading => "Loading…"
+    GovFailed(_) => "Error"
+    GovIdle => "Flags"
+  }
   let body = match tab {
     ClaudeCode => claude_settings_tab(model.claude, emit)
     Workflow =>
@@ -73,6 +85,10 @@ pub fn overlay(
         live_intent=model.active_live_intent(),
         emit,
       )
+    Attestations =>
+      settings_attestations_tab(model, project_name, has_project~, emit)
+    FeatureFlags =>
+      settings_feature_flags_tab(model, project_name, has_project~, emit)
     Appearance => settings_appearance_tab(model, emit)
     Dictionary => settings_dictionary_tab(model, emit)
     Reading => settings_reading_tab(model, emit)
@@ -104,6 +120,8 @@ pub fn overlay(
             "Scorecards & Rego",
             ">=\{ws.min_scorecard().value()}",
           ),
+          rail_item(Attestations, "Attestations", attest_badge),
+          rail_item(FeatureFlags, "Feature Flags", flags_badge),
           rail_item(Mounts, "Mounts & Workspaces", mounts_badge),
           @html.span(
             class="mc-kicker",
@@ -154,9 +172,7 @@ pub fn overlay(
             [
               @html.span("Open Config Editor"),
               @html.span(
-                style=[
-                  "font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75",
-                ],
+                style=["font-family:var(--mc-mono);font-size:0.625rem"],
                 "TOML ↗",
               ),
             ],
@@ -173,6 +189,8 @@ pub fn overlay(
               Studio => "settings-studio"
               Adapters => "settings-adapters"
               Scorecards => "settings-scorecards"
+              Attestations => "settings-attestations"
+              FeatureFlags => "settings-feature-flags"
               Mounts => "settings-mounts"
               Appearance => "settings-appearance"
               Dictionary => "settings-dictionary"
@@ -2206,6 +2224,8 @@ fn settings_summary_tab(
     Perspectives => "Perspectives & Keyboard Shortcuts"
     Workflow
     | Studio
+    | Attestations
+    | FeatureFlags
     | Mounts
     | Appearance
     | Dictionary

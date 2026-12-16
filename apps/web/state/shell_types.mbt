@@ -1317,6 +1317,8 @@ pub(all) enum SettingsTab {
   Studio
   Adapters
   Scorecards
+  Attestations
+  FeatureFlags
   Mounts
   Appearance
   Dictionary
