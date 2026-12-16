@@ -1308,6 +1308,7 @@ test "labels of artifact kinds: the preferred label of the dictionary, or the de
     related: [],
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     constraints: [],
     turtle: "",
     jsonld: "",

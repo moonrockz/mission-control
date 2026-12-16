@@ -4,6 +4,7 @@ package "moonrockz/mission-control-knowledge/product"
 import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-knowledge",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/okf",
   "moonrockz/okf/edit",
   "moonrockz/resource/view",
@@ -18,9 +19,11 @@ pub fn compute_portable_ref(source_bundle~ : String, source_doc_path~ : String, 
 
 pub fn declared_source_paths(@okf.Document) -> ReadOnlyArray[String]
 
-pub fn detect_suite_cycles(@okf.Knowledge) -> Map[@okf.DocKey, Bool]
+pub fn declared_type(@okf.Document, @types.TypeIndex) -> @types.DeclaredType?
 
-pub fn doc_type(@okf.Document) -> ProductDocType?
+pub fn detect_suite_cycles(@okf.Knowledge, types? : @types.TypeIndex) -> Map[@okf.DocKey, Bool]
+
+pub fn doc_type(@okf.Document, types? : @types.TypeIndex) -> ProductDocType?
 
 pub fn evaluate_policy(ReadOnlyArray[PolicyRule], PolicyTarget) -> PolicyEvaluation
 
@@ -30,7 +33,7 @@ pub fn extract_charter_doc(@okf.Document) -> ExtractedCharter
 
 pub fn extract_inline_charter(@okf.Document) -> ExtractedCharter?
 
-pub fn folder_owner_of(@okf.Bundle, Array[String]) -> FolderOwner
+pub fn folder_owner_of(@okf.Bundle, Array[String], types? : @types.TypeIndex) -> FolderOwner
 
 pub fn is_archived(@okf.Document) -> Bool
 
@@ -60,19 +63,19 @@ pub fn patch_archive_state(String, ArchiveTransition) -> @edit.EditResult raise 
 
 pub fn patch_product_document(String, ProductDocPatch) -> @edit.EditResult raise ProductAuthoringError
 
-pub fn product_rules() -> @mission-control-knowledge.RuleSet raise @mission-control-knowledge.RuleDefinitionError
+pub fn product_rules(types? : @types.TypeIndex) -> @mission-control-knowledge.RuleSet raise @mission-control-knowledge.RuleDefinitionError
 
 pub fn render_inline_charter_body(preamble~ : String, why_it_exists~ : String?, who_it_serves~ : String?, what_it_does_not_do~ : String?) -> String
 
-pub fn resolve_charter(@okf.Knowledge, @okf.Bundle, @okf.Document) -> ResolvedCharter
+pub fn resolve_charter(@okf.Knowledge, @okf.Bundle, @okf.Document, types? : @types.TypeIndex) -> ResolvedCharter
 
-pub fn resolve_component_product(@okf.Knowledge, @okf.Bundle, @okf.Document) -> Result[@okf.DocKey?, String]
+pub fn resolve_component_product(@okf.Knowledge, @okf.Bundle, @okf.Document, types? : @types.TypeIndex) -> Result[@okf.DocKey?, String]
 
-pub fn resolve_enclosing_component(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+pub fn resolve_enclosing_component(@okf.Bundle, @okf.Document, types? : @types.TypeIndex) -> @okf.DocKey?
 
-pub fn resolve_enclosing_product(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+pub fn resolve_enclosing_product(@okf.Bundle, @okf.Document, types? : @types.TypeIndex) -> @okf.DocKey?
 
-pub fn resolve_enclosing_suite(@okf.Bundle, @okf.Document) -> @okf.DocKey?
+pub fn resolve_enclosing_suite(@okf.Bundle, @okf.Document, types? : @types.TypeIndex) -> @okf.DocKey?
 
 pub fn resolve_path_ref(@okf.Knowledge, @okf.Bundle, @okf.Document, String) -> (@okf.Bundle, @okf.Document)?
 
@@ -455,13 +458,16 @@ pub(all) enum ProductDocType {
 pub fn ProductDocType::equal(Self, Self) -> Bool
 pub fn ProductDocType::is_connectable(Self) -> Bool
 pub fn ProductDocType::is_product_like(Self) -> Bool
+pub fn ProductDocType::names() -> ReadOnlyArray[String]
 pub fn ProductDocType::not_equal(Self, Self) -> Bool
+pub fn ProductDocType::of_class(String) -> Self?
 pub fn ProductDocType::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ProductProfile {
+pub struct ProductProfile {
+  // private fields
 }
-pub fn ProductProfile::ProductProfile() -> Self
+pub fn ProductProfile::ProductProfile(types? : @types.TypeIndex) -> Self
 pub fn ProductProfile::bundle_keys(Self) -> Array[@okf.KeyDefinition] raise @okf.ValueError
 pub fn ProductProfile::classifiers(Self) -> Array[&@view.Classifier]
 pub fn ProductProfile::derive_metadata(Self, @okf.Document) -> @okf.Fields?

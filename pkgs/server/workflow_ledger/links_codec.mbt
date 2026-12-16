@@ -41,26 +41,23 @@ fn req_live_run_id(
 }
 
 ///|
-fn effort_kind_label(k : EffortKind) -> String {
-  match k {
-    Epic => "Epic"
-    Sprint => "Sprint"
-    Spree => "Spree"
-    FeaturePush => "FeaturePush"
-    Campaign => "Campaign"
-  }
+fn effort_kind_json(kind : EffortKind) -> Json {
+  kind.to_wire().to_json()
 }
 
 ///|
-fn parse_effort_kind_label(text : String) -> EffortKind raise LedgerCodecError {
-  match text {
-    "Epic" => Epic
-    "Sprint" => Sprint
-    "Spree" => Spree
-    "FeaturePush" => FeaturePush
-    "Campaign" => Campaign
-    other => raise MalformedEnvelope(reason="unknown effort_kind '\{other}'")
+/// Reads the kind of an effort from a stored or published record. A kind of a
+/// later version stays readable, and a damaged declared kind is an error.
+fn req_effort_kind(
+  obj : Map[String, Json],
+) -> EffortKind raise LedgerCodecError {
+  guard obj.get("effort_kind") is Some(json) else {
+    raise MalformedEnvelope(reason="missing field 'effort_kind'")
   }
+  let kind : @app.WireEffortKind = @json.from_json(json) catch {
+    err => raise MalformedEnvelope(reason="effort_kind: \{err}")
+  }
+  EffortKind::of_wire(kind)
 }
 
 ///|
@@ -260,7 +257,7 @@ fn encode_entity_ref_json(entity : LedgerEntityRef) -> Json {
         "Effort": Json::object({
           "project": Json::string(project.to_string()),
           "effort_id": Json::string(effort_id.as_str()),
-          "effort_kind": Json::string(effort_kind_label(kind)),
+          "effort_kind": effort_kind_json(kind),
         }),
       })
     DiscoveryRevision(project~, discovery_id~, revision~) =>
@@ -325,7 +322,7 @@ fn decode_entity_ref_json(
   match ctor {
     "Effort" => {
       let effort_id = req_str_ledger(body, "effort_id", s => EffortId(s))
-      let kind = parse_effort_kind_label(req_str(body, "effort_kind"))
+      let kind = req_effort_kind(body)
       Effort(project~, effort_id~, kind~)
     }
     "DiscoveryRevision" => {
@@ -653,7 +650,7 @@ pub fn encode_link_event_json(event : LedgerLinkEvent) -> Json {
           "fact_id": Json::string(fact_id.as_str()),
           "project": Json::string(project.to_string()),
           "effort_id": Json::string(effort_id.as_str()),
-          "effort_kind": Json::string(effort_kind_label(kind)),
+          "effort_kind": effort_kind_json(kind),
           "title": Json::string(title.as_str()),
           "provenance": encode_provenance_json(provenance),
         }),
@@ -731,7 +728,7 @@ pub fn decode_link_event_json(
         err => raise MalformedEnvelope(reason=@debug.to_string(err))
       }
       let effort_id = req_str_ledger(body, "effort_id", s => EffortId(s))
-      let kind = parse_effort_kind_label(req_str(body, "effort_kind"))
+      let kind = req_effort_kind(body)
       let title = req_str_ledger(body, "title", s => DiscoveryTitle(s))
       EffortRegistered(
         fact_id~,
@@ -799,22 +796,12 @@ pub fn link_rejection_to_wire_code(
   match rejection {
     CrossProjectBoundary(..) => CrossProjectBoundary
     EffortAlreadyExists(..) => EffortAlreadyExists
+    EffortKindMismatch(..) | UnknownEffortKind(..) => InvalidInput
     LinkAlreadyExists(..) => LinkAlreadyExists
     LinkNotFound(..) => LinkNotFound
     LinkAlreadyRemoved(..) => LinkAlreadyRemoved
     FactNotFound(..) => FactNotFound
     DuplicateFactId(..) => InvalidInput
-  }
-}
-
-///|
-fn wire_effort_kind(k : EffortKind) -> @app.WireEffortKind {
-  match k {
-    Epic => Epic
-    Sprint => Sprint
-    Spree => Spree
-    FeaturePush => FeaturePush
-    Campaign => Campaign
   }
 }
 
@@ -885,7 +872,7 @@ fn wire_entity_ref(
       Effort(
         project~,
         effort_id=@app.WireEffortId(effort_id.as_str()),
-        effort_kind=wire_effort_kind(kind),
+        effort_kind=kind.to_wire(),
       )
     DiscoveryRevision(project~, discovery_id~, revision~) =>
       DiscoveryRevision(
@@ -1055,7 +1042,7 @@ pub fn link_state_to_wire_view(
       fact_id: wire_fact_id(e.fact_id()),
       project: e.project(),
       effort_id: @app.WireEffortId(e.effort_id().as_str()),
-      effort_kind: wire_effort_kind(e.kind()),
+      effort_kind: e.kind().to_wire(),
       title: wire_title(e.title()),
       provenance: wire_provenance(e.provenance()),
       distinct_work_item_count: work_items.length(),

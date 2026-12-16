@@ -8,6 +8,7 @@ import {
   "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/mission-control-knowledge/packs",
   "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
   "moonrockz/rdf",

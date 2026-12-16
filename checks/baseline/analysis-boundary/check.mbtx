@@ -39,7 +39,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 let forbidden_calls : ReadOnlyArray[String] = [
   "load_workspace_rule_plans(", "prebuild_request_views(", "evaluate_all_scorecards(",
   "inspect_workspace_intent(", "inspect_workspace_dictionary(", "inspect_workspace_knowledge(",
-  "inspect_workspace_products(",
+  "inspect_workspace_products(", "load_workspace_dictionary(", "load_declared_types(",
 ]
 
 ///|

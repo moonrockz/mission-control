@@ -1420,6 +1420,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           version: Some("1.0.0"),
           date: Some("2026-12-09"),
           status: Some("stable"),
+          declared_type: None,
         },
       ],
       connections=[
@@ -1449,6 +1450,7 @@ test "Task 5.2: product record key is not reserved and round-trips through JSONL
           source_paths: [],
           policy_summary: None,
           problem_count: @output.Count::Count(0),
+          declared_type: None,
         },
       ],
       problem_count=@output.Count::Count(1),
@@ -1517,6 +1519,7 @@ test "the product record writes each versioning strategy and lifecycle in the wr
             source_paths: [],
             policy_summary: None,
             problem_count: @output.Count::Count(0),
+            declared_type: None,
           },
         ],
         problem_count=@output.Count::Count(0),
@@ -1582,6 +1585,7 @@ test "ProductRecord smart constructor and decoder enforce standalone component i
     source_paths: [],
     policy_summary: None,
     problem_count: @output.Count::Count(0),
+    declared_type: None,
   }
 
   let zero = @output.Count::Count(0)

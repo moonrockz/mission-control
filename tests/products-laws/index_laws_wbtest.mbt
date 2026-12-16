@@ -12,6 +12,7 @@ test "law: the planned entry resolves once to the raw product path" {
     severity_overrides: [],
     policy_config: @server_core.parse_workspace_policy_config([]),
     problems: [],
+    types: @types.TypeIndex::empty(),
   }
   @expect.for_all(
     (seeds : Seeds) => {

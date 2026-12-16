@@ -1,5 +1,5 @@
 ///|
-/// The process budget and queue limits for all ten analysis operations.
+/// The process budget and queue limits for all analysis operations.
 /// The host supplies its ceiling after accounting for CPU and memory.
 pub struct AnalysisPoolPolicy {
   sizing : @workers.PoolSizing

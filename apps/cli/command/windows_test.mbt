@@ -5,16 +5,28 @@ fn on_c(files : Array[(String, String)]) -> Array[(String, String)] {
 }
 
 ///|
-/// A host on Windows over `store`, working in `working_dir`.
+/// A host on Windows over `store`, working in `working_dir`. The inquiries of the
+/// core read `files`, which are the files of the store.
 fn windows_on(
   store : &@provider.DocumentStore,
+  files~ : Array[(String, String)] = [],
   working_dir~ : String = "C:\\w",
   stdin~ : String = "",
   env_vars~ : Map[String, String] = Map([]),
   extension_host~ : &@extension.ExtensionHost? = None,
 ) -> @command.Host {
+  let workspace_files = @command.MemoryFiles::new()
+  for file in files {
+    workspace_files.add_file(
+      @core.FolderPath(file.0.replace_all(old="/", new="\\"), Windows) catch {
+        _ => panic()
+      },
+      file.1,
+    )
+  }
   {
     ..host(stdin~),
+    workspace_files,
     store,
     config_files: @settings.StoreFiles(store),
     platform: Some(Windows),
@@ -33,7 +45,14 @@ fn windows(
   env_vars~ : Map[String, String] = Map([]),
   extension_host~ : &@extension.ExtensionHost? = None,
 ) -> @command.Host {
-  windows_on(memory(files), working_dir~, stdin~, env_vars~, extension_host~)
+  windows_on(
+    memory(files),
+    files~,
+    working_dir~,
+    stdin~,
+    env_vars~,
+    extension_host~,
+  )
 }
 
 ///|
@@ -336,10 +355,11 @@ async test "a bundle on another drive has the label of its drive, and reads back
 
 ///|
 async test "two spellings of one bundle load it one time" {
-  let store = FoldingStore::new(on_c(decisions))
+  let files = on_c(decisions)
+  let store = FoldingStore::new(files)
   let outcome = @command.execute(
     ["kb", "validate", "C:\\W\\Docs", "c:\\w\\docs", "--format", "jsonl"],
-    windows_on(store),
+    windows_on(store, files~),
   )
   assert_eq(outcome.exit.to_int(), 0)
   assert_eq(findings(outcome), ["link-broken /decisions/0001.md"])

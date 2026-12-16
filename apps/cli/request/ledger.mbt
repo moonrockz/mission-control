@@ -370,10 +370,14 @@ fn parse_ledger_effort_id(
 }
 
 ///|
+/// Reads a kind of effort. The command does not read the dictionary of the
+/// project, so it sends another name or an IRI as it is and the server resolves
+/// it.
 fn parse_ledger_effort_kind(
   option : String,
   text : String,
 ) -> @app.WireEffortKind raise UsageError {
+  let text = text.trim().to_owned()
   match text.to_lower() {
     "epic" => Epic
     "sprint" => Sprint
@@ -381,9 +385,9 @@ fn parse_ledger_effort_kind(
     "feature-push" | "feature_push" | "featurepush" => FeaturePush
     "campaign" => Campaign
     _ =>
-      raise InvalidValue(
-        option, text, "use epic, sprint, spree, feature-push, or campaign",
-      )
+      @app.WireEffortKind::of_text(text) catch {
+        err => raise InvalidValue(option, text, err.message())
+      }
   }
 }
 
@@ -510,7 +514,8 @@ fn split_last_char(text : String, delim : Char) -> (String, String)? {
 
 ///|
 /// Parses a qualified ledger entity specification:
-/// - `effort:<kind>:<id>`
+/// - `effort:<kind>:<id>`, where the last colon divides the kind and the
+///   identifier, because the IRI of a kind has colons
 /// - `discovery:<id>@r<n>`
 /// - `work:<key>`
 /// - `run:<run_id>`
@@ -528,7 +533,7 @@ pub fn parse_ledger_entity_spec(
   }
   match prefix.to_lower() {
     "effort" => {
-      guard split_once_char(rest, ':') is Some((kind_s, id_s)) else {
+      guard split_last_char(rest, ':') is Some((kind_s, id_s)) else {
         raise InvalidValue(option, text, "expected effort:<kind>:<id>")
       }
       let effort_kind = parse_ledger_effort_kind(option, kind_s)

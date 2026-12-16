@@ -465,6 +465,8 @@ pub(all) struct ProductComponentSummary {
   source_paths : ReadOnlyArray[String]
   policy_summary : @app.PolicyApplicabilitySummary?
   problem_count : Count
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : @app.DeclaredType?
 }
 
 ///|
@@ -540,6 +542,8 @@ pub struct ProductRecord {
   priv archived : Bool
   priv archived_at : String?
   priv archived_note : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  priv declared_type : @app.DeclaredType?
 }
 
 ///|
@@ -572,6 +576,7 @@ pub fn ProductRecord::ProductRecord(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord raise ProductRecordError {
   let shape : ProductRecordShape = match kind {
     Product => Declared(kind=Product, suite~, member_products~, components~)
@@ -612,6 +617,7 @@ pub fn ProductRecord::ProductRecord(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -644,6 +650,7 @@ pub fn ProductRecord::declared(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord {
   {
     project,
@@ -668,6 +675,7 @@ pub fn ProductRecord::declared(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -696,6 +704,7 @@ pub fn ProductRecord::standalone_component(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord {
   {
     project,
@@ -720,6 +729,7 @@ pub fn ProductRecord::standalone_component(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -744,6 +754,14 @@ pub fn ProductRecord::kind(self : ProductRecord) -> ProductRecordKind {
     Declared(kind=Suite, ..) => Suite
     StandaloneComponent => Component
   }
+}
+
+///|
+/// Returns the declared type of the resource: the IRI and the label of a
+/// subtype that the workspace declares. The function returns `None` for a
+/// resource of a built-in type.
+pub fn ProductRecord::declared_type(self : ProductRecord) -> @app.DeclaredType? {
+  self.declared_type
 }
 
 ///|
@@ -1167,6 +1185,8 @@ pub(all) struct ProductCapabilityRecord {
   archived : Bool
   archived_at : String?
   archived_note : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : @app.DeclaredType?
 }
 
 ///|

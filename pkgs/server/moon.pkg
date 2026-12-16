@@ -41,6 +41,7 @@ import {
   "moonrockz/mission-control-knowledge/packs",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/rdf",
   "moonrockz/resource",

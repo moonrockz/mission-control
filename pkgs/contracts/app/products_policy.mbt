@@ -572,6 +572,8 @@ pub(all) struct DeclaredCapability {
   attributes : ReadOnlyArray[ResourceAttribute]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -618,6 +620,9 @@ pub impl ToJson for DeclaredCapability with fn to_json(self) {
   if self.policy is Some(p) {
     obj["policy"] = p.to_json()
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -646,6 +651,7 @@ pub impl @json.FromJson for DeclaredCapability with fn from_json(json, path) {
     attributes: ReadOnlyArray::from_array(attributes),
     policy: optional_field(json, path, "policy"),
     problem_count: required_non_negative_int32(json, path, "problem_count"),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 
@@ -661,6 +667,8 @@ pub(all) struct ArchivedCapability {
   availability : CapabilityAvailability?
   archived_at : String?
   archived_note : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -697,6 +705,9 @@ pub impl ToJson for ArchivedCapability with fn to_json(self) {
   if self.archived_note is Some(n) {
     obj["archived_note"] = Json::string(n)
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -711,6 +722,7 @@ pub impl @json.FromJson for ArchivedCapability with fn from_json(json, path) {
     availability: optional_field(json, path, "availability"),
     archived_at: optional_field(json, path, "archived_at"),
     archived_note: optional_field(json, path, "archived_note"),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 

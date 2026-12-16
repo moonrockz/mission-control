@@ -33,6 +33,7 @@ fn mk_comp(
     connections,
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
 }
 
@@ -73,6 +74,7 @@ fn mk_prod(
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
 }
 

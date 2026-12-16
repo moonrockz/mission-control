@@ -1,0 +1,31 @@
+name: Nightly platform smoke tests
+
+# Scheduled and manual full-source platform smoke tests (`.github/actions/smoke-tests`)
+# for Windows and macOS outside the release critical path. Uses at most one macos-latest
+# runner in the DAG so it stays within `checks/baseline/ci-runner-budget/`.
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke-windows:
+    name: Nightly smoke tests (Windows)
+    if: github.repository == 'moonrockz/mission-control'
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      runners: '["windows-latest"]'
+
+  smoke-macos:
+    name: Nightly smoke tests (macOS)
+    if: github.repository == 'moonrockz/mission-control'
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      runners: '["macos-latest"]'

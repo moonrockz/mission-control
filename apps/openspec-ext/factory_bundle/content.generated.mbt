@@ -449,6 +449,12 @@ let embedded_3 : String =
   #|  or reaching into private internals instead of public APIs.
   #|- Filtered or project-scoped test runs with zero executed tests treated as
   #|  passing evidence.
+  #|- **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI
+  #|  tests:** Flag tight wall-clock latency upper bounds (such as `elapsed < ...`,
+  #|  `max_*_ms <= ...`, or `@async.now() - start < <30s`) in functional,
+  #|  acceptance, or smoke tests; require deterministic structural assertions,
+  #|  informational telemetry printing, or generous deadlock guards (`>= 30s`)
+  #|  instead, reserving latency thresholds for dedicated benchmark harnesses.
   #|- An API contract or pure invariant without the verification assessment that
   #|  the standards require, or proof evidence that exceeds its checked obligations
   #|  and assumptions. Use the testing skill's
@@ -1249,6 +1255,7 @@ let embedded_9 : String =
   #|6. **Re-measure and verify.**
   #|   - Re-run the exact baseline workload on the tuned code and report exact before/after deltas (`ms`, `%`, `bytes`, allocations, bundle size).
   #|   - Verify correctness and cross-target health using the standard command roles in `.agents/factory/profile.md` (`format-check`, `type-check`, `unit-tests`, `property-laws`, `acceptance-tests`, `lint`, `validate`) and check secondary runtime targets so a speedup on one target does not regress another.
+  #|   - **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI tests:** Never embed tight wall-clock latency upper bounds (such as `elapsed < 2000L` or `max_*_ms <= 500L`) as pass/fail assertions in functional, acceptance, or smoke tests that run on shared CI runners. Keep latency measurements in dedicated benchmark harnesses or print them as informational telemetry only; assert deterministic structural invariants (interleaving, bounded pools, typed timeouts) and generous deadlock guards (`>= 30s`) in CI tests.
   #|   - Emit the structured audit report defined in [references/scoring-rubric.md](references/scoring-rubric.md).
   #|
 
@@ -1616,6 +1623,7 @@ let embedded_13 : String =
   #|   - Flag premature micro-optimizations on cold paths that hurt clarity without measured need, **and** flag "pure-looking" changes that silently introduce `O(N^2)` hot loops, N+1 I/O, or unbounded resource growth.
   #|4. **Verify measurement rigor and coverage.**
   #|   - Check whether performance claims are **Measured** (reproducible command, realistic input scale, release/optimized build, before/after delta), **Static-Verified** (`path:line` complexity/I/O trace), or **Unassessed** (speculative or missing secondary runtime targets).
+  #|   - **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI tests:** Flag any functional, acceptance, or smoke test that gates CI pass/fail on a tight wall-clock latency upper bound (for example `elapsed < 2000L`, `max_*_ms <= limit_ms`, or `@async.now() - start < 5000L`). Require dedicated benchmark harnesses or informational telemetry printing paired with deterministic structural assertions and generous deadlock guards (`>= 30s`) instead.
   #|   - Where cheap and read-only, replay the author's benchmark or inspect generated outputs/bundle sizes rather than trusting prose claims. Never edit repository files to run a check.
   #|5. **Score by degrees (`0`–`100`, `A`–`F`), not binary yes/no.**
   #|   - Score all applicable dimensions using the shared rubric in [../performance-auditor/references/scoring-rubric.md](../performance-auditor/references/scoring-rubric.md): `algorithmic-scaling`, `memory-resources`, `io-concurrency`, `evidence-rigor`, and `design-alignment`.

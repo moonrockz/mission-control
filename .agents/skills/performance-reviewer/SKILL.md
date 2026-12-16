@@ -55,6 +55,7 @@ flowchart LR
    - Flag premature micro-optimizations on cold paths that hurt clarity without measured need, **and** flag "pure-looking" changes that silently introduce `O(N^2)` hot loops, N+1 I/O, or unbounded resource growth.
 4. **Verify measurement rigor and coverage.**
    - Check whether performance claims are **Measured** (reproducible command, realistic input scale, release/optimized build, before/after delta), **Static-Verified** (`path:line` complexity/I/O trace), or **Unassessed** (speculative or missing secondary runtime targets).
+   - **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI tests:** Flag any functional, acceptance, or smoke test that gates CI pass/fail on a tight wall-clock latency upper bound (for example `elapsed < 2000L`, `max_*_ms <= limit_ms`, or `@async.now() - start < 5000L`). Require dedicated benchmark harnesses or informational telemetry printing paired with deterministic structural assertions and generous deadlock guards (`>= 30s`) instead.
    - Where cheap and read-only, replay the author's benchmark or inspect generated outputs/bundle sizes rather than trusting prose claims. Never edit repository files to run a check.
 5. **Score by degrees (`0`–`100`, `A`–`F`), not binary yes/no.**
    - Score all applicable dimensions using the shared rubric in [../performance-auditor/references/scoring-rubric.md](../performance-auditor/references/scoring-rubric.md): `algorithmic-scaling`, `memory-resources`, `io-concurrency`, `evidence-rigor`, and `design-alignment`.

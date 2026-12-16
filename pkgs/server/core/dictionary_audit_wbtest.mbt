@@ -23,6 +23,7 @@ fn wb_concept(
     related: [],
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     constraints: [],
     turtle: "",
     jsonld: "",

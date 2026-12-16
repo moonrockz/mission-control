@@ -4,8 +4,9 @@
 // (`run_analysis_worker`) (BND-1, IPC-1, CACHE-1, CACHE-2).
 
 ///|
-/// Boundary trait separating hub RPC handlers from the 10 workspace-scaling
-/// analysis RPCs (BND-1, P1-1, P2-1).
+/// Boundary trait separating hub RPC handlers from the workspace-scaling
+/// analysis operations (BND-1, P1-1, P2-1). `resolve_effort_kinds` is no RPC:
+/// the workflow ledger calls it before a decision.
 priv trait AnalysisExecutor {
   async fn list_workspace_intent(Self, @app.WorkspaceRef) -> @app.WorkspaceIntent raise Refusal
   async fn list_workspace_dictionary(Self, @app.WorkspaceRef) -> @app.WorkspaceDictionary raise Refusal
@@ -20,6 +21,7 @@ priv trait AnalysisExecutor {
     String?,
   ) raise Refusal
   async fn list_workspace_problems(Self, @app.WorkspaceRef) -> @app.WorkspaceProblems raise Refusal
+  async fn resolve_effort_kinds(Self, @core.ResolveEffortKindsRequest) -> @core.ResolvedEffortKinds raise Refusal
 }
 
 ///|
@@ -133,13 +135,14 @@ async fn exec_list_workspace_intent(
 
 ///|
 /// Composes the RDF/SKOS Data Dictionary using an already projected `intent`
-/// and full mount resolution (not cached across requests in v1 — P2-5).
+/// and full mount resolution (not cached across requests in v1 — P2-5), with
+/// the types that its files declare.
 async fn exec_list_workspace_dictionary_with_intent(
   rt : AnalysisRuntime,
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
   intent : @app.WorkspaceIntent,
-) -> (@app.WorkspaceDictionary, Bool) noraise {
+) -> (@core.LoadedDictionary, Bool) noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
     rt.machine,
@@ -159,7 +162,7 @@ async fn exec_list_workspace_dictionary_with_intent(
     machine=rt.machine,
   )
   let dict = answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
   (dict, has_external_mounts)
@@ -172,7 +175,7 @@ async fn exec_list_workspace_dictionary_committed_only(
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
   intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary noraise {
+) -> @core.LoadedDictionary noraise {
   let (composed, _) = rt.cache.compose_workspace_sources_cached(
     workspace_id=workspace,
     ws_root~,
@@ -187,7 +190,7 @@ async fn exec_list_workspace_dictionary_committed_only(
     machine=rt.machine,
   )
   answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
 }
@@ -201,10 +204,40 @@ async fn exec_list_workspace_dictionary(
   ws_root : @core.FolderPath,
 ) -> @app.WorkspaceDictionary raise Refusal {
   let intent = exec_list_workspace_intent(rt, workspace, ws_root)
-  let (dict, _) = exec_list_workspace_dictionary_with_intent(
+  let (loaded, _) = exec_list_workspace_dictionary_with_intent(
     rt, workspace, ws_root, intent,
   )
-  dict
+  loaded.dictionary
+}
+
+///|
+/// Runs `resolve_effort_kinds` with the dictionary that the catalog of the
+/// workspace also uses.
+async fn exec_resolve_effort_kinds(
+  rt : AnalysisRuntime,
+  ws_root : @core.FolderPath,
+  request : @core.ResolveEffortKindsRequest,
+) -> @core.ResolvedEffortKinds noraise {
+  let workspace = request.workspace.workspace
+  let cfg = answer(
+    @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
+    rt.machine,
+  )
+  let (composed, _) = rt.cache.compose_workspace_sources_cached(
+    workspace_id=workspace,
+    ws_root~,
+    adapters=rt.source_adapters,
+    providers=rt.mount_providers,
+    mounts=cfg.mounts,
+    problems=cfg.source_problems(),
+    plan=cfg.plan,
+    committed_only=false,
+    generation=rt.generation,
+    force_rehash=rt.force_rehash,
+    machine=rt.machine,
+  )
+  let types = rt.cache.declared_types(workspace, ws_root, composed, rt.machine)
+  @core.resolve_effort_kinds(types, request.names)
 }
 
 ///|
@@ -768,12 +801,16 @@ async fn exec_evaluate_all_scorecards(
     force_rehash=rt.force_rehash,
     machine=rt.machine,
   )
-  let dict = answer(
-    @core.inspect_workspace_dictionary(workspace, ws_root, composed, intent),
+  let loaded_dict = answer(
+    @core.load_workspace_dictionary(workspace, ws_root, composed, intent),
     rt.machine,
   )
+  let dict = loaded_dict.dictionary
+  let types = loaded_dict.types
   let dict_digest = if can_cache_scorecards {
-    @core.raw_byte_fingerprint(@utf8.encode(dict.to_json().stringify()))
+    @core.raw_byte_fingerprint(
+      @utf8.encode("\{dict.to_json().stringify()}\n\{types.canonical_text()}"),
+    )
   } else {
     ""
   }
@@ -835,7 +872,7 @@ async fn exec_evaluate_all_scorecards(
     let t_score = (rt.cache.now)().to_int64()
     let workflow = @core.WorkspaceWorkflow::of_files(workflow_files)
     let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-    let loaded = loaded_base.with_dictionary(dictionary)
+    let loaded = loaded_base.with_dictionary(dictionary, types~)
     let stray_docs : Array[(String, String)] = match extra_stray {
       Some(pair) => [pair]
       None => []
@@ -1101,15 +1138,16 @@ async fn exec_read_rule_plan(
     ),
     rt.machine,
   )
-  let dict = exec_list_workspace_dictionary_committed_only(
+  let loaded_dict = exec_list_workspace_dictionary_committed_only(
     rt,
     request.workspace.workspace,
     ws_root,
     intent,
   )
+  let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
+  let loaded = loaded_base.with_dictionary(dictionary, types=loaded_dict.types)
   let stray_docs : Array[(String, String)] = if !loaded.has_okf_bundle() ||
     loaded.all_skip_dirs.contains("") {
     []
@@ -1430,6 +1468,16 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_workspace_probl
 }
 
 ///|
+impl AnalysisExecutor for InProcessAnalysisExecutor with fn resolve_effort_kinds(
+  self,
+  request,
+) {
+  let ws_root = self.app.resolve_workspace_root(request.workspace)
+  let rt = self.app.in_process_analysis_runtime(request.workspace.workspace)
+  exec_resolve_effort_kinds(rt, ws_root, request)
+}
+
+///|
 /// Worker-pool implementation of `AnalysisExecutor`: resolves hub-owned
 /// workspace root, startup `HostEnv`, `ProjectExtensions`, limits, and mutation
 /// generation, sends the call over `WorkerPool`, and decodes the wire reply
@@ -1660,6 +1708,20 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_workspace_problems(
 }
 
 ///|
+impl AnalysisExecutor for PooledWorkerExecutor with fn resolve_effort_kinds(
+  self,
+  request,
+) {
+  let json = self.dispatch_raw(
+    request.workspace,
+    ResolveEffortKinds,
+    @core.priority_for_op(ResolveEffortKinds),
+    ToJson::to_json(request),
+  )
+  decode_worker_ok(json)
+}
+
+///|
 /// Dispatches one decoded `WorkerCallRequest` inside a worker process using
 /// the worker's long-lived `AnalysisCache` (`in_process_yield = false`).
 async fn dispatch_worker_call(
@@ -1747,6 +1809,13 @@ async fn dispatch_worker_call(
         let target : @app.WorkspaceRef = @json.from_json(req.payload)
         let res = exec_evaluate_all_scorecards(rt, target.workspace, ws_root).problems
         Ok(res.to_json())
+      }
+      ResolveEffortKinds => {
+        let request : @core.ResolveEffortKindsRequest = @json.from_json(
+          req.payload,
+        )
+        let res = exec_resolve_effort_kinds(rt, ws_root, request)
+        Ok(ToJson::to_json(res))
       }
     }
   } catch {

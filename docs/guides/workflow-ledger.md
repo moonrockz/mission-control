@@ -152,7 +152,7 @@ Each JSONL line wraps the record under `"workflow.ledger_discovery"` with `"v": 
 
 ## 6. Connect work, live runs, pull requests, and release feedback
 
-Once delivery starts across multiple repositories or overlapping planning groups, record effort groups, typed links, observations, and corrections in the project's single owning link stream (`g_links`). Linking a live run to an **effort** (epic, sprint, spree, feature push, or campaign) never alters that live run's execution parent.
+Once delivery starts across multiple repositories or overlapping planning groups, record effort groups, typed links, observations, and corrections in the project's single owning link stream (`g_links`). Linking a live run to an **effort** (epic, sprint, spree, feature push, campaign, or [a kind of your own](#use-your-own-kinds-of-effort)) never alters that live run's execution parent.
 
 ### Register overlapping planning groups and link two repositories
 
@@ -177,6 +177,61 @@ mission-control ledger link l-run2-pr --from run:run-2 --to pr:github.com/acme/s
 ```
 
 Querying `mission-control ledger links --effort push-q3` deduplicates across overlapping paths while distinguishing repositories: `push-q3` reports **2 distinct runs** and **2 distinct PRs** (`github.com/acme/search-lib#12` and `github.com/acme/search-cli#12`). Removing a link with `mission-control ledger unlink` excludes it from active counts while preserving both creation and removal facts in history.
+
+### Use your own kinds of effort
+
+A team can give a kind of effort its own name. Declare the name as a subclass of
+`mc:Effort`, or of a built-in kind such as `mc:Epic`.
+
+1. Create the file `.mission-control/dictionary/efforts.ttl` in the main folder
+   of the project:
+
+   ```turtle
+   @prefix mc: <urn:mc:vocab#> .
+   @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+   @prefix acme: <https://acme.example/terms#> .
+
+   acme:DiscoveryTrack a rdfs:Class ;
+     rdfs:label "Discovery Track" ;
+     rdfs:subClassOf mc:Effort .
+   ```
+
+2. Register an effort with the label, and link work to it:
+
+   ```shell
+   mission-control ledger effort E1 --effort-kind "Discovery Track" --title "Offline Search" --producer pm:alex --rationale "Find out what field engineers need"
+   mission-control ledger link l-track --from work:bead-1 --to "effort:Discovery Track:E1" --relation contributes-to --producer pm:alex --rationale "First interview"
+   ```
+
+3. Show the efforts:
+
+   ```shell
+   mission-control ledger links
+   ```
+
+   The list has the line `[Discovery Track] E1 (Offline Search)  work_items=1`.
+
+You can also write the IRI of the kind, as in
+`effort:https://acme.example/terms#DiscoveryTrack:E1`. The last colon divides
+the kind and the identifier.
+
+- If no file declares the kind, the ledger refuses the registration and names
+  the kinds that it accepts.
+- The ledger records the IRI, the label and the nearest built-in kind at the
+  registration. Old efforts keep their kind when you change or remove the
+  declaration.
+- Each link and each observation must give the kind of the registration. The
+  ledger accepts the recorded label, the current label and the IRI. It refuses
+  another kind, also for a built-in kind.
+- Declarations come from the main folder of the project. A declaration that is
+  only in a worktree has no effect on the ledger.
+- The ledger does not publish a kind whose IRI or label has a local path. The
+  preview names the effort and the reason `PrivatePath`.
+
+> [!WARNING]
+> Mission Control v0.18.0 and earlier cannot read a ledger or a shared journal
+> that has a declared kind. They report a corrupt event. Update Mission Control for each person who uses the
+> project before you register the first one.
 
 ### Keep unknown outcomes unknown and link post-release feedback
 

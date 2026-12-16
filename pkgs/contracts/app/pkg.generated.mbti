@@ -394,6 +394,8 @@ pub let sync_ledger_publication : @proton_contract.Command[SyncLedgerPublication
 
 pub let tool_registry : ReadOnlyArray[ToolSpec]
 
+pub fn type_label(DeclaredType?, String) -> String
+
 pub fn validate_tool_input(ParamSchema, @json.Json, max_depth? : Int32, omit_bound_workspace? : Bool) -> Result[Unit, ToolValidationError]
 
 pub let validate_workflows : @proton_contract.Command[WorkspaceRef, WorkflowValidationReply]
@@ -878,6 +880,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
   InvalidRepositorySlug(text~ : String, reason~ : String)
@@ -1865,6 +1868,7 @@ pub(all) struct ArchivedCapability {
   availability : CapabilityAvailability?
   archived_at : String?
   archived_note : String?
+  declared_type : DeclaredType?
 }
 pub fn ArchivedCapability::compare(Self, Self) -> Int32
 pub fn ArchivedCapability::equal(Self, Self) -> Bool
@@ -1897,6 +1901,7 @@ pub(all) struct ArchivedProductResource {
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  declared_type : DeclaredType?
 }
 pub fn ArchivedProductResource::compare(Self, Self) -> Int32
 pub fn ArchivedProductResource::equal(Self, Self) -> Bool
@@ -2737,6 +2742,7 @@ pub(all) struct DeclaredCapability {
   attributes : ReadOnlyArray[ResourceAttribute]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredCapability::compare(Self, Self) -> Int32
 pub fn DeclaredCapability::equal(Self, Self) -> Bool
@@ -2768,6 +2774,7 @@ pub(all) struct DeclaredComponent {
   connections : ReadOnlyArray[ResourceConnection]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredComponent::compare(Self, Self) -> Int32
 pub fn DeclaredComponent::equal(Self, Self) -> Bool
@@ -2777,6 +2784,20 @@ pub fn DeclaredComponent::to_json(Self) -> @json.Json
 pub fn DeclaredComponent::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredComponent
 pub impl @json.ToJson for DeclaredComponent
+
+#derive(@debug.Debug)
+pub struct DeclaredEffortKind {
+  // private fields
+}
+pub fn DeclaredEffortKind::DeclaredEffortKind(iri~ : String, label~ : String, ancestor~ : EffortKindAncestor) -> Self raise WorkflowLedgerWireError
+pub fn DeclaredEffortKind::ancestor(Self) -> EffortKindAncestor
+pub fn DeclaredEffortKind::iri(Self) -> String
+pub fn DeclaredEffortKind::label(Self) -> String
+pub fn DeclaredEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for DeclaredEffortKind
+pub impl Hash for DeclaredEffortKind
+pub impl @json.FromJson for DeclaredEffortKind
+pub impl @json.ToJson for DeclaredEffortKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DeclaredProduct {
@@ -2804,6 +2825,7 @@ pub(all) struct DeclaredProduct {
   shared_components : ReadOnlyArray[ProductRef]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredProduct::compare(Self, Self) -> Int32
 pub fn DeclaredProduct::equal(Self, Self) -> Bool
@@ -2813,6 +2835,19 @@ pub fn DeclaredProduct::to_json(Self) -> @json.Json
 pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredProduct
 pub impl @json.ToJson for DeclaredProduct
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredType {
+  iri : String
+  label : String
+}
+pub fn DeclaredType::equal(Self, Self) -> Bool
+pub fn DeclaredType::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredType::not_equal(Self, Self) -> Bool
+pub fn DeclaredType::to_json(Self) -> @json.Json
+pub fn DeclaredType::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredType
+pub impl @json.ToJson for DeclaredType
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DefaultBundlePlacement {
@@ -3274,6 +3309,21 @@ pub fn EffectiveWorkflowReply::to_json(Self) -> @json.Json
 pub fn EffectiveWorkflowReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for EffectiveWorkflowReply
 pub impl @json.ToJson for EffectiveWorkflowReply
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EffortKindAncestor {
+  Effort
+  Epic
+  Sprint
+  Spree
+  FeaturePush
+  Campaign
+}
+pub fn EffortKindAncestor::all() -> ReadOnlyArray[Self]
+pub fn EffortKindAncestor::name(Self) -> String
+pub fn EffortKindAncestor::to_json(Self) -> @json.Json
+pub impl @json.FromJson for EffortKindAncestor
+pub impl @json.ToJson for EffortKindAncestor
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FactoryAgentId {
@@ -5533,6 +5583,7 @@ pub(all) struct ProductRequirementDoc {
   version : String?
   date : String?
   status : String?
+  declared_type : DeclaredType?
 }
 pub fn ProductRequirementDoc::compare(Self, Self) -> Int32
 pub fn ProductRequirementDoc::equal(Self, Self) -> Bool
@@ -8400,6 +8451,19 @@ pub fn UnixMillis::zero() -> Self
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
 
+#derive(@debug.Debug)
+pub struct UnknownEffortKind {
+  // private fields
+}
+pub fn UnknownEffortKind::is_text(Self) -> Bool
+pub fn UnknownEffortKind::label(Self) -> String
+pub fn UnknownEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
+pub fn UnknownEffortKind::text(Self) -> String
+pub fn UnknownEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for UnknownEffortKind
+pub impl Hash for UnknownEffortKind
+pub impl @json.ToJson for UnknownEffortKind
+
 #derive(Eq, @debug.Debug)
 pub(all) struct UpdateProductPatch {
   bundle_label : String
@@ -8996,6 +9060,7 @@ pub(all) struct WireDictionaryConcept {
   related : ReadOnlyArray[String]
   exact_matches : ReadOnlyArray[String]
   different_from : ReadOnlyArray[String]
+  builtin_ancestor : String?
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -9166,8 +9231,14 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Declared(DeclaredEffortKind)
+  Unknown(UnknownEffortKind)
 }
+pub fn WireEffortKind::builtin(String) -> Self?
+pub fn WireEffortKind::builtins() -> ReadOnlyArray[Self]
+pub fn WireEffortKind::free_texts(Self) -> ReadOnlyArray[String]
 pub fn WireEffortKind::label(Self) -> String
+pub fn WireEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
 pub fn WireEffortKind::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireEffortKind
 pub impl @json.ToJson for WireEffortKind

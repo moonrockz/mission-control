@@ -480,7 +480,7 @@ fn capability_detail_view(
                   "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
                 ],
                 [
-                  @html.span(class="mc-pill-brand", "Capability"),
+                  type_pills(cap.declared_type, "Capability"),
                   availability_pill(cap.availability),
                   @html.span(class="mc-chip-tag", "Read-only"),
                   if cap.problem_count > 0 {

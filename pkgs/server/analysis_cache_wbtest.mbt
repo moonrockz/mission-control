@@ -238,6 +238,16 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
     let ext_kb = case.make("mounted-kb")
     let user_cfg = case.make("user-cfg")
     seed_synthetic_workspace(ws_dir, 4)
+    @fs.mkdir(
+      "\{ws_dir}/.mission-control/dictionary",
+      recursive=true,
+      allow_exist=true,
+    )
+    @fs.write_file(
+      "\{ws_dir}/.mission-control/dictionary/team.ttl",
+      "@prefix mc: <urn:mc:vocab#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n<urn:acme:track> a rdfs:Class ; rdfs:label \"Discovery Track\" ; rdfs:subClassOf mc:Effort .\n",
+      create_mode=CreateOrTruncate,
+    )
     @fs.write_file(
       "\{ext_kb}/index.md",
       "---\nokf_version: \"0.3\"\ntitle: External Mount\n---\n# External Mount\n",
@@ -288,7 +298,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         now=case.app.now,
       )
 
-      // 1. Run all 7 RPCs in-process
+      // 1. Run the operations in-process
       let in_intent = app.list_workspace_intent(ws_ref)
       let in_dict = app.list_workspace_dictionary(ws_ref)
       let in_knowledge = app.list_workspace_knowledge(ws_ref)
@@ -303,8 +313,13 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         target: Document(path="kb/doc-0.md"),
       })
       let in_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+      let kinds_request : @core.ResolveEffortKindsRequest = {
+        workspace: ws_ref,
+        names: ["discovery track", "Epik"],
+      }
+      let in_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
 
-      // 2. Attach real framed worker loop over @io.pipe() and re-run all 7 RPCs
+      // 2. Attach real framed worker loop over @io.pipe() and re-run the operations
       let driver = InMemoryPipeWorkerDriver::{
         group,
         app_version: case.app.version.to_string(),
@@ -332,6 +347,7 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
         target: Document(path="kb/doc-0.md"),
       })
       let wk_plan = app.read_rule_plan({ workspace: ws_ref, scope: PolicyRoot, })
+      let wk_kinds = app.analysis_executor().resolve_effort_kinds(kinds_request)
 
       assert_eq(wk_intent, in_intent)
       assert_eq(wk_dict, in_dict)
@@ -341,6 +357,12 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
       assert_eq(wk_view, in_view)
       assert_eq(wk_card, in_card)
       assert_eq(wk_plan, in_plan)
+      assert_eq(wk_kinds, in_kinds)
+      assert_eq(wk_kinds.answers.length(), 1)
+      assert_eq(
+        wk_kinds.answers[0].kind.map(kind => kind.label()),
+        Some("Discovery Track"),
+      )
       assert_true(
         wk_knowledge.bundles.iter().any(b => b.title == "External Mount"),
       )
@@ -1029,10 +1051,23 @@ async test "Worker and in-process executor agree on list_products with warm reus
       write_workspace_file(
         ws_dir, "kb/alpha.md", "---\ntype: Product\ntitle: Alpha\ndescription: First product\nversion: \"1.0.0\"\n---\n# Alpha\n",
       )
+      write_workspace_file(
+        ws_dir, "kb/suite.md", "---\ntype: Enterprise Suite\ntitle: Office\ndescription: A suite\n---\n# Office\n",
+      )
+      write_workspace_file(
+        ws_dir, ".mission-control/dictionary/types.ttl", suite_types_ttl,
+      )
     },
     async fn(app, ws_ref, ws_dir) {
       let in_process = app.list_products(ws_ref)
-      assert_true(in_process is Available(_))
+      guard in_process is Available(first) else { fail("expected a report") }
+      assert_eq(
+        first.products
+        .iter()
+        .map(p => (p.title, p.declared_type.map(t => t.label)))
+        .collect(),
+        [("Alpha", None), ("Office", Some("Enterprise Suite"))],
+      )
       @async.with_task_group(group => {
         let driver = InMemoryPipeWorkerDriver::{
           group,
@@ -1059,7 +1094,7 @@ async test "Worker and in-process executor agree on list_products with warm reus
         let after_edit = app.list_products(ws_ref)
         match after_edit {
           Available(r) => {
-            assert_eq(r.products.length(), 1)
+            assert_eq(r.products.length(), 2)
             assert_eq(r.products[0].title, "Alpha v2")
             assert_eq(r.products[0].version, Some("2.0.0"))
           }
@@ -1327,4 +1362,110 @@ async test "a returning worker rechecks edits and matches in-process analysis af
       assert_eq(edited, app.read_resource_view(read).to_json())
     },
   )
+}
+
+///|
+let suite_types_ttl : String =
+  #|@prefix mc: <urn:mc:vocab#> .
+  #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+  #|@prefix acme: <https://acme.example/terms#> .
+  #|acme:EnterpriseSuite rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite .
+  #|
+
+///|
+/// The titles of the suites and of the products of a reply.
+fn suites_and_products(
+  reply : @app.WorkspaceProducts,
+) -> (Array[String], Array[String]) raise {
+  guard reply is Available(report) else { fail("expected a products report") }
+  let titles = (kind : @app.ProductKind) => {
+    report.products
+    .iter()
+    .filter(p => p.kind == kind)
+    .map(p => p.title)
+    .collect()
+  }
+  (titles(Suite), titles(Product))
+}
+
+///|
+async test "A new type declaration changes the next catalog, problems and scorecards without a restart" {
+  for bundle_layer in [false, true] {
+    with_workspace_app(
+      "declared-types-\{bundle_layer}",
+      async fn(ws_dir) {
+        // The product profile is in the policy root or in the layer of the
+        // bundle.
+        if bundle_layer {
+          write_workspace_file(
+            ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\nx-mission-control:\n  use: [product]\n---\n# Catalog\n",
+          )
+        } else {
+          write_workspace_file(
+            ws_dir, "mission-control.toml", "[kb]\nuse = [\"product\"]\n",
+          )
+          write_workspace_file(
+            ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n# Catalog\n",
+          )
+        }
+        write_workspace_file(
+          ws_dir, "kb/suite.md", "---\ntype: Enterprise Suite\ntitle: Acme Office\ndescription: A suite\n---\n# Acme Office\n",
+        )
+        write_workspace_file(
+          ws_dir, "kb/word/product.md", "---\ntype: Product\ntitle: Word\ndescription: A product\n---\n# Word\n",
+        )
+      },
+      async fn(app, ws_ref, ws_dir) {
+        let types_file = ".mission-control/dictionary/types.ttl"
+        let missing_charter = "product-missing-charter kb/suite.md"
+        let has_finding = async fn() -> Bool {
+          problem_rows(call_problems(app, ws_ref))
+          .iter()
+          .any(r => r.contains(missing_charter))
+        }
+        let stats = app.in_process_cache.stats
+        // 1. Without a declaration the document is no suite.
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Word"]),
+        )
+        assert_false(has_finding())
+        // 2. The declaration makes it a suite that owns the product.
+        write_workspace_file(ws_dir, types_file, suite_types_ttl)
+        let listed = app.list_products(ws_ref)
+        assert_eq(suites_and_products(listed), (["Acme Office"], ["Word"]))
+        guard listed is Available(report) else { fail("expected a report") }
+        let word = report.products
+          .iter()
+          .find_first(p => p.title == "Word")
+          .unwrap()
+        assert_eq(word.suite.map(s => s.title), Some("Acme Office"))
+        assert_true(has_finding())
+        // 3. An unchanged workspace uses the caches.
+        let loads = stats.product_bundle_loads
+        let scored = stats.scorecard_computations
+        assert_eq(app.list_products(ws_ref), listed)
+        assert_true(has_finding())
+        assert_eq(stats.product_bundle_loads, loads)
+        assert_eq(stats.scorecard_computations, scored)
+        // 4. A changed parent has an effect in the next reply.
+        write_workspace_file(
+          ws_dir,
+          types_file,
+          suite_types_ttl.replace_all(old="mc:ProductSuite", new="mc:Product"),
+        )
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Acme Office", "Word"]),
+        )
+        // 5. Without the file the document has no built-in type again.
+        @fs.remove("\{ws_dir}/\{types_file}")
+        assert_eq(
+          suites_and_products(app.list_products(ws_ref)),
+          ([], ["Word"]),
+        )
+        assert_false(has_finding())
+      },
+    )
+  }
 }
