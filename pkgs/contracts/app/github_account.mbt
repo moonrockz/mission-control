@@ -12,6 +12,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
 }
@@ -36,6 +37,7 @@ pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
         "existing": ToJson::to_json(existing),
         "remember": ToJson::to_json(remember),
       }
+    Reselect => { "operation": "reselect" }
     Confirm(existing~, remember~) =>
       {
         "operation": "confirm",
@@ -44,6 +46,50 @@ pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
       }
     Cancel => { "operation": "cancel" }
   }
+}
+
+///|
+/// Private loopback transport state. Never include it in the Account view.
+#derive(Eq)
+pub struct GitHubReviewHandle {
+  priv value : String
+}
+
+///|
+pub impl @debug.Debug for GitHubReviewHandle with fn to_repr(_) {
+  @debug.Repr::literal("<GitHub review handle>")
+}
+
+///|
+pub fn GitHubReviewHandle::parse(json : Json) -> GitHubReviewHandle raise {
+  guard json is { "handle": String(handle), .. } &&
+    handle.length() == 43 &&
+    handle
+    .iter()
+    .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_')) else {
+    fail("Invalid Account review.")
+  }
+  { value: handle, }
+}
+
+///|
+/// Only for the private X-Mission-Control-Review header.
+pub fn GitHubReviewHandle::header(self : GitHubReviewHandle) -> String {
+  self.value
+}
+
+///|
+pub fn GitHubReviewHandle::reselect(
+  self : GitHubReviewHandle,
+  json : Json,
+) -> (GitHubReviewHandle, GitHubAnswer) raise {
+  let handle = GitHubReviewHandle::parse(json)
+  guard handle != self && json is { "selection": selection, .. } else {
+    fail("Invalid replacement review.")
+  }
+  let answer = GitHubAnswer::parse(selection)
+  guard answer is Select(_) else { fail("Invalid Account selection.") }
+  (handle, answer)
 }
 
 ///|

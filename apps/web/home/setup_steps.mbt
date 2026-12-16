@@ -259,10 +259,30 @@ fn profile_fields(
 ) -> Array[@html.Html] {
   let fields : Array[@html.Html] = []
   if d.github.active() {
-    return github_fields(d, r, send)
+    return github_fields(model.instance, d, r, send)
   }
   if d.github is Result(text) {
     fields.push(@html.p(attrs=@html.Attrs::build().role("status"), text))
+  }
+  if model.setup.report is None {
+    if model.setup.pending {
+      fields.push(
+        @html.p(
+          attrs=@html.Attrs::build().role("status"),
+          "Checking Account status…",
+        ),
+      )
+    } else {
+      fields.push(
+        @html.p(
+          "Account status is unknown. Check the current link before trying again.",
+        ),
+      )
+      fields.push(
+        setup_button("Retry Account status", send(Save(Status, Some(Profile)))),
+      )
+    }
+    return fields
   }
   fields.append(github_methods(model, send))
   if r.data.account is Some(a) {
@@ -274,7 +294,7 @@ fn profile_fields(
       identities.push(
         @html.div(class="flow", [
           @html.b("GitHub · @" + id.login),
-          @html.small("Verified at link time"),
+          @html.small("ID " + id.id + " · Verified at link time"),
           setup_button("Disconnect", send(GitHub(Disconnect(id.id)))),
         ]),
       )

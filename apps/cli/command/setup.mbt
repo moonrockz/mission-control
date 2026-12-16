@@ -92,7 +92,13 @@ fn setup_status(report : @app.SetupReport) -> String {
   if report.data.account is Some(a) {
     lines.push("Account · Individual · " + a.person.label())
     for id in a.identities {
-      lines.push("GitHub · @" + id.login + " · Verified at link time")
+      lines.push(
+        "GitHub · @" +
+        id.login +
+        " · ID " +
+        id.id +
+        " · Verified at link time",
+      )
     }
     for l in report.data.records {
       if l.party == a.person && l.relation is Some(MemberOf(team)) {
@@ -572,6 +578,11 @@ async fn SetupSession::run_review(
   let write = async fn(text : String) noraise {
     (self.host.write)(Stdout(text))
   }
+  if action is Token {
+    write(
+      "Use your own token. Mission Control asks GitHub for your login and ID. No repository access is needed. Saving is optional.",
+    )
+  }
   let mut reply = send(action)
   if reply is Storage(status) {
     if status.cleanup &&
@@ -620,78 +631,97 @@ async fn SetupSession::run_review(
     }
     reply = send(Poll)
   }
-  if reply is Select(verified) {
-    write(
-      "GitHub · @" + verified.identity.login + " · " + verified.identity.id,
-    )
-    let (person, existing) = match verified.account {
-      Some(a) => (a.person, true)
-      None => {
-        let people = verified.people()
-        for ;; {
-          guard self.choose(
-              "My own Individual",
-              ["Create my directory record", ..people.map(p => p.label())],
-            )
-            is Some(i) else {
-            return None
-          }
-          if i == 0 {
-            let p : @app.Party = {
-              kind: Individual,
-              name: self.ask("Name"),
-              identifier: setup_optional(self.ask("Identifier (optional)")),
-            }
-            if people.contains(p) {
-              write(
-                "Choose the existing record or enter a distinct identifier.",
+  for ;; {
+    if reply is Select(verified) {
+      write(
+        "GitHub · @" +
+        verified.identity.login +
+        " · ID " +
+        verified.identity.id,
+      )
+      if action is Token {
+        write(
+          "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
+        )
+      }
+      let (person, existing) = match verified.account {
+        Some(a) => (a.person, true)
+        None => {
+          let people = verified.people()
+          for ;; {
+            guard self.choose(
+                "My own Individual",
+                ["Create my directory record", ..people.map(p => p.label())],
               )
-              continue
+              is Some(i) else {
+              return None
             }
-            break (p, false)
-          } else {
-            break (people[i - 1], true)
+            if i == 0 {
+              let p : @app.Party = {
+                kind: Individual,
+                name: self.ask("Name"),
+                identifier: setup_optional(self.ask("Identifier (optional)")),
+              }
+              if people.contains(p) {
+                write(
+                  "Choose the existing record or enter a distinct identifier.",
+                )
+                continue
+              }
+              break (p, false)
+            } else {
+              break (people[i - 1], true)
+            }
           }
         }
       }
+      let remember = if verified.can_remember {
+        self
+        .ask(
+          "Save the credential in this computer’s secure store for reuse? [y/N]",
+        )
+        .to_lower() ==
+        "y"
+      } else {
+        write(
+          "Secure saving is unavailable for this method or store. Verification is temporary.",
+        )
+        false
+      }
+      reply = send(Select(person, existing~, remember~))
     }
-    let remember = if verified.can_remember {
-      self
-      .ask(
-        "Save the credential in this computer’s secure store for reuse? [y/N]",
-      )
-      .to_lower() ==
-      "y"
-    } else {
-      write(
-        "Secure saving is unavailable for this method or store. Verification is temporary.",
-      )
-      false
+    guard reply is Review(review) else { raise Refused("Review unavailable.") }
+    let id = review.link.identity
+    write("Instance · " + self.server.instance.to_string())
+    write(
+      "GitHub · @" +
+      id.login +
+      " · ID " +
+      id.id +
+      " · " +
+      review.link.person.label(),
+    )
+    for l in review.relationships {
+      write(l.summary())
     }
-    reply = send(Select(person, existing~, remember~))
+    write(review.effect())
+    if !review.disconnect {
+      write("Enter B to go back and change your selection.")
+    }
+    let answer = self.ask(review.confirmation() + "? [y/N]").to_lower()
+    if !review.disconnect && answer == "b" {
+      reply = send(Reselect)
+      continue
+    }
+    if answer != "y" {
+      return None
+    }
+    guard send(Confirm(existing=review.existing, remember=review.remember))
+      is Finished(message) else {
+      raise Refused("Check Account for the result.")
+    }
+    return Some(message)
   }
-  guard reply is Review(review) else { raise Refused("Review unavailable.") }
-  let id = review.link.identity
-  write(
-    "GitHub · @" +
-    id.login +
-    " · " +
-    id.id +
-    " · " +
-    review.link.person.label(),
-  )
-  for l in review.relationships {
-    write(l.summary())
-  }
-  write(review.effect())
-  if self.ask(review.confirmation() + "? [y/N]").to_lower() != "y" {
-    return None
-  }
-  guard send(Confirm(existing=review.existing, remember=review.remember))
-    is Finished(message) else {
-    raise Refused("Check Account for the result.")
-  }
-  Some(message)
 }
 
 ///|

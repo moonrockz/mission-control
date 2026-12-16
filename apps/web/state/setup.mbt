@@ -490,10 +490,18 @@ fn Model::setup_event(
     !(event is Loaded(_, _, _) || event is Begin(_) || event is Account(_)) {
     return (self, [])
   }
+  // Section changes replace the draft. Only a fresh report can restore
+  // the Account choices after confirmation invalidated the previous one.
+  if s.report is None && event is (GitHub(_) | ShowToken) {
+    return (self, [])
+  }
   match event {
     GitHub(intent) => self.github_call(intent)
     GitHubReply(epoch, reply) => self.github_reply(epoch, reply)
-    ShowToken => self.setup_page(Profile, { ..s.draft, github: Password, })
+    ShowToken => {
+      let (next, _) = self.setup_page(Profile, { ..s.draft, github: Password, })
+      (next, [Focus(LiveItemTrigger("mc-github-token"))])
+    }
     Remember(remember) =>
       ({ ..self, setup: { ..s, draft: { ..s.draft, remember, }, }, }, [])
     Browse(people) => {
@@ -817,7 +825,9 @@ fn Model::setup_event(
         },
       }
       let home_persona = setup.persona().unwrap_or(self.home_persona)
-      let base = if action is Register(_) &&
+      let base = if s.draft.github is Retry {
+        { ..s.draft, github: Methods, }
+      } else if action is Register(_) &&
         (
           s.report.bind(r => r.project.map(p => p.id)) !=
           report.project.map(p => p.id) ||
