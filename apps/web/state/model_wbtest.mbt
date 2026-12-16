@@ -41,6 +41,18 @@ fn TestApp::record_call(
 ) -> Unit {
   let failed = msg => send(CallFailed(msg))
   match call {
+    GitHub(epoch, intent) =>
+      self.calls.push({
+        route: "/api/account/github",
+        request: intent.body().stringify(),
+        success: raw => {
+          let answer = Some(@app.GitHubAnswer::parse(@json.parse(raw))) catch {
+            _ => None
+          }
+          send(SetupChanged(GitHubReply(epoch, answer)))
+        },
+        failure: _ => send(SetupChanged(GitHubReply(epoch, None))),
+      })
     ImprovementCall(input) =>
       self.calls.push({
         route: @app.wire_name("improvements"),

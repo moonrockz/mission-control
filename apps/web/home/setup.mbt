@@ -9,7 +9,7 @@ fn step_info(
     Profile =>
       (
         "My profile", "Link my identity", "Account", "My profile", "Connect your own GitHub identity to an Individual in Config DB.",
-        "Verify with GitHub",
+        "",
       )
     Teams =>
       (
@@ -384,14 +384,18 @@ fn setup_checklist(
   let fields = setup_form(model, step, s.draft, r, send)
   let (_, _, scope, heading, hint, label) = step_info(step)
   let d = s.draft
-  let (title, desc, button) = setup_caption(step, d, r, heading, hint, label)
-  let back = if step is Profile &&
-    d.phase is Confirm &&
-    r.data.account is Some(_) {
-    Some(@state.SetupPhase::Start)
+  let (title, desc, standard) = setup_caption(step, d, r, heading, hint, label)
+  let button = if step is Profile {
+    match d.github {
+      Password => "Verify token"
+      Selection(_) if d.phase is (Create | Inspect) => "Review link"
+      ReviewLink(review) => review.confirmation()
+      _ => ""
+    }
   } else {
-    setup_back(step, d)
+    standard
   }
+  let back = if step is Profile { None } else { setup_back(step, d) }
   let welcome = step is Profile &&
     d.phase is Start &&
     r.data.account is None &&
@@ -414,7 +418,13 @@ fn setup_checklist(
       ),
     )
   }
-  if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {
+  if step is Profile && d.github.active() {
+    if !(d.github is Busy(Confirm(..))) {
+      actions.push(setup_button("Cancel", send(GitHub(Cancel))))
+    }
+  } else if step is Profile && r.data.account is Some(_) && !s.account_view {
+    actions.push(setup_button("Continue", send(Go(Role))))
+  } else if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {
     actions.push(
       @html.button(
         type_="button",
@@ -439,8 +449,7 @@ fn setup_checklist(
       ),
     )
   }
-  if button != "" &&
-    !(step is Profile && d.phase is Start && r.data.account is None) {
+  if button != "" {
     actions.push(
       @rui.button(type_="submit", class="primary", disabled=s.pending, [
         @html.text(button),

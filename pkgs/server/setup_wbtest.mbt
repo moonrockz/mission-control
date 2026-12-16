@@ -1,4 +1,9 @@
 ///|
+async fn read_setup(path : String) -> @app.SetupData raise Refusal {
+  read_stored_setup(path).data
+}
+
+///|
 async test "setup can read a long catalog title after a rename and a persona save" {
   with_workspace_app(
     "setup-rename",
@@ -80,6 +85,8 @@ async test "setup reads version one unchanged and upgrades only on edit" {
         action: Skip({ project: None, step: "later", }),
       })
       assert_eq(saved.data.version, 2)
+      let id = read_stored_setup(path).account_id.unwrap()
+      assert_false(ToJson::to_json(saved).stringify().contains(id.to_string()))
       let reopened = read_setup(path)
       assert_eq(reopened.persona, Some("architect"))
       assert_eq(reopened.products, report.data.products)
@@ -123,12 +130,163 @@ async test "setup reads version one unchanged and upgrades only on edit" {
       )
       ignore(app.guided_setup({ ..request, action: Persona("architect"), }))
       let rolled_back = read_setup(path)
+      assert_eq(read_stored_setup(path).account_id, Some(id))
       assert_eq(rolled_back.persona, reopened.persona)
       assert_eq(rolled_back.records.length(), 2)
       assert_true(rolled_back.records.contains(reopened.records[0]))
       assert_true(
         rolled_back.records.contains({ party: person, relation: None, }),
       )
+    },
+  )
+}
+
+///|
+async test "concurrent first saves keep both edits and one private account across restart" {
+  with_case(async fn(case) {
+    let path = case.app.folder.file("setup.json")
+    let request : @app.SetupRequest = {
+      project: None,
+      workspace: None,
+      action: Status,
+    }
+    ignore(case.app.guided_setup(request))
+    assert_false(@fs.exists(path))
+    @async.with_task_group(group => {
+      let preference = group.spawn(() => {
+        case.app.guided_setup({ ..request, action: Persona("architect"), })
+      })
+      let skip = group.spawn(() => {
+        case.app.guided_setup({
+          ..request,
+          action: Skip({ project: None, step: "teams", }),
+        })
+      })
+      ignore(preference.wait())
+      ignore(skip.wait())
+    })
+    let saved = read_stored_setup(path)
+    assert_true(saved.account_id is Some(_))
+    assert_eq(saved.data.persona, Some("architect"))
+    assert_eq(saved.data.skipped, [{ project: None, step: "teams", }])
+    let bytes = @fs.read_file(path).text()
+    @async.with_task_group(group => {
+      let reopened = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=folder_state),
+        machine=FakeMachine::FakeMachine() as &Machine,
+        now=case.app.now,
+        random=_ => None,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+      )
+      assert_eq(reopened.guided_setup(request).data, saved.data)
+      assert_eq(@fs.read_file(path).text(), bytes)
+      ignore(reopened.guided_setup({ ..request, action: Persona("engineer"), }))
+      let updated = read_stored_setup(path)
+      assert_eq(updated.account_id, saved.account_id)
+      assert_eq(updated.data.persona, Some("engineer"))
+      assert_eq(updated.data.skipped, saved.data.skipped)
+    })
+  })
+}
+
+///|
+async test "failure before first replacement preserves the exact legacy file" {
+  with_case(async fn(case) {
+    let path = case.app.folder.file("setup.json")
+    @async.with_task_group(group => {
+      let app = App(
+        case.app.folder,
+        case.app.version,
+        @core.ProjectList::empty(),
+        states=FolderStates(group, check=folder_state),
+        machine=FakeMachine::FakeMachine() as &Machine,
+        now=case.app.now,
+        random=_ => None,
+        publish=(_, _) => (),
+        has_view=_ => false,
+        stop=() => (),
+      )
+      for version in [1, 2] {
+        let original = ToJson::to_json({ ..@app.SetupData::empty(), version, }).stringify()
+        write_private(path, original)
+        let failure = try {
+          ignore(
+            app.guided_setup({
+              project: None,
+              workspace: None,
+              action: Persona("architect"),
+            }),
+          )
+          None
+        } catch {
+          Refusal(message) => Some(message)
+        }
+        assert_eq(
+          failure,
+          Some("Cannot generate an Account ID. No setup changes were saved."),
+        )
+        assert_eq(@fs.read_file(path).text(), original)
+        assert_eq(read_stored_setup(path).account_id, None)
+      }
+    })
+  })
+}
+
+///|
+async test "Account upgrades v2 links on edit only and refuses damaged or future files" {
+  with_workspace_app(
+    "setup-personal-account",
+    async fn(root) { write_workspace_file(root, "README.md", "Personal") },
+    async fn(app, ws, _) {
+      let path = app.folder.file("setup.json")
+      let person : @app.Party = {
+        kind: Individual,
+        name: "Sam",
+        identifier: None,
+      }
+      let identity : @app.GitHubIdentity = {
+        id: "9007199254740993",
+        login: "sam",
+      }
+      let legacy = @core.link_personal_identity(
+        @app.SetupData::empty(),
+        LinkNew({ person, identity, }),
+        identity,
+      )
+      let original = ToJson::to_json(legacy).stringify()
+      write_private(path, original)
+      let request : @app.SetupRequest = {
+        project: Some(ws.project),
+        workspace: Some(ws.workspace),
+        action: Status,
+      }
+      assert_eq(app.guided_setup(request).data, legacy)
+      assert_eq(@fs.read_file(path).text(), original)
+      ignore(app.guided_setup({ ..request, action: Persona("architect"), }))
+      let stored = read_stored_setup(path)
+      assert_true(stored.account_id is Some(_))
+      assert_eq(stored.data.account, legacy.account)
+      assert_eq(stored.data.records, legacy.records)
+      assert_eq(stored.data.persona, Some("architect"))
+      for
+        broken in [
+          "{\"version\":4}",
+          "{\"version\":3,\"account_id\":\"bad\",\"setup\":" + original + "}",
+        ] {
+        write_private(path, broken)
+        let result = Some(
+          app.guided_setup({ ..request, action: Persona("engineer"), }),
+        ) catch {
+          Refusal(_) => None
+        }
+        assert_true(result is None)
+        assert_eq(@fs.read_file(path).text(), broken)
+      }
     },
   )
 }

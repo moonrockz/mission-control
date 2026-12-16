@@ -6098,6 +6098,137 @@ test("guided setup defers once, then resumes from the terminal after restart", a
   await expect(setup).toContainText("Architect");
 });
 
+test("Account refreshes after a CLI disconnect during a browser review", async ({ page, machine }) => {
+  machine.run("setup", "--status");
+  const file = path.join(machine.instance, "setup.json");
+  const person = { kind: "Individual", name: "Sam Lee" };
+  fs.writeFileSync(file, JSON.stringify({
+    version: 2, persona: "engineer", skipped: [], products: [],
+    records: [{ party: person }],
+    account: { person, identities: [{ id: "456", login: "other" }, { id: "123", login: "sample" }] },
+  }));
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await page.locator("#mc-account-item").click();
+  await page.getByRole("button", { name: "My profile and identities" }).click();
+  await expect(setup).toContainText("@sample");
+  const operations = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/account/github")) operations.push(request.postDataJSON().operation);
+  });
+  await setup.getByRole("button", { name: "Disconnect", exact: true }).first().click();
+  await press("Disconnect locally");
+  await expect(setup).toContainText("Identity disconnected locally");
+  await expect(setup).not.toContainText("@other");
+  expect(operations).toEqual(["start", "disconnect", "confirm"]);
+  await press("Disconnect");
+  await expect(setup).toContainText("123");
+  const output = machine.runWithInput("6\n5\n6\n6\ny\n\n", "setup");
+  expect(output).toContain("@sample · No saved credential");
+  expect(output).not.toContain("Reuse saved credential for @sample");
+  expect(output).toContain("Identity disconnected locally");
+  await press("Disconnect locally");
+  await expect(setup.getByRole("alert")).toContainText("changed");
+  await expect(setup).not.toContainText("@sample");
+  await expect(setup).toContainText("Sam Lee");
+  const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+  expect(saved.setup.account.identities).toEqual([]);
+  expect(saved.setup.records).toHaveLength(1);
+  machine.run("stop");
+  expect(machine.run("setup", "--status")).not.toContain("@sample");
+});
+
+test("Account rejects redirected protected input and never echoes it", async ({ machine }) => {
+  const marker = "synthetic-input-only-125";
+  const result = machine.runWithInput("1\n6\n2\n\n" + marker + "\n", "setup");
+  expect(result).toContain("interactive terminal");
+  expect(result).not.toContain(marker);
+  expect(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).not.toContain(marker);
+});
+
+test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine }) => {
+  const marker = "synthetic-input-only-125";
+  const operations = [];
+  let received = false;
+  let expires = false;
+  await page.route("**/api/account/github", async route => {
+    const request = route.request();
+    const { operation, method, token } = request.postDataJSON();
+    operations.push(operation);
+    expect(request.method()).toBe("POST");
+    expect(request.headers()["x-mission-control-client"]).toMatch(/^[a-f0-9]{64}$/);
+    if (operation === "start") return route.fulfill({ json: { handle: "a".repeat(43) } });
+    expect(request.headers()["x-mission-control-review"]).toBe("a".repeat(43));
+    if (operation === "cancel") return route.fulfill({ status: 204 });
+    if (method === "pat") {
+      received = token === marker;
+      return route.fulfill({ json: { state: "select", account: null,
+        directory: [{ party: { kind: "Individual", name: "Sam" } }],
+        identity: { id: "123", login: "sample" }, can_remember: true } });
+    }
+    if (operation === "select") {
+      const { person } = request.postDataJSON();
+      expect(person.identifier).toBe("sam-2");
+      return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+        remember: false, disconnect: false, link: { identity: { id: "123", login: "sample" }, person } } });
+    }
+    if (operation === "poll" && expires) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+      remaining_ms: expires ? 500 : 30000, verification_uri: "https://github.com/login/device" } });
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  await expect(setup.getByRole("group", { name: /Open .*DEMO-TEST/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => operations.includes("cancel")).toBe(true);
+  await expect(setup).not.toContainText("DEMO-TEST");
+  expires = true;
+  await press("Approve on GitHub");
+  await expect(setup.getByRole("alert")).toContainText("expired");
+  expect(operations).not.toContain("poll");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await press("Enter a personal access token");
+  const field = setup.getByLabel("GitHub personal access token");
+  await expect(field).toHaveAttribute("type", "password");
+  await field.fill(marker);
+  await press("Verify token");
+  await expect(setup).toContainText("@sample");
+  expect(received).toBe(true);
+  await setup.getByRole("button", { name: /Create my directory record/ }).click();
+  await expect(setup.getByLabel("Credential")).toHaveValue("0");
+  const name = setup.getByLabel("Name", { exact: true });
+  await name.fill("Sam");
+  await press("Review link");
+  await expect(setup.getByRole("alert")).toContainText("distinct identifier");
+  await expect(name).toHaveValue("Sam");
+  expect(operations).not.toContain("select");
+  await setup.getByLabel("Identifier (optional)").fill("sam-2");
+  await press("Review link");
+  await expect(setup).toContainText("sam-2");
+  expect(operations.filter(operation => operation === "select")).toHaveLength(1);
+  expect(operations.filter(operation => operation === "start")).toHaveLength(3);
+  await press("Cancel");
+  await press("Enter a personal access token");
+  await expect(field).toHaveValue("");
+  await field.fill(marker);
+  await page.reload();
+  await connected(page);
+  await expect(field).toHaveCount(0);
+  const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(storage).not.toContain(marker);
+  expect(storage).not.toContain("DEMO-TEST");
+  expect(operations).not.toContain("confirm");
+  await press("Continue locally");
+  await expect(setup).toContainText("How do you usually work?");
+  expect(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).not.toContain(marker);
+});
+
 test("guided setup verifies the active user twice and keeps the Individual on disconnect", async ({ page, machine }) => {
   test.skip(process.platform === "win32", "The test executable uses a POSIX interpreter line.");
   const bin = machine.folder("fixture-tools");
@@ -6114,32 +6245,42 @@ test("guided setup verifies the active user twice and keeps the Individual on di
   await open(page, machine.link());
   const setup = page.locator(".mc-setup");
   const button = name => setup.getByRole("button", { name, exact: true });
-  await button("Verify with GitHub").click();
+  await button("Use active GitHub CLI login").click();
   await setup.getByRole("button", { name: /Create my directory record/ }).click();
   await setup.getByLabel("Name", { exact: true }).fill("Sam");
   await button("Review link").click();
   changeUser("456", "alternate");
-  await button("This is me · Link identity").click();
+  await button("Create my Individual and link GitHub").click();
   await expect(setup.getByRole("alert")).toContainText("changed");
   expect(fs.existsSync(path.join(machine.instance, "setup.json"))).toBe(false);
   changeUser("123", "sample");
-  await button("This is me · Link identity").click();
+  await button("Use active GitHub CLI login").click();
+  await setup.getByRole("button", { name: /Create my directory record/ }).click();
+  await setup.getByLabel("Name", { exact: true }).fill("Sam");
+  await button("Review link").click();
+  await button("Create my Individual and link GitHub").click();
+  await expect(setup).toContainText("Identity linked");
+  await button("Continue").click();
   await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeVisible();
   await button("Finish later").click();
   await page.locator("#mc-account-item").click();
   await page.getByRole("button", { name: "My profile and identities" }).click();
   await expect(setup).toContainText("@sample");
   changeUser("456", "alternate");
-  await button("Link another GitHub identity").click();
-  await button("This is me · Link identity").click();
+  await button("Use active GitHub CLI login").click();
+  await button("Review link").click();
+  await button("This is me · Link GitHub").click();
+  await expect(setup).toContainText("Identity linked");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("@sample");
   await button("Disconnect").first().click();
-  await button("Disconnect identity").click();
+  await button("Disconnect locally").click();
   await expect(setup).not.toContainText("@sample");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("Sam");
-  expect(JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).records).toHaveLength(1);
+  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).setup;
+  expect(persisted.records).toHaveLength(1);
+  expect(persisted.skipped.some(item => item.step === "profile")).toBe(false);
 });
 
 test("guided setup shares memberships in both directions and keeps same-name colleagues separate", async ({ page, machine }) => {

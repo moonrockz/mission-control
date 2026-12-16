@@ -334,9 +334,34 @@ your user can read them.
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
+| `github-store.lock` | An empty file that keeps credential saves and cleanup in order across restarts. |
 
 The desktop app of an instance is in `desktop/<name>` below the base folder, if you
 [installed one](desktop.md). The log of these installations is in `logs`.
+
+### Upgrade or recover your setup
+
+Before an upgrade, stop the instance and keep a private backup of `setup.json`.
+Opening Account leaves a version 1 or 2 file unchanged. The first time you save
+a change, such as a new default persona, Mission Control writes version 3 with
+an Account ID for this instance. Your directory, relationships and existing
+GitHub links stay in place. You can do this offline.
+
+When you link, update or disconnect a GitHub account, Mission Control saves
+the change and its history together. The history keeps the numeric GitHub ID
+after you disconnect. If someone changes the same link while you confirm it,
+reopen Account and review the current link before trying again.
+
+If a save fails, reopen Account to check the last saved settings. If the file
+is damaged or a previous release cannot read version 3, stop the instance and
+keep a copy of the file. Use a compatible release to read it. Restoring your
+backup replaces any changes made since that backup. Do not edit the version
+number by hand.
+
+### Before you move an instance or change its store
+
+Disconnect saved credentials and [finish cleanup](home.md#keep-or-remove-a-github-credential)
+in the original instance. A backup of `setup.json` alone cannot restore a credential.
 
 ### Use another base folder
 

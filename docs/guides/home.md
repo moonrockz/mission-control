@@ -57,28 +57,67 @@ and default persona for this personal instance. An **Individual** is a person
 in Config DB. Adding a colleague creates only that directory record.
 
 1. Open **Account** at the bottom of the strip. Choose **My profile and identities**.
-2. Select **Verify with GitHub**. Mission Control asks the GitHub CLI on the
-   server computer which user is signed in to github.com. Check the login.
-   To change it, run `gh auth switch` on that computer and verify again.
-3. Choose **Create my directory record** or select your own Individual.
-   Check the identifier and memberships, especially if names match.
-4. Review the link and choose **This is me · Link identity**. GitHub verifies
-   the login. You confirm the directory match yourself.
+2. Choose **Approve on GitHub**. Open [github.com/login/device](https://github.com/login/device)
+   and enter the short code shown in Account. Approve the request you started.
+   Return to the same window. **Cancel** stops the review.
+3. Check the GitHub login and numeric ID. Choose **Create my directory record**
+   or select your own Individual. Check the identifier and memberships if names match.
+4. Leave **Use once** selected for temporary verification. To reuse a credential,
+   choose **Save in this computer’s secure store** when available.
+5. Select **Review link**. Check the Individual and storage choice, then confirm.
+   Mission Control checks the GitHub ID again. If it changed, start a new review.
 
-![Account showing an Individual, GitHub verification status, direct responsibilities and My teams](/assets/screenshots/account.png)
+![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
 
-Use **Link another GitHub identity** for another login you control.
-**Disconnect** removes one link and keeps your Individual and relationships.
-The verification status records the check when you linked the login.
-A Git or Local display profile only changes what the strip shows.
+### Other ways to verify
 
-Select **My teams** to review changes to your memberships. A team can own
-a product without making you its direct owner. Membership, ownership,
-identity links and persona choices grant no permissions.
+| Choice | What happens |
+| --- | --- |
+| **Enter a personal access token** | Paste your own token into the hidden field and select **Verify token**. |
+| **Use active GitHub CLI login** | Verify the personal login on the server computer. To change it, run `gh auth switch` there first. The CLI keeps its own credentials. |
+| **Saved credentials** | Check storage, reuse a saved credential for another review or retry removal. |
+| **Continue locally** | Keep working without contacting GitHub. |
 
-If verification fails, sign in with `gh auth login` on the server computer.
-Use a personal instance without automation tokens or GitHub debug output.
-You can skip this step and come back later.
+Choose another method to add another login you control. **Disconnect** opens
+a review. **Disconnect locally** removes that link and its saved credential.
+Your Individual, teams and responsibilities stay in Config DB. To revoke
+the app's access on GitHub too, open [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)
+in your GitHub settings.
+
+Select **My teams** to review memberships. A team can own a product without
+making you its direct owner. Membership, ownership, identity links and
+persona choices grant no permissions. A display profile changes the initials
+in the strip.
+
+### Check the GitHub app
+
+Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)
+from `moonrockz`. Its client ID is `Iv23liDElK3P9G8dl1Ju`. You do not need
+to configure a client secret or a private key.
+
+If you cancel or the code expires, start a new review or choose **Continue locally**.
+
+### Keep or remove a GitHub credential
+
+Verification is temporary by default. If you choose to remember a credential,
+the server uses Windows Credential Manager, macOS Keychain, Linux Secret
+Service or the managed store supplied by your host. A locked or unavailable
+store still lets you verify temporarily. Mission Control never copies a token
+into `setup.json` or imports one from the GitHub CLI.
+
+After you confirm a link, check whether Mission Control saved both the link
+and the credential you chose to keep.
+
+| Result | What to do |
+| --- | --- |
+| Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
+| Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
+| Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |
+
+Replacing a saved credential or switching to temporary use retires the
+previous one. Disconnecting also retires it. Even if deletion fails, the
+server cannot use the retired entry. After an interrupted save, the server
+removes the incomplete entry on restart. Other links remain independent.
 
 ## Choose what to work on
 

@@ -409,6 +409,11 @@ pub fn workspace_ref_schema(String) -> ParamSchema
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
+pub suberror AccountIdentifierError {
+  InvalidAccountId
+  InvalidGitHubUserId
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror AdapterIdError {
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
@@ -948,6 +953,11 @@ pub impl @json.FromJson for WorkspaceSetError
 pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
+type AccountId
+pub fn AccountId::AccountId(String) -> Self raise AccountIdentifierError
+pub fn AccountId::to_string(Self) -> String
+
 #derive(Eq, Hash, @debug.Debug)
 type ActionItemId
 pub fn ActionItemId::ActionItemId(String) -> Self raise LiveRunWireError
@@ -3374,11 +3384,80 @@ pub fn GitHubAdapter::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for GitHubAdapter
 pub impl @json.ToJson for GitHubAdapter
 
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubAnswer {
+  Storage(GitHubStorage)
+  Pending(GitHubUserCode, Int32)
+  Select(GitHubSelection)
+  Review(GitHubConfirmation)
+  Finished(String)
+  Cancelled
+}
+pub fn GitHubAnswer::parse(@json.Json) -> Self raise
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubConfirmation {
+  link : IdentityLink
+  relationships : ReadOnlyArray[PartyLink]
+  existing : Bool
+  remember : Bool
+  disconnect : Bool
+}
+pub fn GitHubConfirmation::confirmation(Self) -> String
+pub fn GitHubConfirmation::effect(Self) -> String
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct GitHubIdentity {
   id : String
   login : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubIntent {
+  Storage
+  Cleanup
+  Device
+  Poll
+  Token
+  Cli
+  Reuse(String)
+  Disconnect(String)
+  Select(Party, existing~ : Bool, remember~ : Bool)
+  Confirm(existing~ : Bool, remember~ : Bool)
+  Cancel
+}
+pub fn GitHubIntent::body(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubSelection {
+  identity : GitHubIdentity
+  account : PersonalAccount?
+  records : ReadOnlyArray[PartyLink]
+  can_remember : Bool
+}
+pub fn GitHubSelection::people(Self) -> Array[Party]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubStorage {
+  available : Bool
+  saved : ReadOnlyArray[String]
+  missing : ReadOnlyArray[String]
+  unavailable : ReadOnlyArray[String]
+  cleanup : Bool
+}
+pub fn GitHubStorage::label(Self, String) -> String
+
+#derive(Eq)
+pub struct GitHubUserCode {
+  // private fields
+}
+pub fn GitHubUserCode::display(Self) -> String
+pub impl @debug.Debug for GitHubUserCode
+
+#derive(Eq, Hash, @debug.Debug)
+type GitHubUserId
+pub fn GitHubUserId::GitHubUserId(String) -> Self raise AccountIdentifierError
+pub fn GitHubUserId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HostedBridgeCall {

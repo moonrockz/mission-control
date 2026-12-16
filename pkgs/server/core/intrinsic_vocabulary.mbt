@@ -83,7 +83,11 @@ pub let intrinsic_vocabulary_turtle : String =
   #|
   #|mc:Account a rdfs:Class ;
   #|  rdfs:label "Account" ;
-  #|  rdfs:comment "The personal view of the current instance that connects your Individual, verified identities, teams and default persona." .
+  #|  rdfs:comment "The record of access to one instance. An Account can link an Individual to verified external identities." .
+  #|
+  #|mc:Principal a rdfs:Class ;
+  #|  rdfs:label "Principal" ;
+  #|  rdfs:comment "The actor whose permissions the system evaluates. A Principal can be a person, a service or an agent." .
   #|
   #|mc:VerifiedExternalIdentity a rdfs:Class ;
   #|  rdfs:label "Verified external identity" ;
