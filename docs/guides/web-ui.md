@@ -357,6 +357,8 @@ Each command needs the same value. Without it, `stop` stops your own server.
 Open **Settings → Attestations** to inspect, verify, record, and revoke
 immutable commit- and release-bound attestations for the open project:
 
+![Settings Attestations showing the host-side SSH signing boundary, three active signed attestations with Verify and Revoke actions, and the Record and Host-Sign Attestation form](/assets/screenshots/settings-attestations.png)
+
 - Select **Verify** on any row to check signature trust, revocation state, and
   canonical digest against `origin/main:.config/mission-control-signers`.
 - To record and sign an attestation, fill in the target and rationale, check the
@@ -371,6 +373,8 @@ Open **Settings → Feature Flags** to see the binary's dynamically resolved
 effective runtime channel, evaluate flags for a platform, enable scoped rollout
 rules backed by a signed attestation, or trigger an immediate **Kill Switch**
 without rebuilding binaries.
+
+![Settings Feature Flags showing the effective runtime channel, scoped and kill-switched flags with Evaluate and Kill Switch actions, and the Scoped Enable and Kill-Switch Controls form](/assets/screenshots/settings-feature-flags.png)
 
 ## Next steps
 
