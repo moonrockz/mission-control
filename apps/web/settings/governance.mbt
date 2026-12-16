@@ -94,6 +94,7 @@ fn attestation_scope_label(scope : @app.WireAttestationScope) -> String {
   match scope {
     SmokePlatform(platform~) => "smoke:\{smoke_platform_label(platform)}"
     Gate(gate~) => "gate:\{gate_kind_label(gate)}"
+    ChannelPublish(channel~) => "publish:\{channel.name()}"
     ChannelPromotion(from~, to~) => "channel:\{from.name()}:\{to.name()}"
     FeatureFlag(flag_key~, rule_digest~) =>
       match rule_digest {

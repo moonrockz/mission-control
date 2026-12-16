@@ -640,11 +640,35 @@ async test "server read path verifies CiRunJobRef attestations online and unlock
         [@journal.Event(@eventing.EventId("att:att-ci-macos-1"), att_payload)][:],
       )
       ignore(journal.append(repo_dir=clone_a, branch~, batch=att_batch))
+      let _ : @app.WireAttestRecordReply = @json.from_json(
+        app.call(
+          @app.attest_record.name(),
+          @app.WireAttestRecordRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-pub-preview-019"),
+            actor: @app.WireActorIdentity("github:damian"),
+            authority_role: RepoAdmin,
+            target: Release(
+              version=v,
+              commit_sha=@app.WireGitCommitId(sha),
+              artifact_digest=@app.WireSha256Digest(dig),
+            ),
+            scope: ChannelPublish(channel=Preview),
+            disposition: Approved,
+            policy_context: Pre1_0,
+            rationale: @app.WireAttestationRationale("publish preview 0.19.0"),
+            evidence_refs: [],
+            expires_at_ms: None,
+            sign_key_path: Some(key_path),
+          }.to_json(),
+        ),
+      )
       let rel_pub : @app.WireReleaseLedgerEvent = ChannelReleasePublished(
         version=v,
         channel=Preview,
         commit_sha=@app.WireGitCommitId(sha),
         artifact_digest=@app.WireSha256Digest(dig),
+        attestation_id=@app.WireAttestationId("att-pub-preview-019"),
         mooncakes_published=false,
         published_at_ms=@app.UnixMillis(1_780_271_900_000L),
       )
@@ -932,6 +956,32 @@ async test "local JSONL stores serialize concurrent flag, attestation, and relea
         for i in 0..<count {
           g.spawn_bg(async fn() {
             let ver = @contracts.Version::Version("0.20.\{i}")
+            let pub_id = @app.WireAttestationId("att-pub-conc-\{i}")
+            let _ : @app.WireAttestRecordReply = @json.from_json(
+              app.call(
+                @app.attest_record.name(),
+                @app.WireAttestRecordRequest::{
+                  project: proj_id,
+                  id: pub_id,
+                  actor: @app.WireActorIdentity("github:damian"),
+                  authority_role: RepoAdmin,
+                  target: Release(
+                    version=ver,
+                    commit_sha=@app.WireGitCommitId(sha),
+                    artifact_digest=@app.WireSha256Digest(dig),
+                  ),
+                  scope: ChannelPublish(channel=Preview),
+                  disposition: Approved,
+                  policy_context: Pre1_0,
+                  rationale: @app.WireAttestationRationale(
+                    "concurrent publish \{i}",
+                  ),
+                  evidence_refs: [],
+                  expires_at_ms: None,
+                  sign_key_path: Some(key_path),
+                }.to_json(),
+              ),
+            )
             let _ : @app.WireReleaseVersionStatus = @json.from_json(
               app.call(
                 @app.release_verify_post_release.name(),
@@ -942,6 +992,7 @@ async test "local JSONL stores serialize concurrent flag, attestation, and relea
                     channel=Preview,
                     commit_sha=@app.WireGitCommitId(sha),
                     artifact_digest=@app.WireSha256Digest(dig),
+                    attestation_id=pub_id,
                     mooncakes_published=false,
                     published_at_ms=fixed_now,
                   ),
@@ -1085,32 +1136,23 @@ test "quota admission measures exact base64-encoded journal stream and manifest/
 
 ///|
 async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance quota across two clones before pushing" {
-  with_limited_folder("mc-server-sync-quota-", async fn(tmp) {
+  with_folder("mc-server-sync-quota-", async fn(tmp) {
     let (repo_a, repo_b) = init_bare_and_two_clones(tmp)
     let bare = below(tmp, "origin.git")
     let branch = @workflow_ledger.JournalBranchName("__mission-control__")
     let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal()
 
-    // Seed exact 25.0 MiB of non-governance workflow streams on `__mission-control__`
-    // (five `wf/pad-<i>` streams, 4 x 983,040 B events each -> 5.0 MiB encoded each).
+    // Seed exact ~26.0 MiB of non-governance workflow streams on `__mission-control__`
+    // (four `wf/pad-<i>` streams, 1 x 5,111,808 B event each -> ~6.50 MiB encoded each).
     let empty_hist = @journal.History::from_committed([])
-    let wf_chunk = Bytes::make(983_040, b'w')
-    for idx in 0..<5 {
+    let wf_chunk = Bytes::make(5_111_808, b'w')
+    for idx in 0..<4 {
       let sid = @eventing.StreamId("wf/pad-\{idx}")
-      let evs : Array[@journal.Event] = []
-      for ev_idx in 0..<4 {
-        evs.push(
-          @journal.Event(
-            @eventing.EventId("ev-srv-wf-\{idx}-\{ev_idx}"),
-            wf_chunk,
-          ),
-        )
-      }
       let batch = @journal.Batch(
         @journal.BatchId("srv-seed-wf-\{idx}"),
         sid,
         empty_hist.tail(sid),
-        evs[:],
+        [@journal.Event(@eventing.EventId("ev-srv-wf-\{idx}"), wf_chunk)][:],
       )
       ignore(journal.append(repo_dir=repo_a, branch~, batch~))
       let synced = journal.sync(
@@ -1122,7 +1164,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       assert_true(synced.outcome is Confirmed)
     }
 
-    // Clone B syncs the same 25.0 MiB baseline.
+    // Clone B syncs the same ~26.0 MiB baseline.
     let init_b = journal.sync(
       repo_dir=repo_b,
       branch~,
@@ -1131,33 +1173,27 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     )
     assert_true(init_b.outcome is Confirmed)
 
-    // Both clones independently queue disjoint ~2.0 MiB `wf/` streams against
-    // the 25.0 MiB baseline (each passes local 28.0 MiB quota: ~27.0 MiB <= 28.0 MiB).
-    let add_chunk = Bytes::make(524_288, b'z') // 3 x 512 KiB raw -> 2.0 MiB base64
+    // Both clones independently queue disjoint ~1.5 MiB `wf/` streams against
+    // the ~26.0 MiB baseline (each passes local 28.0 MiB quota: ~27.5 MiB <= 28.0 MiB).
+    let add_chunk = Bytes::make(1_179_648, b'z') // ~1.5 MiB base64
     let sid_a = @eventing.StreamId("wf/p_11111111/d/disjoint-a")
     let sid_b = @eventing.StreamId("wf/p_22222222/d/disjoint-b")
-    let evs_a : Array[@journal.Event] = []
-    let evs_b : Array[@journal.Event] = []
-    for k in 0..<3 {
-      evs_a.push(@journal.Event(@eventing.EventId("ev-disj-a-\{k}"), add_chunk))
-      evs_b.push(@journal.Event(@eventing.EventId("ev-disj-b-\{k}"), add_chunk))
-    }
     let batch_a = @journal.Batch(
       @journal.BatchId("srv-disj-a"),
       sid_a,
       empty_hist.tail(sid_a),
-      evs_a[:],
+      [@journal.Event(@eventing.EventId("ev-disj-a"), add_chunk)][:],
     )
     let batch_b = @journal.Batch(
       @journal.BatchId("srv-disj-b"),
       sid_b,
       empty_hist.tail(sid_b),
-      evs_b[:],
+      [@journal.Event(@eventing.EventId("ev-disj-b"), add_chunk)][:],
     )
     ignore(journal.append(repo_dir=repo_a, branch~, batch=batch_a))
     ignore(journal.append(repo_dir=repo_b, branch~, batch=batch_b))
 
-    // Clone A syncs first -> succeeds (~27.0 MiB <= 28.0 MiB).
+    // Clone A syncs first -> succeeds (~27.5 MiB <= 28.0 MiB).
     let sync_a = journal.sync(
       repo_dir=repo_a,
       branch~,

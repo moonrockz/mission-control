@@ -274,17 +274,22 @@ fn parse_release_verify_post_release(
     guard digest_raw is Some(d_s) else {
       raise MissingArgument("--artifact-digest")
     }
+    guard att_raw is Some(a_s) else { raise MissingArgument("--attestation") }
     let commit_sha = @app.WireGitCommitId(c_s) catch {
       err => raise InvalidValue("--commit", c_s, err.message())
     }
     let artifact_digest = @app.WireSha256Digest(d_s) catch {
       err => raise InvalidValue("--artifact-digest", d_s, err.message())
     }
+    let attestation_id = @app.WireAttestationId(a_s) catch {
+      err => raise InvalidValue("--attestation", a_s, err.message())
+    }
     ChannelReleasePublished(
       version~,
       channel=parse_channel_token("--channel", channel_raw),
       commit_sha~,
       artifact_digest~,
+      attestation_id~,
       mooncakes_published~,
       published_at_ms=ts,
     )

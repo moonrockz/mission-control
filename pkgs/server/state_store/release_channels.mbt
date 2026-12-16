@@ -23,6 +23,7 @@ pub(all) enum ReleaseLedgerEvent {
     channel~ : @contracts.Channel,
     commit_sha~ : GitCommitId,
     artifact_digest~ : Sha256Digest,
+    attestation_id~ : AttestationId,
     mooncakes_published~ : Bool,
     published_at_ms~ : Int64,
   )
@@ -103,6 +104,7 @@ pub fn domain_release_ledger_event(
       channel~,
       commit_sha~,
       artifact_digest~,
+      attestation_id~,
       mooncakes_published~,
       published_at_ms~,
     ) =>
@@ -111,6 +113,7 @@ pub fn domain_release_ledger_event(
         channel~,
         commit_sha=GitCommitId(commit_sha.to_string()),
         artifact_digest=Sha256Digest(artifact_digest.to_string()),
+        attestation_id=AttestationId(attestation_id.to_string()),
         mooncakes_published~,
         published_at_ms=published_at_ms.to_int64(),
       )
@@ -162,6 +165,7 @@ pub fn wire_release_ledger_event(
       channel~,
       commit_sha~,
       artifact_digest~,
+      attestation_id~,
       mooncakes_published~,
       published_at_ms~,
     ) =>
@@ -173,6 +177,9 @@ pub fn wire_release_ledger_event(
         },
         artifact_digest=@app.WireSha256Digest(artifact_digest.as_str()) catch {
           _ => abort("validated Sha256Digest")
+        },
+        attestation_id=@app.WireAttestationId(attestation_id.as_str()) catch {
+          _ => abort("validated AttestationId")
         },
         mooncakes_published~,
         published_at_ms=@app.UnixMillis(published_at_ms) catch {
@@ -238,6 +245,79 @@ fn permits_pre1_0_smoke_waiver(
   (
     att.body().authority_role() == RepoAdmin ||
     att.body().authority_role() == ReleaseManager
+  )
+}
+
+///|
+/// Verifies on read whether an attestation in `attestations` authenticates an
+/// initial `ChannelReleasePublished(version, channel, commit_sha, artifact_digest)`
+/// event via either a signed maintainer (`RepoAdmin | ReleaseManager`) `SshSig`
+/// attestation or a GitHub-verified `release.yml` `CiRunJobRef` (`CiVerifier`)
+/// attestation with scope `ChannelPublish(channel~)`.
+fn verify_channel_publish_attestation(
+  attestations : ReadOnlyArray[Attestation],
+  statuses : Map[AttestationId, AttestationStatus],
+  attestation_id : AttestationId,
+  version : @contracts.Version,
+  channel : @contracts.Channel,
+  commit_sha : GitCommitId,
+  artifact_digest : Sha256Digest,
+) -> Bool {
+  let mut found : Attestation? = None
+  for att in attestations {
+    if att.id() == attestation_id {
+      found = Some(att)
+      break
+    }
+  }
+  guard found is Some(att) else { return false }
+  guard statuses.get(attestation_id) is Some(Active) else { return false }
+  let expected_target = AttestationTarget::Release(
+    version~,
+    commit_sha~,
+    artifact_digest~,
+  )
+  if att.body().target() != expected_target {
+    return false
+  }
+  if att.body().scope() != ChannelPublish(channel~) {
+    return false
+  }
+  match att.signature() {
+    SshSig(..) => {
+      let role_ok = match att.body().authority_role() {
+        RepoAdmin | ReleaseManager => true
+        _ => false
+      }
+      let disp_ok = match att.body().disposition() {
+        Approved | Verified => true
+        _ => false
+      }
+      role_ok && disp_ok
+    }
+    CiRunJobRef(..) =>
+      att.body().authority_role() == CiVerifier &&
+      att.body().disposition() == Verified
+    Unsigned | UnrecognizedSignature(..) => false
+  }
+}
+
+///|
+/// Verifies whether `attestation_id` in `attestations` authenticates an initial
+/// `ChannelReleasePublished` event for `(version, channel, commit_sha, artifact_digest)`.
+pub fn verify_channel_publish_event(
+  attestations : ReadOnlyArray[Attestation],
+  attestation_id~ : AttestationId,
+  version~ : @contracts.Version,
+  channel~ : @contracts.Channel,
+  commit_sha~ : GitCommitId,
+  artifact_digest~ : Sha256Digest,
+  now_ms~ : Int64,
+  verify_proof~ : (Attestation) -> AttestationRejectionReason?,
+) -> Bool {
+  let statuses = evaluate_attestation_log(attestations, now_ms~, verify_proof~)
+  verify_channel_publish_attestation(
+    attestations, statuses, attestation_id, version, channel, commit_sha, artifact_digest,
   )
 }
 
@@ -447,11 +527,13 @@ fn resolve_verification_evidence_chronology(
 
 ///|
 /// Folds `release/ledger` events while verifying EVERY decision-bearing event
-/// (`PostReleaseVerificationRecorded` and `ReleasePromoted`) on read against
-/// `attestations` (`SEC-1`, P1-1).
+/// (`ChannelReleasePublished`, `PostReleaseVerificationRecorded`, and
+/// `ReleasePromoted`) on read against `attestations` (`SEC-1`, P1-1).
 ///
 /// Forged or unsigned events lacking a verified `Active` attestation in
-/// `attest/<YYYY>` are ignored on read and reported in `ignored_warnings`.
+/// `attest/<YYYY>` are ignored on read and reported in `ignored_warnings`,
+/// ensuring a forged `ChannelReleasePublished` (for example claiming `Stable`)
+/// can never preempt a legitimate `Preview` publication.
 /// `CiRunJobRef` verifications require an authenticated GitHub job completion
 /// timestamp via `evidence_timestamp_ms` and deduplicate by underlying
 /// `(workflow_run_id, job_id)` identity so reissued older CI runs cannot
@@ -487,10 +569,18 @@ pub fn fold_release_ledger(
         channel~,
         commit_sha~,
         artifact_digest~,
+        attestation_id~,
         mooncakes_published~,
         ..
       ) =>
-        if !versions.contains(version) {
+        if !verify_channel_publish_attestation(
+            attestations, statuses, attestation_id, version, channel, commit_sha,
+            artifact_digest,
+          ) {
+          warnings.push(
+            "ignored unverified ChannelReleasePublished for \{version.to_string()} (\{channel.name()}) referencing '\{attestation_id.as_str()}'",
+          )
+        } else if !versions.contains(version) {
           versions[version] = {
             version,
             initial_channel: channel,

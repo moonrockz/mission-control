@@ -140,6 +140,10 @@ fn parse_scope_opt(
     }
     return Gate(gate=g)
   }
+  if raw.has_prefix("publish:") {
+    let ch = parse_channel_token(flag, raw[8:].to_owned())
+    return ChannelPublish(channel=ch)
+  }
   if raw.has_prefix("channel:") {
     let rest = raw[8:].to_owned()
     let parts : Array[String] = rest.split(":").map(s => s.to_owned()).collect()

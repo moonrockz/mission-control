@@ -370,6 +370,11 @@ fn parse_gov_scope(raw : String) -> Result[@app.WireAttestationScope, String] {
       "mooncakes-publish" => Ok(Gate(gate=MooncakesPublish))
       _ => Err("Gate must be browser, release, or mooncakes-publish.")
     }
+  } else if s.has_prefix("publish:") {
+    match parse_gov_channel(s[8:].to_owned()) {
+      Ok(channel) => Ok(ChannelPublish(channel~))
+      Err(e) => Err(e)
+    }
   } else if s.has_prefix("channel:") {
     let rest = s[8:].to_owned()
     let parts = rest.split(":").map(p => p.to_owned()).collect()
@@ -407,7 +412,7 @@ fn parse_gov_scope(raw : String) -> Result[@app.WireAttestationScope, String] {
     }
   } else {
     Err(
-      "Scope must start with smoke:, gate:, channel:, or flag: (for example smoke:macos or channel:preview:stable).",
+      "Scope must start with smoke:, gate:, publish:, channel:, or flag: (for example smoke:macos, publish:preview, or channel:preview:stable).",
     )
   }
 }

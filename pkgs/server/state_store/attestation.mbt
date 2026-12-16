@@ -397,6 +397,7 @@ pub(all) enum AttestationTarget {
 pub(all) enum AttestationScope {
   SmokePlatform(platform~ : SmokePlatform)
   Gate(gate~ : GateKind)
+  ChannelPublish(channel~ : @contracts.Channel)
   ChannelPromotion(from~ : @contracts.Channel, to~ : @contracts.Channel)
   FeatureFlag(flag_key~ : FlagKey, rule_digest~ : Sha256Digest?)
   Custom(namespace_name~ : ScopeNamespace, name~ : ScopeName)
@@ -724,6 +725,7 @@ fn wire_scope(s : AttestationScope) -> @app.WireAttestationScope {
     SmokePlatform(platform~) =>
       SmokePlatform(platform=wire_smoke_platform(platform))
     Gate(gate~) => Gate(gate=wire_gate_kind(gate))
+    ChannelPublish(channel~) => ChannelPublish(channel~)
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
     FeatureFlag(flag_key~, rule_digest~) =>
       FeatureFlag(
@@ -757,6 +759,7 @@ fn domain_scope(
     SmokePlatform(platform~) =>
       SmokePlatform(platform=domain_smoke_platform(platform))
     Gate(gate~) => Gate(gate=domain_gate_kind(gate))
+    ChannelPublish(channel~) => ChannelPublish(channel~)
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
     FeatureFlag(flag_key~, rule_digest~) =>
       FeatureFlag(
@@ -1265,12 +1268,19 @@ pub fn verify_attestation_authenticity(
           ),
         )
       }
-      if !(att.body.scope is SmokePlatform(..)) {
-        return Some(ScopeMismatch)
-      }
-      match att.body.disposition {
-        Verified | Failed => verify_proof(att)
-        Waived | Approved | Revoked(..) => Some(DispositionMismatch)
+      match att.body.scope {
+        SmokePlatform(..) =>
+          match att.body.disposition {
+            Verified | Failed => verify_proof(att)
+            Waived | Approved | Revoked(..) => Some(DispositionMismatch)
+          }
+        ChannelPublish(..) =>
+          match att.body.disposition {
+            Verified => verify_proof(att)
+            Failed | Waived | Approved | Revoked(..) =>
+              Some(DispositionMismatch)
+          }
+        _ => Some(ScopeMismatch)
       }
     }
   }

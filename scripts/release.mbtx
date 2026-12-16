@@ -3774,6 +3774,134 @@ fn extract_promotion_from_channel(record_text : String) -> ReleaseChannel {
 }
 
 ///|
+/// Expected exact GitHub Actions `release` job display name in `release.yml`
+/// authenticating an initial `ChannelReleasePublished` record.
+fn expected_channel_publish_job_name(
+  version : Version,
+  channel : ReleaseChannel,
+  artifact_digest : String,
+) -> String {
+  let hex_prefix = if artifact_digest.has_prefix("sha256:") &&
+    artifact_digest.length() >= 31 {
+    artifact_digest[7:31].to_owned()
+  } else {
+    artifact_digest
+  }
+  "GitHub release (v\{version}, \{channel.name()}, \{hex_prefix})"
+}
+
+///|
+/// Builds a deterministic `CiRunJobRef` `WireAttestation` (`ChannelPublish`)
+/// backed by the completed `GitHub release (v<version>, <channel>, <digest24>)`
+/// job in `.github/workflows/release.yml`.
+fn build_channel_publish_attestation(
+  repo~ : String,
+  version~ : Version,
+  channel~ : ReleaseChannel,
+  commit_sha~ : String,
+  artifact_digest~ : String,
+  run_id~ : String,
+  jobs_json~ : String,
+  now_ms~ : Int64,
+) -> (String, (String, String)) raise AttestationCheckError {
+  let (valid_sha, valid_run_id) = parse_post_release_inputs(commit_sha, run_id)
+  let parsed = @json.parse(jobs_json) catch {
+    err => raise InvalidAttestationJson("invalid jobs JSON: \{err}")
+  }
+  guard parsed is { "jobs": Array(jobs), .. } else {
+    raise InvalidAttestationJson("jobs JSON missing `jobs` array")
+  }
+  let want_job_name = expected_channel_publish_job_name(
+    version, channel, artifact_digest,
+  )
+  let mut matched_job_id : String? = None
+  for job in jobs {
+    guard job is { "name": String(name), "id": Number(id_num, ..), .. } else {
+      continue
+    }
+    if name != want_job_name {
+      continue
+    }
+    let status = match job {
+      { "status": String(s), .. } => s
+      _ => "unknown"
+    }
+    let conclusion = match job {
+      { "conclusion": String(c), .. } => c
+      _ => "unknown"
+    }
+    if status == "completed" && conclusion == "success" {
+      matched_job_id = Some(id_num.to_int64().to_string())
+      break
+    }
+    raise InvalidAttestationJson(
+      "release job `\{want_job_name}` in run \{valid_run_id} has status=`\{status}` conclusion=`\{conclusion}` (expected completed/success)",
+    )
+  }
+  guard matched_job_id is Some(job_id) else {
+    raise InvalidAttestationJson(
+      "completed release job `\{want_job_name}` not found in run \{valid_run_id}",
+    )
+  }
+  let policy_ctx = if version.major == 0 { "Pre1_0" } else { "Production" }
+  let actor = "github-actions:\{repo.to_lower()}"
+  let att_id = "att-ci-release-pub-v\{version}-\{channel.name()}-\{job_id}"
+  let body_fields : Map[String, Json] = Map([
+    ("schema_version", Json::number(1.0)),
+    ("id", Json::string(att_id)),
+    ("actor", Json::string(actor)),
+    ("authority_role", Json::string("CiVerifier")),
+    (
+      "target",
+      Json::object({
+        "Release": Json::object({
+          "artifact_digest": Json::string(artifact_digest),
+          "commit_sha": Json::string(valid_sha),
+          "version": Json::string("\{version}"),
+        }),
+      }),
+    ),
+    (
+      "scope",
+      Json::object({
+        "ChannelPublish": Json::object({
+          "channel": Json::string(channel.wire_name()),
+        }),
+      }),
+    ),
+    ("disposition", Json::string("Verified")),
+    ("policy_context", Json::string(policy_ctx)),
+    (
+      "rationale",
+      Json::string(
+        "GitHub release published v\{version} on \{channel.name()} channel (\{want_job_name})",
+      ),
+    ),
+    (
+      "evidence_refs",
+      Json::array([
+        Json::string(
+          "https://github.com/\{repo}/actions/runs/\{valid_run_id}/job/\{job_id}",
+        ),
+      ]),
+    ),
+    ("issued_at_ms", Json::string(now_ms.to_string())),
+  ])
+  let digest = recompute_attestation_digest(body_fields)
+  body_fields["canonical_digest"] = Json::string(digest)
+  body_fields["signature"] = Json::object({
+    "CiRunJobRef": Json::object({
+      "expected_platform": Json::string("Linux"),
+      "job_id": Json::string(job_id),
+      "job_name": Json::string(want_job_name),
+      "workflow_ref": Json::string(".github/workflows/release.yml"),
+      "workflow_run_id": Json::string(valid_run_id),
+    }),
+  })
+  (att_id, (att_id, Json::object(body_fields).stringify()))
+}
+
+///|
 /// Builds a deterministic `WireReleaseLedgerEvent::ChannelReleasePublished`
 /// `(event_id, payload_json)` record for `release/ledger` on `__mission-control__`.
 fn build_channel_release_published_event(
@@ -3781,6 +3909,7 @@ fn build_channel_release_published_event(
   channel~ : ReleaseChannel,
   commit_sha~ : String,
   artifact_digest~ : String,
+  attestation_id~ : String,
   mooncakes_published~ : Bool,
   published_at_ms~ : Int64,
 ) -> (String, String) {
@@ -3788,6 +3917,7 @@ fn build_channel_release_published_event(
   let payload = Json::object({
     "ChannelReleasePublished": Json::object({
       "artifact_digest": Json::string(artifact_digest),
+      "attestation_id": Json::string(attestation_id),
       "channel": Json::string(channel.wire_name()),
       "commit_sha": Json::string(commit_sha),
       "mooncakes_published": Json::boolean(mooncakes_published),
@@ -4943,70 +5073,90 @@ async fn run_record_channel_release(
       return
     }
   }
+  let raw_run_id = match run_id_opt {
+    Some(s) if s.trim() != "" => s.trim().to_owned()
+    _ => @env.get_env_var("GITHUB_RUN_ID").unwrap_or("").trim().to_owned()
+  }
+  if raw_run_id == "" {
+    fail_with(
+      "GITHUB_RUN_ID (or explicit <run_id> argument) is required to authenticate ChannelReleasePublished",
+    )
+    return
+  }
+  let repo = @env.get_env_var("GITHUB_REPOSITORY")
+    .unwrap_or("")
+    .trim()
+    .to_owned()
+  if repo == "" {
+    fail_with(
+      "GITHUB_REPOSITORY is required when recording ChannelReleasePublished for run \{raw_run_id}",
+    )
+    return
+  }
+  let (jobs_code, jobs_out, jobs_err) = collect_cmd("gh", [
+    "api",
+    "repos/\{repo}/actions/runs/\{raw_run_id}/jobs?per_page=100",
+  ])
+  if jobs_code != 0 {
+    fail_with(
+      "failed fetching release workflow jobs for run \{raw_run_id}: \{jobs_err}",
+    )
+    return
+  }
+  let (pub_att_id, pub_att_ev) = build_channel_publish_attestation(
+    repo~,
+    version~,
+    channel~,
+    commit_sha~,
+    artifact_digest~,
+    run_id=raw_run_id,
+    jobs_json=jobs_out,
+    now_ms~,
+  ) catch {
+    err => {
+      fail_with(err.message())
+      return
+    }
+  }
   let pub_ev = build_channel_release_published_event(
     version~,
     channel~,
     commit_sha~,
     artifact_digest~,
+    attestation_id=pub_att_id,
     mooncakes_published~,
     published_at_ms=now_ms,
   )
-  let attest_events : Array[(String, String)] = []
-  let release_events : Array[(String, String)] = [pub_ev]
-  let raw_run_id = match run_id_opt {
-    Some(s) if s.trim() != "" => s.trim().to_owned()
-    _ => @env.get_env_var("GITHUB_RUN_ID").unwrap_or("").trim().to_owned()
+  let (sync_atts, sync_rels, _, failed_jobs) = build_post_release_records(
+    repo~,
+    version~,
+    commit_sha~,
+    run_id=raw_run_id,
+    jobs_json=jobs_out,
+    now_ms~,
+    workflow_ref=".github/workflows/release.yml",
+    skip_unrun_jobs=true,
+    id_prefix="att-ci-release",
+  ) catch {
+    err => {
+      fail_with(err.message())
+      return
+    }
   }
-  if raw_run_id != "" {
-    let repo = @env.get_env_var("GITHUB_REPOSITORY")
-      .unwrap_or("")
-      .trim()
-      .to_owned()
-    if repo == "" {
-      fail_with(
-        "GITHUB_REPOSITORY is required when recording synchronous release smoke jobs for run \{raw_run_id}",
-      )
-      return
-    }
-    let (jobs_code, jobs_out, jobs_err) = collect_cmd("gh", [
-      "api",
-      "repos/\{repo}/actions/runs/\{raw_run_id}/jobs?per_page=100",
-    ])
-    if jobs_code != 0 {
-      fail_with(
-        "failed fetching release workflow jobs for run \{raw_run_id}: \{jobs_err}",
-      )
-      return
-    }
-    let (sync_atts, sync_rels, _, failed_jobs) = build_post_release_records(
-      repo~,
-      version~,
-      commit_sha~,
-      run_id=raw_run_id,
-      jobs_json=jobs_out,
-      now_ms~,
-      workflow_ref=".github/workflows/release.yml",
-      skip_unrun_jobs=true,
-      id_prefix="att-ci-release",
-    ) catch {
-      err => {
-        fail_with(err.message())
-        return
-      }
-    }
-    if !failed_jobs.is_empty() {
-      fail_with(
-        "synchronous release smoke jobs failed in run \{raw_run_id}: " +
-        failed_jobs.join(", "),
-      )
-      return
-    }
-    for ev in sync_atts {
-      attest_events.push(ev)
-    }
-    for ev in sync_rels {
-      release_events.push(ev)
-    }
+  if !failed_jobs.is_empty() {
+    fail_with(
+      "synchronous release smoke jobs failed in run \{raw_run_id}: " +
+      failed_jobs.join(", "),
+    )
+    return
+  }
+  let attest_events : Array[(String, String)] = [pub_att_ev]
+  for ev in sync_atts {
+    attest_events.push(ev)
+  }
+  let release_events : Array[(String, String)] = [pub_ev]
+  for ev in sync_rels {
+    release_events.push(ev)
   }
   let branch = @env.get_env_var("STATE_STORE_BRANCH").unwrap_or(
     "__mission-control__",
@@ -8253,6 +8403,7 @@ test "ChannelReleasePublished and ReleasePromoted builders emit canonical releas
     channel=Preview,
     commit_sha=sha,
     artifact_digest=dig,
+    attestation_id="att-ci-release-pub-v0.19.0-preview-901",
     mooncakes_published=false,
     published_at_ms=1780272000000L,
   )
@@ -8308,6 +8459,9 @@ test "ChannelReleasePublished and ReleasePromoted builders emit canonical releas
     s
     .expect(
       pub_json.contains("\"ChannelReleasePublished\"") &&
+      pub_json.contains(
+        "\"attestation_id\":\"att-ci-release-pub-v0.19.0-preview-901\"",
+      ) &&
       pub_json.contains("\"channel\":\"Preview\"") &&
       pub_json.contains("\"published_at_ms\":\"1780272000000\"") &&
       pub_json.contains("\"mooncakes_published\":false"),
@@ -9038,4 +9192,56 @@ test "synchronous release.yml smoke jobs emit verified evidence for direct Stabl
   @expect.expect(prev_atts.length()).to_equal(2)
   @expect.expect(prev_rels.length()).to_equal(2)
   @expect.expect(prev_failed.length()).to_equal(0)
+
+  // ChannelPublish CiRunJobRef builder authenticates exact completed `GitHub release (v..., <channel>, <digest24>)`
+  // job and refuses mismatched channel or incomplete release job.
+  let dig = "sha256:" + "c".repeat(64)
+  let preview_ver : Version = { major: 0, minor: 19, patch: 0, }
+  let pub_job_name = expected_channel_publish_job_name(
+    preview_ver, Preview, dig,
+  )
+  let pub_jobs_json = Json::object({
+    "jobs": Json::array([
+      Json::object({
+        "id": Json::number(901.0),
+        "run_id": Json::number(6666.0),
+        "name": Json::string(pub_job_name),
+        "status": Json::string("completed"),
+        "conclusion": Json::string("success"),
+        "completed_at": Json::string("2026-06-01T00:05:00Z"),
+      }),
+    ]),
+  }).stringify()
+  let (pub_att_id, (_, pub_att_json)) = build_channel_publish_attestation(
+    repo="moonrockz/mission-control",
+    version=preview_ver,
+    channel=Preview,
+    commit_sha=sha,
+    artifact_digest=dig,
+    run_id="6666",
+    jobs_json=pub_jobs_json,
+    now_ms~,
+  )
+  @expect.expect(pub_att_id).to_equal("att-ci-release-pub-v0.19.0-preview-901")
+  @expect.expect(pub_att_json.contains("\"ChannelPublish\"")).to_equal(true)
+  @expect.expect(pub_att_json.contains("\"channel\":\"Preview\"")).to_equal(
+    true,
+  )
+  @expect.expect(pub_att_json.contains(pub_job_name)).to_equal(true)
+  // Requesting Stable against the Preview release job MUST fail closed!
+  let stable_mismatch : Result[(String, (String, String)), AttestationCheckError] = Ok(
+    build_channel_publish_attestation(
+      repo="moonrockz/mission-control",
+      version=preview_ver,
+      channel=Stable,
+      commit_sha=sha,
+      artifact_digest=dig,
+      run_id="6666",
+      jobs_json=pub_jobs_json,
+      now_ms~,
+    ),
+  ) catch {
+    err => Err(err)
+  }
+  @expect.expect(stable_mismatch is Err(_)).to_equal(true)
 }

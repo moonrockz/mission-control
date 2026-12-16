@@ -47,6 +47,10 @@ test "law (P1-1): forged unsigned Passed or ReleasePromoted events NEVER unlock 
   @expect.for_all(
     (c : ForgedEventCase) => {
       let v = @contracts.Version::Version("0.19.\{c.patch}")
+      let pub_att_id = @state_store.AttestationId("att-pub-preview-\{c.patch}")
+      let forged_pub_stable_id = @state_store.AttestationId(
+        "att-forged-pub-stable-\{c.patch}",
+      )
       let forged_verif_att_id = @state_store.AttestationId(
         "att-forged-verif-\{c.patch}",
       )
@@ -58,8 +62,44 @@ test "law (P1-1): forged unsigned Passed or ReleasePromoted events NEVER unlock 
       } else {
         Windows
       }
-      let attestations : Array[@state_store.Attestation] = []
+      let attestations : Array[@state_store.Attestation] = [
+        @state_store.Attestation::with_signature(
+          @state_store.AttestationBody(
+            id=pub_att_id,
+            actor=@state_store.ActorIdentity("github:damian"),
+            authority_role=RepoAdmin,
+            target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+            scope=ChannelPublish(channel=Preview),
+            disposition=Approved,
+            policy_context=Pre1_0,
+            rationale=@state_store.AttestationRationale(
+              "initial preview publish",
+            ),
+            evidence_refs=[],
+            issued_at_ms=990L,
+            expires_at_ms=None,
+          ),
+          valid_ssh_sig(),
+        ),
+      ]
       if c.include_unsigned_attestation {
+        let u0 = @state_store.Attestation::create_unsigned(
+          @state_store.AttestationBody(
+            id=forged_pub_stable_id,
+            actor=@state_store.ActorIdentity("github:damian"),
+            authority_role=RepoAdmin,
+            target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+            scope=ChannelPublish(channel=Stable),
+            disposition=Approved,
+            policy_context=Pre1_0,
+            rationale=@state_store.AttestationRationale(
+              "forged unsigned stable publish",
+            ),
+            evidence_refs=[],
+            issued_at_ms=950L,
+            expires_at_ms=None,
+          ),
+        )
         let u1 = @state_store.Attestation::create_unsigned(
           @state_store.AttestationBody(
             id=forged_verif_att_id,
@@ -90,6 +130,7 @@ test "law (P1-1): forged unsigned Passed or ReleasePromoted events NEVER unlock 
             expires_at_ms=None,
           ),
         )
+        attestations.push(u0)
         attestations.push(u1)
         attestations.push(u2)
       }
@@ -117,11 +158,22 @@ test "law (P1-1): forged unsigned Passed or ReleasePromoted events NEVER unlock 
       attestations.push(real_promo)
 
       let events : ReadOnlyArray[@state_store.ReleaseLedgerEvent] = [
+        // Preemption attempt: forged unsigned Stable publication BEFORE legitimate Preview!
+        ChannelReleasePublished(
+          version=v,
+          channel=Stable,
+          commit_sha=sha,
+          artifact_digest=digest,
+          attestation_id=forged_pub_stable_id,
+          mooncakes_published=true,
+          published_at_ms=950L,
+        ),
         ChannelReleasePublished(
           version=v,
           channel=Preview,
           commit_sha=sha,
           artifact_digest=digest,
+          attestation_id=pub_att_id,
           mooncakes_published=false,
           published_at_ms=1000L,
         ),
@@ -155,7 +207,7 @@ test "law (P1-1): forged unsigned Passed or ReleasePromoted events NEVER unlock 
       )
       @expect.expect(eff_chan).to_equal(@contracts.Channel::Preview)
       @expect.expect(eff_grade).to_equal(@contracts.ChannelGrade::NonProduction)
-      @expect.expect(proj.ignored_warnings.length()).to_equal(2)
+      @expect.expect(proj.ignored_warnings.length()).to_equal(3)
 
       // Even with a real signed promotion attestation, missing verified
       // platform checks MUST block promotion!
@@ -182,9 +234,26 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
   let v = @contracts.Version::Version("0.19.0")
   let sha = @state_store.GitCommitId("a".repeat(40))
   let digest = @state_store.Sha256Digest("sha256:" + "b".repeat(64))
+  let pub_att_id = @state_store.AttestationId("att-pub-preview-019")
   let mac_att_id = @state_store.AttestationId("att-ci-mac-019")
   let win_att_id = @state_store.AttestationId("att-ci-win-019")
   let promo_att_id = @state_store.AttestationId("att-promo-019")
+  let att_pub = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=pub_att_id,
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+      scope=ChannelPublish(channel=Preview),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("Publish v0.19.0 Preview"),
+      evidence_refs=[],
+      issued_at_ms=1000L,
+      expires_at_ms=None,
+    ),
+    valid_ssh_sig(),
+  )
   let ci_mac_sig : @state_store.AttestationSignature = CiRunJobRef(
     workflow_run_id=@state_store.NonEmptyText("1001"),
     job_id=@state_store.NonEmptyText("2001"),
@@ -248,7 +317,7 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
     valid_ssh_sig(),
   )
   let atts : ReadOnlyArray[@state_store.Attestation] = [
-    att_mac, att_win, att_promo,
+    att_pub, att_mac, att_win, att_promo,
   ]
 
   // Before promotion: resolves Preview (NonProduction).
@@ -258,6 +327,7 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
       channel=Preview,
       commit_sha=sha,
       artifact_digest=digest,
+      attestation_id=pub_att_id,
       mooncakes_published=false,
       published_at_ms=1000L,
     ),

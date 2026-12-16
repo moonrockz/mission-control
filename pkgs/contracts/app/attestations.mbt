@@ -779,6 +779,7 @@ pub impl @json.FromJson for WireAttestationTarget with fn from_json(json, path) 
 pub(all) enum WireAttestationScope {
   SmokePlatform(platform~ : WireSmokePlatform)
   Gate(gate~ : WireGateKind)
+  ChannelPublish(channel~ : @contracts.Channel)
   ChannelPromotion(from~ : @contracts.Channel, to~ : @contracts.Channel)
   FeatureFlag(flag_key~ : WireFlagKey, rule_digest~ : WireSha256Digest?)
   Custom(namespace_name~ : WireScopeNamespace, name~ : WireScopeName)
@@ -794,6 +795,10 @@ pub impl ToJson for WireAttestationScope with fn to_json(self) {
       })
     Gate(gate~) =>
       Json::object({ "Gate": Json::object({ "gate": gate.to_json() }) })
+    ChannelPublish(channel~) =>
+      Json::object({
+        "ChannelPublish": Json::object({ "channel": channel.to_json() }),
+      })
     ChannelPromotion(from~, to~) =>
       Json::object({
         "ChannelPromotion": Json::object({
@@ -838,6 +843,8 @@ pub impl @json.FromJson for WireAttestationScope with fn from_json(json, path) {
           "SmokePlatform" =>
             SmokePlatform(platform=required_field(v, sub, "platform"))
           "Gate" => Gate(gate=required_field(v, sub, "gate"))
+          "ChannelPublish" =>
+            ChannelPublish(channel=required_field(v, sub, "channel"))
           "ChannelPromotion" =>
             ChannelPromotion(
               from=required_field(v, sub, "from"),

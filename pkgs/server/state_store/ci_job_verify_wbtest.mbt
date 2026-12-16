@@ -2,6 +2,47 @@
 // `verify_ci_run_job_response` (all 4 targets).
 
 ///|
+fn make_test_publish_attestation(
+  id~ : String = "att-pub-preview",
+  version~ : @contracts.Version,
+  channel~ : @contracts.Channel = Preview,
+  commit_sha~ : String,
+  artifact_digest~ : String,
+) -> Attestation raise {
+  let body = AttestationBody(
+    id=AttestationId(id),
+    actor=ActorIdentity("github:damian"),
+    authority_role=RepoAdmin,
+    target=Release(
+      version~,
+      commit_sha=GitCommitId(commit_sha),
+      artifact_digest=Sha256Digest(artifact_digest),
+    ),
+    scope=ChannelPublish(channel~),
+    disposition=Approved,
+    policy_context=if version.major() == 0 { Pre1_0 } else { Production },
+    rationale=AttestationRationale(
+      "published v\{version.to_string()} on \{channel.name()}",
+    ),
+    evidence_refs=[],
+    issued_at_ms=1_780_271_900_000L,
+    expires_at_ms=None,
+  )
+  Attestation::with_signature(
+    body,
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+}
+
+///|
 fn make_test_ci_attestation(
   commit_sha~ : String,
   platform~ : SmokePlatform,
@@ -305,7 +346,14 @@ test "failed smoke CiRunJobRef verifies against non-success conclusion and demot
       armored_sig=NonEmptyText("SIG", field="armored_sig"),
     ),
   )
-  let atts : ReadOnlyArray[Attestation] = [pass_att, fail_att, flag_att]
+  let pub_att = make_test_publish_attestation(
+    version=v,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
+  let atts : ReadOnlyArray[Attestation] = [
+    pub_att, pass_att, fail_att, flag_att,
+  ]
   let verify_proof = (att : Attestation) => {
     if att.id() == pass_att.id() {
       verify_ci_run_job_response(
@@ -331,6 +379,7 @@ test "failed smoke CiRunJobRef verifies against non-success conclusion and demot
       channel=Preview,
       commit_sha=GitCommitId(sha),
       artifact_digest=Sha256Digest(dig),
+      attestation_id=pub_att.id(),
       mooncakes_published=false,
       published_at_ms=1_780_271_900_000L,
     ),
@@ -471,7 +520,14 @@ test "require_verified_release demands exact architecture verification without s
     ),
     win_att.signature(),
   )
-  let atts : ReadOnlyArray[Attestation] = [macos_att, win_att_unique, flag_att]
+  let pub_att = make_test_publish_attestation(
+    version=v,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
+  let atts : ReadOnlyArray[Attestation] = [
+    pub_att, macos_att, win_att_unique, flag_att,
+  ]
   let verify_proof = (_att : Attestation) => None
   let rel_proj = fold_release_ledger(
     [
@@ -480,6 +536,7 @@ test "require_verified_release demands exact architecture verification without s
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -742,7 +799,14 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
       None
     }
   }
-  let atts : ReadOnlyArray[Attestation] = [pass_att_1, fail_att, pass_att_2]
+  let pub_att = make_test_publish_attestation(
+    version=v,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
+  let atts : ReadOnlyArray[Attestation] = [
+    pub_att, pass_att_1, fail_att, pass_att_2,
+  ]
   // Sequence: Passed (old) -> Failed (newer) -> Replayed old Passed -> MUST stay Failed!
   let replayed_proj = fold_release_ledger(
     [
@@ -751,6 +815,7 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -795,6 +860,7 @@ test "fold_release_ledger rejects replayed superseded Passed verification after 
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -897,12 +963,21 @@ test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forge
     #|{"id":5556,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_5556 =
     #|{"jobs":[{"id":102,"run_id":5556,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"failure","completed_at":"2026-06-01T00:01:00Z"}]}
+  let pub_att = make_test_publish_attestation(
+    version=v,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
   let atts : ReadOnlyArray[Attestation] = [
-    pass_att_orig, fail_att, reissued_old_pass,
+    pub_att, pass_att_orig, fail_att, reissued_old_pass,
   ]
   let proofs : Map[AttestationId, AttestationRejectionReason?] = Map([])
   let timestamps : Map[AttestationId, Int64] = Map([])
   for att in atts {
+    if att.id() == pub_att.id() {
+      proofs[att.id()] = None
+      continue
+    }
     let (rjson, jjson) = if att.id() == fail_att.id() {
       (run_5556, jobs_5556)
     } else {
@@ -931,6 +1006,7 @@ test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forge
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -978,6 +1054,7 @@ test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forge
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1017,6 +1094,7 @@ test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forge
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1041,7 +1119,7 @@ test "fold_release_ledger rejects reissued old CiRunJobRef with new ID and forge
 ///|
 test "workflow-emitted ChannelReleasePublished and ReleasePromoted JSON payloads decode through WireReleaseLedgerEvent" {
   let pub_json =
-    #|{"ChannelReleasePublished":{"artifact_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","channel":"Preview","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mooncakes_published":false,"published_at_ms":"1780272000000","version":"0.19.0"}}
+    #|{"ChannelReleasePublished":{"artifact_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation_id":"att-ci-release-pub-v0.19.0-preview-901","channel":"Preview","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mooncakes_published":false,"published_at_ms":"1780272000000","version":"0.19.0"}}
   let promo_json =
     #|{"ReleasePromoted":{"attestation_id":"att-promo-1","from":"Preview","mooncakes_published":true,"promoted_at_ms":"1780272500000","to":"Stable","version":"0.19.0"}}
   let pub_wire : @app.WireReleaseLedgerEvent = @json.from_json(
@@ -1209,8 +1287,13 @@ test "Linux x64 smoke verification does not satisfy Linux ARM64 flag evaluation 
       armored_sig=NonEmptyText("SIG", field="armored_sig"),
     ),
   )
+  let pub_att = make_test_publish_attestation(
+    version=v,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
   let atts : ReadOnlyArray[Attestation] = [
-    x64_pass_att, arm64_fail_att, flag_att,
+    pub_att, x64_pass_att, arm64_fail_att, flag_att,
   ]
   let rel_proj = fold_release_ledger(
     [
@@ -1219,6 +1302,7 @@ test "Linux x64 smoke verification does not satisfy Linux ARM64 flag evaluation 
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_att.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1475,8 +1559,23 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
     ssh_sig,
   )
 
+  let pub_v0 = make_test_publish_attestation(
+    id="att-pub-v0",
+    version=v0,
+    channel=Preview,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
+  let pub_v1 = make_test_publish_attestation(
+    id="att-pub-v1",
+    version=v1,
+    channel=Preview,
+    commit_sha=sha,
+    artifact_digest=dig,
+  )
+
   // 1) Signed ReleasePromoted BEFORE smoke evidence (missing Windows + macOS) MUST be ignored!
-  let atts_missing : ReadOnlyArray[Attestation] = [promo_v0, flag_att]
+  let atts_missing : ReadOnlyArray[Attestation] = [pub_v0, promo_v0, flag_att]
   let proj_missing = fold_release_ledger(
     [
       ChannelReleasePublished(
@@ -1484,6 +1583,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_v0.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1535,7 +1635,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
 
   // 2) Signed ReleasePromoted with macOS Passed + Windows Failed MUST be ignored!
   let atts_failed : ReadOnlyArray[Attestation] = [
-    promo_v0, mac_pass_v0, win_fail_v0,
+    pub_v0, promo_v0, mac_pass_v0, win_fail_v0,
   ]
   let proj_failed = fold_release_ledger(
     [
@@ -1544,6 +1644,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_v0.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1584,7 +1685,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
   // 3) For 1.0.0, a signed Waived smoke attestation (even labeled Pre1_0) MUST NOT
   //    satisfy PostReleaseVerificationRecorded(Passed), promotion, or verification-gated flags!
   let atts_v1 : ReadOnlyArray[Attestation] = [
-    promo_v1, mac_pass_v1, win_waiver_v1, flag_att,
+    pub_v1, promo_v1, mac_pass_v1, win_waiver_v1, flag_att,
   ]
   let proj_v1 = fold_release_ledger(
     [
@@ -1593,6 +1694,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_v1.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1662,7 +1764,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
 
   // 4) Pre-1.0 (0.19.0) with signed Pre1_0 Windows waiver + macOS Passed DOES promote cleanly!
   let atts_v0_waived : ReadOnlyArray[Attestation] = [
-    promo_v0, mac_pass_v0, win_waiver_v0,
+    pub_v0, promo_v0, mac_pass_v0, win_waiver_v0,
   ]
   let proj_v0_waived = fold_release_ledger(
     [
@@ -1671,6 +1773,7 @@ test "fold_release_ledger enforces promotion eligibility and restricts smoke wai
         channel=Preview,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=pub_v0.id(),
         mooncakes_published=false,
         published_at_ms=1_780_271_900_000L,
       ),
@@ -1710,7 +1813,39 @@ test "synchronous release.yml smoke evidence unlocks direct Stable and Linux pro
   let run_json =
     #|{"id":6666,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/release.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
   let jobs_json =
-    #|{"jobs":[{"id":801,"run_id":6666,"name":"Smoke (linux-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":802,"run_id":6666,"name":"Smoke (linux-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":803,"run_id":6666,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":805,"run_id":6666,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"}]}
+    #|{"jobs":[{"id":801,"run_id":6666,"name":"Smoke (linux-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":802,"run_id":6666,"name":"Smoke (linux-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":803,"run_id":6666,"name":"Verify macOS (darwin-arm64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":805,"run_id":6666,"name":"Verify Windows (windows-x64)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:00:00Z"},{"id":899,"run_id":6666,"name":"GitHub release (v1.0.0, stable, bbbbbbbbbbbbbbbbbbbbbbbb)","status":"completed","conclusion":"success","completed_at":"2026-06-01T00:05:00Z"}]}
+  let att_pub_stable = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-release-pub-v1.0.0-stable-899"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Stable),
+      disposition=Verified,
+      policy_context=Production,
+      rationale=AttestationRationale("GitHub release published v1.0.0 stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("6666", field="workflow_run_id"),
+      job_id=NonEmptyText("899", field="job_id"),
+      job_name=NonEmptyText(
+        expected_channel_publish_job_name(v, Stable, Sha256Digest(dig)),
+        field="job_name",
+      ),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
   let make_sync_att = (
     id : String,
     platform : SmokePlatform,
@@ -1802,7 +1937,7 @@ test "synchronous release.yml smoke evidence unlocks direct Stable and Linux pro
     ),
   )
   let atts : ReadOnlyArray[Attestation] = [
-    att_linux, att_linux_arm, att_mac, att_win, flag_att,
+    att_pub_stable, att_linux, att_linux_arm, att_mac, att_win, flag_att,
   ]
   let proofs : Map[AttestationId, AttestationRejectionReason?] = Map([])
   let ci_ts : Map[AttestationId, Int64] = Map([])
@@ -1833,6 +1968,7 @@ test "synchronous release.yml smoke evidence unlocks direct Stable and Linux pro
         channel=Stable,
         commit_sha=GitCommitId(sha),
         artifact_digest=Sha256Digest(dig),
+        attestation_id=att_pub_stable.id(),
         mooncakes_published=true,
         published_at_ms=1_780_272_000_000L,
       ),
@@ -1902,4 +2038,411 @@ test "synchronous release.yml smoke evidence unlocks direct Stable and Linux pro
     )
     assert_true(ev is Enabled(effective_channel=Stable, ..))
   }
+}
+
+///|
+test "fold_release_ledger authenticates initial ChannelReleasePublished and blocks forged Stable preemption before Preview" {
+  let sha = "a".repeat(40)
+  let dig = "sha256:" + "b".repeat(64)
+  let bad_dig = "sha256:" + "f".repeat(64)
+  let v = @contracts.Version::Version("0.19.0")
+  let run_release =
+    #|{"id":7001,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/release.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let run_post_verify =
+    #|{"id":7002,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","path":".github/workflows/post-release-verify.yml","head_repository":{"full_name":"moonrockz/mission-control"}}
+  let preview_job_name = expected_channel_publish_job_name(
+    v,
+    Preview,
+    Sha256Digest(dig),
+  )
+  let jobs_release = "{\"jobs\":[{\"id\":901,\"run_id\":7001,\"name\":\"" +
+    preview_job_name +
+    "\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-06-01T00:05:00Z\"},{\"id\":902,\"run_id\":7001,\"name\":\"Smoke (linux-x64)\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-06-01T00:01:00Z\"}]}"
+
+  // 1) Forged unsigned Stable attestation (writer to __mission-control__ with no trusted proof).
+  let forged_unsigned_stable = Attestation::create_unsigned(
+    AttestationBody(
+      id=AttestationId("att-forged-unsigned-stable"),
+      actor=ActorIdentity("github:attacker"),
+      authority_role=RepoAdmin,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Stable),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("preempt preview as stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_800_000L,
+      expires_at_ms=None,
+    ),
+  )
+
+  // 2) Forged CiRunJobRef claiming Stable while pointing to the real Preview release job!
+  let forged_ci_channel_swap = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-forged-ci-stable-swap"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Stable),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("claim preview job is stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_850_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("7001", field="workflow_run_id"),
+      job_id=NonEmptyText("901", field="job_id"),
+      job_name=NonEmptyText(preview_job_name, field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+
+  // 3) Forged CiRunJobRef claiming Preview with swapped artifact_digest!
+  let forged_ci_digest_swap = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-forged-ci-digest-swap"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(bad_dig),
+      ),
+      scope=ChannelPublish(channel=Preview),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("swap artifact_digest"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_860_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("7001", field="workflow_run_id"),
+      job_id=NonEmptyText("901", field="job_id"),
+      job_name=NonEmptyText(preview_job_name, field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+
+  // 4) Forged CiRunJobRef pointing to Smoke (linux-x64) job instead of GitHub release job!
+  let forged_ci_smoke_as_publish = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-forged-ci-smoke-pub"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Stable),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("smoke job reused as stable publish"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_870_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("7001", field="workflow_run_id"),
+      job_id=NonEmptyText("902", field="job_id"),
+      job_name=NonEmptyText("Smoke (linux-x64)", field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+
+  // 5) Forged CiRunJobRef pointing to post-release-verify.yml instead of release.yml!
+  let forged_ci_wrong_workflow = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-forged-ci-wrong-wf"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Preview),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("wrong workflow for publish"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_880_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("7002", field="workflow_run_id"),
+      job_id=NonEmptyText("901", field="job_id"),
+      job_name=NonEmptyText(preview_job_name, field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/post-release-verify.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+
+  // 6) Legitimate CiRunJobRef Preview publication attestation backed by release.yml!
+  let legit_preview_pub = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-ci-release-pub-v0.19.0-preview-901"),
+      actor=ActorIdentity("github-actions:moonrockz/mission-control"),
+      authority_role=CiVerifier,
+      target=Release(
+        version=v,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+      ),
+      scope=ChannelPublish(channel=Preview),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("GitHub release published v0.19.0 preview"),
+      evidence_refs=[],
+      issued_at_ms=1_780_272_000_000L,
+      expires_at_ms=None,
+    ),
+    CiRunJobRef(
+      workflow_run_id=NonEmptyText("7001", field="workflow_run_id"),
+      job_id=NonEmptyText("901", field="job_id"),
+      job_name=NonEmptyText(preview_job_name, field="job_name"),
+      workflow_ref=NonEmptyText(
+        ".github/workflows/release.yml",
+        field="workflow_ref",
+      ),
+      expected_platform=Linux,
+    ),
+  )
+
+  // Existing Stable-only feature flag rule (signed by RepoAdmin).
+  let flag_key = FlagKey("stable.only.preempt")
+  let flag_rule : FlagRule = Scoped(
+    channels=[Stable],
+    platforms=None,
+    min_version=None,
+    require_verified_release=false,
+  )
+  let flag_att = Attestation::with_signature(
+    AttestationBody(
+      id=AttestationId("att-flag-stable-preempt"),
+      actor=ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Commit(commit_sha=GitCommitId(sha), version=None),
+      scope=FeatureFlag(
+        flag_key~,
+        rule_digest=Some(flag_rule_digest(flag_key, flag_rule)),
+      ),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=AttestationRationale("enable only on Stable"),
+      evidence_refs=[],
+      issued_at_ms=1_780_271_700_000L,
+      expires_at_ms=None,
+    ),
+    SshSig(
+      key_fingerprint=Sha256Digest("sha256:" + "e".repeat(64)),
+      principal=NonEmptyText("github:damian", field="principal"),
+      namespace_name=NonEmptyText(
+        @app.attestation_ssh_namespace,
+        field="namespace_name",
+      ),
+      armored_sig=NonEmptyText("SIG", field="armored_sig"),
+    ),
+  )
+
+  // Verify every forged CiRunJobRef fails closed and ONLY legit_preview_pub verifies!
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_release,
+      jobs_release,
+      att=forged_ci_channel_swap,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_release,
+      jobs_release,
+      att=forged_ci_digest_swap,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_release,
+      jobs_release,
+      att=forged_ci_smoke_as_publish,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_post_verify,
+      jobs_release,
+      att=forged_ci_wrong_workflow,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Err(_),
+  )
+  assert_true(
+    verify_ci_run_job_response_with_timestamp(
+      run_release,
+      jobs_release,
+      att=legit_preview_pub,
+      expected_repo=Some("moonrockz/mission-control"),
+    )
+    is Ok(_),
+  )
+
+  let atts : ReadOnlyArray[Attestation] = [
+    forged_unsigned_stable, forged_ci_channel_swap, forged_ci_digest_swap, forged_ci_smoke_as_publish,
+    forged_ci_wrong_workflow, legit_preview_pub, flag_att,
+  ]
+  let verify_proof = (att : Attestation) => {
+    match att.signature() {
+      Unsigned => Some(UnsignedAttestationRefused)
+      CiRunJobRef(workflow_run_id~, ..) => {
+        let rjson = if workflow_run_id.as_str() == "7002" {
+          run_post_verify
+        } else {
+          run_release
+        }
+        verify_ci_run_job_response(
+          rjson,
+          jobs_release,
+          att~,
+          expected_repo=Some("moonrockz/mission-control"),
+        )
+      }
+      SshSig(..) => None
+      UnrecognizedSignature(raw_tag~) =>
+        Some(UnrecognizedSignatureRefused(raw_tag~))
+    }
+  }
+  // Preemption sequence: 5 forged Stable/poisoned publications BEFORE the legitimate Preview publication!
+  let rel_proj = fold_release_ledger(
+    [
+      ChannelReleasePublished(
+        version=v,
+        channel=Stable,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        attestation_id=forged_unsigned_stable.id(),
+        mooncakes_published=true,
+        published_at_ms=1_780_271_800_000L,
+      ),
+      ChannelReleasePublished(
+        version=v,
+        channel=Stable,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        attestation_id=AttestationId("att-nonexistent"),
+        mooncakes_published=true,
+        published_at_ms=1_780_271_810_000L,
+      ),
+      ChannelReleasePublished(
+        version=v,
+        channel=Stable,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        attestation_id=forged_ci_channel_swap.id(),
+        mooncakes_published=true,
+        published_at_ms=1_780_271_850_000L,
+      ),
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(bad_dig),
+        attestation_id=forged_ci_digest_swap.id(),
+        mooncakes_published=false,
+        published_at_ms=1_780_271_860_000L,
+      ),
+      ChannelReleasePublished(
+        version=v,
+        channel=Stable,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        attestation_id=legit_preview_pub.id(),
+        mooncakes_published=true,
+        published_at_ms=1_780_271_890_000L,
+      ),
+      // Finally, the legitimate Preview publication backed by release.yml!
+      ChannelReleasePublished(
+        version=v,
+        channel=Preview,
+        commit_sha=GitCommitId(sha),
+        artifact_digest=Sha256Digest(dig),
+        attestation_id=legit_preview_pub.id(),
+        mooncakes_published=false,
+        published_at_ms=1_780_272_000_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  // All 5 forged records MUST be ignored; legitimate Preview MUST win!
+  assert_eq(rel_proj.ignored_warnings.length(), 5)
+  assert_eq(
+    resolve_effective_channel(rel_proj, version=v),
+    (Preview, NonProduction),
+  )
+  assert_eq(
+    rel_proj.versions.get(v).unwrap().artifact_digest,
+    Sha256Digest(dig),
+  )
+
+  // Existing Stable-scoped feature flag MUST stay Disabled for Preview!
+  let flag_proj = fold_flag_ledger(
+    [
+      FlagRuleUpdated(
+        key=flag_key,
+        rule=flag_rule,
+        attestation_id=Some(flag_att.id()),
+        updated_at_ms=1_780_271_700_000L,
+      ),
+    ],
+    atts,
+    now_ms=1_780_272_100_000L,
+    verify_proof~,
+  )
+  assert_true(
+    evaluate_feature_flag(
+      key=flag_key,
+      version=v,
+      platform=DarwinArm64,
+      release_projection=rel_proj,
+      flag_projection=flag_proj,
+      attestations=atts,
+      local_overrides=Map([]),
+      now_ms=1_780_272_100_000L,
+      verify_proof~,
+    )
+    is Disabled(..),
+  )
 }

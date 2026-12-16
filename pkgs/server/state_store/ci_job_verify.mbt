@@ -85,6 +85,29 @@ pub fn is_positive_numeric_id(raw : String) -> Bool {
 }
 
 ///|
+/// Default trusted GitHub Actions workflow path permitted to produce
+/// `CiRunJobRef` initial release channel publication attestations.
+pub let channel_publish_workflow_path : String = ".github/workflows/release.yml"
+
+///|
+/// Expected exact GitHub Actions `release` job display name in `release.yml`
+/// that authenticates an initial `ChannelReleasePublished` record for
+/// `(version, channel, artifact_digest)`.
+pub fn expected_channel_publish_job_name(
+  version : @contracts.Version,
+  channel : @contracts.Channel,
+  artifact_digest : Sha256Digest,
+) -> String {
+  let raw = artifact_digest.as_str()
+  let hex_prefix = if raw.has_prefix("sha256:") && raw.length() >= 31 {
+    raw[7:31].to_owned()
+  } else {
+    raw
+  }
+  "GitHub release (v\{version.to_string()}, \{channel.name()}, \{hex_prefix})"
+}
+
+///|
 /// Maps exact trusted workflow job display names from `post-release-verify.yml`
 /// and `release.yml` to their exact `SmokePlatform` (preventing sibling
 /// architecture jobs such as `Smoke (windows-arm64)` from matching `Windows`).
@@ -311,34 +334,63 @@ pub fn verify_ci_run_job_response_with_timestamp(
       ),
     )
   }
-  let expected_commit_sha = match att.body().target() {
-    Commit(commit_sha~, ..) => commit_sha.as_str()
-    Release(commit_sha~, ..) => commit_sha.as_str()
-    Artifact(..) =>
-      return Err(
-        CiJobNotSucceeded(
-          job_name=job_name_str,
-          detail="CiRunJobRef requires a Commit or Release target bound to a commit SHA",
-        ),
+  let (expected_commit_sha, is_channel_publish, expected_publish_job_name) : (
+    String,
+    Bool,
+    String?,
+  ) = match att.body().scope() {
+    SmokePlatform(platform~) => {
+      if platform != expected_platform {
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="CiRunJobRef expected_platform does not match attestation scope platform",
+          ),
+        )
+      }
+      let sha = match att.body().target() {
+        Commit(commit_sha~, ..) => commit_sha.as_str()
+        Release(commit_sha~, ..) => commit_sha.as_str()
+        Artifact(..) =>
+          return Err(
+            CiJobNotSucceeded(
+              job_name=job_name_str,
+              detail="CiRunJobRef requires a Commit or Release target bound to a commit SHA",
+            ),
+          )
+      }
+      (sha, false, None)
+    }
+    ChannelPublish(channel~) => {
+      if expected_platform != Linux {
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="ChannelPublish CiRunJobRef requires Linux expected_platform",
+          ),
+        )
+      }
+      guard att.body().target()
+        is Release(version~, commit_sha~, artifact_digest~) else {
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="ChannelPublish CiRunJobRef requires a Release target bound to version, commit_sha, and artifact_digest",
+          ),
+        )
+      }
+      let want_job = expected_channel_publish_job_name(
+        version, channel, artifact_digest,
       )
-  }
-  let scope_platform = match att.body().scope() {
-    SmokePlatform(platform~) => platform
+      (commit_sha.as_str(), true, Some(want_job))
+    }
     _ =>
       return Err(
         CiJobNotSucceeded(
           job_name=job_name_str,
-          detail="CiRunJobRef is valid only for SmokePlatform attestations",
+          detail="CiRunJobRef is valid only for SmokePlatform or ChannelPublish attestations",
         ),
       )
-  }
-  if scope_platform != expected_platform {
-    return Err(
-      CiJobNotSucceeded(
-        job_name=job_name_str,
-        detail="CiRunJobRef expected_platform does not match attestation scope platform",
-      ),
-    )
   }
   let run_json = @json.parse(run_json_text) catch {
     _ =>
@@ -440,6 +492,14 @@ pub fn verify_ci_run_job_response_with_timestamp(
       ),
     )
   }
+  if is_channel_publish && wf_path != channel_publish_workflow_path {
+    return Err(
+      CiJobNotSucceeded(
+        job_name=job_name_str,
+        detail="ChannelPublish CiRunJobRef requires workflow `\{channel_publish_workflow_path}`, got `\{wf_path}`",
+      ),
+    )
+  }
   let jobs_json = @json.parse(jobs_json_text) catch {
     _ =>
       return Err(
@@ -460,13 +520,25 @@ pub fn verify_ci_run_job_response_with_timestamp(
         ),
       )
   }
-  if trusted_ci_job_platform(job_name_str) != Some(expected_platform) {
-    return Err(
-      CiJobNotSucceeded(
-        job_name=job_name_str,
-        detail="job name `\{job_name_str}` does not match exact trusted job for platform \{@debug.to_string(expected_platform)}",
-      ),
-    )
+  match expected_publish_job_name {
+    Some(want_job_name) =>
+      if job_name_str != want_job_name {
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="job name `\{job_name_str}` does not match expected ChannelPublish job `\{want_job_name}`",
+          ),
+        )
+      }
+    None =>
+      if trusted_ci_job_platform(job_name_str) != Some(expected_platform) {
+        return Err(
+          CiJobNotSucceeded(
+            job_name=job_name_str,
+            detail="job name `\{job_name_str}` does not match exact trusted job for platform \{@debug.to_string(expected_platform)}",
+          ),
+        )
+      }
   }
   for item in jobs_arr {
     guard item is Object(job) else { continue }
@@ -515,7 +587,11 @@ pub fn verify_ci_run_job_response_with_timestamp(
           )
         }
       Failed =>
-        if status != "completed" || conclusion == "" || conclusion == "success" {
+        if is_channel_publish {
+          return Err(DispositionMismatch)
+        } else if status != "completed" ||
+          conclusion == "" ||
+          conclusion == "success" {
           return Err(
             CiJobNotSucceeded(
               job_name=job_name_str,

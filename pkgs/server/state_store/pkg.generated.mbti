@@ -20,6 +20,8 @@ pub fn canonical_json_stringify(@json.Json) -> String raise CanonicalJsonError
 
 pub let capacity_warning_percent : Int32
 
+pub let channel_publish_workflow_path : String
+
 pub fn compute_attestation_selection_digest(String, ReadOnlyArray[Attestation], Map[String, Int64]) -> Sha256Digest raise AttestationError
 
 pub let default_ci_verification_workflows : ReadOnlyArray[String]
@@ -49,6 +51,8 @@ pub let eventing_git_max_blob_bytes : Int32
 pub let eventing_git_max_files : Int32
 
 pub let eventing_git_max_total_bytes : Int32
+
+pub fn expected_channel_publish_job_name(@mission-control-contracts.Version, @mission-control-contracts.Channel, Sha256Digest) -> String
 
 pub fn flag_rule_digest(FlagKey, FlagRule) -> Sha256Digest
 
@@ -81,6 +85,8 @@ pub fn trusted_ci_job_platform(String) -> SmokePlatform?
 pub fn utc_year_from_unix_ms(Int64) -> Int32
 
 pub fn verify_attestation_authenticity(Attestation, (Attestation) -> AttestationRejectionReason?) -> AttestationRejectionReason?
+
+pub fn verify_channel_publish_event(ReadOnlyArray[Attestation], attestation_id~ : AttestationId, version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : GitCommitId, artifact_digest~ : Sha256Digest, now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?) -> Bool
 
 pub fn verify_ci_run_job_response(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> AttestationRejectionReason?
 
@@ -307,6 +313,7 @@ pub fn AttestationRejectionReason::to_repr(Self) -> @debug.Repr
 pub(all) enum AttestationScope {
   SmokePlatform(platform~ : SmokePlatform)
   Gate(gate~ : GateKind)
+  ChannelPublish(channel~ : @mission-control-contracts.Channel)
   ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
   FeatureFlag(flag_key~ : FlagKey, rule_digest~ : Sha256Digest?)
   Custom(namespace_name~ : ScopeNamespace, name~ : ScopeName)
@@ -602,7 +609,7 @@ pub(all) enum QuotaClass {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ReleaseLedgerEvent {
-  ChannelReleasePublished(version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : GitCommitId, artifact_digest~ : Sha256Digest, mooncakes_published~ : Bool, published_at_ms~ : Int64)
+  ChannelReleasePublished(version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : GitCommitId, artifact_digest~ : Sha256Digest, attestation_id~ : AttestationId, mooncakes_published~ : Bool, published_at_ms~ : Int64)
   PostReleaseVerificationRecorded(version~ : @mission-control-contracts.Version, platform~ : SmokePlatform, outcome~ : VerificationOutcome, attestation_id~ : AttestationId, recorded_at_ms~ : Int64)
   ReleasePromoted(version~ : @mission-control-contracts.Version, from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel, attestation_id~ : AttestationId, mooncakes_published~ : Bool, promoted_at_ms~ : Int64)
 }

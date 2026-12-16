@@ -372,7 +372,35 @@ async fn App::release_verify_post_release(
   let store = self.release_ledger_store()
   store.with_project_lock(req.project, () => {
     let version = match dom_ev {
-      ChannelReleasePublished(version~, ..) => version
+      ChannelReleasePublished(
+        version~,
+        channel~,
+        commit_sha~,
+        artifact_digest~,
+        attestation_id~,
+        ..
+      ) => {
+        let (_, atts, proofs, _) = self.load_release_projection(req.project)
+        let now_ms = (self.now)().to_int64()
+        let ok = @state_store.verify_channel_publish_event(
+          atts,
+          attestation_id~,
+          version~,
+          channel~,
+          commit_sha~,
+          artifact_digest~,
+          now_ms~,
+          verify_proof=att => {
+            proofs.get(att.id()).unwrap_or(missing_proof_rejection())
+          },
+        )
+        if !ok {
+          raise Refusal(
+            "channel release publication for \{version.to_string()} (\{channel.name()}) refused: attestation '\{attestation_id.as_str()}' is missing or unverified",
+          )
+        }
+        version
+      }
       PostReleaseVerificationRecorded(version~, ..) => {
         // Validate release existence BEFORE appending so refused calls never
         // persist orphan verification events (P2-7).

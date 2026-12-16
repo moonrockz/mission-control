@@ -310,11 +310,46 @@ async test "end-to-end CLI release channels, no-rebuild promotion Preview -> Sta
     }
     @expect.expect(ch_reply.channels.length()).to_equal(5)
 
-    // 2. Record Preview ChannelReleasePublished for the running binary version.
+    // 2. Record signed Preview ChannelPublish attestation + ChannelReleasePublished for the running binary version.
+    let pub_att_out = run_cli([
+      "attest",
+      "record",
+      "--project",
+      project_id,
+      "--id",
+      "att-pub-019",
+      "--actor",
+      "github:damian",
+      "--role",
+      "repo-admin",
+      "--target",
+      "release",
+      "--version",
+      current_ver,
+      "--commit",
+      head_sha,
+      "--artifact-digest",
+      artifact_digest,
+      "--scope",
+      "publish:preview",
+      "--disposition",
+      "approved",
+      "--policy",
+      "pre-1.0",
+      "--rationale",
+      "publish v\{current_ver} preview",
+      "--sign-key",
+      key_path,
+      "--format",
+      "jsonl",
+    ])
+    @expect.expect(pub_att_out.exit, label=stderr_of(pub_att_out)).to_equal(
+      @command.ExitCode::success(),
+    )
     let pub_out = run_cli([
       "release", "verify-post-release", "--project", project_id, "--publish-channel-release",
       "--version", current_ver, "--channel", "preview", "--commit", head_sha, "--artifact-digest",
-      artifact_digest, "--format", "jsonl",
+      artifact_digest, "--attestation", "att-pub-019", "--format", "jsonl",
     ])
     @expect.expect(pub_out.exit, label=stderr_of(pub_out)).to_equal(
       @command.ExitCode::success(),

@@ -78,6 +78,24 @@ test "law (P1-1): forged unsigned EnabledForAll or forged Passed release NEVER y
           ),
         )
       }
+      let pub_att_id = @state_store.AttestationId("att-pub-stable-\{c.idx}")
+      let att_pub = @state_store.Attestation::with_signature(
+        @state_store.AttestationBody(
+          id=pub_att_id,
+          actor=@state_store.ActorIdentity("github:damian"),
+          authority_role=RepoAdmin,
+          target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+          scope=ChannelPublish(channel=Stable),
+          disposition=Approved,
+          policy_context=Pre1_0,
+          rationale=@state_store.AttestationRationale("signed stable publish"),
+          evidence_refs=[],
+          issued_at_ms=990L,
+          expires_at_ms=None,
+        ),
+        valid_flag_sig(),
+      )
+      atts.push(att_pub)
       let att_ro = ReadOnlyArray::from_array(atts)
       let rel_events : Array[@state_store.ReleaseLedgerEvent] = [
         ChannelReleasePublished(
@@ -85,6 +103,7 @@ test "law (P1-1): forged unsigned EnabledForAll or forged Passed release NEVER y
           channel=Stable,
           commit_sha=sha,
           artifact_digest=digest,
+          attestation_id=pub_att_id,
           mooncakes_published=true,
           published_at_ms=1000L,
         ),
@@ -150,6 +169,7 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
   let key = @state_store.FlagKey("desktop.auto-update")
   let flag_att_id = @state_store.AttestationId("att-flag-1")
   let kill_att_id = @state_store.AttestationId("att-flag-kill-1")
+  let pub_att_id = @state_store.AttestationId("att-pub-preview-1")
   let mac_att_id = @state_store.AttestationId("att-ci-mac-1")
   let win_att_id = @state_store.AttestationId("att-ci-win-1")
   let promo_att_id = @state_store.AttestationId("att-promo-1")
@@ -269,8 +289,24 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
       expected_platform=Windows,
     ),
   )
+  let att_pub = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=pub_att_id,
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+      scope=ChannelPublish(channel=Preview),
+      disposition=Approved,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("Publish v0.19.0 Preview"),
+      evidence_refs=[],
+      issued_at_ms=990L,
+      expires_at_ms=None,
+    ),
+    valid_flag_sig(),
+  )
   let atts : ReadOnlyArray[@state_store.Attestation] = [
-    att_flag, att_kill, att_mac, att_win, att_promo,
+    att_flag, att_kill, att_pub, att_mac, att_win, att_promo,
   ]
 
   // 1. Before promotion (Preview -> NonProduction): local override IS honored!
@@ -281,6 +317,7 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
         channel=Preview,
         commit_sha=sha,
         artifact_digest=digest,
+        attestation_id=pub_att_id,
         mooncakes_published=false,
         published_at_ms=1000L,
       ),
@@ -337,6 +374,7 @@ test "verified post-release smoke enables scoped flag, kill-switch disables it, 
         channel=Preview,
         commit_sha=sha,
         artifact_digest=digest,
+        attestation_id=pub_att_id,
         mooncakes_published=false,
         published_at_ms=1000L,
       ),

@@ -76,6 +76,7 @@ pub(all) enum WireReleaseLedgerEvent {
     channel~ : @contracts.Channel,
     commit_sha~ : WireGitCommitId,
     artifact_digest~ : WireSha256Digest,
+    attestation_id~ : WireAttestationId,
     mooncakes_published~ : Bool,
     published_at_ms~ : UnixMillis,
   )
@@ -104,12 +105,14 @@ pub impl ToJson for WireReleaseLedgerEvent with fn to_json(self) {
       channel~,
       commit_sha~,
       artifact_digest~,
+      attestation_id~,
       mooncakes_published~,
       published_at_ms~,
     ) =>
       Json::object({
         "ChannelReleasePublished": Json::object({
           "artifact_digest": artifact_digest.to_json(),
+          "attestation_id": attestation_id.to_json(),
           "channel": channel.to_json(),
           "commit_sha": commit_sha.to_json(),
           "mooncakes_published": Json::boolean(mooncakes_published),
@@ -173,6 +176,7 @@ pub impl @json.FromJson for WireReleaseLedgerEvent with fn from_json(json, path)
           channel=required_field(v, sub, "channel"),
           commit_sha=required_field(v, sub, "commit_sha"),
           artifact_digest=required_field(v, sub, "artifact_digest"),
+          attestation_id=required_field(v, sub, "attestation_id"),
           mooncakes_published=required_field(v, sub, "mooncakes_published"),
           published_at_ms=required_field(v, sub, "published_at_ms"),
         )

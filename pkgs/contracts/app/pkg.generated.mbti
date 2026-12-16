@@ -9133,6 +9133,7 @@ pub impl @json.ToJson for WireAttestationRationale
 pub(all) enum WireAttestationScope {
   SmokePlatform(platform~ : WireSmokePlatform)
   Gate(gate~ : WireGateKind)
+  ChannelPublish(channel~ : @mission-control-contracts.Channel)
   ChannelPromotion(from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel)
   FeatureFlag(flag_key~ : WireFlagKey, rule_digest~ : WireSha256Digest?)
   Custom(namespace_name~ : WireScopeNamespace, name~ : WireScopeName)
@@ -12105,7 +12106,7 @@ pub impl @json.ToJson for WireReleaseFilter
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WireReleaseLedgerEvent {
-  ChannelReleasePublished(version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : WireGitCommitId, artifact_digest~ : WireSha256Digest, mooncakes_published~ : Bool, published_at_ms~ : UnixMillis)
+  ChannelReleasePublished(version~ : @mission-control-contracts.Version, channel~ : @mission-control-contracts.Channel, commit_sha~ : WireGitCommitId, artifact_digest~ : WireSha256Digest, attestation_id~ : WireAttestationId, mooncakes_published~ : Bool, published_at_ms~ : UnixMillis)
   PostReleaseVerificationRecorded(version~ : @mission-control-contracts.Version, platform~ : WireSmokePlatform, outcome~ : WireVerificationOutcome, attestation_id~ : WireAttestationId, recorded_at_ms~ : UnixMillis)
   ReleasePromoted(version~ : @mission-control-contracts.Version, from~ : @mission-control-contracts.Channel, to~ : @mission-control-contracts.Channel, attestation_id~ : WireAttestationId, mooncakes_published~ : Bool, promoted_at_ms~ : UnixMillis)
 }

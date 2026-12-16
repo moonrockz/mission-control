@@ -502,6 +502,7 @@ fn build_attestation_body_from_record_req(
           MooncakesPublish => MooncakesPublish
         },
       )
+    ChannelPublish(channel~) => ChannelPublish(channel~)
     ChannelPromotion(from~, to~) => ChannelPromotion(from~, to~)
     FeatureFlag(flag_key~, rule_digest~) =>
       FeatureFlag(
