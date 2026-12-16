@@ -32,8 +32,8 @@ priv struct Handlers {
   authenticate_tool : (Request) -> @core.ToolCallerSurface?
   /// Handles an authenticated `/api/tools/*` JSON request with its bounded body.
   tool : async (Request, @core.ToolCallerSurface, Bytes) -> Reply
-  /// Dedicated Account requests authenticate before invoking the body reader.
-  github : async (Request, async () -> Result[Bytes, Reply]) -> Reply
+  /// Private requests authenticate before invoking the body reader.
+  private_request : async (Request, async () -> Result[Bytes, Reply]) -> Reply
   /// Does a command. The name is the name in the contract.
   call : async (String, String, Json) -> Json
 }
@@ -502,6 +502,7 @@ fn is_local_api_request_line(line : String) -> Bool {
     None => target
   }
   path == "/api/account/github" ||
+  path == "/api/setup/assist" ||
   path == "/api/tools/list" ||
   path == "/api/tools/describe" ||
   path == "/api/tools/call"
@@ -1290,7 +1291,7 @@ async fn HubServer::serve_frontend_client(
         }
         return
       }
-      if req.path == "/api/account/github" {
+      if req.path == "/api/account/github" || req.path == "/api/setup/assist" {
         if first_line.contains("?") ||
           (req.header)("Transfer-Encoding") is Some(_) ||
           (req.header)("Content-Type") != Some("application/json") {
@@ -1299,7 +1300,7 @@ async fn HubServer::serve_frontend_client(
           }
           return
         }
-        let reply = (handlers.github)(req, () => {
+        let reply = (handlers.private_request)(req, () => {
           read_bounded_tool_body(client, req, buf, 16_384)
         }) catch {
           _ => Reply(InternalError)

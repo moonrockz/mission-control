@@ -388,6 +388,7 @@ pub fn ToolPostReply::to_repr(Self) -> @debug.Repr
 
 // Traits
 pub(open) trait Launcher {
+  async fn wait_for_setup(Self, async () -> @app.SetupAssistOffer raise LaunchFailure, (async () -> StdinLine?)?) -> @app.SetupAssistOffer? raise LaunchFailure = _
   async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   async fn start(Self, @app.InstanceName, @core.PortChoice, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn start_desktop(Self, @app.InstanceName, folder~ : @core.FolderPath?, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure

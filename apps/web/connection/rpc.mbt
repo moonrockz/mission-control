@@ -54,6 +54,17 @@ pub fn start_server_call(
         info => send(@state.InfoRead(info)),
         failed,
       )
+    AssistSetup(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.setup_assist,
+        request,
+        offer => send(@state.SetupChanged(Assist(Reply(epoch, Ok(offer))))),
+        error => {
+          send(
+            @state.SetupChanged(Assist(Reply(epoch, Err(failure_text(error))))),
+          )
+        },
+      )
     GuidedSetup(epoch, request) =>
       client.invoke_with_callbacks(
         @app.guided_setup,

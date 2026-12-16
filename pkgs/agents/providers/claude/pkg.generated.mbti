@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub async fn probe_claude(ClaudeProviderConfig, Map[String, String], @common.HostPlatform) -> @common.ProviderAvailability
+pub async fn probe_claude(ClaudeProviderConfig, Map[String, String], @common.HostPlatform, setup_dir? : @core.WorkingDir) -> @common.ProviderAvailability
 
 // Errors
 

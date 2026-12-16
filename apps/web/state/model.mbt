@@ -2729,6 +2729,7 @@ pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  AssistSetup(Int32, @app.SetupAssistRequest)
   GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
@@ -5672,6 +5673,17 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let next = if model.setup.panel.visible() &&
+    (
+      !(next.strip is Home && next.home_view is Today) ||
+      !(next.connection is Connected) ||
+      next.open_id() != model.open_id() ||
+      next.active_workspace_id() != model.active_workspace_id()
+    ) {
+    { ..next, setup: { ..next.setup, panel: Closed, }, }
+  } else {
+    next
+  }
   let (next, effects) = if model.setup.draft.github.active() &&
     (
       !(next.strip is Home &&
@@ -5811,12 +5823,32 @@ pub fn step(
     } else {
       { ..next.setup, screen: None, report: None, }
     }
-    let next = { ..next, setup, }
+    let next = { ..next, setup: setup.end_assist(), }
     next.request_setup(Status, None)
   } else {
     (next, [])
   }
-  let effects = [..effects, ..extra]
+  // End the provider turn on Cancel, Escape and navigation. A reply after
+  // cancellation cannot reach an Asking panel with this epoch again.
+  let effects = if model.setup.panel is Asking(review) &&
+    !(next.setup.panel is Asking(_)) &&
+    !(msg is SetupChanged(Assist(Reply(_, _)))) &&
+    next.connection is Connected {
+    let report = review.offer.report
+    [
+      Call(
+        AssistSetup(model.setup.epoch, {
+          project: report.project.map(p => p.id),
+          workspace: report.workspace.map(w => w.id),
+          action: CancelSetupAssist(review.offer.stamp),
+        }),
+      ),
+      ..effects,
+      ..extra,
+    ]
+  } else {
+    [..effects, ..extra]
+  }
   let next = record_client_diagnostic(model, next, effects, msg, at=now)
   let (next, samples) = next.sync_process_watch(msg)
   let effects = [..effects, ..samples]

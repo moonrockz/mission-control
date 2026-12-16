@@ -117,7 +117,13 @@ fn Site::handlers(self : Site) -> Handlers {
     tool: (request, caller, body) => {
       self.handle_tool_request(request, caller, body)
     },
-    github: (request, read) => self.github_request(request, read),
+    private_request: (request, read) => {
+      match request.path {
+        "/api/setup/assist" => self.setup_assist_post(request, read)
+        "/api/account/github" => self.github_request(request, read)
+        _ => Reply(NotFound)
+      }
+    },
     call: (id, name, request) => self.call(name, request, view=id),
   }
 }

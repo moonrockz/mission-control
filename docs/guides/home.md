@@ -39,7 +39,7 @@ entry to revisit it. On a small screen, use **Setup step**.
 | Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
 | People & teams | [Find owners and team members](people.md) | Config DB in this instance |
 
-![Skills and factory setup screen for the observatory repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
+![Skills and factory setup screen for the moonbase repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
 
 A **perspective** groups information and actions for a kind of work. Home
 helps you choose what to do next. Knowledge helps you understand project
@@ -49,6 +49,11 @@ personas without changing permissions.
 You can also [resume in a terminal](project-commands.md#resume-setup).
 To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
 when you are ready.
+
+## Assist setup
+
+Choose **Assist setup** for [source-backed suggestions](assist-setup.md).
+You review every answer before saving.
 
 ## Connect your own Account
 
