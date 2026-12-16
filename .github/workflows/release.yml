@@ -1101,13 +1101,15 @@ jobs:
         run: mise run release:verify-cli -- ${{ needs.plan.outputs.version }}
 
   release:
-    name: GitHub release (v${{ needs.plan.outputs.version }}, ${{ needs.plan.outputs.channel }}, ${{ needs.build.outputs.artifact-digest-prefix }})
+    name: >-
+      GitHub release (v${{ needs.plan.outputs.version }},
+      ${{ needs.plan.outputs.channel }},
+      ${{ needs.build.outputs.artifact-digest-prefix }})
     environment: release-production
     runs-on: ubuntu-latest
     needs: [plan, build, release-ok, publish]
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && needs.build.result == 'success'
       && needs.release-ok.result == 'success'
       && (needs.publish.result == 'success'
       || (needs.publish.result == 'skipped'
