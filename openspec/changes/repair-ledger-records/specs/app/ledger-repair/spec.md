@@ -6,6 +6,36 @@ Find damaged private records of a project, and give a person a safe way to get t
 
 ## ADDED Requirements
 
+### Requirement: Automatic check
+WHEN the server opens a project for the first time after its start, and WHEN a read of its private records fails, the server SHALL check all private ledger files of that project with no request. The check SHALL NOT delay the reply to a different request.
+
+#### Scenario: Start of the server
+- **WHEN** a record was damaged while no server was running and a user opens the project
+- **THEN** the user sees the result of the check without the start of a command
+
+#### Scenario: Decision is necessary
+- **WHEN** the check finds a damaged record that the server cannot repair alone
+- **THEN** `Today` shows one item for the project that opens the repair screen
+
+### Requirement: Automatic repair
+WHEN the automatic check finds a fault that has exactly one repair without a loss, the server SHALL make that repair with no confirmation and SHALL tell the user what it did. The server SHALL limit these repairs to the exact restore of a published record, an equal line, a missing last line ending, the receipts, and the description of the store.
+
+#### Scenario: Published record
+- **WHEN** record 7 is damaged and exactly one shared record belongs to its position
+- **THEN** the server restores it, keeps a copy of the file, and the view gives a note with `Undo`
+
+#### Scenario: Mixed faults
+- **WHEN** record 7 was published and record 12 was not
+- **THEN** the server restores record 7, and record 12 waits for the decision of a person
+
+#### Scenario: Loss
+- **WHEN** a repair sets a record aside, selects between two records or restores a record without all of its values
+- **THEN** the server does not make it without a confirmation
+
+#### Scenario: Undone repair
+- **WHEN** a user undoes an automatic repair
+- **THEN** the server does not make the same repair again without a confirmation
+
 ### Requirement: Check of all private records
 WHEN a user asks for a check, the server SHALL read all private ledger files of the project and SHALL give each damaged record with its file, its position, the reason and the text that is still readable. The check SHALL change no file.
 
@@ -26,7 +56,7 @@ WHEN a user asks for a check, the server SHALL read all private ledger files of 
 - **THEN** the check names both, and it offers a repair only for record 12
 
 ### Requirement: Preview of a repair
-WHEN a user asks for a repair, the server SHALL give a preview with the choice for each damaged record, the records that it restores or sets aside, and the links and results that count after the repair. The server SHALL change no file before the user confirms that preview.
+WHEN a user asks for a repair, the server SHALL give a preview with the choice for each damaged record, the records that it restores or sets aside, and the links and results that count after the repair. The server SHALL change no file for that repair before the user confirms the preview.
 
 #### Scenario: Changed file
 - **WHEN** a ledger file changes after the preview and before the confirmation
@@ -41,8 +71,8 @@ WHEN a user asks for a repair, the server SHALL give a preview with the choice f
 - **THEN** the preview shows the state, the revisions and the handoffs of that discovery after the repair
 
 #### Scenario: Earlier version is open
-- **WHEN** a user reads the preview
-- **THEN** it asks the user to stop each server of an earlier version first, and it gives the reason
+- **WHEN** a server of an earlier version runs for the instance and a user confirms a repair with a newer command
+- **THEN** the command changes nothing and asks the user to stop that server first
 
 #### Scenario: Link that counts again
 - **WHEN** the damaged record possibly withdrew a link

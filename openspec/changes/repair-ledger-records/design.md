@@ -17,7 +17,8 @@ See [proposal.md](proposal.md) for the motivation. These facts are from `main` a
 
 **Goals:**
 
-- The readable records are available again after one confirmation.
+- A fault that has one certain repair needs no person.
+- In each other case the readable records are available again after one confirmation.
 - A repair that is wrong is not final.
 - The ledger never says something that nobody recorded.
 
@@ -39,6 +40,7 @@ stateDiagram-v2
   Good --> Damaged: a complete line is not readable
   Good --> Newer: a line has a newer version or an unknown name
   Newer --> Good: the user updates Mission Control
+  Damaged --> Good: the server repairs what is certain
   Damaged --> Previewed: the user selects a choice for each record
   Previewed --> Damaged: a file changed
   Previewed --> Repaired: the user confirms
@@ -70,6 +72,29 @@ The library stops at the first damaged line. The check uses the decoder of the l
 | Unfinished write | No line ending, or an unfinished last group | None. KEEP-1 removes it, and the check lists the copy |
 
 An unknown name can also be a damaged letter. The system cannot know this, so it selects the safe reading. The user can disagree for one record, and the preview then says what an update could do.
+
+### AUTO-1. The server repairs what is certain
+
+The owner decided on 2026-12-16 that checks and repairs of data are automatic by default. The server thus starts the check itself, when it opens a project and when a read fails. It repairs a fault alone only when nothing is lost and nothing is a choice:
+
+| Fault | Automatic | Why |
+| --- | --- | --- |
+| Damaged record with one certain shared record | Yes | The shared record has the same content (RPR-2) |
+| Published handoff | No | The shared record has no workspace |
+| Equal line two times | Yes | Both lines say the same |
+| Valid last record with no line ending | Yes | Only the line ending is missing |
+| Receipts or the description of the store | Yes | Both come from the records (RPR-4) |
+| Damaged record that nobody published | No | A marker loses the record, and RPR-3 applies |
+| Two different records with one position | No | It is a choice |
+| Possibly newer record | No | An update reads it |
+
+If records 7 and 12 are damaged, the server restores record 7, and only record 12 waits for the user. `Today` shows it, because a person opens `Today` more often than the view `Roadmap`.
+
+An automatic repair uses the same path as a confirmed one: the locks, the copy, the check of the new bytes and the undo. Its producer is `mission-control` and not a person. The server does not repeat a repair that a user undid, because the next read would otherwise remove the decision of that user.
+
+The server uses only the shared records that the machine has. It starts no network request for a repair. When a later synchronization brings the shared record, the next check can restore it.
+
+The alternative was an automatic marker too. The view would then always be readable, but a lost withdrawal could count as a decision that nobody made.
 
 ### RPR-1. A marker keeps the position
 
@@ -148,7 +173,7 @@ After the change the server uses the pure check on the new bytes. It does not op
 
 The server closes its own open store before it releases the lock, so the next read starts from the first byte. The identifier of the last repair or undo goes into the comparison of the report index. Without it, a report from before the repair would stay, because the last position is the same.
 
-A server of an earlier version that has the project open is a danger. It continues from an old position in the file and has the policy that cuts. A review test changed one line to a longer one, and the next read of the old server removed the last record. Mission Control cannot correct a released version, so the preview and the guide tell the user to stop each earlier server first. The copy has the record if the user does not do this.
+A server of an earlier version that has the project open is a danger. It continues from an old position in the file and has the policy that cuts. A review test changed one line to a longer one, and the next read of the old server removed the last record. Mission Control cannot correct a released version. An instance has only one server, and the private ledger is in the folder of the instance. A repair by the server itself thus has no earlier server beside it. A command reads the version in `server.json` and refuses when an earlier server runs.
 
 The copies are in `repairs/<identifier>/` of the project folder, which is outside Git and only for the user. Mission Control never deletes them. They are small, and they are the only place that has the damaged text.
 
@@ -166,7 +191,7 @@ The damaged text goes to the provider of the agent. The composer shows it first,
 
 ### UI-1. The screen opens from the fault
 
-The note in the view `Roadmap` says that the records are damaged. It gets the button `Repair records`. No other view reads the private ledger today, so there is no new place in the navigation.
+The item in `Today` and the note in the view `Roadmap` say that a decision is necessary. Both open the same screen with `Repair records`, so there is no new place in the navigation. After an automatic repair the view `Roadmap` shows only a short note with `Undo`.
 
 The screen has three steps on one page: the damaged records with the choice for each one, the result after the repair, and the confirmation. The choice that loses the least is already selected, so the usual repair needs two selections. The command is below it for a person who prefers the terminal. After the repair, the view shows a short note with `Undo` and `Find what was lost with an agent`.
 
@@ -183,7 +208,8 @@ The owner approves a mockup before the code of the screen, as for the view `Road
 | A user sees an error where the ledger worked before, because the last line is now reported | The message names the record and the repair. Before, the record was lost |
 | A user cannot hand off a discovery after a repair and does not know why | The refusal names the marker and the record that is necessary |
 | An earlier version cannot read a ledger with a marker | The preview says it before the confirmation. A repair with only restored records has no marker |
-| A server of an earlier version has the project open during a repair or an undo | It can cut the last record (SAFE-1). The preview asks the user to stop it, and the copy has each record from before the repair |
+| A server of an earlier version has the project open during a repair or an undo | It can cut the last record (SAFE-1). The command refuses until it stops |
+| An automatic repair is wrong | It restores only a record that one receipt or one fact identifier proves. The note gives `Undo`, and the copy stays |
 | A user sets aside a record that an update could read | The check separates the two cases, the preview warns, and the copy stays |
 | A withdrawn link or a corrected result counts again | RPR-3 shows the links and results before the confirmation |
 | The copies have private text | They are in the private folder of the project. The publication and the reports do not read it |
@@ -191,7 +217,7 @@ The owner approves a mockup before the code of the screen, as for the view `Road
 ## Migration Plan
 
 1. Deliver task group 1 alone. It changes no file format and stops the loss.
-2. Deliver the other groups in their order. No file changes before a user confirms a repair.
+2. Deliver the other groups in their order. The first start after the update checks each project that the user opens, and it can repair what is certain.
 3. To go back to an earlier version after a repair with a marker, undo the repair. If the ledger has new records after the repair, keep the new version.
 
 ## Adversarial review
