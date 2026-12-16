@@ -168,8 +168,12 @@ runs:
         MISE_LOCKFILE: '0'
         MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
       run: |
-        moon test pkgs/server/setup_assist_wbtest.mbt --deny-warn --target native -f 'Assist setup native host*'
-        moon test pkgs/server/issue_provider_wbtest.mbt --deny-warn --target native -f 'Assist native journey*'
+        # The offline compiler runs with a private home and no inherited environment.
+        # Resolve the pinned Bun executable before entering that environment.
+        mise exec -- moon test pkgs/server/setup_assist_wbtest.mbt --deny-warn --target native \
+          -f 'Assist setup native host*'
+        mise exec -- moon test pkgs/server/issue_provider_wbtest.mbt --deny-warn --target native \
+          -f 'Assist native journey*'
 
     - name: Test workspace comment files, path spelling and links
       if: ${{ !cancelled() }}
