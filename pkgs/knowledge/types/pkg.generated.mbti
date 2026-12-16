@@ -58,10 +58,15 @@ pub fn TypeIndex::TypeIndex(builtins~ : BuiltinVocabulary, files~ : ArrayView[Cl
 pub fn TypeIndex::below(Self, String) -> ReadOnlyArray[DeclaredType]
 pub fn TypeIndex::canonical_text(Self) -> String
 pub fn TypeIndex::empty() -> Self
+pub fn TypeIndex::equal(Self, Self) -> Bool
 pub fn TypeIndex::find(Self, String) -> DeclaredType?
 pub fn TypeIndex::more_problems(Self) -> Int32
+pub fn TypeIndex::not_equal(Self, Self) -> Bool
 pub fn TypeIndex::problems(Self) -> ReadOnlyArray[TypeProblem]
 pub fn TypeIndex::resolve(Self, String) -> DeclaredType?
+pub fn TypeIndex::to_repr(Self) -> @debug.Repr
+pub impl Eq for TypeIndex
+pub impl @debug.Debug for TypeIndex
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TypeProblem {

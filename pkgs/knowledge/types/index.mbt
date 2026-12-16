@@ -518,3 +518,20 @@ fn local_name(iri : String) -> String {
     _ => iri
   }
 }
+
+///|
+/// Two indexes are equal when they give the same answers and the same problems.
+pub impl Eq for TypeIndex with fn equal(self, other) {
+  self.canonical_text() == other.canonical_text()
+}
+
+///|
+pub extend TypeIndex with Eq::{equal, not_equal}
+
+///|
+pub impl @debug.Debug for TypeIndex with fn to_repr(self) {
+  @debug.Debug::to_repr(self.canonical_text())
+}
+
+///|
+pub extend TypeIndex with @debug.Debug::{to_repr}

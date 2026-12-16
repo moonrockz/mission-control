@@ -13,7 +13,7 @@ Tracker: moonbase-775.1
 
 Tracker: moonbase-775.2
 
-- [ ] 2.1 Give `doc_type`, the resolution helpers and `ProductProfile` an optional index, and verify that each existing product test passes with no change and that the scenarios of `okf/product` pass.
+- [x] 2.1 Give `doc_type`, the resolution helpers and `ProductProfile` an optional index, and verify that each existing product test passes with no change and that the scenarios of `okf/product` pass.
 - [ ] 2.2 Build the index in the server from the class statements of each dictionary file, add the fingerprint to the cache keys, and verify that a new declaration changes the next `list_products` reply and the next rule results with no restart. Verify that a circle in two files of one mount names both files one time, and that a link to a file outside the mount declares nothing (finding 2).
 - [ ] 2.3 Use the same declarations in `mission-control kb validate`, and verify in `tests/cli-acceptance/` that the command and the server give the same findings for one workspace with the product profile off, on, and on with a changed severity (finding 8).
 - [ ] 2.4 Update `docs/guides/products.md` with the Enterprise Suite example, and verify the example with the CLI.

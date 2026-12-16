@@ -1,5 +1,6 @@
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/okf",
   "moonrockz/okf/edit",
   "moonbitlang/core/debug",
@@ -7,6 +8,8 @@ import {
 
 import {
   "moonrockz/mission-control-knowledge" @knowledge,
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/okf",
+  "moonrockz/rdf",
   "moonrockz/mission-control-knowledge/product",
 } for "test"
