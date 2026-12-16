@@ -1124,7 +1124,8 @@ fn has_windows_drive_path(text : String) -> Bool {
       prev == 13 ||
       prev == 34 ||
       prev == 39 ||
-      prev == 40
+      prev == 40 ||
+      prev == 61
     }
     if is_alpha && c1 == 58 && is_sep && boundary_ok {
       return true
@@ -1158,7 +1159,8 @@ pub fn detect_private_path(text : String) -> String? {
       lower.contains("\t" + prefix) ||
       lower.contains("\"" + prefix) ||
       lower.contains("'" + prefix) ||
-      lower.contains("(" + prefix) {
+      lower.contains("(" + prefix) ||
+      lower.contains("=" + prefix) {
       return Some("contains host POSIX filesystem path ('\{prefix}')")
     }
   }
@@ -1173,19 +1175,52 @@ pub fn detect_private_path(text : String) -> String? {
 }
 
 ///|
-/// Checks an attestation for host-local private filesystem paths in
-/// `evidence_refs` and `rationale` before publication to `attest/<YYYY>`.
+/// Checks an attestation for host-local private filesystem paths across every
+/// unconstrained textual field (`rationale`, `evidence_refs`, `actor`,
+/// `target.artifact_name`, `scope.raw_tag`, and `signature` fields) before
+/// publication to `attest/<YYYY>`.
 pub fn private_path_violations(
   att : Attestation,
 ) -> ReadOnlyArray[PrivatePathViolation] {
   let out : Array[PrivatePathViolation] = []
-  if detect_private_path(att.body.rationale.as_str()) is Some(reason) {
-    out.push({ field: "rationale", value: att.body.rationale.as_str(), reason, })
-  }
-  for idx, r in att.body.evidence_refs {
-    if detect_private_path(r.as_str()) is Some(reason) {
-      out.push({ field: "evidence_refs[\{idx}]", value: r.as_str(), reason, })
+  let check_field = (field : String, value : String) => {
+    if detect_private_path(value) is Some(reason) {
+      out.push({ field, value, reason, })
     }
+  }
+  check_field("actor", att.body.actor.as_str())
+  match att.body.target {
+    Artifact(artifact_name~, ..) =>
+      check_field("target.artifact_name", artifact_name.as_str())
+    Commit(..) | Release(..) => ()
+  }
+  match att.body.scope {
+    UnrecognizedScope(raw_tag~) => check_field("scope.raw_tag", raw_tag)
+    SmokePlatform(..)
+    | Gate(..)
+    | ChannelPublish(..)
+    | ChannelPromotion(..)
+    | FeatureFlag(..)
+    | Custom(..) => ()
+  }
+  check_field("rationale", att.body.rationale.as_str())
+  for idx, r in att.body.evidence_refs {
+    check_field("evidence_refs[\{idx}]", r.as_str())
+  }
+  match att.signature {
+    Unsigned => ()
+    SshSig(principal~, namespace_name~, armored_sig~, ..) => {
+      check_field("signature.principal", principal.as_str())
+      check_field("signature.namespace", namespace_name.as_str())
+      check_field("signature.armored_sig", armored_sig.as_str())
+    }
+    CiRunJobRef(workflow_run_id~, job_id~, job_name~, workflow_ref~, ..) => {
+      check_field("signature.workflow_run_id", workflow_run_id.as_str())
+      check_field("signature.job_id", job_id.as_str())
+      check_field("signature.job_name", job_name.as_str())
+      check_field("signature.workflow_ref", workflow_ref.as_str())
+    }
+    UnrecognizedSignature(raw_tag~) => check_field("signature.raw_tag", raw_tag)
   }
   ReadOnlyArray::from_array(out)
 }

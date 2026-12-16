@@ -60,11 +60,15 @@ pub fn fold_flag_ledger(ReadOnlyArray[FlagLedgerEvent], ReadOnlyArray[Attestatio
 
 pub fn fold_release_ledger(ReadOnlyArray[ReleaseLedgerEvent], ReadOnlyArray[Attestation], now_ms~ : Int64, verify_proof~ : (Attestation) -> AttestationRejectionReason?, evidence_timestamp_ms? : (Attestation) -> Int64?) -> ReleaseLedgerProjection
 
+pub fn github_login_from_actor(ActorIdentity) -> String?
+
 pub let governance_reserved_bytes : Int32
 
 pub let governance_reserved_files : Int32
 
 pub fn is_positive_numeric_id(String) -> Bool
+
+pub fn is_valid_github_login(String) -> Bool
 
 pub let non_governance_max_bytes : Int32
 
@@ -93,6 +97,8 @@ pub fn verify_ci_run_job_response(String, String, att~ : Attestation, expected_r
 pub fn verify_ci_run_job_response_with_timestamp(String, String, att~ : Attestation, expected_repo~ : String?, allowed_workflows? : ReadOnlyArray[String]) -> Result[Int64, AttestationRejectionReason]
 
 pub fn verify_flag_attestation(ReadOnlyArray[Attestation], Map[AttestationId, AttestationStatus], AttestationId, FlagKey, FlagRule) -> Bool
+
+pub fn verify_github_actor_authority_response(String, actor~ : ActorIdentity, claimed_role~ : AuthorityRole) -> AttestationRejectionReason?
 
 pub fn wire_flag_ledger_event(FlagLedgerEvent) -> @app.WireFlagLedgerEvent
 

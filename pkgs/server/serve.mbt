@@ -124,6 +124,7 @@ pub async fn[X] serve(
   mcp_starter? : Starter,
   worker_pool_size? : @core.PoolSize,
   worker_policy~ : @core.AnalysisPoolPolicy = @core.AnalysisPoolPolicy::default(),
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
@@ -163,6 +164,7 @@ pub async fn[X] serve(
     trigger_sources~,
     trigger_host?,
     trigger_session?,
+    authority_verifier~,
   )
 }
 
@@ -205,6 +207,7 @@ async fn serve_with(
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
   // returns, and the caller can end the process.
@@ -216,6 +219,7 @@ async fn serve_with(
       trigger_sources,
       trigger_host?,
       trigger_session?,
+      authority_verifier~,
     )
   })
   |> ignore) catch {
@@ -234,6 +238,7 @@ async fn serve_instance(
   trigger_sources : TriggerSourcePorts,
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit {
   let folder = options.folder
   make_private_folder(folder.path())
@@ -247,6 +252,7 @@ async fn serve_instance(
     machine,
     trigger_host?,
     trigger_session?,
+    authority_verifier~,
   ) catch {
     error => raise record_failure(folder, machine, error)
   }
@@ -347,6 +353,7 @@ async fn open_server(
   machine : ServerRuntime,
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> (Site, HubServer) {
   let folder = options.folder
   remove_left_files(folder, machine.log)
@@ -527,6 +534,7 @@ async fn open_server(
     mount_providers=machine.mount_providers,
     host_env=machine.host_env,
     extensions=machine.extensions,
+    authority_verifier~,
     publish=(name, payload) => views.publish(name, payload),
     publish_diagnostic=entry => {
       views.publish(@app.diagnostic_recorded.name(), entry.to_json())

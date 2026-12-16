@@ -46,6 +46,8 @@ pub fn decode_flag_events_from_journal_history(@moonrockz/eventing-git/core.Hist
 
 pub fn decode_release_events_from_journal_history(@moonrockz/eventing-git/core.History) -> (ReadOnlyArray[@state_store.ReleaseLedgerEvent], ReadOnlyArray[String])
 
+pub fn default_actor_authority_verifier() -> &ActorAuthorityVerifier
+
 pub fn default_backends() -> @moonrockz/mission-control-server/core.Backends
 
 pub fn default_ci_run_job_verifier() -> &CiRunJobVerifier
@@ -138,7 +140,7 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 
 pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @moonrockz/mission-control-server/core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], github_store? : GitHubStore, issue_source? : &@moonrockz/mission-control-server/core.IssueSource, action_source? : &@moonrockz/mission-control-server/core.ActionSource, discussion_source? : &@moonrockz/mission-control-server/core.DiscussionSource, project_item_source? : &@moonrockz/mission-control-server/core.ProjectItemSource, trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], github_store? : GitHubStore, issue_source? : &@moonrockz/mission-control-server/core.IssueSource, action_source? : &@moonrockz/mission-control-server/core.ActionSource, discussion_source? : &@moonrockz/mission-control-server/core.DiscussionSource, project_item_source? : &@moonrockz/mission-control-server/core.ProjectItemSource, trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy, authority_verifier? : &ActorAuthorityVerifier) -> Unit raise ServeError
 
 pub fn ssh_public_key_sha256_digest(String) -> @state_store.Sha256Digest raise SshAttestationError
 
@@ -157,6 +159,14 @@ pub async fn wait_for(@moonrockz/mission-control-server/core.InstanceFolder, sin
 pub async fn write_shared_file(@moonrockz/mission-control-server/core.FolderPath, String) -> Unit raise Refusal
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror ActorAuthorityFetchError {
+  Unavailable(detail~ : String)
+  RemoteNotGitHub(detail~ : String)
+  ApiFailed(detail~ : String)
+}
+pub fn ActorAuthorityFetchError::message(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror AttestationStoreError {
   InvalidProjectStorage(detail~ : String)
@@ -796,6 +806,11 @@ pub fn Starter::equal(Self, Self) -> Bool
 pub fn Starter::not_equal(Self, Self) -> Bool
 pub fn Starter::to_repr(Self) -> @debug.Repr
 
+pub struct StubActorAuthorityVerifier {
+}
+pub fn StubActorAuthorityVerifier::StubActorAuthorityVerifier() -> Self
+pub impl ActorAuthorityVerifier for StubActorAuthorityVerifier
+
 pub struct StubCiRunJobVerifier {
 }
 pub fn StubCiRunJobVerifier::StubCiRunJobVerifier() -> Self
@@ -1083,6 +1098,10 @@ pub async fn WorkflowTrials::report(Self, @app.ProjectId, &@authorization.Access
 // Type aliases
 
 // Traits
+pub(open) trait ActorAuthorityVerifier {
+  async fn fetch_collaborator_permission(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, github_login~ : String) -> String raise ActorAuthorityFetchError
+}
+
 pub(open) trait CiRunJobVerifier {
   async fn fetch_run_and_jobs(Self, repo_dir~ : @moonrockz/mission-control-server/core.FolderPath, workflow_run_id~ : String) -> (String, String, String?) raise CiRunJobFetchError
 }

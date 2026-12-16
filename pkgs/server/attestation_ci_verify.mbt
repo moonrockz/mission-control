@@ -51,3 +51,58 @@ pub impl CiRunJobVerifier for StubCiRunJobVerifier with fn fetch_run_and_jobs(
     detail="CiRunJobRef online verification is unavailable in this runtime",
   )
 }
+
+///|
+/// Errors raised when checking live GitHub repository collaborator permissions
+/// for an SSH-signed attestation principal.
+#derive(Eq, Debug)
+pub suberror ActorAuthorityFetchError {
+  Unavailable(detail~ : String)
+  RemoteNotGitHub(detail~ : String)
+  ApiFailed(detail~ : String)
+}
+
+///|
+pub fn ActorAuthorityFetchError::message(
+  self : ActorAuthorityFetchError,
+) -> String {
+  match self {
+    Unavailable(detail~) => detail
+    RemoteNotGitHub(detail~) => detail
+    ApiFailed(detail~) => detail
+  }
+}
+
+///|
+/// Imperative shell port for querying live GitHub collaborator permission JSON
+/// (`repos/{owner}/{repo}/collaborators/{login}/permission`) to confirm an
+/// SSH-signed attestation principal still holds live repository authority.
+pub(open) trait ActorAuthorityVerifier {
+  async fn fetch_collaborator_permission(
+    Self,
+    repo_dir~ : @core.FolderPath,
+    github_login~ : String,
+  ) -> String raise ActorAuthorityFetchError
+}
+
+///|
+/// Fail-closed stub verifier for runtimes without host process / GitHub API access.
+pub struct StubActorAuthorityVerifier {}
+
+///|
+pub fn StubActorAuthorityVerifier::StubActorAuthorityVerifier() -> StubActorAuthorityVerifier {
+  StubActorAuthorityVerifier::{ }
+}
+
+///|
+pub impl ActorAuthorityVerifier for StubActorAuthorityVerifier with fn fetch_collaborator_permission(
+  _self,
+  repo_dir~ : @core.FolderPath,
+  github_login~ : String,
+) {
+  ignore(repo_dir)
+  ignore(github_login)
+  raise Unavailable(
+    detail="live actor authority verification is unavailable in this runtime",
+  )
+}

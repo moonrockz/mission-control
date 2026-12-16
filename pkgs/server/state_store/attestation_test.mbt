@@ -214,4 +214,98 @@ test "Attestation lifecycle enforces authenticity, revocation, expiry, and priva
   @expect.expect(@state_store.private_path_violations(leaky).length()).to_equal(
     2,
   )
+
+  // Signed Artifact attestation with a host-local path in `target.artifact_name`
+  // MUST be caught by `private_path_violations` and excluded as `PrivatePath`
+  // by `plan_attestation_publication` before reaching shared Git history.
+  let leaky_artifact = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=@state_store.AttestationId("att-leaky-artifact"),
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Artifact(
+        artifact_name=@state_store.NonEmptyText(
+          "/Users/ada/private/build.zip",
+          field="artifact_name",
+        ),
+        artifact_digest=checksums_digest,
+        commit_sha=Some(sha),
+      ),
+      scope=Gate(gate=Release),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("Verified build archive"),
+      evidence_refs=[],
+      issued_at_ms=1000L,
+      expires_at_ms=None,
+    ),
+    valid_sig,
+  )
+  let leaky_artifact_win = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=@state_store.AttestationId("att-leaky-artifact-win"),
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Artifact(
+        artifact_name=@state_store.NonEmptyText(
+          "C:\\Users\\ada\\private\\build.zip",
+          field="artifact_name",
+        ),
+        artifact_digest=checksums_digest,
+        commit_sha=Some(sha),
+      ),
+      scope=Gate(gate=Release),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("Verified build archive"),
+      evidence_refs=[],
+      issued_at_ms=1000L,
+      expires_at_ms=None,
+    ),
+    valid_sig,
+  )
+  let clean_artifact = @state_store.Attestation::with_signature(
+    @state_store.AttestationBody(
+      id=@state_store.AttestationId("att-clean-artifact"),
+      actor=@state_store.ActorIdentity("github:damian"),
+      authority_role=RepoAdmin,
+      target=Artifact(
+        artifact_name=@state_store.NonEmptyText(
+          "mission-control-darwin-arm64.tar.gz",
+          field="artifact_name",
+        ),
+        artifact_digest=checksums_digest,
+        commit_sha=Some(sha),
+      ),
+      scope=Gate(gate=Release),
+      disposition=Verified,
+      policy_context=Pre1_0,
+      rationale=@state_store.AttestationRationale("Verified release archive"),
+      evidence_refs=[],
+      issued_at_ms=1000L,
+      expires_at_ms=None,
+    ),
+    valid_sig,
+  )
+  let viols = @state_store.private_path_violations(leaky_artifact)
+  @expect.expect(viols.length()).to_equal(1)
+  @expect.expect(viols[0].field).to_equal("target.artifact_name")
+  @expect.expect(
+    @state_store.private_path_violations(leaky_artifact_win).length(),
+  ).to_equal(1)
+  @expect.expect(@state_store.private_path_violations(clean_artifact).length()).to_equal(
+    0,
+  )
+  let preview = @state_store.plan_attestation_publication(
+    branch="__mission-control__",
+    local_attestations=[leaky_artifact, leaky_artifact_win, clean_artifact],
+    published_ids=Map([]),
+    observed_stream_versions=Map([]),
+  )
+  @expect.expect(preview.eligible.length()).to_equal(1)
+  @expect.expect(preview.eligible[0].id()).to_equal(clean_artifact.id())
+  @expect.expect(preview.excluded.length()).to_equal(2)
+  @expect.expect(
+    preview.excluded.iter().all(ex => ex.reason is PrivatePath(..)),
+  ).to_equal(true)
 }

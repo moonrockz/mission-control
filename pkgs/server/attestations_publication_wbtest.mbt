@@ -228,12 +228,37 @@ impl CiRunJobVerifier for FakeCiRunJobVerifier with fn fetch_run_and_jobs(
 }
 
 ///|
+priv struct FakeActorAuthorityVerifier {
+  permissions : Map[String, String]
+}
+
+///|
+impl ActorAuthorityVerifier for FakeActorAuthorityVerifier with fn fetch_collaborator_permission(
+  self,
+  repo_dir~ : @core.FolderPath,
+  github_login~ : String,
+) {
+  ignore(repo_dir)
+  match self.permissions.get(github_login.to_lower()) {
+    Some(perm) =>
+      "{\"permission\":\"\{perm}\",\"user\":{\"login\":\"\{github_login.to_lower()}\"}}"
+    None =>
+      raise ApiFailed(
+        detail="no mock permission configured for `\{github_login}`",
+      )
+  }
+}
+
+///|
 async fn make_instance_app(
   group : @async.TaskGroup[Unit],
   home_dir : String,
   repo_dir : @core.FolderPath,
   title : String,
   now~ : () -> @app.UnixMillis,
+  authority_verifier~ : &ActorAuthorityVerifier = FakeActorAuthorityVerifier::{
+    permissions: Map([("damian", "admin")]),
+  },
 ) -> (App, @app.ProjectId) {
   let platform = test_platform()
   let home = { "MISSION_CONTROL_HOME": home_dir }
@@ -256,6 +281,7 @@ async fn make_instance_app(
     list1,
     states=FolderStates(group, check=folder_state),
     machine=RealMachine::RealMachine(group) as &Machine,
+    authority_verifier~,
     publish=(_, _) => (),
     has_view=_ => false,
     stop=() => (),
@@ -1142,17 +1168,27 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     let branch = @workflow_ledger.JournalBranchName("__mission-control__")
     let journal : &WorkflowLedgerGitJournal = NativeEventingGitJournal()
 
-    // Seed exact ~26.0 MiB of non-governance workflow streams on `__mission-control__`
-    // (four `wf/pad-<i>` streams, 1 x 5,111,808 B event each -> ~6.50 MiB encoded each).
+    // Seed exact 25.0 MiB of non-governance workflow streams on `__mission-control__`
+    // (five `wf/pad-<i>` streams, 4 x 983,040 B events each -> 5.0 MiB encoded each,
+    // staying below both the 1 MiB per-event limit and the 4 MiB per-batch limit).
     let empty_hist = @journal.History::from_committed([])
-    let wf_chunk = Bytes::make(5_111_808, b'w')
-    for idx in 0..<4 {
+    let wf_chunk = Bytes::make(983_040, b'w')
+    for idx in 0..<5 {
       let sid = @eventing.StreamId("wf/pad-\{idx}")
+      let evs : Array[@journal.Event] = []
+      for ev_idx in 0..<4 {
+        evs.push(
+          @journal.Event(
+            @eventing.EventId("ev-srv-wf-\{idx}-\{ev_idx}"),
+            wf_chunk,
+          ),
+        )
+      }
       let batch = @journal.Batch(
         @journal.BatchId("srv-seed-wf-\{idx}"),
         sid,
         empty_hist.tail(sid),
-        [@journal.Event(@eventing.EventId("ev-srv-wf-\{idx}"), wf_chunk)][:],
+        evs[:],
       )
       ignore(journal.append(repo_dir=repo_a, branch~, batch~))
       let synced = journal.sync(
@@ -1164,7 +1200,7 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       assert_true(synced.outcome is Confirmed)
     }
 
-    // Clone B syncs the same ~26.0 MiB baseline.
+    // Clone B syncs the same ~25.6 MiB baseline.
     let init_b = journal.sync(
       repo_dir=repo_b,
       branch~,
@@ -1173,22 +1209,28 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
     )
     assert_true(init_b.outcome is Confirmed)
 
-    // Both clones independently queue disjoint ~1.5 MiB `wf/` streams against
-    // the ~26.0 MiB baseline (each passes local 28.0 MiB quota: ~27.5 MiB <= 28.0 MiB).
-    let add_chunk = Bytes::make(1_179_648, b'z') // ~1.5 MiB base64
+    // Both clones independently queue disjoint ~2.0 MiB `wf/` streams against
+    // the ~25.6 MiB baseline (each passes local 28.0 MiB quota: ~27.6 MiB <= 28.0 MiB).
+    let add_chunk = Bytes::make(524_288, b'z') // 3 x 512 KiB raw -> ~2.0 MiB base64
     let sid_a = @eventing.StreamId("wf/p_11111111/d/disjoint-a")
     let sid_b = @eventing.StreamId("wf/p_22222222/d/disjoint-b")
+    let evs_a : Array[@journal.Event] = []
+    let evs_b : Array[@journal.Event] = []
+    for k in 0..<3 {
+      evs_a.push(@journal.Event(@eventing.EventId("ev-disj-a-\{k}"), add_chunk))
+      evs_b.push(@journal.Event(@eventing.EventId("ev-disj-b-\{k}"), add_chunk))
+    }
     let batch_a = @journal.Batch(
       @journal.BatchId("srv-disj-a"),
       sid_a,
       empty_hist.tail(sid_a),
-      [@journal.Event(@eventing.EventId("ev-disj-a"), add_chunk)][:],
+      evs_a[:],
     )
     let batch_b = @journal.Batch(
       @journal.BatchId("srv-disj-b"),
       sid_b,
       empty_hist.tail(sid_b),
-      [@journal.Event(@eventing.EventId("ev-disj-b"), add_chunk)][:],
+      evs_b[:],
     )
     ignore(journal.append(repo_dir=repo_a, branch~, batch=batch_a))
     ignore(journal.append(repo_dir=repo_b, branch~, batch=batch_b))
@@ -1222,5 +1264,196 @@ async test "NativeEventingGitJournal::sync rechecks merged 28 MiB non-governance
       "rev-parse", "refs/heads/__mission-control__",
     ])
     assert_eq(origin_tip_after_b, origin_tip_after_a)
+  })
+}
+
+///|
+async test "SSH-signed attestation from trusted signer who lost GitHub admin permission fails closed on verify, flags, and revocation" {
+  with_limited_folder("mc-former-admin-", async fn(tmp) {
+    let (clone_a, _) = init_bare_and_two_clones(tmp)
+    let admin_key = below(tmp, "admin_ed25519")
+    let former_key = below(tmp, "former_ed25519")
+    let (kc1, _, ke1) = @process.collect_output("ssh-keygen", [
+      "-t", "ed25519", "-N", "", "-C", "admin@test", "-f", admin_key,
+    ])
+    assert_eq(kc1, 0, msg=ke1.text())
+    let (kc2, _, ke2) = @process.collect_output("ssh-keygen", [
+      "-t", "ed25519", "-N", "", "-C", "former@test", "-f", former_key,
+    ])
+    assert_eq(kc2, 0, msg=ke2.text())
+    let admin_pub = @fs.read_file(admin_key + ".pub").text().trim().to_owned()
+    let former_pub = @fs.read_file(former_key + ".pub").text().trim().to_owned()
+    // BOTH principals remain listed in origin/main:.config/mission-control-signers,
+    // but only `damian` holds live GitHub `admin` permission (`former-admin` is downgraded to `write`).
+    @fs.mkdir(below(clone_a.to_string(), ".config"))
+    @fs.write_file(
+      below(clone_a.to_string(), ".config/mission-control-signers"),
+      "github:damian namespaces=\"\{@app.attestation_ssh_namespace}\" \{admin_pub}\n" +
+      "github:former-admin namespaces=\"\{@app.attestation_ssh_namespace}\" \{former_pub}\n",
+    )
+    @fs.write_file(
+      below(clone_a.to_string(), "mission-control.toml"),
+      "[state_store]\nenabled = true\n",
+    )
+    run_git(clone_a.to_string(), [
+      "add", ".config/mission-control-signers", "mission-control.toml",
+    ])
+    run_git(clone_a.to_string(), ["commit", "-m", "init two signers"])
+    run_git(clone_a.to_string(), ["push", "origin", "main"])
+
+    let fixed_now = @app.UnixMillis(1_780_272_000_000L)
+    let authority = FakeActorAuthorityVerifier::{
+      permissions: Map([("damian", "admin"), ("former-admin", "write")]),
+    }
+    @async.with_task_group(async fn(group) {
+      let (app, proj_id) = make_instance_app(
+        group,
+        below(tmp, "inst-auth"),
+        clone_a,
+        "inst-auth",
+        now=() => fixed_now,
+        authority_verifier=authority,
+      )
+      let sha = "a".repeat(40)
+      let flag_key = @app.WireFlagKey("prod.authority-gate")
+      let enable_rule : @app.WireFlagRule = Scoped(
+        channels=[Stable],
+        platforms=None,
+        min_version=None,
+        require_verified_release=false,
+      )
+      let enable_digest = @app.wire_flag_rule_digest(flag_key, enable_rule)
+
+      // 1) Active admin `github:damian` records a valid SSH-signed attestation -> Active!
+      let _ : @app.WireAttestRecordReply = @json.from_json(
+        app.call(
+          @app.attest_record.name(),
+          @app.WireAttestRecordRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-admin-ok"),
+            actor: @app.WireActorIdentity("github:damian"),
+            authority_role: RepoAdmin,
+            target: Commit(commit_sha=@app.WireGitCommitId(sha), version=None),
+            scope: Gate(gate=Release),
+            disposition: Approved,
+            policy_context: Production,
+            rationale: @app.WireAttestationRationale("active admin approval"),
+            evidence_refs: [],
+            expires_at_ms: None,
+            sign_key_path: Some(admin_key),
+          }.to_json(),
+        ),
+      )
+      let admin_verify : @app.WireAttestVerifyReply = @json.from_json(
+        app.call(
+          @app.attest_verify.name(),
+          @app.WireAttestVerifyRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-admin-ok"),
+            now_ms: None,
+          }.to_json(),
+        ),
+      )
+      assert_eq(admin_verify.status, Active)
+
+      // 2) Former admin `github:former-admin` (valid SSH key still in signers file,
+      //    but live permission = "write") signs a Production flag attestation -> Rejected(UntrustedSigner)!
+      let _ : @app.WireAttestRecordReply = @json.from_json(
+        app.call(
+          @app.attest_record.name(),
+          @app.WireAttestRecordRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-former-flag"),
+            actor: @app.WireActorIdentity("github:former-admin"),
+            authority_role: RepoAdmin,
+            target: Commit(commit_sha=@app.WireGitCommitId(sha), version=None),
+            scope: FeatureFlag(flag_key~, rule_digest=Some(enable_digest)),
+            disposition: Approved,
+            policy_context: Production,
+            rationale: @app.WireAttestationRationale("former admin enable"),
+            evidence_refs: [],
+            expires_at_ms: None,
+            sign_key_path: Some(former_key),
+          }.to_json(),
+        ),
+      )
+      let former_verify : @app.WireAttestVerifyReply = @json.from_json(
+        app.call(
+          @app.attest_verify.name(),
+          @app.WireAttestVerifyRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-former-flag"),
+            now_ms: None,
+          }.to_json(),
+        ),
+      )
+      assert_true(former_verify.status is Rejected(code="UntrustedSigner", ..))
+
+      // 3) Attempting to enable the Production feature flag with the former admin's
+      //    attestation MUST be refused!
+      let enable_res : Result[Json, Error] = Ok(
+        app.call(
+          @app.flag_enable.name(),
+          @app.WireFlagEnableRequest::{
+            project: proj_id,
+            key: flag_key,
+            channels: [Stable],
+            platforms: None,
+            min_version: None,
+            require_verified_release: false,
+            attestation_id: Some(@app.WireAttestationId("att-former-flag")),
+          }.to_json(),
+        ),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(enable_res is Err(_))
+
+      // 4) Former admin attempts to revoke `damian`'s active attestation -> ignored;
+      //    `damian`'s attestation MUST remain Active!
+      let _ : @app.WireAttestRecordReply = @json.from_json(
+        app.call(
+          @app.attest_revoke.name(),
+          @app.WireAttestRevokeRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-former-revoke"),
+            replaces: @app.WireAttestationId("att-admin-ok"),
+            actor: @app.WireActorIdentity("github:former-admin"),
+            authority_role: RepoAdmin,
+            rationale: @app.WireAttestationRationale("unauthorized revoke"),
+            sign_key_path: Some(former_key),
+          }.to_json(),
+        ),
+      )
+      let admin_still_active : @app.WireAttestVerifyReply = @json.from_json(
+        app.call(
+          @app.attest_verify.name(),
+          @app.WireAttestVerifyRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-admin-ok"),
+            now_ms: None,
+          }.to_json(),
+        ),
+      )
+      assert_eq(admin_still_active.status, Active)
+
+      // 5) When live authority verification is unavailable (e.g. offline/non-GitHub),
+      //    even `damian`'s valid SSH-signed attestation MUST fail closed!
+      app.authority_verifier.val = StubActorAuthorityVerifier()
+      let unavail_verify : @app.WireAttestVerifyReply = @json.from_json(
+        app.call(
+          @app.attest_verify.name(),
+          @app.WireAttestVerifyRequest::{
+            project: proj_id,
+            id: @app.WireAttestationId("att-admin-ok"),
+            now_ms: None,
+          }.to_json(),
+        ),
+      )
+      assert_true(
+        unavail_verify.status
+        is Rejected(code="SignatureVerificationFailed", ..),
+      )
+    })
   })
 }

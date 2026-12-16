@@ -2446,3 +2446,99 @@ test "fold_release_ledger authenticates initial ChannelReleasePublished and bloc
     is Disabled(..),
   )
 }
+
+///|
+test "verify_github_actor_authority_response enforces live admin permission and fails closed on demotion or bad payloads" {
+  let admin_actor = ActorIdentity("github:damian")
+  let former_actor = ActorIdentity("github:former-admin")
+  let non_gh_actor = ActorIdentity("local:damian")
+  assert_eq(github_login_from_actor(admin_actor), Some("damian"))
+  assert_eq(github_login_from_actor(former_actor), Some("former-admin"))
+  assert_eq(github_login_from_actor(non_gh_actor), None)
+  assert_eq(is_valid_github_login("../evil"), false)
+  assert_eq(is_valid_github_login("-bad"), false)
+  assert_eq(is_valid_github_login("bad--name"), false)
+
+  // Live admin succeeds for RepoAdmin / ReleaseManager / SecurityOfficer.
+  let admin_json =
+    #|{"permission":"admin","role_name":"admin","user":{"login":"Damian"}}
+  assert_eq(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=admin_actor,
+      claimed_role=RepoAdmin,
+    ),
+    None,
+  )
+  assert_eq(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=admin_actor,
+      claimed_role=ReleaseManager,
+    ),
+    None,
+  )
+  assert_eq(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=admin_actor,
+      claimed_role=SecurityOfficer,
+    ),
+    None,
+  )
+  // CiVerifier is refused for SSH-signed human attestations.
+  assert_true(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=admin_actor,
+      claimed_role=CiVerifier,
+    )
+    is Some(AuthorityInsufficient(..)),
+  )
+  // Former admin downgraded to write/read/none is rejected as UntrustedSigner.
+  for perm in ["write", "read", "none", "maintain"] {
+    let downgraded = "{\"permission\":\"\{perm}\",\"user\":{\"login\":\"former-admin\"}}"
+    assert_eq(
+      verify_github_actor_authority_response(
+        downgraded,
+        actor=former_actor,
+        claimed_role=RepoAdmin,
+      ),
+      Some(UntrustedSigner(principal="github:former-admin")),
+    )
+  }
+  // Mismatched user.login in response fails closed.
+  assert_true(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=former_actor,
+      claimed_role=RepoAdmin,
+    )
+    is Some(PrincipalMismatch(..)),
+  )
+  // Non-GitHub actor, malformed JSON, or missing permission field all fail closed.
+  assert_true(
+    verify_github_actor_authority_response(
+      admin_json,
+      actor=non_gh_actor,
+      claimed_role=RepoAdmin,
+    )
+    is Some(SignatureVerificationFailed(..)),
+  )
+  assert_true(
+    verify_github_actor_authority_response(
+      "not-json",
+      actor=admin_actor,
+      claimed_role=RepoAdmin,
+    )
+    is Some(SignatureVerificationFailed(..)),
+  )
+  assert_true(
+    verify_github_actor_authority_response(
+      "{}",
+      actor=admin_actor,
+      claimed_role=RepoAdmin,
+    )
+    is Some(SignatureVerificationFailed(..)),
+  )
+}

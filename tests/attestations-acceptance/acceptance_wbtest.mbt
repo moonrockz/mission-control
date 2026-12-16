@@ -5,6 +5,23 @@
 // fail-closed `InternalRpcOnly` tool exposure (Task 3.4).
 
 ///|
+priv struct TestAdminAuthorityVerifier {}
+
+///|
+impl @server.ActorAuthorityVerifier for TestAdminAuthorityVerifier with fn fetch_collaborator_permission(
+  _self,
+  repo_dir~ : @core.FolderPath,
+  github_login~ : String,
+) {
+  ignore(repo_dir)
+  if github_login.to_lower() == "damian" {
+    "{\"permission\":\"admin\",\"user\":{\"login\":\"damian\"}}"
+  } else {
+    "{\"permission\":\"read\",\"user\":{\"login\":\"\{github_login.to_lower()}\"}}"
+  }
+}
+
+///|
 priv struct RealServerLauncher {
   server : @server.RunningServer
 }
@@ -282,6 +299,7 @@ async test "end-to-end CLI attest record, list, show, verify, publish, revoke, a
         { folder: instance, port: Free, version: @contracts.version(), },
         running => ignore(ready.try_put(running) catch { _ => false }),
         reads=group,
+        authority_verifier=TestAdminAuthorityVerifier::{ },
       )
     })
     let server = ready.get()

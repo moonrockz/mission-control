@@ -654,3 +654,118 @@ pub fn verify_ci_run_job_response(
     Err(reason) => Some(reason)
   }
 }
+
+///|
+/// Validates a lowercase GitHub username (`1..=39` ASCII `[a-z0-9-]`, no
+/// leading/trailing hyphen, no consecutive hyphens) to prevent URL path
+/// injection when querying collaborator permissions.
+pub fn is_valid_github_login(login : String) -> Bool {
+  let len = login.length()
+  if len == 0 || len > 39 {
+    return false
+  }
+  let mut prev_hyphen = false
+  for i, ch in login {
+    let is_alnum = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+    if is_alnum {
+      prev_hyphen = false
+    } else if ch == '-' {
+      if i == 0 || i == len - 1 || prev_hyphen {
+        return false
+      }
+      prev_hyphen = true
+    } else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Extracts the validated lowercase GitHub username from a normalized
+/// `ActorIdentity` (`github:<login>`). Returns `None` for non-GitHub providers
+/// or invalid logins.
+pub fn github_login_from_actor(actor : ActorIdentity) -> String? {
+  let raw = actor.as_str()
+  if !raw.has_prefix("github:") {
+    return None
+  }
+  let login = raw[7:].to_owned()
+  if is_valid_github_login(login) {
+    Some(login)
+  } else {
+    None
+  }
+}
+
+///|
+/// Purely verifies a GitHub `/repos/{owner}/{repo}/collaborators/{login}/permission`
+/// JSON response against an SSH-backed attestation's actor and claimed
+/// `AuthorityRole`. Fails closed on invalid JSON, non-GitHub principals,
+/// non-admin roles (`CiVerifier`), mismatched `user.login`, or any permission
+/// other than live `"admin"`.
+pub fn verify_github_actor_authority_response(
+  permission_json_text : String,
+  actor~ : ActorIdentity,
+  claimed_role~ : AuthorityRole,
+) -> AttestationRejectionReason? {
+  guard github_login_from_actor(actor) is Some(expected_login) else {
+    return Some(
+      SignatureVerificationFailed(
+        detail="live authority verification requires a valid github:<login> principal, got `\{actor.as_str()}`",
+      ),
+    )
+  }
+  match claimed_role {
+    RepoAdmin | ReleaseManager | SecurityOfficer => ()
+    CiVerifier =>
+      return Some(AuthorityInsufficient(required=RepoAdmin, actual=CiVerifier))
+  }
+  let parsed = @json.parse(permission_json_text) catch {
+    _ =>
+      return Some(
+        SignatureVerificationFailed(
+          detail="GitHub collaborator permission JSON is invalid",
+        ),
+      )
+  }
+  guard parsed is Object(obj) else {
+    return Some(
+      SignatureVerificationFailed(
+        detail="GitHub collaborator permission JSON must be an object",
+      ),
+    )
+  }
+  match obj.get("user") {
+    Some(Object(user_obj)) =>
+      match user_obj.get("login") {
+        Some(String(actual_login)) => {
+          let norm = actual_login.trim().to_lower().to_owned()
+          if norm != expected_login {
+            return Some(
+              PrincipalMismatch(
+                actor=actor.as_str(),
+                principal="github:\{norm}",
+              ),
+            )
+          }
+        }
+        _ => ()
+      }
+    _ => ()
+  }
+  let perm = match obj.get("permission") {
+    Some(String(p)) => p.trim().to_lower().to_owned()
+    _ =>
+      return Some(
+        SignatureVerificationFailed(
+          detail="GitHub collaborator permission JSON missing `permission` string",
+        ),
+      )
+  }
+  if perm == "admin" {
+    None
+  } else {
+    Some(UntrustedSigner(principal=actor.as_str()))
+  }
+}

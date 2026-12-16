@@ -153,6 +153,8 @@ priv struct App {
   workflow_ledger : WorkflowLedgerService
   /// Online GitHub Actions per-job verifier for `CiRunJobRef` attestations.
   ci_job_verifier : Ref[&CiRunJobVerifier]
+  /// Online GitHub collaborator permission verifier for SSH-backed attestations.
+  authority_verifier : Ref[&ActorAuthorityVerifier]
   agent_feedback : Ref[ImprovementService?]
   trigger_session : &TriggerSession?
   /// Snapshot of registered project roots kept in sync for live-run store
@@ -201,6 +203,7 @@ fn App::App(
   github~ : &@core.GitHubSource = @core.GhCliSource::{ },
   extensions~ : ServerExtensions = ServerExtensions(),
   workflow_ledger_git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
   trigger_session? : &TriggerSession,
   publish~ : (String, Json) -> Unit,
   publish_diagnostic~ : (@app.DiagnosticEntry) -> Unit = _ => (),
@@ -318,6 +321,7 @@ fn App::App(
       report_index=workflow_ledger_report_index,
     ),
     ci_job_verifier: Ref(default_ci_run_job_verifier()),
+    authority_verifier: Ref(authority_verifier),
     agent_feedback: Ref(None),
     trigger_session,
     registered_roots: initial_roots,

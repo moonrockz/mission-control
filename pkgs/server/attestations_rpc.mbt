@@ -39,7 +39,7 @@ fn wire_attestation_rejection(
     UntrustedSigner(principal~) =>
       (
         "UntrustedSigner",
-        "signer '\{principal}' is not trusted by origin/main:.config/mission-control-signers",
+        "signer '\{principal}' is not trusted by origin/main:.config/mission-control-signers or lacks live repository admin authority",
       )
     SignatureVerificationFailed(detail~) =>
       ("SignatureVerificationFailed", detail)
@@ -240,6 +240,7 @@ async fn App::verify_attestation_proofs_with_timestamps(
   }
   let ci_run_cache : Map[String, Result[(String, String, String?), String]] = Map([],
   )
+  let authority_cache : Map[String, Result[String, String]] = Map([])
   let cache : Map[
     @state_store.AttestationId,
     @state_store.AttestationRejectionReason?,
@@ -254,10 +255,58 @@ async fn App::verify_attestation_proofs_with_timestamps(
       SshSig(..) =>
         match signers_res {
           Err(detail) => Some(SignatureVerificationFailed(detail~))
-          Ok(signers_content) =>
-            signer.verify(att~, signers_content~) catch {
+          Ok(signers_content) => {
+            let ssh_verdict = signer.verify(att~, signers_content~) catch {
               err => Some(SignatureVerificationFailed(detail=err.message()))
             }
+            match ssh_verdict {
+              Some(reason) => Some(reason)
+              None =>
+                match @state_store.github_login_from_actor(att.body().actor()) {
+                  None =>
+                    Some(
+                      SignatureVerificationFailed(
+                        detail="live authority verification requires a valid github:<login> principal, got `\{att.body().actor().as_str()}`",
+                      ),
+                    )
+                  Some(github_login) =>
+                    match ws_res {
+                      Err(detail) => Some(SignatureVerificationFailed(detail~))
+                      Ok(repo_dir) => {
+                        let perm_res = match authority_cache.get(github_login) {
+                          Some(cached) => cached
+                          None => {
+                            let res : Result[String, String] = Ok(
+                              self.authority_verifier.val.fetch_collaborator_permission(
+                                repo_dir~,
+                                github_login~,
+                              ),
+                            ) catch {
+                              err => Err(err.message())
+                            }
+                            authority_cache[github_login] = res
+                            res
+                          }
+                        }
+                        match perm_res {
+                          Err(detail) =>
+                            Some(
+                              SignatureVerificationFailed(
+                                detail="live actor authority verification failed: \{detail}",
+                              ),
+                            )
+                          Ok(perm_json) =>
+                            @state_store.verify_github_actor_authority_response(
+                              perm_json,
+                              actor=att.body().actor(),
+                              claimed_role=att.body().authority_role(),
+                            )
+                        }
+                      }
+                    }
+                }
+            }
+          }
         }
       CiRunJobRef(workflow_run_id~, job_name~, ..) =>
         match ws_res {
