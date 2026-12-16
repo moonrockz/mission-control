@@ -4,7 +4,7 @@
 
 ## 1. Preserve personal access and private state
 
-- [ ] 1.1 Define typed instance, Account, method, session and invitation records. Prove uniqueness, isolation and method availability under concurrent changes in `tests/server-laws/`.
+- [x] 1.1 Define typed instance, Account, method, session and invitation records. Prove uniqueness, isolation and method availability under concurrent changes in `tests/server-laws/`.
 - [ ] 1.2 Migrate private setup versions 1–3 on write. Preserve the owner, directory, links, history and credential cleanup. Test first use, read-only status, interrupted writes, damaged roots, legacy startup and attachment, protected cutover, rollback and restart in `tests/accounts-acceptance/`.
 - [ ] 1.3 Add Invitation to the dictionary and intrinsic Knowledge. Prove subtype queries include workspace records and that no such record can confer access or expose a real invitation.
 
