@@ -5,7 +5,10 @@
 ///|
 /// What the selected scope of the ledger says about the plan. `Err` has the
 /// reason why the server cannot read it.
-type PlanningFactsResult = Result[@workflow_ledger.PlanningFacts, String]
+type PlanningFactsResult = Result[
+  @workflow_ledger.PlanningFacts,
+  (@app.LedgerFault, String),
+]
 
 ///|
 /// RPC `list_planning`: the roadmaps, the milestones and the workstreams with
@@ -25,13 +28,11 @@ async fn App::list_planning(
       Refusal(reason) => return Unavailable(reason)
     }
   let facts : PlanningFactsResult = match
-    self.load_report_source_bundle(
-      project,
-      Some(request.workspace),
-      request.scope,
-    ) {
-    Ok(sources) => sources.planning_facts()
-    Err((_, reason)) => Err(reason)
+    self.load_report_sources(project, Some(request.workspace), request.scope) {
+    Ok(sources) =>
+      sources.planning_facts().map_err(reason => (NotAvailable, reason))
+    Err(Refused(_, reason)) => Err((NotAvailable, reason))
+    Err(Unread(err)) => Err(err.for_person())
   }
   Available(
     planning_report(
@@ -103,7 +104,7 @@ fn planning_report(
     ledger: match facts {
       Ok(facts) =>
         Read(missing=facts.missing, shared_has_records=facts.shared_has_records)
-      Err(reason) => Unread(reason)
+      Err((fault, reason)) => Unread(fault~, reason~)
     },
     roadmaps: documents.roadmaps,
     milestones: ReadOnlyArray::from_array(milestones),
@@ -163,7 +164,7 @@ fn planning_milestone(
         None,
         Unknown(shared_id_reason(milestone.id.unwrap_or(""), others)),
       )
-    (Some(_), Err(reason)) => (Unknown, None, Unknown(reason))
+    (Some(_), Err((_, reason))) => (Unknown, None, Unknown(reason))
     (Some(entity), Ok(facts)) => {
       let outcome = facts.state.latest_outcome(entity)
       (
@@ -271,7 +272,7 @@ fn planning_workstreams(
         )
       (Some(id), _) if !others.is_empty() =>
         (None, Unknown(shared_id_reason(id, others)))
-      (Some(_), Err(reason)) => (None, Unknown(reason))
+      (Some(_), Err((_, reason))) => (None, Unknown(reason))
       (Some(_), Ok(facts)) =>
         match effort {
           Some(entity) =>

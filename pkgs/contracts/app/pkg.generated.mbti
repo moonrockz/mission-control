@@ -54,6 +54,8 @@ pub let canonical_workspace_bundle_dir : String
 
 pub let change_intake : @proton_contract.Command[ChangeIntake, IntakeReply]
 
+pub let change_milestone_work : @proton_contract.Command[ChangeMilestoneWorkRequest, ChangeMilestoneWorkReply]
+
 pub let change_mixed_work : @proton_contract.Command[ChangeIntake, WorkReply]
 
 pub let change_work : @proton_contract.Command[ChangeIntake, WorkReply]
@@ -210,6 +212,8 @@ pub let materialize_intent : @proton_contract.Command[MaterializeIntentRequest, 
 
 pub let max_diagnostic_name_chars : Int32
 
+pub let max_milestone_work_changes : Int32
+
 pub let max_problem_message_bytes : Int32
 
 pub let max_product_form_answer_bytes : Int32
@@ -292,6 +296,8 @@ pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, A
 
 pub let read_document_text : @proton_contract.Command[ReadDocumentText, DocumentText]
 
+pub let read_milestone_work : @proton_contract.Command[ReadMilestoneWorkRequest, MilestoneWorkReply]
+
 pub let read_resource_view : @proton_contract.Command[ReadResourceView, ResourceViewReply]
 
 pub let read_review_files : @proton_contract.Command[ReadReviewFiles, ReviewFiles]
@@ -321,6 +327,8 @@ pub let record_ledger_handoff : @proton_contract.Command[RecordLedgerHandoffRequ
 pub let record_ledger_observation : @proton_contract.Command[RecordLedgerObservationRequest, LedgerLinksReply]
 
 pub let record_ledger_revision : @proton_contract.Command[RecordLedgerRevisionRequest, LedgerDiscoveryReply]
+
+pub let record_milestone_result : @proton_contract.Command[RecordMilestoneResultRequest, RecordMilestoneResultReply]
 
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
@@ -2187,6 +2195,37 @@ pub fn ChangeIntake::not_equal(Self, Self) -> Bool
 pub fn ChangeIntake::to_json(Self) -> @json.Json
 pub fn ChangeIntake::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ChangeMilestoneWorkReply {
+  Changed(MilestoneWorkChange)
+  Refused(String)
+}
+pub fn ChangeMilestoneWorkReply::equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeMilestoneWorkReply::not_equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkReply::to_json(Self) -> @json.Json
+pub fn ChangeMilestoneWorkReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChangeMilestoneWorkReply
+pub impl @json.ToJson for ChangeMilestoneWorkReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChangeMilestoneWorkRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+  add : ReadOnlyArray[WireLedgerEntityRef]
+  remove : ReadOnlyArray[WireLinkId]
+  new_campaign : WireDiscoveryTitle?
+  rationale : WireRationale
+}
+pub fn ChangeMilestoneWorkRequest::equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeMilestoneWorkRequest::not_equal(Self, Self) -> Bool
+pub fn ChangeMilestoneWorkRequest::size(Self) -> Int32
+pub fn ChangeMilestoneWorkRequest::to_json(Self) -> @json.Json
+pub fn ChangeMilestoneWorkRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChangeMilestoneWorkRequest
+pub impl @json.ToJson for ChangeMilestoneWorkRequest
+
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
 pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
@@ -3996,6 +4035,22 @@ pub impl @json.FromJson for LedgerDiscoveryReply
 pub impl @json.ToJson for LedgerDiscoveryReply
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerFault {
+  Damaged
+  NewerVersion
+  NotAvailable
+}
+pub fn LedgerFault::all() -> ReadOnlyArray[Self]
+pub fn LedgerFault::equal(Self, Self) -> Bool
+pub fn LedgerFault::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LedgerFault::label(Self) -> String
+pub fn LedgerFault::not_equal(Self, Self) -> Bool
+pub fn LedgerFault::to_json(Self) -> @json.Json
+pub fn LedgerFault::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LedgerFault
+pub impl @json.ToJson for LedgerFault
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerHandoffsReportReply {
   Ready(report~ : WireHandoffReportView)
   Refused(code~ : WireLedgerRefusalCode, reason~ : String)
@@ -4119,6 +4174,25 @@ pub fn LineNameRule::to_json(Self) -> @json.Json
 pub fn LineNameRule::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for LineNameRule
 pub impl @json.ToJson for LineNameRule
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkCandidate {
+  entity : WireLedgerEntityRef
+  title : String?
+  source : String?
+  url : String?
+  links : ReadOnlyArray[WireLinkId]
+  other_milestones : ReadOnlyArray[WireMilestoneId]
+}
+pub fn LinkCandidate::equal(Self, Self) -> Bool
+pub fn LinkCandidate::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn LinkCandidate::is_linked(Self) -> Bool
+pub fn LinkCandidate::label(Self) -> String
+pub fn LinkCandidate::not_equal(Self, Self) -> Bool
+pub fn LinkCandidate::to_json(Self) -> @json.Json
+pub fn LinkCandidate::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for LinkCandidate
+pub impl @json.ToJson for LinkCandidate
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkProvenance {
@@ -4585,6 +4659,47 @@ pub fn MilestoneStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for MilestoneStatus
 pub impl @json.ToJson for MilestoneStatus
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneWork {
+  milestone_id : WireMilestoneId
+  recorded_as : String
+  candidates : ReadOnlyArray[LinkCandidate]
+  missing : ReadOnlyArray[String]
+}
+pub fn MilestoneWork::equal(Self, Self) -> Bool
+pub fn MilestoneWork::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWork::not_equal(Self, Self) -> Bool
+pub fn MilestoneWork::to_json(Self) -> @json.Json
+pub fn MilestoneWork::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWork
+pub impl @json.ToJson for MilestoneWork
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneWorkChange {
+  added : ReadOnlyArray[WireLinkId]
+  removed : ReadOnlyArray[WireLedgerEntityRef]
+}
+pub fn MilestoneWorkChange::equal(Self, Self) -> Bool
+pub fn MilestoneWorkChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWorkChange::not_equal(Self, Self) -> Bool
+pub fn MilestoneWorkChange::to_json(Self) -> @json.Json
+pub fn MilestoneWorkChange::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWorkChange
+pub impl @json.ToJson for MilestoneWorkChange
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneWorkReply {
+  Ready(MilestoneWork)
+  Unavailable(String)
+}
+pub fn MilestoneWorkReply::equal(Self, Self) -> Bool
+pub fn MilestoneWorkReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneWorkReply::not_equal(Self, Self) -> Bool
+pub fn MilestoneWorkReply::to_json(Self) -> @json.Json
+pub fn MilestoneWorkReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneWorkReply
+pub impl @json.ToJson for MilestoneWorkReply
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type MountKind
 pub fn MountKind::MountKind(String) -> Self raise MountKindError
@@ -4965,7 +5080,7 @@ pub impl @json.ToJson for PlanningEntry
 #derive(Eq, @debug.Debug)
 pub(all) enum PlanningLedger {
   Read(missing~ : ReadOnlyArray[String], shared_has_records~ : Bool)
-  Unread(String)
+  Unread(fault~ : LedgerFault, reason~ : String)
 }
 pub fn PlanningLedger::equal(Self, Self) -> Bool
 pub fn PlanningLedger::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -6363,6 +6478,19 @@ pub fn ReadDocumentText::not_equal(Self, Self) -> Bool
 pub fn ReadDocumentText::to_json(Self) -> @json.Json
 pub fn ReadDocumentText::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadMilestoneWorkRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+}
+pub fn ReadMilestoneWorkRequest::equal(Self, Self) -> Bool
+pub fn ReadMilestoneWorkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ReadMilestoneWorkRequest::not_equal(Self, Self) -> Bool
+pub fn ReadMilestoneWorkRequest::to_json(Self) -> @json.Json
+pub fn ReadMilestoneWorkRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ReadMilestoneWorkRequest
+pub impl @json.ToJson for ReadMilestoneWorkRequest
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReadResourceView {
   workspace : WorkspaceRef
@@ -6504,6 +6632,34 @@ pub(all) struct RecordLedgerRevisionRequest {
 pub fn RecordLedgerRevisionRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for RecordLedgerRevisionRequest
 pub impl @json.ToJson for RecordLedgerRevisionRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RecordMilestoneResultReply {
+  Recorded(PlanningOutcome)
+  Refused(String)
+}
+pub fn RecordMilestoneResultReply::equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RecordMilestoneResultReply::not_equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultReply::to_json(Self) -> @json.Json
+pub fn RecordMilestoneResultReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RecordMilestoneResultReply
+pub impl @json.ToJson for RecordMilestoneResultReply
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordMilestoneResultRequest {
+  workspace : WorkspaceRef
+  milestone_id : WireMilestoneId
+  status : WireGoalOutcomeStatus
+  summary : WireRationale
+}
+pub fn RecordMilestoneResultRequest::equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RecordMilestoneResultRequest::not_equal(Self, Self) -> Bool
+pub fn RecordMilestoneResultRequest::to_json(Self) -> @json.Json
+pub fn RecordMilestoneResultRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RecordMilestoneResultRequest
+pub impl @json.ToJson for RecordMilestoneResultRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordRunStepRequest {

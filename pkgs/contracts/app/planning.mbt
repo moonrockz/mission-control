@@ -521,6 +521,44 @@ pub impl @json.FromJson for PlanningWorkstream with fn from_json(json, path) {
 }
 
 ///|
+/// Why the server cannot read a scope of the ledger.
+#derive(Eq, Debug)
+pub(all) enum LedgerFault {
+  /// A stored record is not correct or not complete.
+  Damaged
+  /// A newer version of Mission Control wrote a record. The records are good.
+  NewerVersion
+  /// The scope is not configured, or the server cannot open it.
+  NotAvailable
+}
+
+///|
+/// The name of the fault in the data.
+pub fn LedgerFault::label(self : LedgerFault) -> String {
+  match self {
+    Damaged => "Damaged"
+    NewerVersion => "NewerVersion"
+    NotAvailable => "NotAvailable"
+  }
+}
+
+///|
+/// Each fault.
+pub fn LedgerFault::all() -> ReadOnlyArray[LedgerFault] {
+  [Damaged, NewerVersion, NotAvailable]
+}
+
+///|
+pub impl ToJson for LedgerFault with fn to_json(self) {
+  Json::string(self.label())
+}
+
+///|
+pub impl @json.FromJson for LedgerFault with fn from_json(json, path) {
+  case_of_name(json, path, LedgerFault::all()[:], LedgerFault::label)
+}
+
+///|
 /// What the planning data knows from the selected scope of the ledger.
 #derive(Eq, Debug)
 pub(all) enum PlanningLedger {
@@ -528,8 +566,8 @@ pub(all) enum PlanningLedger {
   /// read. `shared_has_records` is true when the private scope is selected and
   /// empty, and the shared journal has records.
   Read(missing~ : ReadOnlyArray[String], shared_has_records~ : Bool)
-  /// The reason why the server cannot read the scope.
-  Unread(String)
+  /// The server cannot read the scope. The reason is a text for a person.
+  Unread(fault~ : LedgerFault, reason~ : String)
 }
 
 ///|
@@ -543,7 +581,14 @@ pub impl ToJson for PlanningLedger with fn to_json(self) {
           "shared_has_records": Json::boolean(shared_has_records),
         }),
       )
-    Unread(reason) => union_variant("Unread", Json::string(reason))
+    Unread(fault~, reason~) =>
+      union_variant(
+        "Unread",
+        Json::object({
+          "fault": fault.to_json(),
+          "reason": Json::string(reason),
+        }),
+      )
   }
 }
 
@@ -559,7 +604,11 @@ pub impl @json.FromJson for PlanningLedger with fn from_json(json, path) {
         shared_has_records=required_field(payload, at, "shared_has_records"),
       )
     }
-    "Unread" => Unread(@json.from_json(payload, path=at))
+    "Unread" =>
+      Unread(
+        fault=required_field(payload, at, "fault"),
+        reason=required_field(payload, at, "reason"),
+      )
     other => raise at.error("\"\{other}\" is not Read or Unread")
   }
 }
@@ -863,6 +912,18 @@ pub extend PlanningWorkstream with ToJson::{to_json}
 
 ///|
 pub extend PlanningWorkstream with @json.FromJson::{from_json}
+
+///|
+pub extend LedgerFault with Eq::{equal, not_equal}
+
+///|
+pub extend LedgerFault with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerFault with ToJson::{to_json}
+
+///|
+pub extend LedgerFault with @json.FromJson::{from_json}
 
 ///|
 pub extend PlanningLedger with Eq::{equal, not_equal}

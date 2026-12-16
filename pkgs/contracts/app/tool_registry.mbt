@@ -1310,6 +1310,30 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "planning",
     ["planning", "read", "knowledge"],
   ),
+  internal_spec(
+    read_milestone_work.name(),
+    "List the efforts, work items and pull requests that a person can link to one milestone.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "ledger"],
+  ),
+  internal_spec(
+    change_milestone_work.name(),
+    "Add and remove links of one milestone in the private workflow ledger, in one step.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
+  internal_spec(
+    record_milestone_result.name(),
+    "Record the result of one milestone in the private workflow ledger.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),

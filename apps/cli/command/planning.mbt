@@ -365,7 +365,7 @@ fn planning_notes(
     notes.push("A source of documents is not complete: \{problem}")
   }
   match report.ledger {
-    Unread(reason) =>
+    Unread(reason~, ..) =>
       notes.push("The work and the results are not known: \{reason}")
     Read(missing~, shared_has_records~) => {
       for record in missing {

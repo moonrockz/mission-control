@@ -1261,6 +1261,31 @@ pub fn decide_links(
 }
 
 ///|
+/// Decides the commands in their order, each one on the links that the earlier
+/// ones give. When the ledger refuses one command, there is no event for any of
+/// them.
+pub fn decide_all_links(
+  state : LedgerLinkState,
+  commands : ReadOnlyArray[LedgerLinkCommand],
+  kinds~ : EffortKinds = EffortKinds(),
+  milestones~ : MilestoneDocuments = MilestoneDocuments(),
+) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection] {
+  let events : Array[LedgerLinkEvent] = []
+  let mut current = state
+  for command in commands {
+    match decide_links(current, command, kinds~, milestones~) {
+      Err(rejection) => return Err(rejection)
+      Ok(decided) =>
+        for event in decided {
+          current = current.apply_event(current.last_sequence + 1L, event)
+          events.push(event)
+        }
+    }
+  }
+  Ok(ReadOnlyArray::from_array(events))
+}
+
+///|
 /// The decision for a command with the kinds that the ledger stores.
 fn LedgerLinkState::decide_known(
   state : LedgerLinkState,

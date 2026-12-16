@@ -153,13 +153,36 @@ async fn App::load_report_source_bundle(
   @workflow_ledger.ReportSourceBundle,
   (@app.WireLedgerRefusalCode, String),
 ] noraise {
+  match self.load_report_sources(project, workspace, scope) {
+    Ok(sources) => Ok(sources)
+    Err(Refused(code, reason)) => Err((code, reason))
+    Err(Unread(err)) => Err((StorageFailure, err.message()))
+  }
+}
+
+///|
+/// Why there are no sources for a report.
+priv enum ReportSourceFault {
+  Refused(@app.WireLedgerRefusalCode, String)
+  /// The store cannot read the private records.
+  Unread(WorkflowLedgerStoreError)
+}
+
+///|
+/// The sources of `load_report_source_bundle`, or the fault with its type.
+async fn App::load_report_sources(
+  self : App,
+  project : @app.ProjectId,
+  workspace : @app.WorkspaceRef?,
+  scope : @app.WireReportScope,
+) -> Result[@workflow_ledger.ReportSourceBundle, ReportSourceFault] noraise {
   match self.ensure_project_registered(project) {
-    Err(reason) => return Err((InvalidInput, reason))
+    Err(reason) => return Err(Refused(InvalidInput, reason))
     Ok(_) => ()
   }
   if workspace is Some(_) {
     match self.resolve_ledger_workspace(project, workspace) {
-      Err(reason) => return Err((WorkspaceUnavailable, reason))
+      Err(reason) => return Err(Refused(WorkspaceUnavailable, reason))
       Ok(_) => ()
     }
   }
@@ -192,7 +215,7 @@ async fn App::load_report_source_bundle(
         err => Err(err)
       }
       match loaded {
-        Err(err) => Err((StorageFailure, err.message()))
+        Err(err) => Err(Unread(err))
         Ok((discoveries, links)) =>
           Ok(
             @workflow_ledger.ReportSourceBundle::PrivateSources(

@@ -25,6 +25,8 @@ pub(all) suberror WorkflowLedgerStoreError {
     actual~ : Int64?,
   )
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  /// A file of the store is damaged. `file` is its name without its folder.
+  LedgerCorruptFile(file~ : String, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
 
@@ -46,8 +48,49 @@ pub fn WorkflowLedgerStoreError::message(
       "VersionConflict on project links stream: expected \{Repr(expected)}, actual \{Repr(actual)}"
     LedgerCorruptEvent(stream~, sequence~, reason~) =>
       "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}"
+    LedgerCorruptFile(file~, reason~) =>
+      "The file '\{file}' of the workflow ledger is damaged: \{reason}"
     LedgerIoError(operation~, reason~) =>
       "Workflow ledger store I/O failure during \{operation}: \{reason}"
+  }
+}
+
+///|
+/// The name of the file at the end of a path.
+fn last_segment(path : String) -> String {
+  let parts = path.replace_all(old="\\", new="/").split("/").collect()
+  parts[parts.length() - 1].to_owned()
+}
+
+///|
+/// What the fault is, with a text for a person. The text has no path of the
+/// machine. A newer version is not damage, so it has its own text.
+fn WorkflowLedgerStoreError::for_person(
+  self : WorkflowLedgerStoreError,
+) -> (@app.LedgerFault, String) {
+  match self {
+    LedgerUnsupportedEventSchemaVersion(..) =>
+      (
+        NewerVersion,
+        "A newer version of Mission Control wrote the private records of this project. The records are good. Update Mission Control to read them.",
+      )
+    LedgerCorruptEvent(sequence~, reason~, ..) if sequence > 0L =>
+      (
+        Damaged,
+        "Record \{sequence} of the private records of this project is damaged: \{reason}",
+      )
+    LedgerCorruptEvent(reason~, ..) =>
+      (Damaged, "The private records of this project are damaged: \{reason}")
+    LedgerCorruptFile(file~, reason~) =>
+      (
+        Damaged,
+        "The private records of this project are damaged in the file \{file}: \{reason}",
+      )
+    _ =>
+      (
+        NotAvailable,
+        "Mission Control cannot open the private records of this project. The command `mission-control ledger links` shows the cause.",
+      )
   }
 }
 
@@ -423,6 +466,17 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
     .with_recovery_policy(@jsonl_core.RecoveryPolicy::RepairTornTail)
     .with_sync_policy(@jsonl_core.SyncPolicy::Data)
   let opened = @jsonl_core.JsonlStore::open(PrivateOsFileSystem(), config) catch {
+    CorruptLog(path~, reason~) =>
+      raise LedgerCorruptFile(file=last_segment(path.as_string()), reason~)
+    CorruptManifest(reason~) =>
+      raise LedgerCorruptFile(file="manifest.json", reason~)
+    UnsupportedFormatVersion(found~, max_supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream="manifest",
+        sequence=0L,
+        found~,
+        supported=max_supported,
+      )
     err =>
       raise LedgerIoError(
         operation="JsonlStore::open(\{raw_dir})",

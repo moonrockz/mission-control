@@ -49,6 +49,8 @@ pub fn count_published_facts(@core.History) -> Int32
 
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
 
+pub fn decide_all_links(LedgerLinkState, ReadOnlyArray[LedgerLinkCommand], kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
+
 pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
 
 pub fn decode_discovery_key(String) -> DiscoveryId?
@@ -86,6 +88,8 @@ pub fn encode_link_event_json(LedgerLinkEvent) -> @json.Json
 pub fn encode_retention_event(LedgerRetentionEvent) -> @json.Json
 
 pub fn encode_shareable_fact_bytes(ShareableFactPayload) -> Bytes
+
+pub fn entity_to_wire(LedgerEntityRef) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError
 
 pub fn evaluate_publication_replay(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
 
@@ -552,6 +556,7 @@ pub(all) enum LedgerEntityRef {
 }
 pub fn LedgerEntityRef::display(Self) -> String
 pub fn LedgerEntityRef::project(Self) -> @app.ProjectId
+pub fn LedgerEntityRef::work_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinkCommand {
@@ -608,6 +613,7 @@ pub fn LedgerLinkState::efforts(Self) -> ReadOnlyArray[EffortRecord]
 pub fn LedgerLinkState::find_effort(Self, EffortId) -> EffortRecord?
 pub fn LedgerLinkState::find_link(Self, LinkId) -> LinkRecord?
 pub fn LedgerLinkState::fold_checked(@app.ProjectId, ArrayView[StoredLinkEvent]) -> Self raise WorkflowLedgerError
+pub fn LedgerLinkState::free_effort_id(Self, DiscoveryTitle) -> EffortId raise WorkflowLedgerError
 pub fn LedgerLinkState::goal_outcome_for(Self, LedgerEntityRef) -> GoalOutcomeStatus
 pub fn LedgerLinkState::groups_for_entity(Self, LedgerEntityRef) -> ReadOnlyArray[EffortRecord]
 pub fn LedgerLinkState::has_fact(Self, FactId) -> Bool
@@ -616,6 +622,7 @@ pub fn LedgerLinkState::is_disputed_or_retracted(Self, FactId) -> Bool
 pub fn LedgerLinkState::is_pull_request_merged_undisputed(Self, PullRequestRef) -> Bool
 pub fn LedgerLinkState::last_sequence(Self) -> Int64
 pub fn LedgerLinkState::latest_outcome(Self, LedgerEntityRef) -> RecordedOutcome?
+pub fn LedgerLinkState::linkable_work(Self) -> ReadOnlyArray[LinkableWork]
 pub fn LedgerLinkState::links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::observations(Self) -> ReadOnlyArray[ObservationRecord]
 pub fn LedgerLinkState::outcomes_for_run(Self, @app.LiveRunId) -> ReadOnlyArray[RunObservedOutcome]
@@ -696,6 +703,15 @@ pub(all) enum LinkRelation {
   FeedbackFrom
   Corrects
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkableWork {
+  entity : LedgerEntityRef
+  links : ReadOnlyArray[(LinkId, MilestoneId)]
+}
+pub fn LinkableWork::equal(Self, Self) -> Bool
+pub fn LinkableWork::not_equal(Self, Self) -> Bool
+pub fn LinkableWork::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct LiveRunRef {

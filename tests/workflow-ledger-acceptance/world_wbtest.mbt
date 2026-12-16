@@ -172,6 +172,12 @@ priv struct LedgerEnv {
   mut saved_summary_digest : String
   mut saved_decision_fact_id : String
   mut last_outcome : @command.Outcome?
+  mut last_work : @app.MilestoneWork?
+  mut last_change : (
+    @app.ChangeMilestoneWorkRequest,
+    @app.ChangeMilestoneWorkReply,
+  )?
+  mut last_result : @app.RecordMilestoneResultReply?
 }
 
 ///|
@@ -223,6 +229,9 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
       saved_summary_digest: "",
       saved_decision_fact_id: "",
       last_outcome: None,
+      last_work: None,
+      last_change: None,
+      last_result: None,
     })
     server.stop()
     serving.wait()
@@ -461,6 +470,9 @@ async fn LedgerEnv::with_second_clone(
       server,
       project_id: Some(added.project.id),
       last_outcome: None,
+      last_work: None,
+      last_change: None,
+      last_result: None,
     })
     server.stop()
     serving.wait()
@@ -849,6 +861,16 @@ fn LedgerEnv::expect_lines(self : LedgerEnv, expected : String) -> Unit raise {
 /// Changes a stored link of the private ledger to a record that no version can
 /// read.
 async fn LedgerEnv::damage_private_links(self : LedgerEnv) -> Unit {
+  self.rewrite_private_links("\"LinkAdded\"", "\"LinkLost\"")
+}
+
+///|
+/// Replaces a text in each stream of the private ledger that has a link.
+async fn LedgerEnv::rewrite_private_links(
+  self : LedgerEnv,
+  old : String,
+  new : String,
+) -> Unit {
   let projects = @core.FolderPath(self.instance.path(), self.platform)
     .child("workflow-ledger")
     .child("projects")
@@ -860,9 +882,10 @@ async fn LedgerEnv::damage_private_links(self : LedgerEnv) -> Unit {
       let file = streams.child(name).to_string()
       let text = @fs.read_file(file).text()
       if text.contains("\"LinkAdded\"") {
+        @expect.expect(text.contains(old), label=old).to_be_true()
         @fs.write_file(
           file,
-          text.replace_all(old="\"LinkAdded\"", new="\"LinkLost\""),
+          text.replace_all(old~, new~),
           create_mode=CreateOrTruncate,
         )
         damaged = true

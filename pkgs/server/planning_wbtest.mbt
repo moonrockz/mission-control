@@ -59,7 +59,9 @@ fn plan_facts(
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
-  ).planning_facts()
+  )
+  .planning_facts()
+  .map_err(reason => (NotAvailable, reason))
 }
 
 ///|
@@ -246,9 +248,103 @@ test "a milestone that the ledger cannot identify has no result" {
   // A ledger that cannot be read gives no number and no result.
   let unread = plan_shown(
     [plan_milestone(Some("2027-01"))],
-    Err("The file is damaged."),
+    Err((Damaged, "The file is damaged.")),
     "2027-02-10",
   )
   assert_eq(unread.status, Unknown)
   assert_eq(unread.work, Unknown("The file is damaged."))
+}
+
+///|
+test "tracked work and the same pull request from two sources are in the list one time" {
+  let project = plan_project()
+  let beta = @workflow_ledger.MilestoneId("beta")
+  let pull_request : @workflow_ledger.LedgerEntityRef = PullRequest(
+    project~,
+    forge=@workflow_ledger.ForgeHost("github.com"),
+    repository=@workflow_ledger.RepositorySlug("Acme/Platform"),
+    number=@workflow_ledger.PullRequestNumber(7),
+  )
+  let event : @workflow_ledger.LedgerLinkEvent = LinkAdded(
+    fact_id=@workflow_ledger.FactId("link-1"),
+    link_id=@workflow_ledger.LinkId("l-1"),
+    from_ref=pull_request,
+    to_ref=plan_entity(),
+    relation=ContributesTo,
+    provenance=plan_provenance("pm:alex"),
+  )
+  let state = @workflow_ledger.LedgerLinkState::initial(project).apply_event(
+    1L, event,
+  )
+  let item = (id : String, kind : @app.WorkItemKind, url : String?) => {
+    let item : @app.WorkItem = {
+      id,
+      title: "Title of \{id}",
+      summary: "",
+      kind,
+      status: "open",
+      source_kind: GitHub,
+      external_id: id,
+      url,
+      assignee: None,
+      activity: None,
+      revision: None,
+      updated_at: None,
+      read_only: true,
+      linked_sources: [],
+      product_path: None,
+      capability_path: None,
+      component_path: None,
+      linked_documents: [],
+      policy: None,
+    }
+    item
+  }
+  let tracked : @app.WorkView = {
+    id: Some(@app.WorkItemRef("work-0a1b")),
+    source: Discussion({
+      url: "https://github.com/acme/platform/discussions/3",
+      node_id: "D_3",
+      title: "Which format?",
+      answered: false,
+    }),
+    observed_at: @app.UnixMillis(1L),
+    promotion: None,
+    delivery: None,
+  }
+  let found = link_candidates(project, beta, state, tracked=[tracked], today=[
+    item(
+      "acme/platform#7",
+      PullRequest,
+      Some("https://github.com/acme/platform/pull/7"),
+    ),
+    // An open issue that nobody tracks has no identifier in the ledger.
+    item("acme/platform#8", Issue, None),
+    item(
+      "acme/tools#2",
+      PullRequest,
+      Some("https://forge.acme.example/acme/tools/pull/2"),
+    ),
+  ])
+  assert_eq(
+    found.map(candidate => {
+      (
+        candidate.entity.display(),
+        candidate.label(),
+        candidate.source.unwrap_or(""),
+        candidate.links.length(),
+      )
+    }),
+    [
+      ("work:work-0a1b", "Which format?", "GitHub Discussion", 0),
+      (
+        "pr:github.com/Acme/Platform#7", "Title of acme/platform#7", "GitHub pull request",
+        1,
+      ),
+      (
+        "pr:forge.acme.example/acme/tools#2", "Title of acme/tools#2", "GitHub pull request",
+        0,
+      ),
+    ],
+  )
 }

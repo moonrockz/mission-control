@@ -881,6 +881,14 @@ fn wire_provenance(
 }
 
 ///|
+/// The reference as the contract has it.
+pub fn entity_to_wire(
+  entity : LedgerEntityRef,
+) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError {
+  wire_entity_ref(entity)
+}
+
+///|
 fn wire_entity_ref(
   entity : LedgerEntityRef,
 ) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError {
