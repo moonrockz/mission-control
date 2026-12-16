@@ -95,7 +95,7 @@ async test "Bedrock profiles support only a guided handoff and fail closed when 
     let profile = [("AWS_PROFILE", "private-fixture")]
     let app = {
       ..case.app,
-      host_env: claude_fixture_host(bedrock_fixture(profile)),
+      host_env: claude_fixture_host(bedrock_fixture(profile), case.folder),
     }
     guard claude_bedrock(app.host_env, None) is Ok(route) else {
       fail("Expected profile route")
@@ -149,7 +149,10 @@ async test "Bedrock profiles support only a guided handoff and fail closed when 
         bedrock_fixture([..profile, ("ANTHROPIC_API_KEY", "conflict")]),
         @core.HostEnv::empty(test_platform()),
       ] {
-      let changed = { ..app, host_env: claude_fixture_host(host_env), }
+      let changed = {
+        ..app,
+        host_env: claude_fixture_host(host_env, case.folder),
+      }
       let read = changed.claude_preferences(ReadPreferences)
       ignore(changed.claude_preference_refusal(ResetDefault(saved.revision)))
       @expect.expect_all(s => {
@@ -210,7 +213,7 @@ async test "Inherited Bedrock needs the same region, model and credential route 
       ]),
       user_config_dir: Some(dir),
     }
-    let host_env = claude_fixture_host(host_env)
+    let host_env = claude_fixture_host(host_env, case.folder)
     let app = { ..case.app, host_env, }
     let missing = app.claude_preferences(ReadPreferences)
     let path = dir.child("mission-control.toml").to_string()

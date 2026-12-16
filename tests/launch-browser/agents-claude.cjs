@@ -11,17 +11,7 @@ function managedClaude(machine, override) {
   const executable = name => path.join(bin, windows ? name + ".exe" : name);
   fs.mkdirSync(bin);
   fs.mkdirSync(config, { recursive: true });
-  const tools = machine.fixtureTools();
-  // Keep the launch harness's isolated Git and instance settings only.
-  for (const key of Object.keys(machine.env)) {
-    if (!/^(GIT_.*|GH_CONFIG_DIR|MISSION_CONTROL_(HOME|INSTANCE|BACKGROUND)|USER|USERNAME|SystemRoot|WINDIR|ComSpec|PATHEXT)$/i.test(key)) {
-      delete machine.env[key];
-    }
-  }
-  // The WSL kernel still needs a distribution identity in this clean test environment.
-  if (process.platform === "linux" && /microsoft|wsl/i.test(require("node:os").release())) {
-    machine.env.WSL_DISTRO_NAME = "fixture-provider";
-  }
+  const tools = machine.isolateProviderHome(home);
   const env = {
     HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config,
     HTTPS_PROXY: "http://127.0.0.1:1", NO_PROXY: "localhost,127.0.0.1",
@@ -30,8 +20,6 @@ function managedClaude(machine, override) {
   };
   Object.assign(machine.env, env, {
     PATH: [bin, ...tools].join(path.delimiter),
-    XDG_CONFIG_HOME: path.join(home, ".config"), APPDATA: path.join(home, "Roaming"),
-    LOCALAPPDATA: path.join(home, "Local"), TMPDIR: home, TEMP: home, TMP: home,
   });
   const exe = executable("managed-claude");
   const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",

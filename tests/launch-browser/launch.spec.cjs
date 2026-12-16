@@ -133,6 +133,7 @@ const test = base.extend({
       root,
       env,
       fixtureTools: () => fixtureTools(runGit, root),
+      isolateProviderHome: home => isolateProviderHome(machine, home),
       setEnv: (key, value) => { env[key] = value; },
       run,
       runWithInput,
@@ -5934,6 +5935,38 @@ test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigu
 });
 
 
+// The server reads both system and user configuration before searching
+// PATH. Keep every root inside this fixture, including Windows case aliases.
+function isolateProviderHome(machine, home) {
+  const tools = machine.fixtureTools();
+  for (const key of Object.keys(machine.env)) {
+    if (!/^(GIT_.*|GH_CONFIG_DIR|MISSION_CONTROL_(HOME|INSTANCE|BACKGROUND)|USER|USERNAME|SystemRoot|WINDIR|ComSpec|PATHEXT)$/i.test(key)) {
+      delete machine.env[key];
+    }
+  }
+  Object.assign(machine.env, {
+    HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"),
+    APPDATA: path.join(home, "Roaming"), LOCALAPPDATA: path.join(home, "Local"),
+    PROGRAMDATA: path.join(home, "ProgramData"), TMPDIR: home, TEMP: home, TMP: home,
+    PATH: tools.join(path.delimiter),
+  });
+  if (process.platform === "linux" && /microsoft|wsl/i.test(os.release())) {
+    machine.env.WSL_DISTRO_NAME = "fixture-provider";
+  }
+  return tools;
+}
+
+function conflictingProviderHome(machine) {
+  const outside = machine.folder("unselected-config");
+  const dir = path.join(outside, "mission-control");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "mission-control.toml"), "[agents.providers.claude]\nenabled = false\n");
+  for (const name of ["AppData", "LOCALAPPDATA", "ProgramData", "XDG_CONFIG_HOME"]) {
+    machine.env[name] = outside;
+  }
+  return () => expect(Object.values(machine.env)).not.toContain(outside);
+}
+
 // Compile a native offline double for the same process contract on every OS.
 // The test never gives the server credentials or settings from the developer.
 const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
@@ -5943,19 +5976,13 @@ function setupProvider(machine) {
   const exe = setupExecutable(machine.root);
   fs.mkdirSync(bin);
   fs.mkdirSync(home);
-  for (const key of Object.keys(machine.env)) {
-    if (/^(ANTHROPIC|CLAUDE|AWS|OPENAI|CODEX)_/i.test(key)) delete machine.env[key];
-  }
-  machine.setEnv("HOME", home);
-  machine.setEnv("USERPROFILE", home);
-  machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+  const tools = isolateProviderHome(machine, home);
   const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
     path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
     { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
       windowsHide: true, encoding: "utf8", timeout: 30000 });
   if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
   machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
-  const tools = machine.fixtureTools();
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
   return exe + ".stdin";
 }
@@ -6117,7 +6144,9 @@ test("Assist setup in the CLI reviews only permitted sources and keeps a draft a
 });
 
 test("Assist setup reviews Moonbase without saving and resumes a deliberate link in the CLI", async ({ page, machine }) => {
+  const checkRoots = conflictingProviderHome(machine);
   const calls = setupProvider(machine);
+  checkRoots();
   const repo = moonbaseSetup(machine);
   const before = machine.git(repo, "status", "--porcelain");
   const file = path.join(machine.instance, "setup.json");
@@ -7238,19 +7267,13 @@ function calendarWorkspace(machine, withProvider = false) {
   fs.writeFileSync(path.join(bundle, "index.md"), '---\nokf_version: "0.3"\ntitle: Calendar\n---\n');
   const bin = machine.folder("calendar-tools");
   const home = machine.folder("calendar-home");
-  for (const key of Object.keys(machine.env)) {
-    if (/^(ANTHROPIC|CLAUDE|AWS|OPENAI|CODEX)_/i.test(key)) delete machine.env[key];
-  }
+  const tools = isolateProviderHome(machine, home);
   const exe = path.join(bin, process.platform === "win32" ? "gh.exe" : "gh");
   const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
     path.join(__dirname, "fixtures", "calendar-issue.js"), "--outfile", exe],
     { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
       windowsHide: true, encoding: "utf8", timeout: 30000 });
   if (build.status !== 0) throw new Error("Cannot build offline GitHub fixture. " + build.stderr);
-  machine.setEnv("HOME", home);
-  machine.setEnv("USERPROFILE", home);
-  machine.setEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
-  const tools = machine.fixtureTools();
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
   if (withProvider) {
     setupProvider(machine);
@@ -7484,7 +7507,9 @@ test("Issue planning preserves edits through Claude Code settings and returns to
 });
 
 test("Issue planning in the web client cancels, retries and edits an isolated request before saving", async ({ page, machine }) => {
+  const checkRoots = conflictingProviderHome(machine);
   const repo = calendarWorkspace(machine, true);
+  checkRoots();
   machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
   const exe = setupExecutable(machine.root);
   await open(page, machine.link(), "#/home");

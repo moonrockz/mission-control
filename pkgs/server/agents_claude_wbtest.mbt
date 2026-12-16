@@ -83,11 +83,14 @@ async test "Claude account connections keep Agents and Studio independent of Ass
       ..place,
       machine: {
         ..place.machine,
-        host_env: claude_fixture_host({
-          ..place.machine.host_env,
-          user_config_dir: Some(@core.FolderPath(config, test_platform())),
-          env_vars: [("PATH", bin)],
-        }),
+        host_env: claude_fixture_host(
+          {
+            ..place.machine.host_env,
+            user_config_dir: Some(@core.FolderPath(config, test_platform())),
+            env_vars: [("PATH", bin)],
+          },
+          place.folder,
+        ),
         test_provider_runner: Some(runner),
       },
     }
@@ -270,14 +273,17 @@ async test "Claude account connections require bare support only for an explicit
       ..place,
       machine: {
         ..place.machine,
-        host_env: claude_fixture_host({
-          ..place.machine.host_env,
-          env_vars: [
-            ("HOME", place.folder),
-            ("PATH", bin),
-            ("ANTHROPIC_API_KEY", "synthetic"),
-          ],
-        }),
+        host_env: claude_fixture_host(
+          {
+            ..place.machine.host_env,
+            env_vars: [
+              ("HOME", place.folder),
+              ("PATH", bin),
+              ("ANTHROPIC_API_KEY", "synthetic"),
+            ],
+          },
+          place.folder,
+        ),
       },
     }
     let req = claude_session_request(workspace)

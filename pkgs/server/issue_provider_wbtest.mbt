@@ -34,7 +34,10 @@ async fn App::journey_provider(
     Subscription => fail("Expected a native connection")
   }
   self.prepare_assist_fixture_scratch()
-  let app = { ..self, host_env: claude_fixture_host(host_env), }
+  let app = {
+    ..self,
+    host_env: claude_fixture_host(host_env, self.folder.path()),
+  }
   let current = app.claude_preferences(ReadPreferences)
   let saved = app.claude_preferences(SaveMethod(choice, current.revision))
   @expect.expect(saved.available && !saved.guided).to_be_true()
@@ -268,7 +271,7 @@ async fn issue_provider_case(choice : @app.ClaudeMethod) -> Unit {
           }
         })
         ignore(c.issue_wire(Cancel(offer.stamp)))
-        @expect.expect(pending.wait()).to_be_true()
+        @expect.expect(@async.with_timeout(15000, () => pending.wait())).to_be_true()
       })
       let cancelled_dir = @fs.read_file(exe + ".cwd").text()
       @expect.expect(@fs.exists(cancelled_dir)).to_be_false()

@@ -1,7 +1,20 @@
 ///|
 /// These fixtures replace the entire environment. Give the independently
 /// detected WSL kernel a synthetic distribution, never the user's name.
-async fn claude_fixture_host(env : @core.HostEnv) -> @core.HostEnv {
+async fn claude_fixture_host(
+  env : @core.HostEnv,
+  root : String,
+) -> @core.HostEnv {
+  // Keep trusted discovery inside the disposable fixture even when the
+  // platform supplies a default system folder for an empty environment.
+  let dir = @core.FolderPath(root, env.platform)
+  let env = {
+    ..env,
+    system_config_dir: Some(dir.child("fixture-system")),
+    user_config_dir: Some(
+      env.user_config_dir.unwrap_or(dir.child("fixture-user")),
+    ),
+  }
   guard assist_host(env) is Some(Wsl) else { return env }
   return {
     ..env,
@@ -13,7 +26,7 @@ async fn claude_fixture_host(env : @core.HostEnv) -> @core.HostEnv {
 
 ///|
 async fn App::with_claude_fixture_host(self : App) -> App {
-  { ..self, host_env: claude_fixture_host(self.host_env), }
+  { ..self, host_env: claude_fixture_host(self.host_env, self.folder.path()), }
 }
 
 ///|

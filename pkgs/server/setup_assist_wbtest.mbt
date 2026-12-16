@@ -533,10 +533,18 @@ async test "Assist setup native host cancels a pending turn and invalidates cons
       @fs.write_file(exe + ".wait", "")
       @async.with_task_group(group => {
         let pending = group.spawn(() => {
-          app.setup_refused(
-            request,
-            Suggest({ ..selected, stamp: separate.stamp, }),
-          )
+          try {
+            ignore(
+              app.setup_assist({
+                ..request,
+                action: Suggest({ ..selected, stamp: separate.stamp, }),
+              }),
+            )
+            false
+          } catch {
+            Refusal(reason) =>
+              reason == AssistUnavailable::RequestCancelled.notice()
+          }
         })
         @async.with_timeout(60000, () => {
           while !@fs.exists(exe + ".started") {
@@ -552,7 +560,9 @@ async test "Assist setup native host cancels a pending turn and invalidates cons
             action: CancelSetupAssist(separate.stamp),
           }),
         )
-        let cancelled = pending.wait()
+        // Start the watchdog only after the double acknowledges startup.
+        // The 40-second provider timeout must never count as cancellation.
+        let cancelled = @async.with_timeout(15000, () => pending.wait())
         @expect.expect_all(s => {
           s.expect(cancelled).to_be_true()
           s.expect(app.agents.active_turns.is_empty()).to_be_true()
