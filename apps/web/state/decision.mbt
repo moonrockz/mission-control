@@ -1,36 +1,36 @@
-// Pure state management for Delivery -> Review `Decision & DRY` (`Finding`,
-// `Compare source`, and `Scoring rules`), guarded by per-workspace request
+// Pure state management for Delivery -> Review `Delivery checks` (`Results`,
+// `Repeated code`, and `Compare source`), guarded by per-workspace request
 // epochs so stale `read_workspace_decision` replies are ignored (Wave 7 Task 3.1).
 
 ///|
-/// Active sub-tab inside Delivery -> Review `Decision & DRY`.
+/// Active sub-tab inside Delivery -> Review `Delivery checks`.
 #derive(Eq, Debug)
 pub(all) enum DecisionSubTab {
-  Finding
+  Results
+  RepeatedCode
   CompareSource
-  ScoringRules
 }
 
 ///|
 pub fn DecisionSubTab::all() -> ReadOnlyArray[DecisionSubTab] {
-  [Finding, CompareSource, ScoringRules]
+  [Results, RepeatedCode, CompareSource]
 }
 
 ///|
 pub fn DecisionSubTab::key(self : DecisionSubTab) -> String {
   match self {
-    Finding => "finding"
+    Results => "results"
+    RepeatedCode => "repeated"
     CompareSource => "compare"
-    ScoringRules => "rules"
   }
 }
 
 ///|
 pub fn DecisionSubTab::label(self : DecisionSubTab) -> String {
   match self {
-    Finding => "Finding"
+    Results => "Results"
+    RepeatedCode => "Repeated code"
     CompareSource => "Compare source"
-    ScoringRules => "Scoring rules"
   }
 }
 
@@ -38,6 +38,11 @@ pub fn DecisionSubTab::label(self : DecisionSubTab) -> String {
 pub fn DecisionSubTab::tab_id(self : DecisionSubTab) -> String {
   "mc-decision-tab-\{self.key()}"
 }
+
+///|
+/// The title of `Delivery checks`. It takes the focus when the screen opens, so
+/// that a screen reader says where the user is.
+pub let decision_title_id = "mc-delivery-checks-title"
 
 ///|
 /// Per-workspace loading state for `read_workspace_decision`, guarded by a
@@ -68,7 +73,7 @@ pub fn DecisionLoad::is_waiting(self : DecisionLoad) -> Bool {
 }
 
 ///|
-/// Consolidated state for Delivery -> Review `Decision & DRY`.
+/// Consolidated state for Delivery -> Review `Delivery checks`.
 /// Loads, request epochs, selected intent item, and selected DRY finding are
 /// all keyed per workspace so late replies from another workspace never
 /// overwrite the active workspace's selection.
@@ -79,6 +84,9 @@ pub(all) struct DecisionState {
   sub_tab : DecisionSubTab
   selected_items : ReadOnlyArray[(@app.WorkspaceId, String)]
   selected_findings : ReadOnlyArray[(@app.WorkspaceId, String)]
+  /// The user opened the screen from a document of the Review reader, so the
+  /// screen shows the change of that document and a way back to it.
+  from_document : Bool
 }
 
 ///|
@@ -86,9 +94,10 @@ pub fn DecisionState::initial() -> DecisionState {
   {
     loads: [],
     epochs: [],
-    sub_tab: Finding,
+    sub_tab: Results,
     selected_items: [],
     selected_findings: [],
+    from_document: false,
   }
 }
 
@@ -184,23 +193,63 @@ pub fn Model::active_decision_report(
 }
 
 ///|
-pub fn Model::active_decision_item(
+/// What `Delivery checks` shows the results of.
+#derive(Eq, Debug)
+pub(all) enum DecisionSubject {
+  ChangeResult(@app.ItemDecisionReplay)
+  /// The report has no result for the change of the open document.
+  NoResult(title~ : String)
+  WholeWorkspace
+}
+
+///|
+pub extend DecisionSubject with Eq::{equal, not_equal}
+
+///|
+pub extend DecisionSubject with @debug.Debug::{to_repr}
+
+///|
+/// The change of the document from which the user opened `Delivery checks`.
+/// A current specification belongs to no change.
+fn Model::decision_document_change(self : Model) -> @app.WireIntentItem? {
+  guard self.decision.from_document else { None }
+  guard self.active_live_intent() is Some(intent) &&
+    !self.resolves_current_specs_review(intent) else {
+    None
+  }
+  self.selected_live_intent_item(intent)
+}
+
+///|
+/// The document from which the user opened `Delivery checks`, for the way back.
+pub fn Model::decision_document(self : Model) -> @app.WirePacketDocument? {
+  guard self.decision.from_document else { None }
+  self.active_live_intent().bind(intent => self.open_review_document(intent))
+}
+
+///|
+/// The selected change, or the first change when the report does not have it.
+/// The change of the open document never gets the result of a different change.
+pub fn Model::decision_subject(
   self : Model,
   report : @app.WorkspaceDecisionReport,
-) -> @app.ItemDecisionReplay? {
-  if report.items.is_empty() {
-    return None
-  }
-  match lookup_ws_string(self.decision.selected_items, report.workspace) {
-    Some(target) =>
-      match
-        report.items
-        .iter()
-        .find_first(i => i.slug == target || i.item_id == target) {
-        Some(found) => Some(found)
-        None => Some(report.items[0])
+) -> DecisionSubject {
+  let selected = lookup_ws_string(
+    self.decision.selected_items,
+    report.workspace,
+  )
+  let found = selected.bind(target => {
+    report.items.iter().find_first(i => i.slug == target || i.item_id == target)
+  })
+  match (found, self.decision_document_change()) {
+    (Some(item), _) => ChangeResult(item)
+    (None, Some(change)) if selected == Some(change.slug) =>
+      NoResult(title=change.title)
+    _ =>
+      match report.items.get(0) {
+        Some(first) => ChangeResult(first)
+        None => WholeWorkspace
       }
-    None => Some(report.items[0])
   }
 }
 
@@ -318,7 +367,12 @@ fn Model::step_decision_loaded(
         .iter()
         .find_first(i => i.slug == target || i.item_id == target) {
         Some(matched) => Some(matched.slug)
-        None => report.items.get(0).map(i => i.slug)
+        None =>
+          if self.decision_document_change().map(c => c.slug) == cur_item {
+            cur_item
+          } else {
+            report.items.get(0).map(i => i.slug)
+          }
       }
     None => report.items.get(0).map(i => i.slug)
   }
@@ -346,6 +400,41 @@ fn Model::step_decision_loaded(
     ),
   }
   { ..self, decision: next_decision, }
+}
+
+///|
+/// Opens `Delivery checks` from Review at `Results`. From a document, it selects
+/// the change of the document and reads the results again, because the document
+/// can be newer than the last report.
+fn Model::open_delivery_checks(
+  self : Model,
+  project : @app.ProjectId,
+  workspace : @app.WorkspaceId,
+) -> (Model, Array[Effect]) {
+  let from_document = self.review_surface is ReviewReader
+  let opened = {
+    ..self,
+    review_surface: ReviewDecision,
+    sidebar_hover: None,
+    decision: { ..self.decision, sub_tab: Results, from_document, },
+  }
+  let opened = match opened.decision_document_change() {
+    Some(change) =>
+      {
+        ..opened,
+        decision: opened.decision.with_selected_item(
+          workspace,
+          Some(change.slug),
+        ),
+      }
+    None => opened
+  }
+  let (loaded, calls) = opened.ensure_workspace_decision(
+    project,
+    workspace,
+    force=from_document,
+  )
+  (loaded, [..calls, FocusElementId(decision_title_id)])
 }
 
 ///|
@@ -384,7 +473,7 @@ fn DecisionState::epoch_of(
 
 ///|
 /// Clears any in-flight `DecisionWaiting` loads when the server connection is
-/// lost or reset: cold waits are removed so returning to Decision & DRY re-fetches,
+/// lost or reset: cold waits are removed so returning to Delivery checks re-fetches,
 /// refresh waits restore their last received report so Refresh stays enabled, and
 /// each interrupted workspace bumps its epoch so late replies are ignored.
 fn DecisionState::clear_in_flight(self : DecisionState) -> DecisionState {

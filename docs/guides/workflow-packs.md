@@ -360,7 +360,7 @@ score-floor:
 ```
 
 With only this pack, a workspace that sets `min_scorecard = 60` gets the score
-floor 60: the top bar shows `Floor >= 60`, and the view shows no problem. With
+floor 60: the project header shows `Score floor 60`, and the view shows no problem. With
 `overridable: false` below `value: 90`, the score floor stays 90, and the view
 shows one `workflow-override-refused` problem.
 
