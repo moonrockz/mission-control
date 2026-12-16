@@ -78,4 +78,19 @@ The model comes from [decision 0026](../../../kb/mission-control/decisions/0026-
 | Declared types | `Milestone`, `Roadmap` and `Workstream` become names of built-in types. A workspace that declared its own class with one of these labels gets the warning `declared-type-invalid` |
 | Stored ledger and shared journal | An earlier version cannot read a ledger after the first link or outcome for a milestone, or after the first effort with a declared subclass of `Workstream`. v0.18.0 also cannot read an effort of the kind `Workstream`. Other records do not change |
 | Rule pack with the name `planning` | `[kb] use = ["planning"]` selects the built-in profile from this version. A workspace with a pack at that path writes `./planning`. Mission Control reports the conflict |
-| MoonBit source | New cases in the enums for effort kinds, ledger entities and built-in profiles. The release notes give the step for each one |
+| MoonBit source | New cases in public enums, and one changed function. See the steps for callers |
+
+### Steps for callers of the MoonBit packages
+
+The list comes from the generated interfaces, compared with v0.18.0. The next release is v0.19.0, because this change is breaking.
+
+| Package | Change | Step |
+| --- | --- | --- |
+| `moonrockz/mission-control-contracts/app` | `Workstream` in `WireEffortKind` and `EffortKindAncestor` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-contracts/app` | `Milestone` in `WireLedgerEntityRef` | Add the case. A milestone is only the target of a link or the subject of an outcome |
+| `moonrockz/mission-control-contracts/app` | `InvalidMilestoneId` in `WorkflowLedgerWireError` | Add the case to each exhaustive `catch` |
+| `moonrockz/mission-control-contracts` | `Planning` in `Command` and in `Noun` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-knowledge/packs` | `Planning` in `BuiltinProfile` | Add the case to each exhaustive `match` |
+| `moonrockz/mission-control-server/workflow_ledger` | `Workstream` in `EffortKind`, `Milestone` in `LedgerEntityRef`, `InvalidMilestoneId` in `WorkflowLedgerError` | Add the cases |
+| `moonrockz/mission-control-server/workflow_ledger` | `NoNewFeaturePush`, `InvalidMilestoneLink` and `UnknownMilestone` in `LedgerLinkRejection` | Add the cases. Each one has a text for a person |
+| `moonrockz/mission-control-server/workflow_ledger`, `moonrockz/mission-control-server/core` | New optional parameters: `milestones` in `decide_links` and `planning` in `build_server_policy_layer` | None for a direct call. Change the type of a variable that holds one of these functions |

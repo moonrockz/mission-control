@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-16
+
+* **Creation**: Added a draft of [the next results of Mission Control](/plans/next-results.md) with four milestones and one workstream. The owner has not confirmed it.
+* **Update**: The section `Today` of [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md) now has the three planning types.
+
 ## 2026-12-15
 
 * **Update**: The owner confirmed the consequences of [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md). The section `Today` of that record and of [A product is a resource](/decisions/0016-a-product-is-a-resource.md) now says that the code honors a declared subtype for products and efforts.
