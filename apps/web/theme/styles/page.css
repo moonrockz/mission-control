@@ -239,11 +239,14 @@ html { scrollbar-gutter:auto !important; }
 .mc-side-tab.active { background:var(--mc-brand-surface); color:var(--mc-brand-fg); box-shadow:inset 0 0 0 1px var(--mc-brand-border); font-weight:650; }
 /* The icon has tabindex=-1, so a click on it must go to the button, which then gets the focus. */
 .mc-side-tab svg { flex:none; pointer-events:none; }
-/* Three tabs do not fit with icons at the default width, so the icons go before a name is cut. */
+/* Keep each inspector label and its count together, even with wide system fonts. */
+.mc-dock-inspector .mc-side-tabs { flex-wrap:wrap; }
+.mc-dock-inspector .mc-side-tab { flex:none; }
 .mc-dock-head.tabbed { container-type:inline-size; }
 @container (max-width:19rem) {
   .mc-side-tabs:has(> :nth-child(3)) .mc-side-tab { padding-inline:0.3rem; }
-  .mc-side-tabs:has(> :nth-child(3)) .mc-side-tab svg { display:none; }
+  /* The decorative icon wrapper sets display inline. Hide its flex gap too. */
+  .mc-side-tabs:has(> :nth-child(3)) .mc-side-tab > [aria-hidden="true"] { display:none !important; }
 }
 .mc-side-panels, .mc-side-panel { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .mc-side-stack { flex:1; min-height:0; display:flex; flex-direction:column; gap:0.5rem; padding:0.625rem; overflow:hidden; }
