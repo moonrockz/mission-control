@@ -275,3 +275,95 @@ Feature: kb validate
     When I run "mission-control kb validate openspec --use openspec --format jsonl"
     Then the findings include "error change-needs-owner /changes/add-status/proposal.md"
     And the exit code is 1
+
+  Scenario Outline: Types that the workspace declares
+    Given the file "mission-control.toml":
+      """
+      kb = { <settings> }
+      """
+    And the file ".mission-control/dictionary/types.ttl":
+      """
+      @prefix mc: <urn:mc:vocab#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      @prefix acme: <https://acme.example/terms#> .
+      acme:EnterpriseSuite rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite .
+      """
+    And the file "kb/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      ---
+      * [Office](suite.md) - A suite
+      """
+    And the file "kb/suite.md":
+      """
+      ---
+      type: Enterprise Suite
+      title: Office
+      description: A suite
+      ---
+      """
+    When I run "mission-control kb validate kb --format jsonl <options>"
+    Then the findings are "<findings>"
+
+    Examples:
+      | settings                                                             | options       | findings                                |
+      | use = []                                                             |               |                                         |
+      | use = ["product"]                                                    |               | error product-missing-charter /suite.md |
+      | use = []                                                             | --use product | error product-missing-charter /suite.md |
+      | use = ["product"], severity = { "product-missing-charter" = "warn" } |               | warn product-missing-charter /suite.md  |
+
+  Scenario: A bundle outside a workspace has only its own types
+    Given the absolute file "/shared/kb/index.md":
+      """
+      ---
+      okf_version: "0.3"
+      ---
+      * [Office](suite.md) - A suite
+      * [Word](word.md) - A suite
+      """
+    And the absolute file "/shared/kb/types.ttl":
+      """
+      @prefix mc: <urn:mc:vocab#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <urn:acme:EnterpriseSuite> rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite .
+      """
+    And the absolute file "/shared/other/types.ttl":
+      """
+      @prefix mc: <urn:mc:vocab#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <urn:acme:OtherSuite> rdfs:label "Other Suite" ; rdfs:subClassOf mc:ProductSuite .
+      """
+    And the absolute file "/shared/kb/suite.md":
+      """
+      ---
+      type: Enterprise Suite
+      title: Office
+      description: A suite
+      ---
+      """
+    And the absolute file "/shared/kb/word.md":
+      """
+      ---
+      type: Other Suite
+      title: Word
+      description: A suite
+      ---
+      """
+    When I run "mission-control kb validate /shared/kb --use product --format jsonl"
+    Then the findings are "error product-missing-charter /suite.md"
+
+  Scenario: A circle of type declarations
+    Given the file ".mission-control/dictionary/a.ttl":
+      """
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <urn:acme:A> rdfs:subClassOf <urn:acme:B> .
+      """
+    And the file ".mission-control/dictionary/b.ttl":
+      """
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <urn:acme:B> rdfs:subClassOf <urn:acme:A> .
+      """
+    When I run "mission-control kb validate docs --format text"
+    Then standard output mentions "warn declared-type-invalid: .mission-control/dictionary/a.ttl, .mission-control/dictionary/b.ttl: these classes are subclasses of each other: <urn:acme:A>, <urn:acme:B>"
+    And the exit code is 0

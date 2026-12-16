@@ -108,6 +108,67 @@ under **Direct product ownership**. Review and save the changes.
 
 ![Mission Control Products in-place authoring studio open on Billing showing the Form and OKF Markdown toggle, Assist form button, structured metadata fields, and live validation footer](/assets/screenshots/products-studio.png)
 
+## Use your own types
+
+A team can give a product type its own name. Declare the name as a subclass of
+a built-in type in an RDF file of the data dictionary. A document with that type
+then has the behavior of the built-in type, and it keeps your name.
+
+1. Add the file `.mission-control/dictionary/types.ttl`:
+
+   ```turtle
+   @prefix mc: <urn:mc:vocab#> .
+   @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+   @prefix acme: <https://acme.example/terms#> .
+
+   acme:EnterpriseSuite a rdfs:Class ;
+     rdfs:label "Enterprise Suite" ;
+     rdfs:comment "A product suite that one contract covers." ;
+     rdfs:subClassOf mc:ProductSuite .
+   ```
+
+2. Use the label as the type of a document, for example in `kb/suite.md`:
+
+   ```yaml
+   ---
+   type: Enterprise Suite
+   title: Acme Office
+   description: Documents, mail and calendars.
+   ---
+   ```
+
+3. Check the bundle. The rules of a product suite apply, so the command reports
+   the missing charter:
+
+   ```sh
+   mission-control kb validate kb --use product
+   ```
+
+Open **Catalog** again. **Acme Office** is in the list with the suites, and each
+product in its folder is a member. You do not need to start the server again.
+
+| To extend | Use as the parent |
+| --- | --- |
+| Product | `mc:Product` |
+| Product Suite | `mc:ProductSuite` |
+| Component | `mc:Component` |
+| Capability | `mc:Capability` |
+| Charter | `mc:Charter` |
+| Requirements | `mc:RequirementsDocument` |
+
+- A type can also be a subclass of another type that you declared.
+- Only `rdfs:subClassOf` gives a document the behavior of a built-in type.
+  `skos:broader` does not.
+- The names of the built-in types stay built-in. `type: Product` is always a
+  product, also when a file declares a class with the label `Product`.
+- The files can be in the local dictionary, in a knowledge bundle, or in a
+  mount. When two sources disagree, the local dictionary decides first, then the
+  bundles of the workspace, then the mounts.
+
+If a declared type has no effect, run `mission-control kb validate`. The rule
+`declared-type-invalid` reports a label that names two classes, classes that are
+subclasses of each other, and a class with two unrelated built-in parents.
+
 ## Assist form (read-only AI suggestions)
 
 Select **Assist form** in the studio header while creating or editing a

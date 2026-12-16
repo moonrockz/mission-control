@@ -327,6 +327,8 @@ pub fn find_dictionary_write_place(FolderPath, DictionaryFilePath) -> Inquiry[Di
 
 pub fn find_stored_product_baseline(@app.ProductsReport, kind~ : @app.ProductResourceKind, bundle_label~ : String, document_path~ : String) -> StoredProductFormBaseline raise FormEligibilityError
 
+pub fn find_workspace_root(FolderPath) -> Inquiry[FolderPath?]
+
 pub fn fnv1a_32_hex(String) -> String
 
 pub fn fnv1a_64_string(String) -> UInt64
@@ -479,11 +481,15 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
+pub fn load_bundle_types(FolderPath) -> Inquiry[@types.TypeIndex]
+
 pub fn load_declared_types(FolderPath, DomainWorkspaceSources, cache? : ClassFileCache) -> Inquiry[@types.TypeIndex]
 
 pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
+
+pub fn load_root_types(FolderPath, HostEnv) -> Inquiry[@types.TypeIndex]
 
 pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
 
