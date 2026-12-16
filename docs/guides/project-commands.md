@@ -50,7 +50,15 @@ Press Enter at the checklist to finish later. Resume here or in [Home](home.md#s
 on the same instance. Both clients show your saved choices.
 
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
-  and confirm your own Individual. Use **My teams** to change memberships.
+  and confirm your own Individual. Choose device approval first and press
+  `Q` to cancel. For a personal access token, use only the hidden prompt.
+  Both options need the native CLI in an interactive terminal. You can also
+  use your active GitHub CLI login or continue locally.
+- Check the login, numeric ID and Individual before confirming. Saving a
+  credential requires a separate **y**. In **My profile**, choose
+  **Check saved credentials and retry cleanup** to reuse a saved credential.
+  You can disconnect a login directly from **My profile**. Use **My teams**
+  to change memberships.
 - Choose **People & teams** to add directory records. Toggle relationships
   by number, review the changes and confirm the save. For an Individual,
   choose a title and group to [record a leadership role](people.md#assign-a-role).

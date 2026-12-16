@@ -46,6 +46,11 @@ async test "launch acceptance scenarios" {
 }
 
 ///|
+async test "personal Account launch scenario" {
+  run_launch_features(["launch-acceptance/features/account.feature"])
+}
+
+///|
 async test "improvement workbench launch scenario" {
   run_launch_features(["launch-acceptance/features/improvements.feature"])
 }

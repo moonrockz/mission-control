@@ -30,6 +30,7 @@ async fn StopRequest::wait(self : StopRequest) -> Unit {
 /// The requests of one server: who can send one, and what the server does with it.
 priv struct Site {
   app : App
+  github : GitHubAttempts
   triggers : TriggerRuntime?
   login : Login
   views : Views
@@ -116,6 +117,7 @@ fn Site::handlers(self : Site) -> Handlers {
     tool: (request, caller, body) => {
       self.handle_tool_request(request, caller, body)
     },
+    github: (request, read) => self.github_request(request, read),
     call: (id, name, request) => self.call(name, request, view=id),
   }
 }

@@ -1373,9 +1373,11 @@ test "Task 3.1: embedded mc: intrinsic vocabulary parses classes, properties, an
     expected in [
       "urn:mc:vocab#Resource", "urn:mc:vocab#KnowledgeBundle", "urn:mc:vocab#Product",
       "urn:mc:vocab#ProductSuite", "urn:mc:vocab#Component", "urn:mc:vocab#Charter",
-      "urn:mc:vocab#RequirementsDocument", "urn:mc:vocab#Connection", "urn:mc:vocab#FeedbackWave",
-      "urn:mc:vocab#FeedbackHandoff", "urn:mc:vocab#ImprovementObservation", "urn:mc:vocab#Learning",
-      "urn:mc:vocab#LearningRevision", "urn:mc:vocab#ImprovementPlan",
+      "urn:mc:vocab#RequirementsDocument", "urn:mc:vocab#Connection", "urn:mc:vocab#Account",
+      "urn:mc:vocab#Individual", "urn:mc:vocab#Principal", "urn:mc:vocab#VerifiedExternalIdentity",
+      "urn:mc:vocab#DefaultPersona", "urn:mc:vocab#FeedbackWave", "urn:mc:vocab#FeedbackHandoff",
+      "urn:mc:vocab#ImprovementObservation", "urn:mc:vocab#Learning", "urn:mc:vocab#LearningRevision",
+      "urn:mc:vocab#ImprovementPlan",
     ] {
     assert_true(class_iris.contains(expected), msg="missing class \{expected}")
   }

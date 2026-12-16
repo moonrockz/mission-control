@@ -24,6 +24,7 @@ pub(all) struct ServeOptions {
 ///|
 /// What a server gets from the machine, and its limits.
 priv struct ServerRuntime {
+  github_store : GitHubStore?
   states : FolderStates
   work_sources : WorkSources
   machine : &Machine
@@ -104,10 +105,13 @@ let reply_limit : Duration = Duration(100)
 ///
 /// Supply `worker_pool_size` for fixed modulo routing. Otherwise the server
 /// uses `worker_policy`. Without a starter, analysis remains in-process.
+/// The host may supply its own managed `github_store`. Keep it stable for
+/// the lifetime of the instance. Without one, verification is temporary.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  github_store? : GitHubStore,
   issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
   action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
@@ -125,6 +129,7 @@ pub async fn[X] serve(
     @signal.set_global_cancellation_signals([SIGTERM])
   }
   let runtime : ServerRuntime = {
+    github_store,
     work_sources: WorkSources(
       issue_source~,
       action_source~,
@@ -510,6 +515,7 @@ async fn open_server(
     folder,
     options.version,
     projects,
+    github_vault=GitHubVault(store?=machine.github_store),
     fresh_instance~,
     states=machine.states,
     trigger_session?,
@@ -566,6 +572,7 @@ async fn open_server(
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
+        github: GitHubAttempts(),
         triggers,
         login: Login(
           folder.name(),
@@ -696,7 +703,21 @@ async fn run_until_stop(
       }
       site.stop.request()
     })
+    // Drop idle reviews and credentials even when the initiating tab closed.
+    // Cleanup may wait for a locked keyring. Serve local requests meanwhile.
+    let recovery = group.spawn(no_wait=true, () => {
+      ignore(site.app.cleanup_github_store())
+    })
+    let expiry = group.spawn(no_wait=true, () => {
+      while !@async.is_being_cancelled() {
+        @async.sleep(1000)
+        site.github.expire()
+      }
+    })
     site.stop.wait()
+    recovery.cancel()
+    expiry.cancel()
+    site.github.live.clear()
     observer.cancel()
     evidence_worker.cancel()
     trigger_worker.cancel()

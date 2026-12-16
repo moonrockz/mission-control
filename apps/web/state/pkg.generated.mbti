@@ -2114,6 +2114,20 @@ pub fn GateTab::not_equal(Self, Self) -> Bool
 pub fn GateTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum GitHubPanel {
+  Methods
+  Password
+  Busy(@app.GitHubIntent)
+  Approval(@app.GitHubUserCode, Int32)
+  Storage(@app.GitHubStorage)
+  Selection(@app.GitHubSelection)
+  ReviewLink(@app.GitHubConfirmation)
+  Result(String)
+  Retry
+}
+pub fn GitHubPanel::active(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Grade {
   A
   B
@@ -4674,6 +4688,7 @@ pub(all) enum ServerCall {
   AutomationCall(Int32, AutomationOperation)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -4801,6 +4816,8 @@ pub(all) enum SetupDestination {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SetupDraft {
+  github : GitHubPanel
+  remember : Bool
   role : HomePersona
   path : String
   product : String
@@ -4852,6 +4869,10 @@ pub(all) enum SetupEdit {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
+  GitHub(@app.GitHubIntent)
+  GitHubReply(Int32, @app.GitHubAnswer?)
+  ShowToken
+  Remember(Bool)
   Browse(PeopleSection)
   Resume
   Begin(SetupStep)

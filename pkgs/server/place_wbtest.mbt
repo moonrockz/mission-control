@@ -83,6 +83,7 @@ async fn with_place(
           after_proposal_rename_hook: None,
           tool_tokens: ToolTokens::empty(),
           test_provider_runner: None,
+          github_store: None,
         },
       })
     })

@@ -172,6 +172,12 @@ pub fn InstanceFolder::path(self : InstanceFolder) -> String {
 }
 
 ///|
+/// Stable folder identity for instance-local state outside the folder.
+pub fn InstanceFolder::canonical_key(self : InstanceFolder) -> String {
+  self.folder.canonical_key()
+}
+
+///|
 /// `server.lock`: empty; the server holds a lock on it.
 pub fn InstanceFolder::lock(self : InstanceFolder) -> String {
   self.folder.join(["server.lock"]).to_string()
