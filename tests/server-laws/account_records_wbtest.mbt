@@ -91,22 +91,20 @@ fn permits(
 }
 
 ///|
-/// The invariants that a user relies on, read only from the public views.
+/// The invariants that a user relies on, read only from the public views. One
+/// map holds each method once, so two Accounts cannot show the same method.
 fn broken_rule(instance : @accounts.Instance) -> String? {
   let keys : Array[@accounts.MethodKey] = []
   let people : Array[@accounts.IndividualId] = []
   for account in instance.accounts() {
     for m in account.methods {
-      if keys.contains(m.key) {
-        return Some("a method has two Accounts")
-      }
       keys.push(m.key)
     }
-    if account.individual is Some(id) {
-      if people.contains(id) {
+    if account.individual is Some(person) {
+      if people.contains(person.id) {
         return Some("an Individual has two Accounts")
       }
-      people.push(id)
+      people.push(person.id)
     }
     guard instance.access() is PersonalLaunch ||
       account.methods
@@ -123,6 +121,18 @@ fn broken_rule(instance : @accounts.Instance) -> String? {
         return Some("a spent invitation has no Account")
       }
     }
+    if i.state is Offered {
+      if keys.contains(i.offer.key) {
+        return Some("an offered method is not free")
+      }
+      keys.push(i.offer.key)
+      if i.offer.individual is Some(person) {
+        if people.contains(person.id) {
+          return Some("an offered Individual is not free")
+        }
+        people.push(person.id)
+      }
+    }
   }
   if instance.accounts().length() != accepted + 1 {
     return Some("an invitation gave no Account or more than one")
@@ -131,15 +141,22 @@ fn broken_rule(instance : @accounts.Instance) -> String? {
 }
 
 ///|
+/// The clock of a step. It moves forward, and sometimes it jumps back.
+fn clock(code : UInt32, step : Int32) -> Int64 {
+  let back = (code / 262144U % 16U).reinterpret_as_int()
+  (step - back).max(0).to_int64()
+}
+
+///|
 /// Run one operation that a client prepared from `seen` against `latest`.
-/// `step` makes new identifiers and is also the clock.
+/// `step` makes new identifiers.
 fn run_step(
   seen : Moment,
   latest : Moment,
   code : UInt32,
   step : Int32,
 ) -> (Moment, Outcome, @app.AccountId?) raise {
-  let now = @app.UnixMillis(step.to_int64())
+  let now = @app.UnixMillis(clock(code, step))
   let pick = (n : UInt32, bound : Int32) => {
     (n % bound.reinterpret_as_uint()).reinterpret_as_int()
   }
@@ -153,10 +170,10 @@ fn run_step(
         1 => GitHubOnly
         _ => PasswordOrGitHub
       }
-      let review = seen.instance.review_access(Shared(methods)) catch {
+      let review = seen.instance.review_access(Shared(methods), now~) catch {
         _ => return (latest, Other, None)
       }
-      try latest.instance.commit_access(review) catch {
+      try latest.instance.commit_access(review, now~) catch {
         StaleReview => (latest, Stale, None)
         _ => (latest, Other, None)
       } noraise {
@@ -186,7 +203,7 @@ fn run_step(
           digest: @accounts.InvitationDigest(hex(step)),
           key,
           individual,
-          expires: @app.UnixMillis((step + life).to_int64()),
+          expires: @app.UnixMillis(clock(code, step) + life.to_int64()),
         },
         now~,
       ) catch {
@@ -221,7 +238,7 @@ fn run_step(
       let review = seen.instance.review_method(who, key, change, now~) catch {
         _ => return (latest, Other, None)
       }
-      try latest.instance.commit_method(review, now~) catch {
+      try latest.instance.commit_method(review, caller=who, now~) catch {
         StaleReview => (latest, Stale, None)
         _ => (latest, Other, None)
       } noraise {
@@ -250,10 +267,36 @@ impl @shrink.Shrink for History with fn shrink(self) {
 }
 
 ///|
+let law_policies : ReadOnlyArray[@accounts.PermittedMethods] = [
+  PasswordOnly,
+  GitHubOnly,
+  PasswordOrGitHub,
+]
+
+///|
+/// Each state of a run, and the last state of a second instance that has an
+/// equal history and a different identity.
+fn twins(history : History) -> (Array[Moment], @accounts.Instance) raise {
+  let History(codes) = history
+  let moments = [initial(1)]
+  let mut twin = initial(2)
+  for i, code in codes {
+    let latest = moments[moments.length() - 1]
+    let (next, outcome, _) = run_step(latest, latest, code, i + 1)
+    if outcome is Committed {
+      moments.push(next)
+      twin = run_step(twin, twin, code, i + 1).0
+    }
+  }
+  (moments, twin.instance)
+}
+
+///|
 test "law: every committed change keeps one Account for each method and one way in for each Account" {
   let committed = Ref(0)
   let stale = Ref(0)
   let users = Ref(0)
+  let expired = Ref(0)
   @expect.for_all(
     (history : History) => {
       let History(codes) = history
@@ -274,18 +317,31 @@ test "law: every committed change keeps one Account for each method and one way 
             faults.push("another Account changed")
           }
         }
+        // A closed offer stays closed, also when the clock moves back.
+        for before in latest.instance.invitations() {
+          if !(before.state is Offered) &&
+            !next.instance.invitations().contains(before) {
+            faults.push("a closed invitation changed")
+          }
+        }
         match outcome {
           Committed => {
             committed.val += 1
+            for i2 in next.instance.invitations() {
+              if i2.state is Offered &&
+                i2.offer.expires.to_int64() <= clock(code, i + 1) {
+                faults.push("a saved change left an expired offer open")
+              }
+            }
             moments.push(next)
           }
           Stale => stale.val += 1
           Other => ()
         }
       }
-      users.val = users.val.max(
-        moments[moments.length() - 1].instance.accounts().length(),
-      )
+      let end = moments[moments.length() - 1].instance
+      users.val = users.val.max(end.accounts().length())
+      expired.val += end.invitations().filter(i => i.state is Expired).length()
       @expect.expect(faults).to_equal([])
     },
     count=300,
@@ -298,6 +354,7 @@ test "law: every committed change keeps one Account for each method and one way 
     s.expect(committed.val > 1000).to_equal(true)
     s.expect(stale.val > 50).to_equal(true)
     s.expect(users.val >= 4).to_equal(true)
+    s.expect(expired.val > 50).to_equal(true)
   })
 }
 
@@ -307,19 +364,32 @@ test "law: a review commits only when its method and the policy did not change" 
   let outdated = Ref(0)
   @expect.for_all(
     (history : History) => {
-      let History(codes) = history
-      let moments = [initial(1)]
-      for i, code in codes {
-        let latest = moments[moments.length() - 1]
-        let (next, outcome, _) = run_step(latest, latest, code, i + 1)
-        if outcome is Committed {
-          moments.push(next)
-        }
-      }
+      let (moments, twin) = twins(history)
       let latest = moments[moments.length() - 1]
       let now = @app.UnixMillis(1000L)
       let faults : Array[String] = []
+      fn stale(run : () -> @accounts.Instance raise @accounts.ChangeError) {
+        try run() catch {
+          StaleReview => true
+          _ => false
+        } noraise {
+          _ => false
+        }
+      }
+
       for seen in moments {
+        for methods in law_policies {
+          let review = seen.instance.review_access(Shared(methods), now~) catch {
+            _ => continue
+          }
+          if stale(() => latest.instance.commit_access(review, now~)) ==
+            (seen.policies == latest.policies) {
+            faults.push("a policy review disagrees with the committed changes")
+          }
+          if !stale(() => twin.commit_access(review, now~)) {
+            faults.push("a policy review crossed to another instance")
+          }
+        }
         for account in seen.instance.accounts() {
           for key in law_keys {
             for change in law_changes {
@@ -333,13 +403,21 @@ test "law: a review commits only when its method and the policy did not change" 
               }
               let same = seen.changes(key) == latest.changes(key) &&
                 seen.policies == latest.policies
-              let refused_as_stale = try
-                latest.instance.commit_method(review, now~)
-              catch {
-                StaleReview => true
-                _ => false
-              } noraise {
-                _ => false
+              let refused_as_stale = stale(() => {
+                latest.instance.commit_method(review, caller=account.id, now~)
+              })
+              if !stale(() => {
+                  twin.commit_method(review, caller=account.id, now~)
+                }) {
+                faults.push("a review crossed to another instance")
+              }
+              for other in latest.instance.accounts() {
+                if other.id != account.id &&
+                  !stale(() => {
+                    latest.instance.commit_method(review, caller=other.id, now~)
+                  }) {
+                  faults.push("a different user finished a review")
+                }
               }
               if same {
                 current.val += 1
@@ -375,21 +453,8 @@ test "law: a session and an approval end with the first change of their method o
   let id = @accounts.UserSessionId(hex(13))
   @expect.for_all(
     (history : History) => {
-      let History(codes) = history
-      let moments = [initial(1)]
-      let elsewhere = [initial(2)]
-      for i, code in codes {
-        let latest = moments[moments.length() - 1]
-        let (next, outcome, _) = run_step(latest, latest, code, i + 1)
-        if outcome is Committed {
-          moments.push(next)
-          // The second instance has an equal history and a different identity.
-          let twin = elsewhere[elsewhere.length() - 1]
-          elsewhere.push(run_step(twin, twin, code, i + 1).0)
-        }
-      }
+      let (moments, twin) = twins(history)
       let latest = moments[moments.length() - 1]
-      let twin = elsewhere[elsewhere.length() - 1]
       let faults : Array[String] = []
       for seen in moments {
         let attempt = seen.instance.begin_sign_in(client)
@@ -423,11 +488,17 @@ test "law: a session and an approval end with the first change of their method o
             if (late is Some(_)) != same {
               faults.push("an approval disagrees with the committed changes")
             }
-            let crossed = Some(twin.instance.caller(session, client~, server~)) catch {
+            let crossed = Some(twin.caller(session, client~, server~)) catch {
               SessionEnded => None
             }
             if crossed is Some(_) {
               faults.push("a session crossed to another instance")
+            }
+            let foreign = Some(twin.sign_in(attempt, m.key, id, server~)) catch {
+              SignInRefused => None
+            }
+            if foreign is Some(_) {
+              faults.push("an approval crossed to another instance")
             }
             if same {
               live.val += 1

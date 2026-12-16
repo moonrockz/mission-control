@@ -34,6 +34,10 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 
 - One map gives each login or GitHub subject its one current binding, so two Accounts cannot hold it. Each change of a key advances its generation. The entry stays after removal, so an old review, approval or session cannot match a key that was removed and linked again.
 - A review keeps the instance, the policy revision and the generation that the user saw. The commit compares them with the latest records under the writer lock, then checks that each affected Account keeps a permitted way in.
+- Only the Account that reviewed a change can commit it. If a different user signs in on the same client before the confirmation, the review is stale.
+- An invitation keeps the generation of its method from the issue. An offered method and an offered Individual are free, and no other offer names them, until the offer closes.
+- Each saved change first closes the offers whose deadline has passed. A closed offer stays closed when the computer clock moves back. If the clock was wrong and jumped forward, the administrator issues the invitation again. The records keep no latest time, because one wrong jump would then refuse every later invitation.
+- An Account keeps the Individual with the revision that its user confirmed.
 - A sign-in attempt keeps the records from its start. The server learns the GitHub subject only after approval, so it then compares the generation of that subject at both moments.
 - A local login has 1 to 64 ASCII letters, digits, `.`, `_` or `-`, starts with a letter or a digit and ignores case. Other alphabets are refused because some letters look the same. An email address is not a login, because nothing here verifies one.
 - Every refused acceptance gives one error. An unverified person cannot learn which term was wrong.

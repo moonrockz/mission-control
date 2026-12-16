@@ -65,6 +65,7 @@ fn changed(
   for step in steps {
     next = next.commit_method(
       next.review_method(who, key, step, now=at(0L)),
+      caller=who,
       now=at(0L),
     )
   }
@@ -180,7 +181,8 @@ test "a personal instance works without a method and can require sign-in later" 
   let linked = changed(start, account(sam), github("7"), [Link])
   let ready = changed(linked, account(sam), github("7"), [EnableSignIn])
   let explicit = ready.commit_access(
-    ready.review_access(PersonalSignIn(GitHubOnly)),
+    ready.review_access(PersonalSignIn(GitHubOnly), now=at(0L)),
+    now=at(0L),
   )
   fn ends(instance : @accounts.Instance) -> Bool {
     try instance.caller(launch, client~, server~) catch {
@@ -190,29 +192,27 @@ test "a personal instance works without a method and can require sign-in later" 
     }
   }
 
+  fn adopt(
+    instance : @accounts.Instance,
+    access : @accounts.InstanceAccess,
+  ) -> @accounts.ChangeError? {
+    refusal(() => {
+      let now = try! at(0L)
+      instance.commit_access(instance.review_access(access, now~), now~)
+    })
+  }
+
   @expect.expect_all(s => {
     s.expect(ends(ready)).to_equal(false)
     s.expect(ends(explicit)).to_equal(true)
     // A link alone does not permit sign-in, so it cannot be the only way in.
     s
-    .expect(
-      refusal(() => {
-        linked.commit_access(linked.review_access(PersonalSignIn(GitHubOnly)))
-      }),
-    )
+    .expect(adopt(linked, PersonalSignIn(GitHubOnly)))
     .to_equal(Some(LastMethod))
     s
-    .expect(
-      refusal(() => {
-        ready.commit_access(ready.review_access(PersonalSignIn(PasswordOnly)))
-      }),
-    )
+    .expect(adopt(ready, PersonalSignIn(PasswordOnly)))
     .to_equal(Some(LastMethod))
-    s
-    .expect(
-      refusal(() => ready.commit_access(ready.review_access(Shared(GitHubOnly)))),
-    )
-    .to_equal(Some(ModeFixed))
+    s.expect(adopt(ready, Shared(GitHubOnly))).to_equal(Some(ModeFixed))
     s
     .expect(
       refusal(() => {
@@ -223,6 +223,7 @@ test "a personal instance works without a method and can require sign-in later" 
             DisableSignIn,
             now=try! at(0L),
           ),
+          caller=try! account(sam),
           now=try! at(0L),
         )
       }),
@@ -259,10 +260,14 @@ test "two clients cannot remove the last two methods" {
     now=at(0L),
   )
   let second = both.review_method(account(lee), github("7"), Remove, now=at(0L))
-  let after = both.commit_method(first, now=at(0L))
+  let after = both.commit_method(first, caller=account(lee), now=at(0L))
   @expect.expect_all(s => {
     s
-    .expect(refusal(() => after.commit_method(second, now=try! at(0L))))
+    .expect(
+      refusal(() => {
+        after.commit_method(second, caller=try! account(lee), now=try! at(0L))
+      }),
+    )
     .to_equal(Some(LastMethod))
     s
     .expect(after.account(try! account(lee)).unwrap().methods.map(m => m.key))
@@ -293,6 +298,66 @@ test "a method of one Account is closed to every other Account" {
     s.expect(by_sam(DisableSignIn)).to_equal(Some(MethodMissing))
     s.expect(by_sam(Replace)).to_equal(Some(MethodMissing))
     s.expect(by_sam(Remove)).to_equal(Some(MethodMissing))
+  })
+}
+
+///|
+test "only the user who reviewed a change can finish it" {
+  let instance = with_lee()
+  let review = instance.review_method(
+    account(sam),
+    github("8"),
+    Link,
+    now=at(0L),
+  )
+  fn finish(who : String) -> @accounts.ChangeError? {
+    refusal(() => {
+      instance.commit_method(review, caller=try! account(who), now=try! at(0L))
+    })
+  }
+
+  @expect.expect_all(s => {
+    s.expect(finish(lee)).to_equal(Some(StaleReview))
+    s.expect(finish(sam)).to_equal(None)
+  })
+}
+
+///|
+test "the policy decides which methods can sign in or join" {
+  let start = shared()
+  let strict = start.commit_access(
+    start.review_access(Shared(PasswordOnly), now=at(0L)),
+    now=at(0L),
+  )
+  let linked = changed(strict, account(sam), github("7"), [Link])
+  @expect.expect_all(s => {
+    s
+    .expect(
+      refusal(() => {
+        ignore(
+          linked.review_method(
+            try! account(sam),
+            try! github("7"),
+            EnableSignIn,
+            now=try! at(0L),
+          ),
+        )
+        linked
+      }),
+    )
+    .to_equal(Some(MethodNotPermitted))
+    s
+    .expect(
+      refusal(() => {
+        strict.issue_invitation(
+          try! account(sam),
+          try! @accounts.InvitationId(digest('e')),
+          try! offer(github("7")),
+          now=try! at(0L),
+        )
+      }),
+    )
+    .to_equal(Some(MethodNotPermitted))
   })
 }
 
@@ -413,9 +478,7 @@ test "an invitation needs its exact terms and gives one Account" {
     .expect(accept(joined, value, lee_key, try! account("c"), Some(person), 1L))
     .to_equal(closed)
     s.expect(joined.accounts().length()).to_equal(2)
-    s
-    .expect(joined.account(lee_id).unwrap().individual)
-    .to_equal(Some(person.id))
+    s.expect(joined.account(lee_id).unwrap().individual).to_equal(Some(person))
     s.expect(joined.invitations()[0].state).to_equal(Accepted(lee_id))
     s
     .expect(refusal(() => joined.withdraw_invitation(id, now=try! at(1L))))
@@ -440,6 +503,7 @@ test "an open offer holds its method and its Individual" {
       let now = try! at(ms)
       open.commit_method(
         open.review_method(try! account(sam), try! github("7"), Link, now~),
+        caller=try! account(sam),
         now~,
       )
     })
@@ -499,55 +563,118 @@ test "a personal instance issues no invitation" {
 }
 
 ///|
-test "an expired offer stays harmless when the clock moves back" {
+test "a saved change closes an expired offer for ever" {
   let person : @accounts.IndividualVersion = {
     id: @accounts.IndividualId(digest('9')),
     revision: @accounts.IndividualRevision(3UL),
   }
+  let id = @accounts.InvitationId(digest('e'))
+  // The offer expires at 100. Each history then saves one change at 150.
   let open = shared().issue_invitation(
     account(sam),
-    @accounts.InvitationId(digest('e')),
+    id,
     offer(github("7"), individual=person),
     now=at(0L),
   )
-  // The offer expires at 100. Sam then links the subject.
-  let linked = open.commit_method(
-    open.review_method(account(sam), github("7"), Link, now=at(100L)),
-    now=at(100L),
-  )
-  // In the other history, a second person joins as the same Individual.
-  let claimed = open
-    .issue_invitation(
-      account(sam),
-      @accounts.InvitationId(digest('f')),
-      {
-        ..offer(password("lee"), individual=person, value='7'),
-        expires: at(200L),
-      },
-      now=at(100L),
+  let late = at(150L)
+  let owner = account(sam)
+  fn link(
+    instance : @accounts.Instance,
+    key : @accounts.MethodKey,
+    change : @accounts.MethodChange,
+  ) -> @accounts.Instance raise {
+    instance.commit_method(
+      instance.review_method(owner, key, change, now=late),
+      caller=owner,
+      now=late,
     )
-    .accept_invitation(
-      @accounts.InvitationDigest(digest('7')),
+  }
+
+  let other = {
+    ..offer(password("lee"), individual=person, value='7'),
+    expires: at(200L),
+  }
+  let reissued = open.issue_invitation(
+    owner,
+    @accounts.InvitationId(digest('f')),
+    other,
+    now=late,
+  )
+  let histories = [
+    link(open, github("8"), Link),
+    // The subject is free again, but its link was not from this offer.
+    link(link(open, github("7"), Link), github("7"), Remove),
+    open.commit_access(
+      open.review_access(Shared(PasswordOrGitHub), now=late),
+      now=late,
+    ),
+    reissued,
+    // A different person has joined as the same Individual.
+    reissued.accept_invitation(
+      other.digest,
       password("lee"),
       account(lee),
       Some(person),
-      now=at(101L),
-    )
-  fn late(instance : @accounts.Instance) -> @accounts.ChangeError? {
+      now=late,
+    ),
+    reissued.withdraw_invitation(@accounts.InvitationId(digest('f')), now=late),
+  ]
+  // The clock moves back to a time before the deadline.
+  fn accept(instance : @accounts.Instance) -> @accounts.ChangeError? {
     refusal(() => {
       instance.accept_invitation(
         try! @accounts.InvitationDigest(digest('d')),
         try! github("7"),
         try! account("c"),
         Some(person),
-        now=try! at(99L),
+        now=try! at(50L),
       )
     })
   }
 
   @expect.expect_all(s => {
-    s.expect(late(open)).to_equal(None)
-    s.expect(late(linked)).to_equal(Some(InvitationClosed))
-    s.expect(late(claimed)).to_equal(Some(InvitationClosed))
+    s.expect(accept(open)).to_equal(None)
+    for instance in histories {
+      s.expect(accept(instance)).to_equal(Some(InvitationClosed))
+      s.expect(instance.invitations()[0].state).to_equal(Expired)
+    }
+  })
+}
+
+///|
+test "an administrator can withdraw an offer at any time" {
+  let id = @accounts.InvitationId(digest('e'))
+  let open = shared().issue_invitation(
+    account(sam),
+    id,
+    offer(github("7")),
+    now=at(0L),
+  )
+  @expect.expect_all(s => {
+    for ms in [1L, 100L, 150L] {
+      let closed = try! open.withdraw_invitation(id, now=try! at(ms))
+      s.expect(closed.invitations()[0].state).to_equal(Withdrawn)
+    }
+  })
+}
+
+///|
+test "an offer needs a deadline that is still ahead" {
+  let start = shared()
+  let terms = offer(github("7"))
+  fn issue(ms : Int64) -> @accounts.ChangeError? {
+    refusal(() => {
+      start.issue_invitation(
+        try! account(sam),
+        try! @accounts.InvitationId(digest('e')),
+        terms,
+        now=try! at(ms),
+      )
+    })
+  }
+
+  @expect.expect_all(s => {
+    s.expect(issue(99L)).to_equal(None)
+    s.expect(issue(100L)).to_equal(Some(OfferNotPermitted))
   })
 }

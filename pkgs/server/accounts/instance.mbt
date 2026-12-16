@@ -129,16 +129,18 @@ pub struct AccountMethod {
 #derive(Eq, Debug)
 pub struct Account {
   id : @app.AccountId
-  individual : IndividualId?
+  /// The directory record and the version that the user confirmed.
+  individual : IndividualVersion?
   methods : ReadOnlyArray[AccountMethod]
 }
 
 ///|
-/// The life of an invitation. An offer also closes at its deadline.
+/// The life of an invitation. Only `Offered` can change.
 #derive(Eq, Debug)
 pub(all) enum InvitationState {
   Offered
   Withdrawn
+  Expired
   Accepted(@app.AccountId)
 }
 
@@ -163,24 +165,22 @@ pub struct Invitation {
   id : InvitationId
   issuer : @app.AccountId
   offer : InvitationOffer
+  /// The generation of the offered method at the issue.
+  generation : MethodGeneration
   state : InvitationState
 }
 
 ///|
-fn Invitation::is_open(self : Invitation, now : @app.UnixMillis) -> Bool {
-  self.state is Offered && now < self.offer.expires
-}
-
-///|
 /// The account records of one instance. It always has an owner, and each
-/// Account always has a permitted way in.
+/// Account always has a permitted way in. The method and the Individual of an
+/// `Offered` invitation belong to no Account and to no other such invitation.
 #derive(Eq, Debug)
 struct Instance {
   id : InstanceId
   owner : @app.AccountId
   access : InstanceAccess
   policy : PolicyRevision
-  accounts : Map[@app.AccountId, IndividualId?]
+  accounts : Map[@app.AccountId, IndividualVersion?]
   methods : Map[MethodKey, MethodRecord]
   invitations : Map[InvitationId, Invitation]
 }
@@ -216,7 +216,7 @@ pub(all) suberror ChangeError {
 pub fn Instance::personal(
   id : InstanceId,
   owner : @app.AccountId,
-  individual? : IndividualId,
+  individual? : IndividualVersion,
 ) -> Instance {
   {
     id,
@@ -309,6 +309,25 @@ fn Instance::method_record(self : Instance, key : MethodKey) -> MethodRecord {
 }
 
 ///|
+/// Close each offer that reached its deadline. Each transition starts here and
+/// saves the result, so an offer does not open again when the clock moves back.
+/// A clock that was wrong for a moment closes offers, and nothing else.
+fn Instance::expire(self : Instance, now : @app.UnixMillis) -> Instance {
+  let invitations = self.invitations.copy()
+  for id, i in self.invitations {
+    if i.state is Offered && now >= i.offer.expires {
+      invitations[id] = { ..i, state: Expired, }
+    }
+  }
+  { ..self, invitations, }
+}
+
+///|
+fn Instance::offers(self : Instance) -> Iter[Invitation] {
+  self.invitations.values().filter(i => i.state is Offered)
+}
+
+///|
 /// The only writer of a binding. It always advances the generation.
 fn Instance::bind(
   self : Instance,
@@ -333,7 +352,9 @@ fn Instance::has_way_in(self : Instance, account : @app.AccountId) -> Bool {
 
 ///|
 fn Instance::is_claimed(self : Instance, individual : IndividualId) -> Bool {
-  self.accounts.values().any(claimed => claimed == Some(individual))
+  self.accounts
+  .values()
+  .any(claimed => claimed is Some(v) && v.id == individual)
 }
 
 ///|
@@ -383,20 +404,24 @@ pub fn Instance::review_method(
     key,
     change,
   }
-  ignore(self.commit_method(review, now~))
+  ignore(self.commit_method(review, caller=account, now~))
   review
 }
 
 ///|
-/// Commit a reviewed change to the latest records.
+/// Commit a reviewed change to the latest records. `caller` is the Account of
+/// the client now. A different user cannot finish the review.
 pub fn Instance::commit_method(
   self : Instance,
   review : MethodReview,
+  caller~ : @app.AccountId,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
+  let self = self.expire(now)
   let { account, key, change, .. } = review
   let record = self.method_record(key)
   guard review.instance == self.id &&
+    account == caller &&
     review.policy == self.policy &&
     review.generation == record.generation else {
     raise StaleReview
@@ -404,9 +429,7 @@ pub fn Instance::commit_method(
   guard self.accounts.contains(account) else { raise UnknownAccount }
   let binding = match (change, record.binding) {
     (Link, Removed) => {
-      guard !self.invitations
-        .values()
-        .any(i => i.is_open(now) && i.offer.key == key) else {
+      guard !self.offers().any(i => i.offer.key == key) else {
         raise MethodTaken
       }
       LinkOnly(account)
@@ -440,9 +463,10 @@ struct AccessReview {
 pub fn Instance::review_access(
   self : Instance,
   access : InstanceAccess,
+  now~ : @app.UnixMillis,
 ) -> AccessReview raise ChangeError {
   let review = { instance: self.id, policy: self.policy, access, }
-  ignore(self.commit_access(review))
+  ignore(self.commit_access(review, now~))
   review
 }
 
@@ -452,7 +476,9 @@ pub fn Instance::review_access(
 pub fn Instance::commit_access(
   self : Instance,
   review : AccessReview,
+  now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
+  let self = self.expire(now)
   guard review.instance == self.id && review.policy == self.policy else {
     raise StaleReview
   }
@@ -471,7 +497,7 @@ pub fn Instance::commit_access(
 }
 
 ///|
-/// Record an offer and hold its method key and its Individual until it closes.
+/// Record an offer and hold its method and its Individual until it closes.
 /// The caller checks that the issuer can invite users.
 pub fn Instance::issue_invitation(
   self : Instance,
@@ -480,6 +506,7 @@ pub fn Instance::issue_invitation(
   offer : InvitationOffer,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
+  let self = self.expire(now)
   guard self.accounts.contains(issuer) else { raise UnknownAccount }
   guard self.access is Shared(methods) &&
     now < offer.expires &&
@@ -488,37 +515,44 @@ pub fn Instance::issue_invitation(
     raise OfferNotPermitted
   }
   guard methods.permits(offer.key) else { raise MethodNotPermitted }
-  let open = self.invitations.values().filter(i => i.is_open(now)).collect()
-  guard self.method_record(offer.key).binding is Removed &&
-    !open.iter().any(i => i.offer.key == offer.key) else {
+  let held = self.method_record(offer.key)
+  guard held.binding is Removed &&
+    !self.offers().any(i => i.offer.key == offer.key) else {
     raise MethodTaken
   }
   if offer.individual is Some(person) {
     guard !self.is_claimed(person.id) &&
-      !open
-      .iter()
-      .any(i => i.offer.individual is Some(held) && held.id == person.id) else {
+      !self
+      .offers()
+      .any(i => i.offer.individual is Some(v) && v.id == person.id) else {
       raise OfferNotPermitted
     }
   }
   let invitations = self.invitations.copy()
-  invitations[id] = { id, issuer, offer, state: Offered, }
+  invitations[id] = {
+    id,
+    issuer,
+    offer,
+    generation: held.generation,
+    state: Offered,
+  }
   { ..self, invitations, }
 }
 
 ///|
-/// Close an unused invitation permanently.
+/// Close an unused invitation permanently, also after its deadline.
 pub fn Instance::withdraw_invitation(
   self : Instance,
   id : InvitationId,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
-  guard self.invitations.get(id) is Some(invitation) && invitation.is_open(now) else {
+  guard self.invitations.get(id) is Some(invitation) &&
+    invitation.state is Offered else {
     raise InvitationClosed
   }
   let invitations = self.invitations.copy()
   invitations[id] = { ..invitation, state: Withdrawn, }
-  { ..self, invitations, }
+  { ..self, invitations, }.expire(now)
 }
 
 ///|
@@ -527,7 +561,8 @@ pub fn Instance::withdraw_invitation(
 /// `proven` is the method that the recipient verified. `individual` is the
 /// current version of the offered directory record, read under the same lock.
 /// Each refusal is `InvitationClosed`, so that an unverified person cannot
-/// learn which fact was wrong.
+/// learn which fact was wrong. The offer holds its method and its Individual
+/// from the issue, so an equal generation means that the method is still free.
 pub fn Instance::accept_invitation(
   self : Instance,
   digest : InvitationDigest,
@@ -536,19 +571,18 @@ pub fn Instance::accept_invitation(
   individual : IndividualVersion?,
   now~ : @app.UnixMillis,
 ) -> Instance raise ChangeError {
-  guard self.invitations.values().find_first(i => i.offer.digest == digest)
+  let self = self.expire(now)
+  guard self.offers().find_first(i => i.offer.digest == digest)
     is Some(invitation) &&
-    invitation.is_open(now) &&
     invitation.offer.key == proven &&
     invitation.offer.individual == individual &&
-    !individual.map(i => self.is_claimed(i.id)).unwrap_or(false) &&
     self.access.permits(proven) &&
-    self.method_record(proven).binding is Removed &&
+    self.method_record(proven).generation == invitation.generation &&
     !self.accounts.contains(account) else {
     raise InvitationClosed
   }
   let accounts = self.accounts.copy()
-  accounts[account] = individual.map(i => i.id)
+  accounts[account] = individual
   let invitations = self.invitations.copy()
   invitations[invitation.id] = { ..invitation, state: Accepted(account), }
   { ..self, accounts, invitations, }.bind(proven, SignIn(account))

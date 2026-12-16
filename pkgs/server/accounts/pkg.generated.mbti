@@ -49,7 +49,7 @@ type AccessReview
 #derive(Eq, @debug.Debug)
 pub struct Account {
   id : @app.AccountId
-  individual : IndividualId?
+  individual : IndividualVersion?
   methods : ReadOnlyArray[AccountMethod]
 }
 
@@ -98,15 +98,15 @@ pub fn Instance::account(Self, @app.AccountId) -> Account?
 pub fn Instance::accounts(Self) -> ReadOnlyArray[Account]
 pub fn Instance::begin_sign_in(Self, ClientId) -> SignInAttempt
 pub fn Instance::caller(Self, UserSession, client~ : ClientId, server~ : ServerRunId) -> @app.AccountId raise SessionError
-pub fn Instance::commit_access(Self, AccessReview) -> Self raise ChangeError
-pub fn Instance::commit_method(Self, MethodReview, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::commit_access(Self, AccessReview, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::commit_method(Self, MethodReview, caller~ : @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
 pub fn Instance::owner(Self) -> @app.AccountId
-pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualId) -> Self
-pub fn Instance::review_access(Self, InstanceAccess) -> AccessReview raise ChangeError
+pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualVersion) -> Self
+pub fn Instance::review_access(Self, InstanceAccess, now~ : @app.UnixMillis) -> AccessReview raise ChangeError
 pub fn Instance::review_method(Self, @app.AccountId, MethodKey, MethodChange, now~ : @app.UnixMillis) -> MethodReview raise ChangeError
 pub fn Instance::shared(InstanceId, @app.AccountId, MethodKey, PermittedMethods) -> Self raise ChangeError
 pub fn Instance::sign_in(Self, SignInAttempt, MethodKey, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
@@ -129,6 +129,7 @@ pub struct Invitation {
   id : InvitationId
   issuer : @app.AccountId
   offer : InvitationOffer
+  generation : MethodGeneration
   state : InvitationState
 }
 
@@ -155,6 +156,7 @@ pub(all) struct InvitationOffer {
 pub(all) enum InvitationState {
   Offered
   Withdrawn
+  Expired
   Accepted(@app.AccountId)
 }
 
