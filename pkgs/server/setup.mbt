@@ -35,6 +35,8 @@ priv struct StoredSetup {
   data : @app.SetupData
   history : ReadOnlyArray[GitHubLinkEvent]
   entries : ReadOnlyArray[GitHubEntry]
+  /// One verifier for each local login that an Account has.
+  passwords : Map[@accounts.LocalLogin, @passwords.PasswordVerifier]
 }
 
 ///|
@@ -44,6 +46,7 @@ fn StoredSetup::empty() -> StoredSetup {
     data: @app.SetupData::empty(),
     history: [],
     entries: [],
+    passwords: Map([]),
   }
 }
 
@@ -72,6 +75,7 @@ fn decode_setup(text : String) -> StoredSetup raise {
     let data = @core.parse_setup(stored.setup)
     check_github_history(account, data, stored.github_history)
     return {
+      ..StoredSetup::empty(),
       owner: Assigned(account),
       data,
       history: ReadOnlyArray::from_array(stored.github_history),
@@ -753,6 +757,7 @@ async fn App::save_setup(
     }
   }
   let next : StoredSetup = {
+    ..stored,
     owner: Recorded(self.record_change(state, stored.data, data, review)),
     data,
     history: ReadOnlyArray::from_array(history),

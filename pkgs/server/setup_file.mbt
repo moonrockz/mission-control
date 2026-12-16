@@ -262,10 +262,20 @@ priv struct IndividualFile {
 }
 
 ///|
+/// What the server keeps in the place of a password. A login is also a method
+/// of the Account, and neither of them is there without the other.
+#derive(ToJson, FromJson)
+priv struct PasswordFile {
+  login : String
+  verifier : String
+}
+
+///|
 /// The facts of one Account that no other Account can read.
 #derive(ToJson, FromJson)
 priv struct ProfileFile {
   account : String
+  passwords : Array[PasswordFile]
   identities : Array[@app.GitHubIdentity]
   persona : String?
   current : @app.ProjectId?
@@ -468,6 +478,11 @@ fn SetupEnvelope::of(
     profiles: [
       {
         account: state.instance.owner().to_string(),
+        passwords: [
+          for login, verifier in stored.passwords => {
+            { login: login.to_string(), verifier: verifier.to_stored(), }
+          }
+        ],
         identities: data.account
         .map(a => a.identities.iter().to_array())
         .unwrap_or([]),
@@ -526,8 +541,20 @@ fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
   }
   let identities = ReadOnlyArray::from_array(profile.identities)
   let keys = account.methods.map(m => m.key)
+  let passwords : Map[@accounts.LocalLogin, @passwords.PasswordVerifier] = Map([])
+  for p in profile.passwords {
+    guard KeyFile::Password(p.login).parse() is Password(login) &&
+      keys.contains(Password(login)) &&
+      !passwords.contains(login) else {
+      raise Refusal("Passwords and methods disagree in setup.json.")
+    }
+    passwords[login] = @passwords.PasswordVerifier::of_stored(p.verifier)
+  }
+  guard keys.iter().filter(k => k is Password(_)).count() == passwords.length() else {
+    raise Refusal("Passwords and methods disagree in setup.json.")
+  }
   guard (person is Some(_) || identities.is_empty()) &&
-    keys.length() == identities.length() else {
+    keys.iter().filter(k => k is GitHub(_)).count() == identities.length() else {
     raise Refusal("GitHub links and methods disagree in setup.json.")
   }
   for identity in identities {
@@ -553,5 +580,6 @@ fn SetupEnvelope::parse(self : SetupEnvelope) -> StoredSetup raise {
     data,
     history: ReadOnlyArray::from_array(profile.github_history),
     entries: parse_github_entries(profile.github_store, profile.github_history),
+    passwords,
   }
 }

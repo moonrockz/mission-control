@@ -47,7 +47,7 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 
 #### Stored envelope
 
-Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.
+Version 4 of `setup.json` has three parts. `instance` holds the account records. `directory` holds the products, the parties and the permanent references of the Individuals that an Account or an invitation names. `profiles` holds the password verifiers, the persona, the skipped steps, the last project, the GitHub links, their history and the credential references of each Account. A case with a value is an object with the case name as its one key, such as `{"GitHub":"7"}`.
 
 - The first saved change writes version 4. The removal of a credential that waits for cleanup is such a change, and a start of the server does this work. A read never writes. The server first saves the exact older file as `setup.before-version-4.json`, and it refuses the change when it cannot save that copy.
 - The upgrade repeats the link history on new records. Each subject therefore starts at the number of its changes, and a link from before the history counts as one change. A removed subject keeps its position. No upgraded link can sign in.
@@ -55,7 +55,7 @@ Version 4 of `setup.json` has three parts. `instance` holds the account records.
 - A new field needs a new version. The reader refuses a file with a field that it does not know, because its next save would lose that fact.
 - This server refuses a file whose policy requires sign-in, because it cannot enforce that policy yet. Tasks 3.1 and 4.1 remove this refusal for their modes.
 - A changed relationship advances the version of the Individual that it touches. A new title of a linked product does not.
-- Release 0.18.0 refuses version 4 and leaves the file unchanged. A trial with the released program showed this.
+- An earlier release refuses version 4 and leaves the file unchanged. A trial with the released program 0.18.0 showed this.
 
 #### Password verifier
 
@@ -66,7 +66,11 @@ Version 4 of `setup.json` has three parts. `instance` holds the account records.
 - The cost is 19 MiB, two passes and one lane. The stored text names the cost, and the parser accepts only a known cost. A damaged file cannot ask for more memory or a weaker check.
 - A new password has at least 15 characters and at most 1024 bytes in Unicode form NFC. The weak list is the 329 entries with 15 or more characters of the NCSC list of common passwords, as digests. Repeats, counts and passwords that are mostly the login are also refused.
 - The server counts an attempt before its check. After five attempts without a success, a login or a client waits 1 second, then twice as long each time, up to 60 seconds. The instance permits 60 attempts in a minute. The limits are in memory, so a restart clears them.
-- An unknown login does the same work as a known one, and its attempts count in the same way.
+- An unknown login does the same work as a known one, and its attempts count in the same way. A wrong login, a wrong password and a disabled method give one text.
+- The hash function runs without a pause on the one thread of the server, so two checks never run together. A new password counts as an attempt, because it is the same work.
+- The verifier is in the profile of its Account in `setup.json`, and the login is a method of that Account. The parser refuses a file that has one without the other. One replacement saves both, so an interrupted change keeps the earlier password.
+- The server operations set, remove and check a password. No client can call them yet. Task 3.1 binds the session that they give, and tasks 5.1 and 5.2 add the commands and the pages.
+- The CLI reads a password only from a native interactive terminal that hides it. It accepts spaces and each alphabet. It never falls back to a pipe, an argument or an ordinary line, and it refuses a long input instead of cutting it.
 
 ### MOD-1. Establish ownership before admitting users
 

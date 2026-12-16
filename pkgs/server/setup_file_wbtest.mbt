@@ -20,12 +20,14 @@ fn version_three() -> String {
 }
 
 ///|
-/// An app over the same folder. `replace` and `random` can fail.
+/// An app over the same folder. `replace`, `random` and `hasher` can fail.
 async fn with_setup_app(
   case : Case,
   run : async (App) -> Unit,
   random~ : (Int32) -> Bytes? = @env.rand,
   replace~ : async (String, String) -> Unit nocancel = write_private,
+  hasher~ : &@passwords.PasswordHasher = @passwords.Argon2id::{ },
+  now~ : () -> @app.UnixMillis = case.app.now,
 ) -> Unit {
   @async.with_task_group(group => {
     run(
@@ -35,9 +37,10 @@ async fn with_setup_app(
         @core.ProjectList::empty(),
         states=FolderStates(group, check=folder_state),
         machine=FakeMachine::FakeMachine() as &Machine,
-        now=case.app.now,
+        now~,
         random~,
         replace_setup=replace,
+        password_hasher=hasher,
         publish=(_, _) => (),
         has_view=_ => false,
         stop=() => (),
@@ -284,6 +287,17 @@ async test "a damaged or unknown version 4 file is refused and stays as it is" {
       { ..file, instance: { ..file.instance, accounts: [], }, },
       { ..file, instance: { ..file.instance, methods: [], }, },
       { ..file, instance: { ..file.instance, policy: 0UL, }, },
+      // A GitHub method without a link of the profile.
+      {
+        ..file,
+        instance: {
+          ..file.instance,
+          methods: [
+            ..file.instance.methods,
+            { ..file.instance.methods[0], key: GitHub("11"), },
+          ],
+        },
+      },
       { ..file, directory: { ..file.directory, individuals: [], }, },
       {
         ..file,

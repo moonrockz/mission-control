@@ -1,4 +1,4 @@
-/* Only a native, interactive terminal can supply a token. No echo, command
+/* Only a native, interactive terminal can supply a secret. No echo, command
  * arguments, environment variables, history or ordinary setup line reader. */
 #include <stdio.h>
 #ifdef _WIN32
@@ -11,58 +11,107 @@
 #include <poll.h>
 #endif
 
-int mc_read_github_token(unsigned char *out, int capacity) {
+/* The results without a secret. */
+#define MC_UNAVAILABLE (-1)
+#define MC_CANCELLED (-2)
+#define MC_UNUSABLE (-3)
+
+#ifdef _WIN32
+/* Write a code point in UTF-8. Return 0 when it does not fit. */
+static int put_utf8(unsigned int code, unsigned char *out, int at, int capacity) {
+  int more = code < 0x80 ? 0 : code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+  static const unsigned char lead[] = { 0, 0xC0, 0xE0, 0xF0 };
+  if (at + more + 1 > capacity) return 0;
+  out[at] = (unsigned char)(lead[more] | (code >> (6 * more)));
+  for (int i = 1; i <= more; i++)
+    out[at + i] = (unsigned char)(0x80 | ((code >> (6 * (more - i))) & 0x3F));
+  return more + 1;
+}
+#endif
+
+/* Read one secret and give its length in UTF-8 bytes, or a negative result.
+ * `text` permits spaces and each alphabet. A token has printable ASCII only.
+ * A refused character or a long input refuses the whole secret, and nothing is
+ * cut off. The caller checks that the bytes are UTF-8. */
+int mc_read_secret(const unsigned char *prompt, int prompt_length, int text,
+                   unsigned char *out, int capacity) {
 #ifdef _WIN32
   HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
   DWORD mode, unused;
+  WCHAR high = 0;
   if (!GetConsoleMode(input, &mode) ||
       !GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &unused) ||
       !GetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), &unused) ||
       !SetConsoleMode(input, mode & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT)))
-    return 0;
+    return MC_UNAVAILABLE;
 #else
   struct termios mode, hidden;
-  if (!isatty(0) || !isatty(1) || !isatty(2) || tcgetattr(0, &mode)) return 0;
+  if (!isatty(0) || !isatty(1) || !isatty(2) || tcgetattr(0, &mode)) return MC_UNAVAILABLE;
   hidden = mode;
   hidden.c_lflag &= ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
   hidden.c_cc[VMIN] = 1;
   hidden.c_cc[VTIME] = 0;
-  if (tcsetattr(0, TCSAFLUSH, &hidden)) return 0;
+  if (tcsetattr(0, TCSAFLUSH, &hidden)) return MC_UNAVAILABLE;
 #endif
-  int n = 0, result = 0, invalid = 0;
-  fputs("GitHub personal access token (hidden, Enter to submit, Ctrl+C to cancel): ", stderr);
+  int n = 0, result = MC_CANCELLED, refused = 0;
+  fprintf(stderr, "%.*s (hidden, Enter to submit, Ctrl+C to cancel): ", prompt_length, prompt);
   fflush(stderr);
   for (;;) {
+    unsigned int code;
 #ifdef _WIN32
     WCHAR ch;
     DWORD count;
     if (!ReadConsoleW(input, &ch, 1, &count, NULL) || count != 1) break;
+    code = ch;
+    if (high) {
+      if (code >= 0xDC00 && code < 0xE000) {
+        code = 0x10000 + ((high - 0xD800u) << 10) + (code - 0xDC00u);
+      } else {
+        refused = 1;
+      }
+      high = 0;
+    } else if (code >= 0xD800 && code < 0xDC00) {
+      high = ch;
+      continue;
+    } else if (code >= 0xDC00 && code < 0xE000) {
+      refused = 1;
+      continue;
+    }
 #else
     unsigned char ch;
     struct pollfd fd = { 0, POLLIN, 0 };
     if (poll(&fd, 1, -1) < 1 || !(fd.revents & POLLIN)) break;
     if (read(0, &ch, 1) != 1) break;
+    code = ch;
 #endif
-    if (ch == 3 || ch == 4 || ch == 27) break;
-    if (ch == '\r' || ch == '\n') {
-      if (!invalid) result = n;
+    if (code == 3 || code == 4 || code == 27) break;
+    if (code == '\r' || code == '\n') {
+      result = refused ? MC_UNUSABLE : n;
       break;
     }
-    if (ch == 8 || ch == 127) {
+    if (code == 8 || code == 127) {
+      /* Remove one whole character. */
+      while (n && (out[n - 1] & 0xC0) == 0x80) out[--n] = 0;
       if (n) out[--n] = 0;
-    } else if (ch < 33 || ch > 126 || n >= capacity) {
-      invalid = 1;
+    } else if (code < (text ? 32u : 33u) || (!text && code > 126)) {
+      refused = 1;
     } else {
-      out[n++] = (unsigned char)ch;
+#ifdef _WIN32
+      int size = put_utf8(code, out, n, capacity);
+      if (size) n += size; else refused = 1;
+#else
+      /* The terminal already gives the bytes of UTF-8. */
+      if (n < capacity) out[n++] = ch; else refused = 1;
+#endif
     }
   }
 #ifdef _WIN32
   FlushConsoleInputBuffer(input);
-  if (!SetConsoleMode(input, mode)) result = 0;
+  if (!SetConsoleMode(input, mode)) result = MC_UNAVAILABLE;
 #else
   int restored;
   do { restored = tcsetattr(0, TCSAFLUSH, &mode); } while (restored && errno == EINTR);
-  if (restored) result = 0;
+  if (restored) result = MC_UNAVAILABLE;
 #endif
   fputc('\n', stderr);
   return result;

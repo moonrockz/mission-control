@@ -24,6 +24,7 @@ import {
   "moonrockz/openspec-ext/host" @openspec_host,
   "moonrockz/mission-control-server/accounts",
   "moonrockz/mission-control-server/core",
+  "moonrockz/mission-control-server/passwords",
   "moonrockz/mission-control-server/runs",
   "moonrockz/mission-control-server/state_store",
   "moonrockz/mission-control-server/workflow_ledger",
