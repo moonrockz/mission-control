@@ -36,8 +36,8 @@
 
 ## 6. Wave 5: `factory/` Migration on `__mission-control__`
 
-- [ ] 6.1 Add `moonrockz/eventing-git@0.6.1` to `apps/tools/moon.mod` with a native `--storage journal` adapter writing quarterly `factory/<YYYY>-q<1..4>` streams under the non-governance quota on `__mission-control__` and a `wasm` stub returning `AdapterUnavailable`, preserving legacy `--storage branch` (`factory-ledger`, `SingleLog` JSONL), `--storage local`, and `--storage in-tree`; verify `moon test apps/tools` on `wasm` and `native`.
-- [ ] 6.2 Implement verified idempotent `mission-control-tools factory migrate --from-branch factory-ledger --to-branch __mission-control__` with deterministic `EventId` assignment, projection equivalence checks (`ResumeBrief`, `PrSummary`, `FactoryHealth`), and non-destructive preservation of `factory-ledger`; verify end-to-end two-clone migration acceptance tests in `tests/factory-acceptance/` and update `SOFTWARE_FACTORY.md` and `apps/tools/README.md`.
+- [x] 6.1 Add `moonrockz/eventing-git@0.6.1` to `apps/tools/moon.mod` with a native `--storage journal` adapter writing quarterly `factory/<YYYY>-q<1..4>` streams under the non-governance quota on `__mission-control__` and a `wasm` stub returning `AdapterUnavailable`, preserving legacy `--storage branch` (`factory-ledger`, `SingleLog` JSONL), `--storage local`, and `--storage in-tree`; verify `moon test apps/tools` on `wasm` and `native`.
+- [x] 6.2 Implement verified idempotent `mission-control-tools factory migrate --from-branch factory-ledger --to-branch __mission-control__` with deterministic `EventId` assignment, projection equivalence checks (`ResumeBrief`, `PrSummary`, `FactoryHealth`), and non-destructive preservation of `factory-ledger`; verify end-to-end two-clone migration acceptance tests in `tests/factory-acceptance/` and update `SOFTWARE_FACTORY.md` and `apps/tools/README.md`.
 
 ## Workflow follow-up
 

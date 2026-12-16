@@ -125,7 +125,7 @@ pub fn factory_help() -> String {
     ..columns(ledger),
     "",
     "Each ledger subcommand also takes \{common_synopsis}.",
-    "KIND of --storage is branch, local or in-tree. CHANGE comes after the subcommand.",
+    "KIND of --storage is branch, journal, local or in-tree. CHANGE comes after the subcommand.",
     "",
     "Factory checks:",
     ..columns(checks),

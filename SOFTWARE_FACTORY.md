@@ -22,7 +22,7 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
 | Tasks | Each check and each build as one command, the same on your machine and in CI | `.config/mise/config.toml` and `scripts/*.mbtx` |
 | Executable factory checks | Draft candidates and the accepted baseline, with fixtures | [checks/README.md](checks/README.md); lifecycle below |
-| Situation and verification ledger | Event-sourced record of reviews, findings, evidence, and non-converging loops (opt-in trial) | `pkgs/factory`, `apps/tools` (`mission-control-tools factory`), and `openspec/changes/add-factory-situation-ledger/` |
+| Situation and verification ledger | Event-sourced record of reviews, findings, evidence, and non-converging loops (supports legacy `--storage branch` on `factory-ledger`, consolidated `--storage journal` quarterly `factory/<YYYY>-q<1..4>` streams on `__mission-control__`, and verified idempotent `factory migrate`) | `pkgs/factory`, `apps/tools` (`mission-control-tools factory`), [apps/tools/README.md](apps/tools/README.md), and [docs/guides/state-store.md](docs/guides/state-store.md) |
 | Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
 | CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
 | Tutorials | Take a user or an integrator from an empty folder to a working result. The suite runs each tutorial with the real command | `docs/tutorials/`, `tests/tutorials-acceptance` and `mise run test:tutorials` |

@@ -7,6 +7,7 @@
 /// Storage backend mode selected on the command line for `factory` commands.
 pub(all) enum FactoryStorageOption {
   Branch(branch_name~ : @factory.BranchName)
+  Journal(branch_name~ : @factory.BranchName)
   Local(path~ : @extension.RepositoryPath)
   InTree(path~ : @extension.RepositoryPath)
 }
@@ -146,6 +147,11 @@ pub(all) enum FactoryAction {
   )
   Health(format~ : Format)
   Sync(remote~ : @factory.BranchName, format~ : Format)
+  Migrate(
+    from_branch~ : @factory.BranchName,
+    to_branch~ : @factory.BranchName,
+    format~ : Format,
+  )
 }
 
 ///|
@@ -291,11 +297,30 @@ fn parse_context(flags : ParsedFlags) -> FactoryContext raise UsageError {
       }
       Branch(branch_name~)
     }
+    "journal" => {
+      if flags.singles.get("--store-path") is Some(_) {
+        raise InvalidFactoryArgument(
+          field="--store-path",
+          message="--store-path cannot be used with --storage journal",
+        )
+      }
+      let branch_raw = flags.singles
+        .get("--branch")
+        .unwrap_or("__mission-control__")
+      validate_factory_journal_branch(branch_raw) catch {
+        err =>
+          raise InvalidFactoryArgument(field="--branch", message=err.message())
+      }
+      let branch_name = @factory.BranchName(branch_raw) catch {
+        err => raise InvalidFactoryArgument(field="--branch", message="\{err}")
+      }
+      Journal(branch_name~)
+    }
     "local" => {
       if flags.singles.get("--branch") is Some(_) {
         raise InvalidFactoryArgument(
           field="--branch",
-          message="--branch can only be used with --storage branch",
+          message="--branch can only be used with --storage branch or --storage journal",
         )
       }
       let path_raw = flags.singles.get("--store-path").unwrap_or(".dev/factory")
@@ -306,7 +331,7 @@ fn parse_context(flags : ParsedFlags) -> FactoryContext raise UsageError {
       if flags.singles.get("--branch") is Some(_) {
         raise InvalidFactoryArgument(
           field="--branch",
-          message="--branch can only be used with --storage branch",
+          message="--branch can only be used with --storage branch or --storage journal",
         )
       }
       let path_raw = flags.singles.get("--store-path").unwrap_or(".factory")
@@ -316,7 +341,7 @@ fn parse_context(flags : ParsedFlags) -> FactoryContext raise UsageError {
     other =>
       raise InvalidFactoryArgument(
         field="--storage",
-        message="expected branch, local, or in-tree, found '\{other}'",
+        message="expected branch, journal, local, or in-tree, found '\{other}'",
       )
   }
   { repository: repo, storage, }
@@ -1672,6 +1697,47 @@ pub fn parse_factory(
               raise InvalidFactoryArgument(field="--remote", message="\{err}")
           }
           { context, action: Sync(remote~, format=flag_format(flags)), }
+        }
+        "migrate" => {
+          let flags = parse_flag_set(
+            rest,
+            common_single_opts(["--from-branch", "--to-branch"]),
+            [],
+            ["--json"],
+            0,
+          )
+          let context = parse_context(flags)
+          let from_raw = flags.singles
+            .get("--from-branch")
+            .unwrap_or("factory-ledger")
+          let to_raw = flags.singles
+            .get("--to-branch")
+            .unwrap_or("__mission-control__")
+          let from_branch = @factory.BranchName(from_raw) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--from-branch",
+                message="\{err}",
+              )
+          }
+          validate_factory_journal_branch(to_raw) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--to-branch",
+                message=err.message(),
+              )
+          }
+          let to_branch = @factory.BranchName(to_raw) catch {
+            err =>
+              raise InvalidFactoryArgument(
+                field="--to-branch",
+                message="\{err}",
+              )
+          }
+          {
+            context,
+            action: Migrate(from_branch~, to_branch~, format=flag_format(flags)),
+          }
         }
         _ => raise UnknownCommand("factory \{sub}")
       }

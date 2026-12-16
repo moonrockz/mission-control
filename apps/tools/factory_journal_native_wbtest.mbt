@@ -1,0 +1,328 @@
+///|
+/// End-to-end two-clone native CLI host tests for Wave 5 (`Task 6.1`, `Task 6.2`):
+/// - Runs `parse_factory` + `execute_factory` for `factory migrate --from-branch factory-ledger --to-branch __mission-control__`
+///   across three tracked changes (merged, active with situation/attempt, abandoned).
+/// - Proves idempotent second run (`events_migrated == 0`, `events_skipped == first_run`),
+///   verified projection equivalence (`ResumeBrief`, `PrSummary`, `FactoryHealth`),
+///   and non-destructive preservation of `factory-ledger`.
+/// - Proves a clean second clone syncs `__mission-control__` via `--storage journal`
+///   without creating any `factory-ledger` worktree, reads identical projections,
+///   and appends a 4th change via `--storage journal` that replicates back to clone A.
+
+///|
+fn clean_mig_git_env(empty_cfg : String) -> Map[String, String] {
+  let env = @env.get_env_vars()
+  for k in env.keys().collect() {
+    if k.to_upper().has_prefix("GIT_") {
+      env.remove(k)
+    }
+  }
+  env["GIT_CONFIG_NOSYSTEM"] = "1"
+  env["GIT_CONFIG_GLOBAL"] = empty_cfg
+  env["GIT_ATTR_NOSYSTEM"] = "1"
+  env["GIT_TERMINAL_PROMPT"] = "0"
+  env["GIT_AUTHOR_NAME"] = "Test User"
+  env["GIT_AUTHOR_EMAIL"] = "test@example.com"
+  env["GIT_COMMITTER_NAME"] = "Test User"
+  env["GIT_COMMITTER_EMAIL"] = "test@example.com"
+  env
+}
+
+///|
+async fn run_mig_git_ok(
+  cwd : String,
+  args : Array[String],
+  env : Map[String, String],
+) -> String {
+  let (code, stdout, stderr) = @process.collect_output(
+    "git",
+    ["-C", cwd, ..args],
+    inherit_env=false,
+    extra_env=env,
+  )
+  if code != 0 {
+    let joined = args.join(" ")
+    fail("git \{joined} in \{cwd} failed (\{code}): \{stderr.text()}")
+  }
+  stdout.text().trim().to_owned()
+}
+
+///|
+async fn run_factory_cli_ok(args : Array[String]) -> Outcome {
+  let cmd = parse_factory(args)
+  let out = execute_factory(cmd)
+  if !(out.exit_code is Success) {
+    let joined = args.join(" ")
+    fail(
+      "factory \{joined} failed: stdout=" +
+      out.stdout.join(" | ") +
+      " stderr=" +
+      out.stderr.join(" | "),
+    )
+  }
+  out
+}
+
+///|
+async test "two-clone idempotent factory migrate preserves factory-ledger and replicates __mission-control__ journal" {
+  let tmp = @async_fs.realpath(@async_fs.tmpdir(prefix="mc-fac-mig-"))
+  defer (@async.protect_from_cancel(async fn() {
+    @async_fs.rmdir(tmp, recursive=true) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  })
+  let empty_cfg = "\{tmp}/empty-gitconfig"
+  @async_fs.write_file(empty_cfg, b"", create_mode=CreateOrTruncate)
+  let git_env = clean_mig_git_env(empty_cfg)
+  let bare = "\{tmp}/origin.git"
+  let clone_a = "\{tmp}/clone-a"
+  let clone_b = "\{tmp}/clone-b"
+  @async_fs.mkdir(bare)
+  ignore(
+    run_mig_git_ok(bare, ["init", "--bare", "--initial-branch=main"], git_env),
+  )
+  let (c1, _, e1) = @process.collect_output(
+    "git",
+    ["clone", bare, clone_a],
+    inherit_env=false,
+    extra_env=git_env,
+  )
+  @expect.expect(c1, label=e1.text()).to_equal(0)
+  @async_fs.write_file(
+    "\{clone_a}/README.md",
+    b"# Repo\n",
+    create_mode=CreateOrTruncate,
+  )
+  ignore(run_mig_git_ok(clone_a, ["add", "README.md"], git_env))
+  ignore(run_mig_git_ok(clone_a, ["commit", "-m", "init"], git_env))
+  ignore(run_mig_git_ok(clone_a, ["branch", "-M", "main"], git_env))
+  ignore(run_mig_git_ok(clone_a, ["push", "-u", "origin", "main"], git_env))
+  let head_sha = run_mig_git_ok(clone_a, ["rev-parse", "HEAD"], git_env)
+
+  let (c2, _, e2) = @process.collect_output(
+    "git",
+    ["clone", bare, clone_b],
+    inherit_env=false,
+    extra_env=git_env,
+  )
+  @expect.expect(c2, label=e2.text()).to_equal(0)
+
+  // Seed 3 tracked changes on legacy `factory-ledger` in clone_a.
+  let digest_a = "1".repeat(64)
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-alpha", "--repo", clone_a, "--base-branch", "main", "--require-check",
+      "lint",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "record-review", "add-alpha", "--repo", clone_a, "--review-id", "rev-1", "--kind",
+      "code", "--scope", "diff", "--revision", head_sha, "--reviewer", "reviewer-a",
+      "--finding", "{\"finding_id\":\"f-1\",\"severity\":\"Blocker\",\"required_evidence\":\"Structural\",\"expected_check\":\"lint\",\"closure_condition\":\"lint passes\",\"summary\":\"fix edge case\"}",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "record-evidence", "add-alpha", "--repo", clone_a, "--evidence-id", "ev-1",
+      "--check", "lint", "--kind", "structural", "--revision", head_sha, "--input-digest",
+      digest_a, "--target-env", "linux", "--command", "mise run lint", "--addresses-finding",
+      "f-1", "--outcome", "passed",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "close-finding",
+      "add-alpha",
+      "--repo",
+      clone_a,
+      "--finding-id",
+      "f-1",
+      "--evidence-id",
+      "ev-1",
+      "--note",
+      "fixed",
+      "--input-digest",
+      "lint=\{digest_a}",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "close", "add-alpha", "--repo", clone_a, "--merged", head_sha,
+    ]),
+  )
+
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-beta", "--repo", clone_a, "--base-branch", "main",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "open-situation", "add-beta", "--repo", clone_a, "--situation-id", "sit-1",
+      "--kind", "flaky-check", "--summary", "flake in integration", "--input-digest",
+      digest_a,
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "record-attempt", "add-beta", "--repo", clone_a, "--situation-id", "sit-1",
+      "--input-digest", digest_a, "--outcome", "failed",
+    ]),
+  )
+
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-gamma", "--repo", clone_a, "--base-branch", "main",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "close", "add-gamma", "--repo", clone_a, "--abandoned", "superseded",
+    ]),
+  )
+
+  // Sync legacy factory-ledger to origin and record its exact OID.
+  ignore(run_factory_cli_ok(["sync", "--repo", clone_a, "--json"]))
+  let legacy_oid_before = run_mig_git_ok(
+    bare,
+    ["rev-parse", "refs/heads/factory-ledger"],
+    git_env,
+  )
+
+  // Snapshot legacy projections from clone_a before migration.
+  let fixed_now = "1767225600000"
+  let legacy_health = run_factory_cli_ok(["health", "--repo", clone_a, "--json"]).stdout[0]
+  let legacy_brief_a = run_factory_cli_ok([
+      "brief", "add-alpha", "--repo", clone_a, "--now", fixed_now, "--json",
+    ]).stdout[0]
+  let legacy_summary_a = run_factory_cli_ok([
+      "summary", "add-alpha", "--repo", clone_a, "--now", fixed_now, "--json",
+    ]).stdout[0]
+  let legacy_brief_b = run_factory_cli_ok([
+      "brief", "add-beta", "--repo", clone_a, "--now", fixed_now, "--json",
+    ]).stdout[0]
+
+  // Run 1: migrate factory-ledger -> __mission-control__
+  let mig1_out = run_factory_cli_ok([
+    "migrate", "--repo", clone_a, "--from-branch", "factory-ledger", "--to-branch",
+    "__mission-control__", "--json",
+  ])
+  let mig1_json = @json.parse(mig1_out.stdout[0])
+  guard mig1_json
+    is {
+      "changes_verified": Number(cv1, ..),
+      "events_migrated": Number(em1, ..),
+      "events_skipped": Number(es1, ..),
+      "synced_to_origin": True,
+      "legacy_branch_unchanged": True,
+      "projections_verified": True,
+      "target_streams": Array(streams1),
+      ..
+    } else {
+    fail("unexpected migrate run 1 JSON: \{mig1_out.stdout[0]}")
+  }
+  @expect.expect(cv1.to_int()).to_equal(3)
+  @expect.expect(em1.to_int() >= 10).to_equal(true)
+  @expect.expect(es1.to_int()).to_equal(0)
+  @expect.expect(streams1.length() >= 1).to_equal(true)
+
+  // Run 2: second migration is an idempotent no-op!
+  let mig2_out = run_factory_cli_ok([
+    "migrate", "--repo", clone_a, "--from-branch", "factory-ledger", "--to-branch",
+    "__mission-control__", "--json",
+  ])
+  let mig2_json = @json.parse(mig2_out.stdout[0])
+  guard mig2_json
+    is {
+      "changes_verified": Number(cv2, ..),
+      "events_migrated": Number(em2, ..),
+      "events_skipped": Number(es2, ..),
+      "legacy_branch_unchanged": True,
+      "projections_verified": True,
+      ..
+    } else {
+    fail("unexpected migrate run 2 JSON: \{mig2_out.stdout[0]}")
+  }
+  @expect.expect(cv2.to_int()).to_equal(3)
+  @expect.expect(em2.to_int()).to_equal(0)
+  @expect.expect(es2.to_int()).to_equal(em1.to_int())
+
+  // Legacy factory-ledger on origin is strictly unmodified!
+  let legacy_oid_after = run_mig_git_ok(
+    bare,
+    ["rev-parse", "refs/heads/factory-ledger"],
+    git_env,
+  )
+  @expect.expect(legacy_oid_after).to_equal(legacy_oid_before)
+
+  // __mission-control__ exists on origin with quarterly factory/<YYYY>-q<1..4> stream!
+  let manifest_raw = run_mig_git_ok(
+    bare,
+    ["show", "refs/heads/__mission-control__:manifest.json"],
+    git_env,
+  )
+  @expect.expect(manifest_raw.contains("\"__mission-control__\"")).to_equal(
+    true,
+  )
+  @expect.expect(manifest_raw.contains("\"factory/")).to_equal(true)
+
+  // Clean clone_b syncs __mission-control__ via --storage journal without creating any factory-ledger worktree!
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_b, "--storage", "journal", "--json",
+    ]),
+  )
+  @expect.expect(@async_fs.exists("\{clone_b}/.git/factory-ledger")).to_equal(
+    false,
+  )
+
+  // Projections on clone_b from __mission-control__ match legacy factory-ledger projections identically!
+  let j_health = run_factory_cli_ok([
+      "health", "--repo", clone_b, "--storage", "journal", "--json",
+    ]).stdout[0]
+  let j_brief_a = run_factory_cli_ok([
+      "brief", "add-alpha", "--repo", clone_b, "--storage", "journal", "--now", fixed_now,
+      "--json",
+    ]).stdout[0]
+  let j_summary_a = run_factory_cli_ok([
+      "summary", "add-alpha", "--repo", clone_b, "--storage", "journal", "--now",
+      fixed_now, "--json",
+    ]).stdout[0]
+  let j_brief_b = run_factory_cli_ok([
+      "brief", "add-beta", "--repo", clone_b, "--storage", "journal", "--now", fixed_now,
+      "--json",
+    ]).stdout[0]
+  @expect.expect(j_health).to_equal(legacy_health)
+  @expect.expect(j_brief_a).to_equal(legacy_brief_a)
+  @expect.expect(j_summary_a).to_equal(legacy_summary_a)
+  @expect.expect(j_brief_b).to_equal(legacy_brief_b)
+
+  // New write via --storage journal on clone_b replicates cleanly to clone_a!
+  ignore(
+    run_factory_cli_ok([
+      "open", "add-delta", "--repo", clone_b, "--storage", "journal", "--base-branch",
+      "main",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_b, "--storage", "journal", "--json",
+    ]),
+  )
+  ignore(
+    run_factory_cli_ok([
+      "sync", "--repo", clone_a, "--storage", "journal", "--json",
+    ]),
+  )
+  let health_after = run_factory_cli_ok([
+      "health", "--repo", clone_a, "--storage", "journal", "--json",
+    ]).stdout[0]
+  let health_json = @json.parse(health_after)
+  guard health_json is { "total_changes": Number(tc, ..), .. } else {
+    fail("unexpected health JSON: \{health_after}")
+  }
+  @expect.expect(tc.to_int()).to_equal(4)
+}

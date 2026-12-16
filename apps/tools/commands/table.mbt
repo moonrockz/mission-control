@@ -377,8 +377,18 @@ pub fn table() -> Array[CommandRow] {
     ),
     ledger(
       "sync",
-      "Synchronize the orphan factory-ledger branch with a remote",
+      "Synchronize the orphan factory-ledger or consolidated journal branch with a remote",
       [value("--remote", "NAME"), flag("--json")],
+      arguments=[],
+    ),
+    ledger(
+      "migrate",
+      "Verify and migrate legacy factory-ledger streams into __mission-control__ quarterly streams",
+      [
+        value("--from-branch", "BRANCH"),
+        value("--to-branch", "BRANCH"),
+        flag("--json"),
+      ],
       arguments=[],
     ),
     row(["standards", "help"], Standards, "Print this help"),
