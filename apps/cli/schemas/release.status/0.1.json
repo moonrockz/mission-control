@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/release.status/0.1.json",
+  "title": "release.status record, version 0.1",
+  "description": "Read-verified release channel state and dynamically resolved effective runtime channel emitted by release status. The object under the key \"release.status\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "queried_version",
+    "effective_channel",
+    "effective_grade",
+    "releases",
+    "warnings"
+  ],
+  "properties": {
+    "project": { "type": "string", "x-since": "0.1.0" },
+    "queried_version": { "type": "string", "x-since": "0.1.0" },
+    "effective_channel": { "type": "string", "x-since": "0.1.0" },
+    "effective_grade": {
+      "type": "string",
+      "enum": ["NonProduction", "Production"],
+      "x-since": "0.1.0"
+    },
+    "releases": { "type": "array", "items": { "type": "object" }, "x-since": "0.1.0" },
+    "warnings": { "type": "array", "items": { "type": "string" }, "x-since": "0.1.0" }
+  }
+}

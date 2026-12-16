@@ -262,17 +262,22 @@ The subcommand is always the first word after `factory`, so `factory open instal
 of a change with the name `install`. `mission-control-tools factory help` lists the two kinds in two
 sections.
 
-The ledger subcommands manage the event-sourced situation and verification ledger backed by
-per-change `SingleLog` JSONL logs (`changes/<change-id>/events.jsonl`). By default (`--storage branch`),
-it anchors an orphan `factory-ledger` worktree once per clone under `git-common-dir` without modifying
-any working branch `HEAD` or running repository product hooks. `--storage local` (default `.dev/factory`)
-and `--storage in-tree` (default `.factory`) support offline/fork and tracked-directory layouts.
+The ledger subcommands manage the event-sourced situation and verification ledger. By default
+(`--storage branch`), each change uses a per-change `SingleLog` JSONL log
+(`changes/<change-id>/events.jsonl`) anchored in an orphan `factory-ledger` worktree once per clone
+under `git-common-dir` without modifying any working branch `HEAD` or running repository product hooks.
+`--storage journal` (native binaries only; `wasm` builds fail closed with `AdapterUnavailable`) writes
+quarterly `factory/<YYYY>-q<1..4>` streams to the consolidated `__mission-control__` orphan branch via
+`moonrockz/eventing-git@0.6.1` under the non-governance quota without creating a worktree.
+`--storage local` (default `.dev/factory`) and `--storage in-tree` (default `.factory`) support
+offline/fork and tracked-directory layouts.
 
 Subcommands: `open`, `close`, `record-review`, `authorize-review`, `close-finding`, `record-evidence`,
 `open-situation`, `record-attempt`, `escalate-situation`, `resolve-situation`, `record-exception`,
-`invalidate-exception`, `can-attempt`, `brief`, `summary`, `health`, and `sync`. Run
+`invalidate-exception`, `can-attempt`, `brief`, `summary`, `health`, `sync`, and `migrate`. Run
 `mission-control-tools factory help` for full usage, or read the
-[Factory situation ledger guide](../../docs/guides/factory-ledger.md) for a complete walkthrough.
+[Factory situation ledger guide](../../docs/guides/factory-ledger.md) and
+[Consolidated state store guide](../../docs/guides/state-store.md) for a complete walkthrough.
 
 ```shell
 # Open a change ledger and record fresh evidence
@@ -280,18 +285,25 @@ mission-control-tools factory open add-widget --base-branch main --require-check
 mission-control-tools factory record-evidence add-widget \
   --evidence-id ev-1 --check test --kind structural --revision abc1234 --outcome passed --command "moon test"
 
-# Inspect status or synchronize the orphan factory-ledger branch with origin
+# Inspect status or synchronize the orphan branch with origin
 mission-control-tools factory brief add-widget --json
 mission-control-tools factory sync --remote origin
+
+# Use consolidated __mission-control__ journal storage (native binary, zero worktree)
+mission-control-tools factory health --storage journal --json
+mission-control-tools factory sync --storage journal --json
+
+# Verify and migrate legacy factory-ledger streams onto __mission-control__ (idempotent, non-destructive)
+mission-control-tools factory migrate --from-branch factory-ledger --to-branch __mission-control__ --json
 ```
 
 Common storage options accepted by all `factory` subcommands except `converge`:
 
 - `--repo <path>` — Target repository root (defaults to the current directory).
-- `--storage branch|local|in-tree` — Storage layout (default `branch`).
-- `--branch <name>` — Orphan branch name in `branch` mode (default `factory-ledger`).
+- `--storage branch|journal|local|in-tree` — Storage layout (default `branch`).
+- `--branch <name>` — Orphan branch name in `branch` mode (default `factory-ledger`) or `journal` mode (default `__mission-control__`).
 - `--store-path <path>` — Store directory override in `local` or `in-tree` mode.
-- `--json` — Machine-readable JSON output on read commands and `sync`.
+- `--json` — Machine-readable JSON output on read commands, `sync`, and `migrate`.
 
 To restrict owner authorizations (`authorize-review`, `resolve-situation --waived-by`,
 `record-exception`, and `invalidate-exception --reason revoked`), add

@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/attestation.publish/0.1.json",
+  "title": "attestation.publish record, version 0.1",
+  "description": "Attestation publication preview, confirmation, synchronization, or status result emitted by attest publish. The object under the key \"attestation.publish\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "action",
+    "branch",
+    "eligible_ids",
+    "excluded",
+    "target_streams",
+    "published_count",
+    "pending_batches",
+    "outcome"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "action": {
+      "description": "Publication action executed (preview, confirm, sync, or status).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "branch": {
+      "description": "Consolidated state store branch name.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "eligible_ids": {
+      "description": "Attestation identifiers eligible for publication in this preview.",
+      "type": "array",
+      "items": { "type": "string" },
+      "x-since": "0.1.0"
+    },
+    "excluded": {
+      "description": "Attestations excluded from publication with typed exclusion reasons.",
+      "type": "array",
+      "items": { "type": "object" },
+      "x-since": "0.1.0"
+    },
+    "target_streams": {
+      "description": "Target attest/<YYYY> streams on the consolidated state store branch.",
+      "type": "array",
+      "items": { "type": "string" },
+      "x-since": "0.1.0"
+    },
+    "selection_digest": {
+      "description": "SHA-256 confirmation digest binding preview to confirm.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "published_count": {
+      "description": "Number of published attestations.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "pending_batches": {
+      "description": "Number of pending local journal batches.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "outcome": {
+      "description": "Publication outcome label.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

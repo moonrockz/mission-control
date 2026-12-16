@@ -153,9 +153,11 @@ test "the length of an instance name is a number of characters" {
 test "instance names that are always valid" {
   for
     item in [
-      (@contracts.Channel::Stable, "stable"),
-      (Insiders, "insiders"),
+      (@contracts.Channel::Dev, "dev"),
       (Nightly, "nightly"),
+      (Insiders, "insiders"),
+      (Preview, "preview"),
+      (Stable, "stable"),
     ] {
     let (channel, text) = item
     let name = @app.InstanceName::of_channel(channel)
@@ -717,8 +719,12 @@ test "names of the commands and events" {
     "query_ledger_history_report", "rebuild_ledger_report_index", "record_ledger_completion",
     "manage_ledger_retention_hold", "preview_ledger_retention", "confirm_ledger_archive",
     "compact_ledger_detail", "show_ledger_archive_detail", "restore_ledger_detail",
-    "query_intake", "change_intake", "query_work", "change_work", "query_mixed_work",
-    "change_mixed_work", "query_work_projects", "link_work_project",
+    "state_store_status", "attest_list", "attest_show", "attest_verify", "attest_record",
+    "attest_revoke", "attest_publish", "release_status", "release_channels", "release_promote",
+    "release_verify_post_release", "flag_list", "flag_show", "flag_evaluate", "flag_set",
+    "flag_enable", "flag_disable", "flag_publish", "query_intake", "change_intake",
+    "query_work", "change_work", "query_mixed_work", "change_mixed_work", "query_work_projects",
+    "link_work_project",
   ])
   assert_eq(@app.app_info.name(), "app_info")
   assert_eq(@app.list_projects.name(), "list_projects")

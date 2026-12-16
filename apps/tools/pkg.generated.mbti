@@ -3,6 +3,8 @@ package "moonrockz/mission-control-tools"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/eventing",
+  "moonrockz/eventing-git/core",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-factory",
   "moonrockz/mission-control-tools/converge",
@@ -26,9 +28,17 @@ pub fn check_error_text(Error) -> String
 
 pub async fn check_factory(@openspec-ext.RepositoryPath, CheckScope, Format, bundle? : (@bundle.Selection) -> @bundle.Bundle) -> Outcome
 
+pub fn check_factory_journal_batches_quota(history~ : @core.History, planned_batches~ : Array[@core.Batch], branch? : String, archive_count? : Int32, archive_bytes? : Int64, archive_ids? : ReadOnlyArray[String], check_all_factory_blobs? : Bool) -> Unit raise FactoryJournalError
+
+pub fn check_factory_journal_non_governance_quota(history~ : @core.History, target_stream~ : @eventing.StreamId, delta_bytes~ : Int32) -> Unit raise FactoryJournalError
+
+pub fn check_factory_journal_plan_quota(history~ : @core.History, planned_deltas~ : Array[(@eventing.StreamId, Int32)], archive_count? : Int32, archive_bytes? : Int64) -> Unit raise FactoryJournalError
+
 pub fn check_level(CheckScope) -> @openspec-ext.CheckLevel
 
 pub fn check_outcome(String, @openspec-ext.SchemaName, Array[@openspec-ext.SchemaProblem], CheckScope, Format) -> Outcome
+
+pub fn chunk_journal_events(Array[@core.Event]) -> Array[Array[@core.Event]] raise FactoryJournalError
 
 pub async fn clean_git_environment() -> Map[String, String]
 
@@ -36,15 +46,51 @@ pub async fn compute_repo_input_digest(String, Map[String, String], exclude_rel_
 
 pub fn current_env_host() -> EnvHost
 
+pub fn decode_factory_journal_envelope(@eventing.EventId, Bytes) -> DecodedJournalFactoryEvent raise FactoryJournalError
+
+pub fn decode_factory_journal_history(@core.History) -> Map[String, ReadOnlyArray[@mission-control-factory.IdentifiedEvent]] raise FactoryJournalError
+
 pub fn decode_jsonl_bytes_to_identified(@mission-control-factory.ChangeId, Bytes) -> Result[ReadOnlyArray[@mission-control-factory.IdentifiedEvent], String]
+
+pub fn decode_jsonl_bytes_with_timestamps(@mission-control-factory.ChangeId, Bytes) -> Result[ReadOnlyArray[(@mission-control-factory.IdentifiedEvent, Int64)], String]
+
+pub fn deterministic_journal_batch_id(prefix~ : String, stream_name~ : String, event_ids~ : Array[String]) -> @core.BatchId
+
+pub fn deterministic_migration_event_id(change_id~ : @mission-control-factory.ChangeId, source_event_id~ : @eventing.EventId, version~ : Int64, payload_bytes~ : Bytes) -> @eventing.EventId
+
+pub fn encode_factory_journal_envelope(change_id~ : @mission-control-factory.ChangeId, version~ : Int64, timestamp_ms~ : Int64, event~ : @mission-control-factory.FactoryEvent) -> Bytes raise FactoryJournalError
 
 pub async fn ensure_ledger_worktree_locked(String, LedgerWorktree, @mission-control-factory.OwnerPolicy, Map[String, String], create_if_absent? : Bool) -> Unit
 
 pub async fn execute_factory(FactoryCommand) -> Outcome
 
+pub fn extract_factory_envelope_change_version(Bytes) -> (String, Int64)?
+
 pub fn factory_failure_outcome(Array[String]) -> Outcome
 
 pub fn factory_help_outcome() -> Outcome
+
+pub let factory_journal_max_batch_bytes : Int32
+
+pub let factory_journal_max_batch_events : Int32
+
+pub let factory_journal_max_blob_bytes : Int32
+
+pub let factory_journal_max_non_gov_bytes : Int32
+
+pub let factory_journal_max_non_gov_files : Int32
+
+pub let factory_journal_max_total_bytes : Int32
+
+pub let factory_journal_max_total_files : Int32
+
+pub fn factory_journal_replay_decision(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
+
+pub let factory_journal_reserved_gov_bytes : Int32
+
+pub let factory_journal_reserved_gov_files : Int32
+
+pub fn factory_quarter_stream_name(Int64) -> String
 
 pub fn failure_outcome(Array[String]) -> Outcome
 
@@ -61,6 +107,8 @@ pub async fn install_factory(@openspec-ext.RepositoryPath, ReadOnlyArray[@factor
 pub fn install_outcome(@openspec-ext.SchemaName) -> Outcome
 
 pub fn is_absolute_path(String, EnvHost) -> Bool
+
+pub fn is_factory_quarter_stream(String) -> Bool
 
 pub fn is_ledger_branch_tree(ReadOnlyArray[String]) -> Bool
 
@@ -90,6 +138,8 @@ pub fn remote_preserves_local_events(ReadOnlyArray[@mission-control-factory.Iden
 
 pub fn resolve_current_inputs(@mission-control-factory.ChangeState, @mission-control-factory.RequiredCheckSet, @mission-control-factory.InputDigest, @mission-control-factory.CurrentInputs) -> @mission-control-factory.CurrentInputs
 
+pub async fn resolve_journal_lock_path(String, JournalBranchName, Map[String, String]) -> String
+
 pub async fn resolve_ledger_worktree_paths(String, @mission-control-factory.BranchName, Map[String, String]) -> LedgerWorktree
 
 pub fn resolve_store_path(String, String, EnvHost) -> String
@@ -115,6 +165,16 @@ pub fn version_outcome(Format) -> Outcome
 pub async fn[T] with_ledger_lock(String, async () -> T) -> T
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror FactoryJournalError {
+  AdapterUnavailable(detail~ : String)
+  InvalidBranch(detail~ : String)
+  QuotaExceeded(detail~ : String)
+  JournalFailure(detail~ : String)
+  MigrationMismatch(detail~ : String)
+}
+pub fn FactoryJournalError::message(Self) -> String
+
 pub suberror UsageError {
   UnknownCommand(String)
   UnknownOption(String)
@@ -166,6 +226,13 @@ pub enum Command {
   Port(@port.PortCommand)
 }
 
+pub struct DecodedJournalFactoryEvent {
+  change_id : @mission-control-factory.ChangeId
+  version : Int64
+  timestamp_ms : Int64
+  identified : @mission-control-factory.IdentifiedEvent
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum EnvHost {
   Posix
@@ -202,6 +269,7 @@ pub(all) enum FactoryAction {
   Summary(change_id~ : @mission-control-factory.ChangeId, extra_required_checks~ : @mission-control-factory.RequiredCheckSet, input_overrides~ : @mission-control-factory.CurrentInputs, now_ms~ : Int64?, format~ : Format)
   Health(format~ : Format)
   Sync(remote~ : @mission-control-factory.BranchName, format~ : Format)
+  Migrate(from_branch~ : @mission-control-factory.BranchName, to_branch~ : JournalBranchName, format~ : Format)
 }
 
 pub enum FactoryBundleCommand {
@@ -223,6 +291,7 @@ pub fn FactoryContext::storage(Self) -> FactoryStorageOption
 
 pub(all) enum FactoryStorageOption {
   Branch(branch_name~ : @mission-control-factory.BranchName)
+  Journal(branch_name~ : JournalBranchName)
   Local(path~ : @openspec-ext.RepositoryPath)
   InTree(path~ : @openspec-ext.RepositoryPath)
 }
@@ -237,12 +306,47 @@ pub fn Format::equal(Self, Self) -> Bool
 #deprecated
 pub fn Format::not_equal(Self, Self) -> Bool
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct JournalBranchName {
+  // private fields
+}
+pub fn JournalBranchName::JournalBranchName(String) -> Self raise FactoryJournalError
+pub fn JournalBranchName::as_string(Self) -> String
+pub impl Show for JournalBranchName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JournalSyncOutcome {
+  Confirmed
+  Deferred
+  Conflicted
+}
+pub fn JournalSyncOutcome::label(Self) -> String
+
+pub struct JournalSyncSummary {
+  // private fields
+}
+pub fn JournalSyncSummary::JournalSyncSummary(branch~ : JournalBranchName, remote~ : @mission-control-factory.BranchName, outcome~ : JournalSyncOutcome, pending_batches~ : Int32, commit_id~ : String?) -> Self
+pub fn JournalSyncSummary::outcome(Self) -> JournalSyncOutcome
+pub fn JournalSyncSummary::to_outcome(Self, Format) -> Outcome
+
 pub struct LedgerWorktree {
   // private fields
 }
 pub fn LedgerWorktree::hooks_dir(Self) -> String
 pub fn LedgerWorktree::lock_file(Self) -> String
 pub fn LedgerWorktree::worktree_dir(Self) -> String
+
+pub struct MigrationSummary {
+  from_branch : String
+  to_branch : String
+  changes_verified : Int32
+  events_migrated : Int32
+  events_skipped : Int32
+  target_streams : ReadOnlyArray[String]
+  synced_to_origin : Bool
+  legacy_branch_unchanged : Bool
+}
+pub fn MigrationSummary::to_outcome(Self, Format) -> Outcome
 
 pub enum OpenSpecCommand {
   Check(CheckScope, Format)

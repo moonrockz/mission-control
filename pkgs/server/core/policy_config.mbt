@@ -106,6 +106,18 @@ pub(all) struct WorkspaceWorkflowLedgerConfig {
 }
 
 ///|
+/// Decoded `[state_store]` opt-in consolidated orphan branch configuration
+/// (`STORE-1`). Disabled by default; defaults its branch to
+/// `"__mission-control__"` when enabled.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceStateStoreConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  explicit_branch : Bool
+  problems : ReadOnlyArray[String]
+}
+
+///|
 /// Default `[policy.baseline]` rule when no workspace configuration overrides
 /// it: `scheme = "default"`, `minimum = SeparateActors`,
 /// `requires_classification = false`, `obligations = []`.
@@ -178,6 +190,21 @@ pub fn WorkspaceWorkflowLedgerConfig::defaults() -> WorkspaceWorkflowLedgerConfi
 /// branch name and zero parse problems.
 pub fn WorkspaceWorkflowLedgerConfig::is_configured(
   self : WorkspaceWorkflowLedgerConfig,
+) -> Bool {
+  self.enabled && self.branch is Some(_) && self.problems.is_empty()
+}
+
+///|
+/// Default `[state_store]` settings: opt-in consolidated state store disabled.
+pub fn WorkspaceStateStoreConfig::defaults() -> WorkspaceStateStoreConfig {
+  { enabled: false, branch: None, explicit_branch: false, problems: [], }
+}
+
+///|
+/// True when `[state_store]` is cleanly enabled with a valid consolidated
+/// branch name and zero parse or conflict problems.
+pub fn WorkspaceStateStoreConfig::is_configured(
+  self : WorkspaceStateStoreConfig,
 ) -> Bool {
   self.enabled && self.branch is Some(_) && self.problems.is_empty()
 }
@@ -618,9 +645,127 @@ pub fn parse_workspace_dry_config(
 }
 
 ///|
+fn extract_explicit_branch_field(
+  section_name : String,
+  obj : Map[String, Json],
+  problems : Array[String],
+) -> (Bool, @app.WireJournalBranchName?) {
+  match obj.get("branch") {
+    None | Some(Null) => (false, None)
+    Some(String(raw)) =>
+      (
+        true,
+        Some(@app.WireJournalBranchName(raw)) catch {
+          err => {
+            problems.push(
+              "`[\{section_name}].branch` is invalid: \{err.message()}",
+            )
+            None
+          }
+        },
+      )
+    Some(_) => {
+      problems.push("`[\{section_name}].branch` must be a string.")
+      (true, None)
+    }
+  }
+}
+
+///|
+/// Decodes `[state_store]` from layered configuration files
+/// `(rel_path, content)` in precedence order (`STORE-1`). Defaults to disabled
+/// and uses `"__mission-control__"` when enabled without an explicit `branch`.
+/// Fails closed with `ConflictingJournalBranchConfig` if `[workflow_ledger]`
+/// explicitly configures a branch different from `[state_store]`'s effective
+/// branch (including when `[state_store]` uses its default).
+pub fn parse_workspace_state_store_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceStateStoreConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceStateStoreConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[state_store]`: \{reason}")
+      return {
+        ..WorkspaceStateStoreConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "state_store") {
+    None => WorkspaceStateStoreConfig::defaults()
+    Some(Object(ss_obj)) => {
+      let enabled = match ss_obj.get("enabled") {
+        None | Some(Null) => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) => {
+          problems.push("`[state_store].enabled` must be a boolean.")
+          false
+        }
+      }
+      let (explicit_branch, parsed_explicit) = extract_explicit_branch_field(
+        "state_store", ss_obj, problems,
+      )
+      let parsed_branch : @app.WireJournalBranchName? = if explicit_branch {
+        parsed_explicit
+      } else if enabled {
+        Some(@app.WireJournalBranchName::default_state_store_branch())
+      } else {
+        None
+      }
+      if enabled && parsed_branch is Some(ss_branch) {
+        if config_section_json(cfg, "workflow_ledger") is Some(Object(wl_obj)) {
+          let wl_problems : Array[String] = []
+          let (wl_has_explicit, wl_branch) = extract_explicit_branch_field(
+            "workflow_ledger", wl_obj, wl_problems,
+          )
+          if wl_has_explicit {
+            match wl_branch {
+              Some(other) if other != ss_branch =>
+                problems.push(
+                  "ConflictingJournalBranchConfig: `[state_store]` targets '\{ss_branch}' but `[workflow_ledger].branch` explicitly targets '\{other}'; align both or remove one setting.",
+                )
+              None =>
+                for p in wl_problems {
+                  problems.push(p)
+                }
+              _ => ()
+            }
+          }
+        }
+      }
+      let effective_enabled = enabled &&
+        parsed_branch is Some(_) &&
+        problems.is_empty()
+      let effective_branch = if effective_enabled {
+        parsed_branch
+      } else {
+        None
+      }
+      {
+        enabled: effective_enabled,
+        branch: effective_branch,
+        explicit_branch,
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[state_store]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceStateStoreConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
 /// Decodes `[workflow_ledger]` from layered configuration files
 /// `(rel_path, content)` in precedence order. Fails closed when `branch` is
-/// invalid or attempts to reuse `factory-ledger`. Never touches
+/// invalid, attempts to reuse `factory-ledger`, or conflicts with an enabled
+/// `[state_store]` effective branch. Never touches
 /// `.mission-control/workflow.toml`.
 pub fn parse_workspace_workflow_ledger_config(
   files : ArrayView[(String, String)],
@@ -639,38 +784,50 @@ pub fn parse_workspace_workflow_ledger_config(
       }
     }
   }
+  let state_store = parse_workspace_state_store_config(files)
   match config_section_json(cfg, "workflow_ledger") {
-    None => WorkspaceWorkflowLedgerConfig::defaults()
+    None =>
+      if state_store.is_configured() {
+        { enabled: true, branch: state_store.branch, problems: [], }
+      } else if !state_store.problems.is_empty() {
+        {
+          ..WorkspaceWorkflowLedgerConfig::defaults(),
+          problems: state_store.problems,
+        }
+      } else {
+        WorkspaceWorkflowLedgerConfig::defaults()
+      }
     Some(Object(wl_obj)) => {
-      let enabled = match wl_obj.get("enabled") {
-        None | Some(Null) => false
-        Some(True) => true
-        Some(False) => false
+      let explicit_enabled : Bool? = match wl_obj.get("enabled") {
+        None | Some(Null) => None
+        Some(True) => Some(true)
+        Some(False) => Some(false)
         Some(_) => {
           problems.push("`[workflow_ledger].enabled` must be a boolean.")
-          false
+          Some(false)
         }
       }
-      let parsed_branch : @app.WireJournalBranchName? = match
-        wl_obj.get("branch") {
-        None | Some(Null) =>
-          if enabled {
-            Some(@app.WireJournalBranchName::default_branch())
-          } else {
-            None
-          }
-        Some(String(raw)) =>
-          Some(@app.WireJournalBranchName(raw)) catch {
-            err => {
-              problems.push(
-                "`[workflow_ledger].branch` is invalid: \{err.message()}",
-              )
-              None
-            }
-          }
-        Some(_) => {
-          problems.push("`[workflow_ledger].branch` must be a string.")
-          None
+      let enabled = match explicit_enabled {
+        Some(value) => value
+        None => state_store.is_configured()
+      }
+      let (wl_has_explicit_branch, parsed_explicit) = extract_explicit_branch_field(
+        "workflow_ledger", wl_obj, problems,
+      )
+      let parsed_branch : @app.WireJournalBranchName? = if wl_has_explicit_branch {
+        parsed_explicit
+      } else if enabled {
+        if state_store.is_configured() {
+          state_store.branch
+        } else {
+          Some(@app.WireJournalBranchName::default_branch())
+        }
+      } else {
+        None
+      }
+      for p in state_store.problems {
+        if !problems.contains(p) {
+          problems.push(p)
         }
       }
       let effective_enabled = enabled &&

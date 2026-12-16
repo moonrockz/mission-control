@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/attestation.record/0.1.json",
+  "title": "attestation.record record, version 0.1",
+  "description": "Typed immutable attestation with source, verification status, and signing payload emitted by attest record, list, show, and revoke. The object under the key \"attestation.record\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "attestation",
+    "source",
+    "status",
+    "signing_payload"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "attestation": {
+      "description": "Immutable attestation record including canonical_digest and signature.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "source": {
+      "description": "Whether the attestation was loaded from local storage, the published state journal, or both.",
+      "type": "string",
+      "enum": ["LocalOnly", "Published", "LocalAndPublished"],
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Evaluated lifecycle status of the attestation.",
+      "oneOf": [
+        { "type": "string", "enum": ["Active"] },
+        { "type": "object" }
+      ],
+      "x-since": "0.1.0"
+    },
+    "signing_payload": {
+      "description": "Exact UTF-8 signing payload (mc-attest-v1:<canonical_digest>).",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

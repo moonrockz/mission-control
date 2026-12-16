@@ -113,6 +113,69 @@ test "parse_workspace_workflow_ledger_config defaults off, accepts workflow-ledg
 }
 
 ///|
+test "parse_workspace_state_store_config defaults to __mission-control__ and fails closed on branch conflict" {
+  let defaults = @core.parse_workspace_state_store_config([])
+  assert_eq(defaults.problems, [])
+  assert_false(defaults.is_configured())
+  assert_eq(defaults.branch, None)
+
+  let enabled_default = @core.parse_workspace_state_store_config([
+    ("mission-control.toml", "[state_store]\nenabled = true\n"),
+  ])
+  assert_eq(enabled_default.problems, [])
+  assert_true(enabled_default.is_configured())
+  assert_eq(
+    enabled_default.branch.map(b => b.to_string()),
+    Some("__mission-control__"),
+  )
+  // Workflow ledger adopts [state_store] default branch when not configured separately.
+  let wl_from_ss = @core.parse_workspace_workflow_ledger_config([
+    ("mission-control.toml", "[state_store]\nenabled = true\n"),
+  ])
+  assert_eq(wl_from_ss.problems, [])
+  assert_true(wl_from_ss.is_configured())
+  assert_eq(
+    wl_from_ss.branch.map(b => b.to_string()),
+    Some("__mission-control__"),
+  )
+
+  // P2-5: default [state_store] branch + explicit [workflow_ledger] branch fails closed.
+  let conflict_default = @core.parse_workspace_state_store_config([
+    (
+      "mission-control.toml", "[state_store]\nenabled = true\n\n[workflow_ledger]\nenabled = true\nbranch = \"workflow-ledger\"\n",
+    ),
+  ])
+  assert_false(conflict_default.is_configured())
+  assert_eq(conflict_default.branch, None)
+  assert_true(
+    conflict_default.problems
+    .iter()
+    .any(p => p.contains("ConflictingJournalBranchConfig")),
+  )
+  let wl_conflict = @core.parse_workspace_workflow_ledger_config([
+    (
+      "mission-control.toml", "[state_store]\nenabled = true\n\n[workflow_ledger]\nenabled = true\nbranch = \"workflow-ledger\"\n",
+    ),
+  ])
+  assert_false(wl_conflict.is_configured())
+  assert_true(
+    wl_conflict.problems
+    .iter()
+    .any(p => p.contains("ConflictingJournalBranchConfig")),
+  )
+
+  // Explicit matching branches succeed cleanly.
+  let aligned = @core.parse_workspace_state_store_config([
+    (
+      "mission-control.toml", "[state_store]\nenabled = true\nbranch = \"__mission-control__\"\n\n[workflow_ledger]\nenabled = true\nbranch = \"__mission-control__\"\n",
+    ),
+  ])
+  assert_eq(aligned.problems, [])
+  assert_true(aligned.is_configured())
+  assert_eq(aligned.branch.map(b => b.to_string()), Some("__mission-control__"))
+}
+
+///|
 test "parse_workspace_workflow_ledger_retention_config defaults off and parses [workflow_ledger.retention]" {
   let defaults = @core.parse_workspace_workflow_ledger_retention_config([])
   assert_eq(defaults.problems, [])

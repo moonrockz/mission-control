@@ -430,6 +430,71 @@ pub async fn execute_with_provider(
         e => usage_failure(command, e)
       }
     DecisionReplay(r) => decision_replay(host, r)
+    AttestRecord(r) =>
+      attest_record(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestList(r) =>
+      attest_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestShow(r) =>
+      attest_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestVerify(r) =>
+      attest_verify(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestRevoke(r) =>
+      attest_revoke(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestPublish(r) =>
+      attest_publish(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseStatus(r) =>
+      release_status_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseChannels(r) =>
+      release_channels_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleasePromote(r) =>
+      release_promote_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseVerifyPostRelease(r) =>
+      release_verify_post_release_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagList(r) =>
+      flag_list_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagShow(r) =>
+      flag_show_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagSet(r) => flag_set_cmd(host, r) catch { e => usage_failure(command, e) }
+    FlagEnable(r) =>
+      flag_enable_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagDisable(r) =>
+      flag_disable_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagEvaluate(r) =>
+      flag_evaluate_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagPublish(r) =>
+      flag_publish_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
   }
 }
 

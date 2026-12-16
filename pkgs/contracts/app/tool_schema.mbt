@@ -21,6 +21,7 @@ pub(all) enum ParamStringFormat {
   SourceUrn
   CommentUrn
   ResourceUrn
+  Semver
 }
 
 ///|
@@ -512,6 +513,11 @@ fn check_string_format(text : String, format : ParamStringFormat) -> String? {
         Some(_) => None
         None => Some("Expected a valid resource URN (urn:mc:res:...).")
       }
+    Semver =>
+      match (Some(@contracts.Version::Version(text)) catch { _ => None }) {
+        Some(_) => None
+        None => Some("Expected a semantic version (major.minor.patch).")
+      }
   }
 }
 
@@ -845,6 +851,7 @@ fn string_format_pattern(format : ParamStringFormat) -> String? {
     SourceUrn => Some("^urn:mc:src:[a-z0-9][a-z0-9-]*$")
     CommentUrn => Some("^urn:mc:comment:[a-z0-9][a-z0-9-]*$")
     ResourceUrn => Some("^urn:mc:res:[a-z0-9][a-z0-9-]*$")
+    Semver => Some("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
   }
 }
 

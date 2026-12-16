@@ -41,6 +41,34 @@ fn TestApp::record_call(
 ) -> Unit {
   let failed = msg => send(CallFailed(msg))
   match call {
+    GovernanceCall(_epoch, rpc) => {
+      let (route, req_json) = match rpc {
+        ListAttestations(r) =>
+          (@app.wire_name("attest_list"), ToJson::to_json(r).stringify())
+        VerifyAttestation(r) =>
+          (@app.wire_name("attest_verify"), ToJson::to_json(r).stringify())
+        RecordAttestation(r) =>
+          (@app.wire_name("attest_record"), ToJson::to_json(r).stringify())
+        RevokeAttestation(r) =>
+          (@app.wire_name("attest_revoke"), ToJson::to_json(r).stringify())
+        ListFlags(r) =>
+          (@app.wire_name("flag_list"), ToJson::to_json(r).stringify())
+        EvaluateFlag(r) =>
+          (@app.wire_name("flag_evaluate"), ToJson::to_json(r).stringify())
+        EnableFlag(r) =>
+          (@app.wire_name("flag_enable"), ToJson::to_json(r).stringify())
+        DisableFlag(r) =>
+          (@app.wire_name("flag_disable"), ToJson::to_json(r).stringify())
+        ReadReleaseStatus(r) =>
+          (@app.wire_name("release_status"), ToJson::to_json(r).stringify())
+      }
+      self.calls.push({
+        route,
+        request: req_json,
+        success: _ => (),
+        failure: failed,
+      })
+    }
     GitHub(epoch, intent) =>
       self.calls.push({
         route: "/api/account/github",

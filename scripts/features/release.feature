@@ -474,6 +474,16 @@ Feature: Release tooling
       info: open release pull request: release/v0.0.2
       """
 
+  Scenario: NonProduction prerelease with deferred mooncakes.io publication is healthy
+    Given moon.mod on main is "0.19.0" and the latest tag is "0.19.0"
+    And the main version is tagged: "yes", has a GitHub release: "yes", mooncakes.io has "0.18.0"
+    And the GitHub release is a prerelease: "yes"
+    And 0 unreleased commits and release pull requests ""
+    Then the status report is:
+      """
+      ok: v0.19.0 is a NonProduction prerelease (PrereleaseDeferred): tag and GitHub prerelease are complete; mooncakes.io publication deferred until promotion
+      """
+
   Scenario: Tagged without a GitHub release
     Given moon.mod on main is "0.0.1" and the latest tag is "0.0.1"
     And the main version is tagged: "yes", has a GitHub release: "no", mooncakes.io has "0.0.1"

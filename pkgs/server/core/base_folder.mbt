@@ -231,6 +231,29 @@ pub fn InstanceFolder::workflow_ledger_dir(self : InstanceFolder) -> FolderPath 
 }
 
 ///|
+/// `attestations/`: the private outside-Git local JSONL store for draft and
+/// published attestations (`ATT-1`).
+pub fn InstanceFolder::attestations_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["attestations"])
+}
+
+///|
+/// `release-channels/`: the private outside-Git local store for cached release
+/// channel state (`CHAN-1`).
+pub fn InstanceFolder::release_channels_dir(
+  self : InstanceFolder,
+) -> FolderPath {
+  self.folder.join(["release-channels"])
+}
+
+///|
+/// `feature-flags/`: the private outside-Git local store for draft and cached
+/// feature flag rules (`FLAG-1`).
+pub fn InstanceFolder::feature_flags_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["feature-flags"])
+}
+
+///|
 pub extend BaseFolder with Eq::{not_equal, equal}
 
 ///|
