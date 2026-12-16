@@ -157,6 +157,10 @@ Select the workflow name above them to [inspect a stage in Process](workflows-an
 Switch diagrams without changing the selected work. **Navigate Back** returns
 to the view you left.
 
+To report a problem with a stage, select it and choose **Add feedback**.
+Check the workflow and stage names in **Where you noticed it**. You can
+edit them before you [save your feedback](improvement-workbench.md#follow-feedback-to-a-delivered-build).
+
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each

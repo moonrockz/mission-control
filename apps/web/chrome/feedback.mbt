@@ -51,8 +51,10 @@ fn feedback_form(
       @rui.dialog_header(@rui.dialog_title(id="feedback-title", "Add feedback")),
       @rui.field([
         @rui.field_label(for_="feedback-context", "Where you noticed it"),
-        @rui.input(
+        @rui.textarea(
           id="feedback-context",
+          rows=3,
+          style=["min-height:2.5rem;max-height:9rem"],
           value=draft.value("context"),
           read_only=busy,
           on_input=@cmd.Emit(v => emit(Improvements(CaptureEdit("context", v)))),

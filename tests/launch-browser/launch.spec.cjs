@@ -6313,7 +6313,7 @@ test("Account retries protected token entry and distinguishes a link from a fail
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
 });
 
-test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine }) => {
+test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine, browserName }) => {
   const marker = "synthetic-input-only-125";
   const operations = [];
   let received = false;
@@ -6349,7 +6349,8 @@ test("Account protects token entry, cancels device approval and keeps setup loca
   await press("Approve on GitHub");
   await expect(setup).toContainText("DEMO-TEST");
   await expect(setup.getByRole("group", { name: /Open .*DEMO-TEST/ })).toBeFocused();
-  await page.keyboard.press("Tab");
+  // macOS WebKit uses Option-Tab to include buttons in keyboard navigation.
+  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => operations.includes("cancel")).toBe(true);
@@ -6643,6 +6644,7 @@ transitions:
   const card = main.locator(".mc-zen-card", { hasText: "Share a guide" });
   await expect(workflow).toBeVisible();
   await card.press("Enter");
+  await expect(card).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(card).toBeFocused();
   const route = new URL(page.url()).hash;
@@ -6661,7 +6663,31 @@ transitions:
   await expect(details).toContainText("Proposal");
   await expect(details).toContainText("Review verdict");
   await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  const capture = page.locator("#capture-feedback");
+  const context = page.getByLabel("Where you noticed it");
+  const source = "resource-library · Process · Workflow · Share a resource";
+  await capture.press("Enter");
+  await expect(context).toHaveValue(source + " · " + review);
+  await context.fill("My own description");
+  await page.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
+  await expect(capture).toBeFocused();
   await button("BPMN 2.0").press("Space");
+  await expect(button("BPMN 2.0")).toHaveAttribute("aria-pressed", "true");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Find/ }).click();
+  const palette = page.locator("#palette-field");
+  await palette.fill("Add feedback");
+  await expect(page.getByRole("option", { name: /Add feedback/ })).toBeVisible();
+  await palette.press("Enter");
+  await expect(context).toHaveValue(source + " · " + review);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 820 });
+  await expect(context).toBeVisible();
+  expect(await context.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize(size);
+  await page.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
   await expect(other).toHaveAttribute("aria-pressed", "true");
   await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
   const empty = button("Publish the reviewed resource");

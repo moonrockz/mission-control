@@ -1,4 +1,45 @@
 ///|
+test "feedback follows the visible Process view and the inspected stage" {
+  let (view, ws) = comments_view()
+  view.send(WorkflowOpened(None))
+  let context = () => view.model.feedback_draft().value("context")
+  let workflow = "research · main · Process · Workflow"
+  assert_eq(context(), workflow)
+  let reply : @app.WorkspaceSdlc = {
+    workspace: ws,
+    rollup_outcome: Unscored,
+    workflow: {
+      preset: "custom-file",
+      min_scorecard: 85,
+      require_security_gate: false,
+      source_origin: ".mission-control/workflow.toml",
+    },
+    effective_workflow: test_workflow("share", "Share a resource", [
+      ("implement", "Write the guide", true),
+      ("review", "Check the examples and links", true),
+      ("skip", "Disabled", false),
+    ]),
+    evaluations: [],
+    policy_notes: [],
+  }
+  view.reply("evaluate_workspace_sdlc", reply)
+  let loaded = workflow + " · Share a resource"
+  assert_eq(context(), loaded + " · Write the guide")
+  view.send(PlanStageChosen(@app.WireStageId("review")))
+  view.send(WorkflowDiagramChosen(Bpmn))
+  assert_eq(context(), loaded + " · Check the examples and links")
+  view.send(ProcessViewChosen(Automation))
+  assert_eq(context(), "research · main · Process · Automation")
+  view.send(ProcessViewChosen(Workflow))
+  view.send(StageDismissed)
+  assert_eq(context(), loaded)
+  view.send(PlanStageChosen(@app.WireStageId("skip")))
+  assert_eq(context(), loaded)
+  view.send(PlanStageChosen(@app.WireStageId("gone")))
+  assert_eq(context(), loaded)
+}
+
+///|
 fn feedback_link_row(
   project : @app.ProjectId,
   key : String,
