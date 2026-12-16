@@ -200,9 +200,42 @@ test "Assist setup blocks wrappers and Windows interop for the provider" {
 }
 
 ///|
+/// A Windows TEMP can grant Modify to unrelated principals. Protect only
+/// newly created, empty test directories, never the runner's TEMP itself.
+async fn prepare_assist_fixture_parent(parent : @core.FolderPath) -> Unit {
+  guard parent.platform() is Windows else { return }
+  let private_parent =
+    #|$ErrorActionPreference='Stop'
+    #|$path=$env:MC_ASSIST_SCRATCH
+    #|if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) {exit 2}
+    #|if ([IO.Directory]::GetFileSystemEntries($path).Length) {exit 2}
+    #|$me=[Security.Principal.WindowsIdentity]::GetCurrent().User
+    #|$acl=[Security.AccessControl.DirectorySecurity]::new()
+    #|$acl.SetAccessRuleProtection($true,$false)
+    #|$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+    #|[IO.Directory]::SetAccessControl($path,$acl)
+    #|[Console]::Write('prepared')
+  guard assist_windows_command(NativeWindows, [], private_parent, Some(parent))
+    is Some((0, "prepared", "")) else {
+    fail("Could not prepare a private fixture parent")
+  }
+}
+
+///|
+async fn App::prepare_assist_fixture_scratch(self : App) -> Unit {
+  guard test_platform() is Windows else { return }
+  let root = @core.FolderPath(self.folder.path(), Windows)
+  ensure_private_folder(root.to_string())
+  let scratch = root.child("assist-scratch")
+  @fs.mkdir(scratch.to_string())
+  prepare_assist_fixture_parent(scratch)
+}
+
+///|
 async fn offline_assist_provider(bin : String) -> String {
   let platform = test_platform()
   let dir = @core.FolderPath(bin, platform)
+  prepare_assist_fixture_parent(dir)
   let exe = dir
     .child(if platform is Windows { "claude.exe" } else { "claude" })
     .to_string()
@@ -219,8 +252,15 @@ async fn offline_assist_provider(bin : String) -> String {
   let fixture = if @fs.exists(source) { source } else { "../../" + source }
   let content = @fs.read_file(
     @core.FolderPath::resolve(fixture, cwd).to_string(),
-  ).binary()
-  @fs.write_file(dir.child("fixture.js").to_string(), content)
+  ).text()
+  // Mark even a help or version probe. The test can hold the probe or
+  // turn open while the saved preference changes.
+  let barrier =
+    #|import { existsSync, writeFileSync } from "node:fs";
+    #|const phase = ["--help", "--version"].includes(process.argv[2]) ? ".probe" : ".turn";
+    #|writeFileSync(process.execPath + phase, "");
+    #|while (existsSync(process.execPath + phase + ".hold")) await Bun.sleep(10);
+  @fs.write_file(dir.child("fixture.js").to_string(), barrier + "\n" + content)
   let tmp = dir.child("tmp")
   @fs.mkdir(tmp.to_string())
   let (code, _, err) = @process.collect_output(
@@ -247,6 +287,7 @@ async test "Assist setup native host does not start a session or submit credenti
       ws,
       root,
     ) {
+      original.prepare_assist_fixture_scratch()
       let app = {
         ..original,
         host_env: {
@@ -668,6 +709,7 @@ async test "Assist setup native host protects a new Windows directory and refuse
     let parent = @core.FolderPath(bin, Windows).child("parent")
     let child = parent.child("new")
     @fs.mkdir(parent.to_string())
+    prepare_assist_fixture_parent(parent)
     @fs.mkdir(child.to_string())
     let secured = restrict_assist_directory(child, [])
     @expect.expect(secured).to_be_true()

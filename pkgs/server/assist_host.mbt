@@ -95,6 +95,38 @@ async fn assist_policy_files_absent(dir : @core.FolderPath) -> Bool {
 }
 
 ///|
+/// WSL reports the C drive either by its literal name or with a mountinfo
+/// escape for the backslash. For 9p, require the matching drvfs share too.
+fn assist_windows_drive(line : StringView) -> Bool {
+  let parts = line.split(" - ").collect()
+  guard parts.length() == 2 else { return false }
+  let fields = parts[1].split(" ").collect()
+  guard fields is [kind, source, options] && !options.is_empty() else {
+    return false
+  }
+  let drive = source == "C:\\" || source == "C:\\134"
+  if kind == "drvfs" {
+    return drive
+  }
+  guard kind == "9p" && (drive || source == "drvfs") else { return false }
+  let mut found = false
+  for option in options.split(",") {
+    if option.has_prefix("aname=") {
+      guard !found &&
+        (
+          option.has_prefix("aname=drvfs;path=C:\\;") ||
+          option.has_prefix("aname=drvfs;path=C:\\134;")
+        ) &&
+        option.split(";path=").count() == 2 else {
+        return false
+      }
+      found = true
+    }
+  }
+  found
+}
+
+///|
 /// Use only the standard Windows system location. In WSL require the
 /// Windows C drive itself, not a directory that merely has the same name.
 fn assist_windows_mount(info : String) -> Bool {
@@ -107,19 +139,7 @@ fn assist_windows_mount(info : String) -> Bool {
       return false
     }
     if mount == "/mnt/c" {
-      guard !found &&
-        fields[3] == "/" &&
-        (
-          line.contains(" - drvfs C:\\ ") ||
-          line.contains(" - drvfs C:\\134 ") ||
-          (
-            line.contains(" - 9p drvfs ") &&
-            (
-              line.contains("aname=drvfs;path=C:\\;") ||
-              line.contains("aname=drvfs;path=C:\\134;")
-            )
-          )
-        ) else {
+      guard !found && fields[3] == "/" && assist_windows_drive(line) else {
         return false
       }
       found = true
@@ -200,8 +220,13 @@ async fn assist_windows_command(
   scratch : @core.FolderPath?,
 ) -> (Int32, String, String)? {
   let (system, env) = match host {
-    NativeWindows =>
-      (@core.FolderPath("C:\\Windows\\System32", Windows), assist_windows_env())
+    NativeWindows => {
+      // The Windows shell needs the verified system drive to expand its
+      // CommonApplicationData location without inheriting the caller's env.
+      let probe_env = assist_windows_env()
+      probe_env["SystemDrive"] = "C:"
+      (@core.FolderPath("C:\\Windows\\System32", Windows), probe_env)
+    }
     Wsl => {
       guard assist_windows_mount(assist_proc("/proc/self/mountinfo", 4194304L)) else {
         return None
