@@ -142,6 +142,12 @@ pub(all) enum LedgerLinkRejection {
     accepted~ : ReadOnlyArray[String],
     reason~ : String?,
   )
+  /// The command names a feature push that no record of the project has.
+  NoNewFeaturePush(effort_id~ : EffortId, accepted~ : ReadOnlyArray[String])
+  /// The link does not say that work contributes to a milestone.
+  InvalidMilestoneLink(reason~ : String)
+  /// The project does not have exactly one active document of the milestone.
+  UnknownMilestone(milestone_id~ : MilestoneId, reason~ : String)
   LinkAlreadyExists(link_id~ : LinkId)
   LinkNotFound(link_id~ : LinkId)
   LinkAlreadyRemoved(link_id~ : LinkId)
@@ -165,6 +171,9 @@ pub fn LedgerLinkRejection::message(self : LedgerLinkRejection) -> String {
       }
       "The project has no kind of effort '\{name}'. The accepted kinds are: \{accepted.iter().join(", ")}.\{detail}"
     }
+    NoNewFeaturePush(effort_id~, accepted~) =>
+      "The kind 'feature-push' accepts no new effort, and the project has no feature push '\{effort_id}'. Use 'epic' or 'campaign'. The accepted kinds are: \{accepted.iter().join(", ")}."
+    InvalidMilestoneLink(reason~) | UnknownMilestone(reason~, ..) => reason
     LinkAlreadyExists(link_id~) =>
       "Link '\{link_id}' already exists with different endpoints or relation."
     LinkNotFound(link_id~) =>
@@ -442,6 +451,9 @@ pub struct LedgerLinkState {
   priv project : @app.ProjectId
   priv efforts : ReadOnlyArray[EffortRecord]
   priv links : ReadOnlyArray[LinkRecord]
+  /// The removals whose link did not come yet. In the shared journal, a person
+  /// can publish the removal of a link before the link.
+  priv early_removals : ReadOnlyArray[(LinkId, LinkLifecycle)]
   priv observations : ReadOnlyArray[ObservationRecord]
   priv corrections : ReadOnlyArray[CorrectionRecord]
   priv known_facts : ReadOnlyArray[FactId]
@@ -455,6 +467,7 @@ pub fn LedgerLinkState::initial(project : @app.ProjectId) -> LedgerLinkState {
     project,
     efforts: [],
     links: [],
+    early_removals: [],
     observations: [],
     corrections: [],
     known_facts: [],
@@ -572,13 +585,21 @@ pub fn LedgerLinkState::apply_event(
     }
     LinkAdded(fact_id~, link_id~, from_ref~, to_ref~, relation~, provenance~) => {
       let links = self.links.iter().collect()
+      // One removal is for one link, so a later link with the same identifier
+      // is active.
+      let early_removals = self.early_removals.iter().collect()
+      let lifecycle = match
+        early_removals.search_by(removal => removal.0 == link_id) {
+        Some(index) => early_removals.remove(index).1
+        None => Active
+      }
       links.push({
         fact_id,
         link_id,
         from_ref,
         to_ref,
         relation,
-        lifecycle: Active,
+        lifecycle,
         provenance,
       })
       let known = self.known_facts.iter().collect()
@@ -586,34 +607,32 @@ pub fn LedgerLinkState::apply_event(
       {
         ..self,
         links: ReadOnlyArray::from_array(links),
+        early_removals: ReadOnlyArray::from_array(early_removals),
         known_facts: ReadOnlyArray::from_array(known),
         last_sequence: seq,
       }
     }
     LinkRemoved(fact_id~, link_id~, provenance~) => {
+      let lifecycle : LinkLifecycle = Removed(
+        removed_fact_id=fact_id,
+        removed_at=provenance.observed_at(),
+        producer=provenance.producer(),
+        rationale=provenance.rationale(),
+      )
       let links = self.links
         .iter()
-        .map(l => {
-          if l.link_id == link_id {
-            {
-              ..l,
-              lifecycle: Removed(
-                removed_fact_id=fact_id,
-                removed_at=provenance.observed_at(),
-                producer=provenance.producer(),
-                rationale=provenance.rationale(),
-              ),
-            }
-          } else {
-            l
-          }
-        })
+        .map(l => if l.link_id == link_id { { ..l, lifecycle, } } else { l })
         .collect()
+      let early_removals = self.early_removals.iter().collect()
+      if !self.links.iter().any(l => l.link_id == link_id) {
+        early_removals.push((link_id, lifecycle))
+      }
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
       {
         ..self,
         links: ReadOnlyArray::from_array(links),
+        early_removals: ReadOnlyArray::from_array(early_removals),
         known_facts: ReadOnlyArray::from_array(known),
         last_sequence: seq,
       }
@@ -963,39 +982,7 @@ fn LedgerLinkState::reachable_entities_for_effort(
   effort_id : EffortId,
 ) -> Array[LedgerEntityRef] {
   guard self.find_effort(effort_id) is Some(effort) else { return [] }
-  let active = self.active_links()
-  let visited : Map[LedgerEntityRef, Unit] = Map([])
-  let queue : Array[LedgerEntityRef] = [effort.entity_ref()]
-  visited[effort.entity_ref()] = ()
-  let mut idx = 0
-  while idx < queue.length() {
-    let cur = queue[idx]
-    idx += 1
-    for l in active {
-      // Upstream members contributing to or executing for `cur`
-      if l.to_ref == cur &&
-        (l.relation is ContributesTo || l.relation is ExecutesFor) {
-        if !visited.contains(l.from_ref) {
-          visited[l.from_ref] = ()
-          queue.push(l.from_ref)
-        }
-      }
-      // Artifacts / PRs produced by any member in the effort
-      if l.from_ref == cur && l.relation is ProducesArtifact {
-        if !visited.contains(l.to_ref) {
-          visited[l.to_ref] = ()
-          queue.push(l.to_ref)
-        }
-      }
-    }
-  }
-  let out : Array[LedgerEntityRef] = []
-  for k in visited.keys() {
-    if k != effort.entity_ref() {
-      out.push(k)
-    }
-  }
-  out
+  self.work_graph().reachable(effort.entity_ref())
 }
 
 ///|
@@ -1006,9 +993,13 @@ pub fn LedgerLinkState::groups_for_entity(
   entity : LedgerEntityRef,
 ) -> ReadOnlyArray[EffortRecord] {
   let out : Array[EffortRecord] = []
+  let graph = self.work_graph()
+  let key = entity.work_key()
   for e in self.efforts {
-    let members = self.reachable_entities_for_effort(e.effort_id)
-    if members.contains(entity) {
+    if graph
+      .reachable(e.entity_ref())
+      .iter()
+      .any(found => found.work_key() == key) {
       out.push(e)
     }
   }
@@ -1073,25 +1064,7 @@ pub fn LedgerLinkState::is_pull_request_merged_undisputed(
   self : LedgerLinkState,
   pr : PullRequestRef,
 ) -> Bool {
-  let inactive = self.retracted_or_superseded_set()
-  let explicitly_disputed = self.explicitly_disputed_set(inactive)
-  let latest_auth = self.latest_active_auth_pr_states(
-    inactive, explicitly_disputed,
-  )
-  if latest_auth.get(pr) is Some((_, auth_state)) {
-    return auth_state is Merged
-  }
-  let mut latest_claim : PullRequestObservedState? = None
-  for obs in self.observations {
-    if obs.observation
-      is PullRequestStateObserved(pr=p, state~, authoritative=false) &&
-      p == pr &&
-      !inactive.contains(obs.fact_id) &&
-      !explicitly_disputed.contains(obs.fact_id) {
-      latest_claim = Some(state)
-    }
-  }
-  latest_claim is Some(Merged)
+  self.merged_pull_requests().contains(pr.to_entity_ref().work_key())
 }
 
 ///|
@@ -1100,37 +1073,14 @@ pub fn LedgerLinkState::distinct_merged_prs_for_effort(
   self : LedgerLinkState,
   effort_id : EffortId,
 ) -> ReadOnlyArray[LedgerEntityRef] {
-  let inactive = self.retracted_or_superseded_set()
-  let explicitly_disputed = self.explicitly_disputed_set(inactive)
-  let latest_auth = self.latest_active_auth_pr_states(
-    inactive, explicitly_disputed,
+  let merged = self.merged_pull_requests()
+  ReadOnlyArray::from_array(
+    self
+    .distinct_pull_requests_for_effort(effort_id)
+    .iter()
+    .filter(pr => merged.contains(pr.work_key()))
+    .collect(),
   )
-  let out : Array[LedgerEntityRef] = []
-  for pr in self.distinct_pull_requests_for_effort(effort_id) {
-    if pr is PullRequest(project~, forge~, repository~, number~) {
-      let pr_ref = PullRequestRef(project~, forge~, repository~, number~)
-      let is_merged = match latest_auth.get(pr_ref) {
-        Some((_, auth_state)) => auth_state is Merged
-        None => {
-          let mut latest_claim : PullRequestObservedState? = None
-          for obs in self.observations {
-            if obs.observation
-              is PullRequestStateObserved(pr=p, state~, authoritative=false) &&
-              p == pr_ref &&
-              !inactive.contains(obs.fact_id) &&
-              !explicitly_disputed.contains(obs.fact_id) {
-              latest_claim = Some(state)
-            }
-          }
-          latest_claim is Some(Merged)
-        }
-      }
-      if is_merged && !out.contains(pr) {
-        out.push(pr)
-      }
-    }
-  }
-  ReadOnlyArray::from_array(out)
 }
 
 ///|
@@ -1160,16 +1110,7 @@ pub fn LedgerLinkState::goal_outcome_for(
   self : LedgerLinkState,
   subject : LedgerEntityRef,
 ) -> GoalOutcomeStatus {
-  let blocked = self.inactive_or_disputed_fact_set()
-  let mut status : GoalOutcomeStatus = Unknown
-  for obs in self.observations {
-    if obs.observation is OutcomeAssessed(subject=s, status=st, ..) &&
-      s == subject &&
-      !blocked.contains(obs.fact_id) {
-      status = st
-    }
-  }
-  status
+  self.latest_outcome(subject).map(outcome => outcome.status).unwrap_or(Unknown)
 }
 
 ///|
@@ -1294,19 +1235,66 @@ fn command_project_error(
 /// of repeated identical facts, preserved removal history, and
 /// provenance-tracked corrections. `kinds` gives the kinds of effort that the
 /// project declares. Without it, only the built-in kinds are accepted for an
-/// effort that the project did not register.
+/// effort that the project did not register. `milestones` gives the milestone
+/// documents, and a new record can name only an active one. A command that
+/// repeats a record stays accepted when its document is gone.
 pub fn decide_links(
   state : LedgerLinkState,
   command : LedgerLinkCommand,
   kinds~ : EffortKinds = EffortKinds(),
+  milestones~ : MilestoneDocuments = MilestoneDocuments(),
 ) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection] {
   if command_project_error(state.project, command) is Some(err) {
+    return Err(err)
+  }
+  if milestone_link_error(command) is Some(err) {
     return Err(err)
   }
   let command = match state.with_known_kinds(command, kinds) {
     Ok(known) => known
     Err(rejection) => return Err(rejection)
   }
+  match state.decide_known(command) {
+    Ok(events) if !events.is_empty() =>
+      match milestones.record_error(command) {
+        Some(err) => Err(err)
+        None => Ok(events)
+      }
+    answer => answer
+  }
+}
+
+///|
+/// Decides the commands in their order, each one on the links that the earlier
+/// ones give. When the ledger refuses one command, there is no event for any of
+/// them.
+pub fn decide_all_links(
+  state : LedgerLinkState,
+  commands : ReadOnlyArray[LedgerLinkCommand],
+  kinds~ : EffortKinds = EffortKinds(),
+  milestones~ : MilestoneDocuments = MilestoneDocuments(),
+) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection] {
+  let events : Array[LedgerLinkEvent] = []
+  let mut current = state
+  for command in commands {
+    match decide_links(current, command, kinds~, milestones~) {
+      Err(rejection) => return Err(rejection)
+      Ok(decided) =>
+        for event in decided {
+          current = current.apply_event(current.last_sequence + 1L, event)
+          events.push(event)
+        }
+    }
+  }
+  Ok(ReadOnlyArray::from_array(events))
+}
+
+///|
+/// The decision for a command with the kinds that the ledger stores.
+fn LedgerLinkState::decide_known(
+  state : LedgerLinkState,
+  command : LedgerLinkCommand,
+) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection] {
   match command {
     RegisterEffort(fact_id~, project~, effort_id~, kind~, title~, provenance~) => {
       if state.find_effort(effort_id) is Some(existing) {

@@ -361,6 +361,16 @@ pub fn Line::to_text(Self) -> String
 pub fn Line::version(Self) -> RecordVersion
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PlanningRecord[T] {
+  workspace : @app.WorkspaceRef
+  scope : @app.WireReportScope
+  item : T
+}
+pub fn[T : Eq] PlanningRecord::equal(Self[T], Self[T]) -> Bool
+pub fn[T : Eq] PlanningRecord::not_equal(Self[T], Self[T]) -> Bool
+pub fn[T : @debug.Debug] PlanningRecord::to_repr(Self[T]) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ProductCapabilityRecord {
   project : @app.ProjectId
   workspace : @app.WorkspaceId
@@ -575,6 +585,9 @@ pub(all) enum Record {
   ProductPolicyBaseline(ProductPolicyBaselineRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
+  PlanningRoadmap(PlanningRecord[@app.PlanningRoadmap])
+  PlanningMilestone(PlanningRecord[@app.PlanningMilestone])
+  PlanningWorkstream(PlanningRecord[@app.PlanningWorkstream])
   WorkflowPack(WorkflowPackRecord)
   WorkflowEffective(WorkflowEffectiveRecord)
   WorkflowFinding(WorkflowFindingRecord)
@@ -665,6 +678,9 @@ pub(all) enum RecordType {
   ProductPolicyBaselineType
   ProductMutationType
   ProductTrashType
+  PlanningRoadmapType
+  PlanningMilestoneType
+  PlanningWorkstreamType
   WorkflowPackType
   WorkflowEffectiveType
   WorkflowFindingType

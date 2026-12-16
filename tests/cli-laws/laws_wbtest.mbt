@@ -884,6 +884,176 @@ fn RecordCase::product_trash_record(self : RecordCase) -> @output.Record {
 }
 
 ///|
+/// A document of the planning records.
+fn RecordCase::planning_document(
+  self : RecordCase,
+  i : Int32,
+) -> @app.PlanningDocument {
+  {
+    title: self.text(i),
+    name: "kb/plans:/item.md",
+    bundle_label: "kb/plans",
+    document_path: "/item.md",
+    owner: self.text_opt(i + 1),
+    declared_type: self.declared_type(i + 3),
+  }
+}
+
+///|
+/// A link with or without a target.
+fn RecordCase::planning_link(self : RecordCase, i : Int32) -> @app.PlanningLink {
+  {
+    path: "/other.md",
+    target: if self.pick(i, 2) == 0 {
+      None
+    } else {
+      Some({
+        title: self.text(i + 1),
+        name: "shared:/other.md",
+        bundle_label: "shared:.",
+        document_path: "/other.md",
+        archived: self.pick(i + 2, 2) == 1,
+      })
+    },
+  }
+}
+
+///|
+/// Counted work with an effort of each form of a kind, or an unknown one.
+fn RecordCase::planning_work(self : RecordCase, i : Int32) -> @app.PlanningWork {
+  if self.pick(i, 3) == 0 {
+    return Unknown(self.text(i + 1))
+  }
+  let kind : @app.WireEffortKind = match self.pick(i + 2, 3) {
+    0 => Campaign
+    1 => Workstream
+    _ =>
+      Declared(
+        @app.DeclaredEffortKind(
+          iri="https://acme.example/terms#T",
+          label="Track",
+          ancestor=Epic,
+        ),
+      ) catch {
+        _ => panic()
+      }
+  }
+  let merged = self.pick(i + 3, 4)
+  Counted({
+    efforts: [
+      {
+        id: @app.WireEffortId("github-intake") catch {
+          _ => panic()
+        },
+        kind,
+        title: self.text_opt(i + 4),
+      },
+    ],
+    work_items: self.pick(i + 6, 9),
+    pull_requests: merged + self.pick(i + 7, 4),
+    merged_pull_requests: merged,
+  })
+}
+
+///|
+/// The records of `planning list`, which `kind` chooses.
+fn RecordCase::planning_record(
+  self : RecordCase,
+  kind : Int32,
+) -> @output.Record {
+  let workspace : @app.WorkspaceRef = {
+    project: self.project_id(1),
+    workspace: self.workspace_id(2),
+  }
+  let scope : @app.WireReportScope = if self.pick(3, 2) == 0 {
+    Private
+  } else {
+    Published
+  }
+  let document = self.planning_document(4)
+  match kind {
+    0 => {
+      let entries : ReadOnlyArray[@app.PlanningEntry] = [
+        { milestone: self.planning_link(10), confidence: self.text_opt(13), },
+      ]
+      PlanningRoadmap({ workspace, scope, item: { document, entries, }, })
+    }
+    1 =>
+      PlanningMilestone({
+        workspace,
+        scope,
+        item: {
+          document,
+          id: if self.pick(10, 2) == 0 {
+            None
+          } else {
+            Some("beta")
+          },
+          target: if self.pick(11, 2) == 0 {
+            None
+          } else {
+            Some("2027-01")
+          },
+          conditions: [self.text(12)],
+          workstream: if self.pick(13, 2) == 0 {
+            None
+          } else {
+            Some(self.planning_link(14))
+          },
+          products: [self.planning_link(17)],
+          roadmaps: ["kb/plans:/q1.md"],
+          status: match self.pick(20, 4) {
+            0 => Open
+            1 => Overdue
+            2 => Reached
+            _ => Unknown
+          },
+          outcome: if self.pick(21, 2) == 0 {
+            None
+          } else {
+            Some({
+              status: match self.pick(22, 4) {
+                0 => Unknown
+                1 => Achieved
+                2 => PartiallyAchieved
+                _ => NotAchieved
+              },
+              producer: "pm:alex",
+              recorded_at: self.time(23),
+              summary: self.text(25),
+            })
+          },
+          work: self.planning_work(26),
+        },
+      })
+    _ =>
+      PlanningWorkstream({
+        workspace,
+        scope,
+        item: {
+          title: self.text(10),
+          id: if self.pick(11, 2) == 0 {
+            None
+          } else {
+            Some("work-intake")
+          },
+          document: if self.pick(12, 2) == 0 {
+            None
+          } else {
+            Some(document)
+          },
+          kind: if self.pick(13, 2) == 0 {
+            None
+          } else {
+            Some(Workstream)
+          },
+          work: self.planning_work(26),
+        },
+      })
+  }
+}
+
+///|
 /// The records of the dictionary commands, which `kind` chooses.
 fn RecordCase::dictionary_record(
   self : RecordCase,
@@ -1531,7 +1701,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 78) {
+  match self.pick(0, 81) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2002,6 +2172,9 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         )
       }
     }
+    77 => self.planning_record(0)
+    78 => self.planning_record(1)
+    79 => self.planning_record(2)
     67 =>
       WorkActions({
         id: None,

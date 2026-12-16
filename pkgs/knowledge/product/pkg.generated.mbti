@@ -33,6 +33,8 @@ pub fn extract_charter_doc(@okf.Document) -> ExtractedCharter
 
 pub fn extract_inline_charter(@okf.Document) -> ExtractedCharter?
 
+pub fn field_link(@okf.Bundle, @okf.Document, String, String) -> @okf.Link?
+
 pub fn folder_owner_of(@okf.Bundle, Array[String], types? : @types.TypeIndex) -> FolderOwner
 
 pub fn is_archived(@okf.Document) -> Bool

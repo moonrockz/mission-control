@@ -1223,6 +1223,34 @@ pub impl @knowledge.Profile for ProductProfile with fn vocabulary(_) {
 }
 
 ///|
+/// The link of the graph for a path in a field of `doc`. A path in the bundle
+/// gives a link only when the document exists, so a broken path gets the report
+/// of the rule of its profile and not also `link-broken`. A path out of the
+/// bundle always gives a link, and the graph connects it to a bundle beside
+/// this one.
+pub fn field_link(
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  label : String,
+  target : String,
+) -> @okf.Link? {
+  if target.is_empty() || has_external_scheme(target) {
+    return None
+  }
+  match @okf.resolve_field_path(bundle, doc, target) {
+    StoreTarget(path~, escapes=false, ..) =>
+      if bundle.bundle_path_of(path).bind(rel => bundle.document(rel))
+        is Some(_) {
+        Some(@okf.Link(label, target))
+      } else {
+        None
+      }
+    StoreTarget(escapes=true, ..) => Some(@okf.Link(label, target))
+    _ => None
+  }
+}
+
+///|
 pub impl @knowledge.Profile for ProductProfile with fn relations(
   self,
   bundle,
@@ -1234,29 +1262,11 @@ pub impl @knowledge.Profile for ProductProfile with fn relations(
   let seen : Array[(String, String)] = []
   let push_ref = (label : String, raw : String) => {
     let target = raw.trim().to_owned()
-    if target.length() == 0 || has_external_scheme(target) {
-      return
-    }
     let pair = (label, target)
-    if seen.contains(pair) {
-      return
-    }
-    // Emit intra-bundle links only when the target exists in this bundle so
-    // broken links report the profile's domain rule without duplicating
-    // `link-broken`. Always emit relative cross-bundle links so `Graph::build`
-    // can connect sibling bundles in `Knowledge`.
-    match @okf.resolve_field_path(bundle, doc, target) {
-      StoreTarget(path~, escapes=false, ..) =>
-        if bundle.bundle_path_of(path).bind(rel => bundle.document(rel))
-          is Some(_) {
-          seen.push(pair)
-          out.push(@okf.Link(label, target))
-        }
-      StoreTarget(escapes=true, ..) => {
-        seen.push(pair)
-        out.push(@okf.Link(label, target))
-      }
-      _ => ()
+    if !seen.contains(pair) &&
+      field_link(bundle, doc, label, target) is Some(link) {
+      seen.push(pair)
+      out.push(link)
     }
   }
   let meta = doc.metadata()

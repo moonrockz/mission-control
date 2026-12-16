@@ -73,7 +73,7 @@
       "x-since": "0.1.0"
     },
     "efforts": {
-      "description": "Registered planning efforts with deduplicated work-item, live-run, pull-request, and merged-PR counts. An effort kind is the text of a built-in kind (Epic, Sprint, Spree, FeaturePush, Campaign), or {\"Declared\": {\"iri\", \"label\", \"ancestor\"}} for a kind that the project declares. A kind of a later version stays as it was recorded.",
+      "description": "Registered planning efforts with deduplicated work-item, live-run, pull-request, and merged-PR counts. An effort kind is the text of a built-in kind (Epic, Sprint, Spree, FeaturePush, Campaign, Workstream), or {\"Declared\": {\"iri\", \"label\", \"ancestor\"}} for a kind that the project declares. A kind of a later version stays as it was recorded.",
       "type": "array",
       "items": {
         "type": "object"

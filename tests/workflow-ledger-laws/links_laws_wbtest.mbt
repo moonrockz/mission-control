@@ -9,7 +9,7 @@ fn gen_effort_kind(dice : Dice) -> @workflow_ledger.EffortKind {
     Epic,
     Sprint,
     Spree,
-    FeaturePush,
+    Workstream,
     Campaign,
   ]
   dice.pick(pool)
@@ -20,8 +20,10 @@ fn gen_effort_kind(dice : Dice) -> @workflow_ledger.EffortKind {
 /// declares, or a kind of a later version.
 fn gen_recorded_effort_kind(dice : Dice) -> @workflow_ledger.EffortKind {
   let hex = gen_hex(dice, 6)
-  let kind : @app.WireEffortKind = match dice.roll(4) {
+  let kind : @app.WireEffortKind = match dice.roll(5) {
     0 | 1 => return gen_effort_kind(dice)
+    // A kind of earlier versions, which the ledger only reads.
+    4 => FeaturePush
     2 =>
       Declared(
         @app.DeclaredEffortKind(
@@ -60,7 +62,20 @@ fn gen_recorded_entity_ref(
   match gen_entity_ref(dice, project) {
     Effort(project~, effort_id~, ..) =>
       Effort(project~, effort_id~, kind=gen_recorded_effort_kind(dice))
+    Artifact(..) as artifact =>
+      if dice.roll(2) == 0 {
+        Milestone(project~, milestone_id=gen_milestone_id(dice))
+      } else {
+        artifact
+      }
     other => other
+  }
+}
+
+///|
+fn gen_milestone_id(dice : Dice) -> @workflow_ledger.MilestoneId {
+  @workflow_ledger.MilestoneId("m-\{gen_hex(dice, 6)}") catch {
+    _ => panic()
   }
 }
 
@@ -412,7 +427,7 @@ test "law: distinct counts hold across overlapping groups and distinct repositor
       let push_ref = @workflow_ledger.LedgerEntityRef::Effort(
         project=proj,
         effort_id=push_id,
-        kind=FeaturePush,
+        kind=Workstream,
       )
       let epic_ref = @workflow_ledger.LedgerEntityRef::Effort(
         project=proj,
@@ -465,7 +480,7 @@ test "law: distinct counts hold across overlapping groups and distinct repositor
           fact_id=gen_fact_id(dice, "fe1"),
           project=proj,
           effort_id=push_id,
-          kind=FeaturePush,
+          kind=Workstream,
           title=gen_title(dice),
           provenance=prov,
         ),
@@ -923,7 +938,7 @@ test "law: linking a live run to overlapping efforts leaves live run execution p
         Epic,
         Sprint,
         Spree,
-        FeaturePush,
+        Workstream,
         Campaign,
       ]
       for idx in 0..<kinds.length() {

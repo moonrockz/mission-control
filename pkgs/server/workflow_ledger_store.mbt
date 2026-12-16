@@ -25,6 +25,8 @@ pub(all) suberror WorkflowLedgerStoreError {
     actual~ : Int64?,
   )
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
+  /// A file of the store is damaged. `file` is its name without its folder.
+  LedgerCorruptFile(file~ : String, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
 
@@ -46,8 +48,49 @@ pub fn WorkflowLedgerStoreError::message(
       "VersionConflict on project links stream: expected \{Repr(expected)}, actual \{Repr(actual)}"
     LedgerCorruptEvent(stream~, sequence~, reason~) =>
       "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}"
+    LedgerCorruptFile(file~, reason~) =>
+      "The file '\{file}' of the workflow ledger is damaged: \{reason}"
     LedgerIoError(operation~, reason~) =>
       "Workflow ledger store I/O failure during \{operation}: \{reason}"
+  }
+}
+
+///|
+/// The name of the file at the end of a path.
+fn last_segment(path : String) -> String {
+  let parts = path.replace_all(old="\\", new="/").split("/").collect()
+  parts[parts.length() - 1].to_owned()
+}
+
+///|
+/// What the fault is, with a text for a person. The text has no path of the
+/// machine. A newer version is not damage, so it has its own text.
+fn WorkflowLedgerStoreError::for_person(
+  self : WorkflowLedgerStoreError,
+) -> (@app.LedgerFault, String) {
+  match self {
+    LedgerUnsupportedEventSchemaVersion(..) =>
+      (
+        NewerVersion,
+        "A newer version of Mission Control wrote the private records of this project. The records are good. Update Mission Control to read them.",
+      )
+    LedgerCorruptEvent(sequence~, reason~, ..) if sequence > 0L =>
+      (
+        Damaged,
+        "Record \{sequence} of the private records of this project is damaged: \{reason}",
+      )
+    LedgerCorruptEvent(reason~, ..) =>
+      (Damaged, "The private records of this project are damaged: \{reason}")
+    LedgerCorruptFile(file~, reason~) =>
+      (
+        Damaged,
+        "The private records of this project are damaged in the file \{file}: \{reason}",
+      )
+    _ =>
+      (
+        NotAvailable,
+        "Mission Control cannot open the private records of this project. The command `mission-control ledger links` shows the cause.",
+      )
   }
 }
 
@@ -423,6 +466,17 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
     .with_recovery_policy(@jsonl_core.RecoveryPolicy::RepairTornTail)
     .with_sync_policy(@jsonl_core.SyncPolicy::Data)
   let opened = @jsonl_core.JsonlStore::open(PrivateOsFileSystem(), config) catch {
+    CorruptLog(path~, reason~) =>
+      raise LedgerCorruptFile(file=last_segment(path.as_string()), reason~)
+    CorruptManifest(reason~) =>
+      raise LedgerCorruptFile(file="manifest.json", reason~)
+    UnsupportedFormatVersion(found~, max_supported~) =>
+      raise LedgerUnsupportedEventSchemaVersion(
+        stream="manifest",
+        sequence=0L,
+        found~,
+        supported=max_supported,
+      )
     err =>
       raise LedgerIoError(
         operation="JsonlStore::open(\{raw_dir})",
@@ -431,6 +485,43 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
   }
   self.project_stores[project_id] = opened
   Some(opened)
+}
+
+///|
+/// Reads from the store of the project. `None` when the project has no store.
+///
+/// A store that is open reports each change of its files from outside with the
+/// same general error. Thus a failed read opens the store again and reads once
+/// more. The new store says exactly which record is damaged, and it reads the
+/// records when the files are good again.
+async fn[T] JsonlWorkflowLedgerStore::read_project(
+  self : JsonlWorkflowLedgerStore,
+  project_id : @app.ProjectId,
+  operation : String,
+  read : async (@jsonl_core.JsonlStore[PrivateOsFileSystem]) -> T raise @eventing.EventStoreError,
+) -> T? raise WorkflowLedgerStoreError {
+  guard self.open_project_store(project_id, create_if_missing=false)
+    is Some(store) else {
+    return None
+  }
+  let first = read(store) catch {
+    // Another process has the lock. The store is good, so it stays open.
+    StorageError(reason~) if reason.contains("LockTimeoutExceeded") =>
+      raise LedgerIoError(operation~, reason~)
+    _ => {
+      store.close() catch {
+        _ => ()
+      }
+      guard self.open_project_store(project_id, create_if_missing=false)
+        is Some(fresh) else {
+        return None
+      }
+      read(fresh) catch {
+        err => raise LedgerIoError(operation~, reason=@debug.to_string(err))
+      }
+    }
+  }
+  Some(first)
 }
 
 ///|
@@ -624,21 +715,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_stream(
   discovery_id,
 ) {
   self.verify_stream_path(project_id, discovery_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = ledger_stream_id(discovery_id)
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredLedgerEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {
@@ -653,17 +739,12 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn list_project_d
   project_id,
 ) {
   self.verify_streams_entries(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
+  guard self.read_project(project_id, "read_all(\{project_id})", store => {
+      store.event_store().read_all()
+    })
+    is Some(all_events) else {
     return []
   }
-  let all_events = store.event_store().read_all() catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_all(\{project_id})",
-          reason=@debug.to_string(err),
-        )
-    }
   let seen : Map[@workflow_ledger.DiscoveryId, Unit] = Map([])
   let out : Array[@workflow_ledger.DiscoveryId] = []
   for ev in all_events {
@@ -868,21 +949,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_links_str
   project_id,
 ) {
   self.verify_links_stream_path(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = project_links_stream_id()
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_links_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_links_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredLinkEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {
@@ -1133,21 +1209,16 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_retention
   project_id,
 ) {
   let _ = self.verify_project_subtree(project_id)
-  guard self.open_project_store(project_id, create_if_missing=false)
-    is Some(store) else {
-    return []
-  }
   let sid = project_retention_stream_id()
   let opts = @eventing.ReadStreamOptions::default().with_from_version(
     Some(@eventing.StreamVersion::first()),
   )
-  let raw_events = store.event_store().read_stream(sid, options=opts) catch {
-      err =>
-        raise LedgerIoError(
-          operation="read_retention_stream(\{sid})",
-          reason=@debug.to_string(err),
-        )
-    }
+  guard self.read_project(project_id, "read_retention_stream(\{sid})", store => {
+      store.event_store().read_stream(sid, options=opts)
+    })
+    is Some(raw_events) else {
+    return []
+  }
   let out : Array[@workflow_ledger.StoredRetentionEvent] = []
   let stream_name = sid.as_string()
   for ev in raw_events {

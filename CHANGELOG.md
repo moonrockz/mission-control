@@ -8,17 +8,20 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.19.0] - 2026-12-16
 
+Open **Roadmap** to see milestones in order, review the work behind each one and record whether it met its conditions. An agent can suggest links for you to review. Use `mission-control planning list` to read plans from the CLI.
+
 Link your GitHub account from **Account** or CLI setup and choose whether to save your credentials. Track issues, discussions and failed GitHub Actions attempts through delivery, and link GitHub Projects to a tracked issue. **Assist setup** shows the sources behind each suggestion and lets you choose what to save.
 
 Open **Process** to inspect a workflow and send feedback about a stage. **Home → Today** shows which changes are ready to verify. **Zen** hides surrounding panels, and **Reading** opens Markdown documents with text controls and optional narration.
 
-Teams can now record signed attestations, manage feature flags and track releases by channel. You can opt in to sharing those records through the `__mission-control__` Git branch.
+Teams can now record signed attestations, manage feature flags and track releases by channel. You can opt in to sharing those records through the `__mission-control__` Git branch. Mission Control applies built-in rules to subclasses you declare in RDF while preserving their exact types.
 
-Mission Control applies built-in rules to subclasses you declare in RDF while preserving their exact types. **Upgrade every client before recording an effort with a custom kind.** Older versions cannot read the workflow ledger once it contains one.
+**Upgrade all clients before recording a milestone, workstream or custom effort kind.** Mission Control v0.18.0 and earlier cannot read a workflow ledger or shared journal containing those records. For new work, use `epic` or `campaign` in place of `feature-push`. Existing efforts stay in the ledger.
 
 ### ⚠️ Breaking changes
 
 - *(knowledge)* MoonBit callers that build product, dictionary or loaded-workspace records must supply the added fields, and an exhaustive match on an effort kind needs the cases Declared and Unknown. v0.18.0 and earlier cannot read a workflow ledger after the first effort with a declared kind. A link to a registered effort must name its kind. ([#256](https://github.com/moonrockz/mission-control/pull/256))
+- *(planning)* The workflow ledger accepts no new effort of the kind `feature-push`. Recorded ones stay valid. v0.18.0 and earlier cannot read a private ledger after the first link or result for a milestone. Public MoonBit enums have new cases. See `add-planning-concepts` for migration steps. ([#268](https://github.com/moonrockz/mission-control/pull/268))
 
 ### 🚀 Features
 
@@ -54,6 +57,7 @@ Mission Control applies built-in rules to subclasses you declare in RDF while pr
 - *(account)* Check selected GitHub repository lists for a linked login ([#262](https://github.com/moonrockz/mission-control/pull/262)) by @DamianReeves
 - *(account)* Guide GitHub device approval and let users copy the one-time code ([#264](https://github.com/moonrockz/mission-control/pull/264)) by @DamianReeves
 - *(setup)* Review source-backed suggestions in Home and the CLI ([#265](https://github.com/moonrockz/mission-control/pull/265)) by @DamianReeves
+- *(planning)* [**breaking**] Plan with roadmaps, milestones and workstreams ([#268](https://github.com/moonrockz/mission-control/pull/268)) by @DamianReeves
 
 ### 🐛 Bug fixes
 

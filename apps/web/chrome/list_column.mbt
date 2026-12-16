@@ -391,6 +391,9 @@ fn products_list_column(
   emit : @cmd.Emit[Msg],
   leave~ : (Msg) -> @cmd.Cmd,
 ) -> @html.Html {
+  if model.products_mode is Roadmap {
+    return roadmap_list_column(model, project, emit, leave~)
+  }
   let pa = model.products_authoring
   let body : @html.Html = match model.active_products_load() {
     Idle | Loading => @html.p(class="mc-list-note", "Reading the products…")
@@ -431,33 +434,8 @@ fn products_list_column(
           )
         })
         .collect()
-      let mode_tabs = @state.ProductsMode::all()
-        .iter()
-        .map(mode => {
-          let active = model.products_mode == mode
-          @html.button(
-            type_="button",
-            class=if active {
-              "mc-prod-mode-tab mc-prod-mode-tab-active"
-            } else {
-              "mc-prod-mode-tab"
-            },
-            attrs=@html.Attrs::build()
-              .role("tab")
-              .aria_selected(active.to_string()),
-            on_click=emit(ActionChosen(SetProductsMode(mode))),
-            mode.label(),
-          )
-        })
-        .collect()
       let controls = @html.div(class="mc-prod-sidebar-controls", [
-        @html.div(
-          class="mc-prod-mode-tabs",
-          attrs=@html.Attrs::build()
-            .role("tablist")
-            .aria_label("Products views"),
-          mode_tabs,
-        ),
+        products_mode_tabs(model, emit),
         @html.div(class="mc-prod-search-wrap", [
           @html.span(
             class="mc-prod-search-icon",

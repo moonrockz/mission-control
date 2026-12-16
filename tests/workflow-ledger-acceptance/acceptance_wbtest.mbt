@@ -43,6 +43,7 @@ fn configure_ledger_steps(
   world : WorkflowLedgerWorld,
   setup : @moonspec.Setup,
 ) -> Unit {
+  configure_planning_link_steps(world, setup)
   setup.given("a registered project folder without Git", _ => {
     world.step(env => env.setup_project_without_git())
   })
@@ -67,6 +68,54 @@ fn configure_ledger_steps(
   setup.when1("I run CLI:", (doc : @moonspec.DocString) => {
     world.step(env => env.run_cli(doc.content))
   })
+  setup.when1("I run these CLI commands:", (doc : @moonspec.DocString) => {
+    world.step(env => env.run_cli_commands(doc.content))
+  })
+  setup.then1("the CLI output has these lines:", (doc : @moonspec.DocString) => {
+    world.step(env => env.expect_lines(doc.content))
+  })
+  setup.given("the private links of the project are damaged", _ => {
+    world.step(env => env.damage_private_links())
+  })
+  setup.given("the files of the workspace are on the shared origin", _ => {
+    world.step(env => {
+      ignore(env.git(["add", "."]))
+      ignore(env.git(["commit", "--quiet", "-m", "docs: write the plan"]))
+      ignore(env.git(["push", "--quiet", "origin", "main"]))
+    })
+  })
+  setup.then2("a second clone prints for {string} these lines:", (
+    command : String,
+    doc : @moonspec.DocString,
+  ) => {
+    world.step(env => {
+      env.with_second_clone(clone => {
+        // A command never fetches, so the clone synchronizes first.
+        clone.run_cli_commands("ledger publish sync --format jsonl\n\{command}")
+        clone.expect_lines(doc.content)
+      })
+    })
+  })
+  setup.when("I retract the latest outcome", _ => {
+    world.step(env => {
+      env.run_cli("ledger links --format jsonl")
+      let facts : Array[String] = []
+      for record in env.parse_jsonl_links_records() {
+        for entry in record.observations {
+          if entry.observation is OutcomeAssessed(..) {
+            facts.push(entry.fact_id.to_string())
+          }
+        }
+      }
+      guard facts is [.., latest] else { fail("no outcome") }
+      env.run_cli(
+        "ledger correct \{latest} --resolution retracted --producer pm:alex --rationale \"Not correct\"",
+      )
+    })
+  })
+  setup.then("the planning records have the data of the server", _ => {
+    world.step(env => env.expect_planning_records())
+  })
   setup.when1("I run CLI on the files of the project:", (
     doc : @moonspec.DocString,
   ) => world.step(env => env.run_cli(doc.content, real_files=true)))
@@ -80,6 +129,24 @@ fn configure_ledger_steps(
       })
     },
   )
+  for entry in [("a", true), ("no", false)] {
+    let (word, expected) = entry
+    setup.then1(
+      "the Problems panel has \{word} problem with the text {string}",
+      (text : String) => {
+        world.step(env => {
+          let panel = env.server.call(
+            @app.list_workspace_problems,
+            env.main_workspace(),
+          )
+          assert_eq(
+            panel.problems.iter().any(p => p.message.to_string().contains(text)),
+            expected,
+          )
+        })
+      },
+    )
+  }
   setup.then(
     "the dictionary has the same problems of declared types as the last validation",
     _ => {
@@ -513,9 +580,32 @@ fn configure_ledger_steps(
       })
     },
   )
-  setup.then1(
-    "the published progress report of a second clone contains {string}",
-    (needle : String) => {
+  setup.when1("I publish only the withdrawal of the link {string}", (
+    link : String,
+  ) => {
+    world.step(env => {
+      env.run_cli("ledger links --format jsonl")
+      let found : Array[String] = []
+      for record in env.parse_jsonl_links_records() {
+        for entry in record.links {
+          if entry.link_id.to_string() == link &&
+            entry.lifecycle is Removed(removed_fact_id~, ..) {
+            found.push(removed_fact_id.to_string())
+          }
+        }
+      }
+      guard found is [fact] else {
+        fail("expected one withdrawal of \{link}, got \{found.length()}")
+      }
+      env.publish("--fact \{fact}")
+    })
+  })
+  setup.when("I publish the other records", _ => {
+    world.step(env => env.publish(""))
+  })
+  setup.then2(
+    "the published {word} report of a second clone contains {string}",
+    (report : String, needle : String) => {
       world.step(env => {
         env.with_second_clone(clone => {
           // A report never fetches, so the clone synchronizes first.
@@ -524,7 +614,7 @@ fn configure_ledger_steps(
             Some(0),
           )
           clone.run_cli(
-            "ledger report progress --scope published --format text",
+            "ledger report \{report} --scope published --format text",
           )
           @expect.expect_all(s => {
             s
@@ -1188,6 +1278,21 @@ async test "workflow ledger acceptance scenarios" {
     ),
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/declared_types.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/planning.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/milestones.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/planning_list.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/planning_links.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/first_plan.feature",
     ),
   ])
   let scenarios = []

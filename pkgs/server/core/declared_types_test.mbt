@@ -79,7 +79,8 @@ fn org_kb(
 ///|
 test "Built-in types have the classes of efforts and reserve their names" {
   let builtins = @core.builtin_types()
-  for kind in ["Epic", "Sprint", "Spree", "FeaturePush", "Campaign"] {
+  for
+    kind in ["Epic", "Sprint", "Spree", "FeaturePush", "Campaign", "Workstream"] {
     assert_true(builtins.is_a("urn:mc:vocab#\{kind}", @core.effort_class_iri))
   }
   assert_true(builtins.is_a(@core.effort_class_iri, "urn:mc:vocab#Resource"))
@@ -111,10 +112,53 @@ test "Effort classes in each workspace" {
     })
     .collect()
   assert_eq(efforts.map(c => c.pref_label), [
-    "Campaign", "Effort", "Epic", "Feature push", "Spree", "Sprint",
+    "Campaign", "Effort", "Epic", "Feature push", "Spree", "Sprint", "Workstream",
   ])
   assert_true(efforts.iter().all(c => !c.definition.is_empty()))
   assert_true(efforts.iter().all(c => c.builtin_ancestor is None))
+}
+
+///|
+test "Search for a planning term" {
+  let dict = inspect_repo([], DictTree([]))
+  for
+    entry in [
+      ("Milestone", "urn:mc:vocab#Resource"),
+      ("Roadmap", "urn:mc:vocab#Resource"),
+      ("Workstream", @core.effort_class_iri),
+    ] {
+    guard dict.concepts
+      .iter()
+      .find_first(c => c.iri == "urn:mc:vocab#\{entry.0}")
+      is Some(concept) else {
+      fail("no class \{entry.0}")
+    }
+    assert_eq(concept.pref_label, entry.0)
+    assert_true(!concept.definition.is_empty())
+    assert_true(concept.broader.contains(entry.1))
+  }
+  assert_true(
+    dict.concepts.iter().any(c => c.iri == "urn:mc:vocab#contributesTo"),
+  )
+}
+
+///|
+test "A workspace class with the name of a planning class" {
+  let dict = inspect_repo(
+    [local_dictionary()],
+    DictTree([
+      (
+        "/repo/.mission-control/dictionary/plan.ttl",
+        classes(
+          "acme:Workstream rdfs:label \"Workstream\" ; rdfs:subClassOf mc:Effort . acme:Goal rdfs:label \"milestone\" ; rdfs:subClassOf mc:Resource . acme:Map a owl:Class ; rdfs:label \"Roadmap\" . acme:word a <http://www.w3.org/2004/02/skos/core#Concept> ; <http://www.w3.org/2004/02/skos/core#prefLabel> \"Roadmap\" .",
+        ),
+      ),
+    ]),
+  )
+  // Only the two classes with a built-in ancestor give a report.
+  assert_eq(dict.problems.length(), 2)
+  assert_true(dict.problems.iter().all(p => p.contains("built-in type")))
+  assert_true(dict.problems.iter().all(p => !p.contains("Roadmap")))
 }
 
 ///|
