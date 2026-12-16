@@ -1,5 +1,5 @@
-// View tests for Wave 7 Task 3.2: Delivery -> Review `Decision & DRY` views
-// (`Finding`, `Compare source`, `Scoring rules`, unconfigured fallback, and
+// View tests for Wave 7 Task 3.2: Delivery -> Review `Delivery checks` views
+// (`Results`, `Repeated code`, `Compare source`, unconfigured fallback, and
 // independent review hold alongside a high advisory DRY score).
 
 ///|
@@ -37,7 +37,7 @@ fn decision_view_report(
     ],
     advisory_checks: [
       {
-        name: "dry.advisory",
+        name: "DRY Review Decision Requested",
         rego_rule: "data.mc.decisions.dry_advisory",
         passed: true,
         mandatory: false,
@@ -206,7 +206,7 @@ fn decision_view_report(
 ///|
 fn decision_view_model(
   report : @app.WorkspaceDecisionReport,
-  sub_tab~ : @state.DecisionSubTab = Finding,
+  sub_tab~ : @state.DecisionSubTab = Results,
 ) -> @state.Model raise {
   let project = @app.ProjectId("urn:mc:proj:p-00000001")
   let ws : @app.Workspace = {
@@ -248,29 +248,180 @@ fn decision_view_model(
 let decision_no_emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
 
 ///|
-test "Finding view shows high advisory DRY score alongside independent review hold" {
-  let model = decision_view_model(
-    decision_view_report(configured_dry=true, allow=false),
-    sub_tab=Finding,
+fn checks_html(
+  report : @app.WorkspaceDecisionReport,
+  sub_tab : @state.DecisionSubTab,
+) -> String raise {
+  whole_html(
+    @review.live_decision_surface(
+      decision_view_model(report, sub_tab~),
+      decision_no_emit,
+    ),
   )
+}
+
+///|
+fn assert_in_order(html : String, texts : Array[String]) -> Unit raise {
+  let mut from = 0
+  for text in texts {
+    guard html[from:].find(text) is Some(at) else {
+      fail("`\{text}` is not after the text before it")
+    }
+    from += at + text.length()
+  }
+}
+
+///|
+test "Results has the checks that did not pass, the other checks, the advice and the digests in this order" {
+  let held = decision_view_report(configured_dry=true, allow=false)
+  let check = held.items[0].replay.mandatory_checks[0]
+  let replay = {
+    ..held.items[0].replay,
+    mandatory_checks: [
+      { ..check, name: "Scorecard Floor", passed: true, detail: "Score 100.", },
+      { ..check, name: "Review Approvals", },
+    ],
+    blocking_reasons: ["Review Approvals: \{check.detail}"],
+  }
+  let html = checks_html(
+    { ..held, items: [{ ..held.items[0], replay, }], },
+    Results,
+  )
+  assert_in_order(html, [
+    "Can this change be delivered, and does it repeat existing code?",
+    "Results",
+    "Repeated code",
+    "Compare source",
+    "Required checks",
+    "Hold",
+    "1 of 2 did not pass",
+    "Review Approvals",
+    check.detail,
+    "Scorecard Floor",
+    "Pass",
+    "Advice",
+    "DRY, do not repeat yourself",
+    "DRY Review Decision Requested",
+    "Decision replay",
+    "mc.decisions/0.1.0",
+    "sha256:00009999",
+    "sha256:aaaa1111",
+    "DRY score",
+    "96 out of 100",
+    "Change reuse",
+    "96 / 100",
+    "Unchanged repository debt",
+    "Pre-existing copies never penalize this change.",
+    "Not assessed",
+  ])
+  // The row has the reason, so no list repeats it.
+  assert_eq(times(html, check.detail), 1)
+}
+
+///|
+test "each tab has the words of DRY at its first use" {
+  let report = decision_view_report(configured_dry=true, allow=false)
+  for tab in [@state.DecisionSubTab::Results, RepeatedCode] {
+    let html = checks_html(report, tab)
+    guard html.find("DRY") is Some(at) else { fail("no DRY in \{tab.label()}") }
+    assert_true(html[at:].has_prefix("DRY, do not repeat yourself"))
+  }
+}
+
+///|
+test "a snapshot that did not load is not called a missing snapshot" {
+  let report = {
+    ..decision_view_report(configured_dry=false, allow=true),
+    configured_dry: true,
+    problems: ["fixtures/dry-snapshot.json: not found"],
+  }
+  let html = checks_html(report, RepeatedCode)
+  assert_true(html.contains("The snapshot could not be loaded"))
+  assert_false(html.contains("not checked in this workspace"))
+  assert_true(
+    checks_html(report, Results).contains("The snapshot could not be loaded"),
+  )
+}
+
+///|
+test "a failed load is announced below the name of the screen" {
+  let mut model = decision_view_model(
+    decision_view_report(configured_dry=true, allow=true),
+  )
+  guard model.active_workspace_id() is Some(ws) else { fail("no workspace") }
+  for
+    msg in [
+      @state.DecisionRefreshRequested,
+      DecisionFailed(ws, 2, "the server stopped"),
+    ] {
+    model = @state.step(model, msg).0
+  }
   let html = whole_html(@review.live_decision_surface(model, decision_no_emit))
-  assert_true(html.contains("Reuse existing invoice formatter"))
-  assert_true(html.contains("96"))
-  assert_true(html.contains("Hold"))
+  assert_in_order(html, [
+    "Invoice cleanup", "role=\"alert\"", "the server stopped", "Required checks",
+  ])
+}
+
+///|
+test "the landing entry counts the changes on hold when there are several" {
+  let held = decision_view_report(configured_dry=true, allow=false)
+  let item = held.items[0]
+  let allowed = {
+    ..item,
+    slug: "other",
+    item_id: "urn:mc:intent:other",
+    replay: { ..item.replay, allow: true, },
+  }
+  let entry = (items : ReadOnlyArray[@app.ItemDecisionReplay]) => {
+    whole_html(
+      @review.live_view(
+        @state.step(
+          decision_view_model({ ..held, items, }),
+          ReviewSurfaceChosen(ReviewLanding),
+        ).0,
+        { workspace: held.workspace, items: [], specs: [], diagnostics: [], },
+        Structured,
+        decision_no_emit,
+      ),
+    )
+  }
+  assert_true(entry([item, allowed]).contains("1 of 2 changes on hold"))
+  assert_true(entry([item]).contains(">Hold<"))
+  assert_true(entry([allowed, allowed]).contains(">Allow<"))
+}
+
+///|
+test "Results shows a reason that no check has" {
+  let html = checks_html(
+    decision_view_report(configured_dry=true, allow=false),
+    Results,
+  )
   assert_true(
     html.contains("Required independent review approval is still pending"),
   )
-  assert_true(html.contains("Compare source"))
-  assert_true(html.contains("Scoring rules"))
+}
+
+///|
+test "Repeated code shows the finding, its confidence and factors, and that the advice does not change a hold" {
+  let html = checks_html(
+    decision_view_report(configured_dry=true, allow=false),
+    RepeatedCode,
+  )
+  assert_in_order(html, [
+    "Reuse existing invoice formatter", "pkgs/billing/new_fmt.mbt", "pkgs/shared/money.mbt",
+    "How the confidence was counted", "Exact rounding sequence", "45 / 45", "Compare source",
+    "DRY, do not repeat yourself", "96 out of 100", "Advice only", "Match confidence",
+    "91/100", "Reuse confidence", "88/100", "Result of the required checks", "Hold",
+    "Explain the score",
+  ])
 }
 
 ///|
 test "Compare source view renders side-by-side line-numbered snapshot snippets" {
-  let model = decision_view_model(
+  let html = checks_html(
     decision_view_report(configured_dry=true, allow=false),
-    sub_tab=CompareSource,
+    CompareSource,
   )
-  let html = whole_html(@review.live_decision_surface(model, decision_no_emit))
   assert_true(html.contains("pkgs/billing/new_fmt.mbt"))
   assert_true(html.contains("pkgs/shared/money.mbt"))
   assert_true(html.contains("format_total"))
@@ -278,28 +429,16 @@ test "Compare source view renders side-by-side line-numbered snapshot snippets" 
 }
 
 ///|
-test "Scoring rules view shows live Rego replay digests, checks, and honest rubric dimensions" {
-  let model = decision_view_model(
-    decision_view_report(configured_dry=true, allow=false),
-    sub_tab=ScoringRules,
-  )
-  let html = whole_html(@review.live_decision_surface(model, decision_no_emit))
-  assert_true(html.contains("mc.decisions/0.1.0"))
-  assert_true(html.contains("sha256:00009999"))
-  assert_true(html.contains("sha256:aaaa1111"))
-  assert_true(html.contains("Unchanged repository debt"))
-  assert_true(html.contains("Pre-existing copies never penalize this change."))
-}
-
-///|
-test "Unconfigured DRY workspace falls back honestly without fake scores while preserving Rego replay" {
-  let model = decision_view_model(
-    decision_view_report(configured_dry=false, allow=true),
-    sub_tab=Finding,
-  )
-  let html = whole_html(@review.live_decision_surface(model, decision_no_emit))
-  assert_true(
-    html.contains("not configured") || html.contains("Not configured"),
-  )
-  assert_true(html.contains("Allow"))
+test "a workspace without a DRY snapshot has complete results and no score" {
+  let report = decision_view_report(configured_dry=false, allow=true)
+  let results = checks_html(report, Results)
+  assert_in_order(results, [
+    "Required checks", "Allow", "1 of 1 passed", "Advice", "Repeated code is not checked in this workspace.",
+    "Decision replay",
+  ])
+  let repeated = checks_html(report, RepeatedCode)
+  assert_true(repeated.contains("Repeated code is not checked"))
+  for html in [results, repeated] {
+    assert_false(html.contains("out of 100"))
+  }
 }

@@ -144,7 +144,14 @@ fn shell_top_bar(
                 @html.span(
                   class=live_grade_class(grade.to_string()),
                   title="Workspace rollup scorecard: Grade \{grade} (\{@state.format_shown_score(score)}/100)",
-                  grade.to_string(),
+                  [
+                    @html.text(grade.to_string()),
+                    // A narrow top bar shows the grade only.
+                    @html.span(
+                      class="mc-grade-score",
+                      " · \{@state.format_shown_score(score)}",
+                    ),
+                  ],
                 )
               Unscored =>
                 @html.span(
@@ -217,8 +224,8 @@ fn shell_top_bar(
         nav_btn,
         back_btn,
         fwd_btn,
-        crumb,
       ]),
+      @html.div(class="mc-shell-bar-crumb", crumb),
       @html.div(class="mc-shell-bar-persp", perspectives),
       @html.div(class="mc-shell-bar-right", [
         if model.can_read() {
@@ -352,12 +359,11 @@ fn project_header_button(
 }
 
 ///|
-/// The header between the top bar and the perspective. Its first line has the gate
-/// chips (grade with score, workflow, floor) and the view control, at the same place in
-/// the two states. `HeaderExpanded` adds the name, and a second line with the
+/// The header between the top bar and the perspective. Its first line has the workflow,
+/// its score floor and the view control, at the same place in the two states. `HeaderExpanded` adds the name, and a second line with the
 /// repository and the path. `HeaderCollapsed` shows the first line only. The top bar
 /// always has the name, the workspace and the grade, so the header does not show the
-/// workspace again.
+/// workspace or the grade again.
 fn project_header(
   project : @app.Project,
   model : Model,
@@ -380,24 +386,6 @@ fn project_header(
   }
   let chips : Array[@html.Html] = []
   if model.active_live_sdlc() is Some(sdlc) {
-    if !sdlc.evaluations.is_empty() {
-      chips.push(
-        match sdlc.rollup_outcome {
-          Scored(score~, grade~) =>
-            @html.span(
-              class=live_grade_class(grade.to_string()),
-              title="Workspace rollup scorecard",
-              "Grade \{grade} · \{@state.format_shown_score(score)}",
-            )
-          Unscored =>
-            @html.span(
-              class="mc-pill-muted",
-              title="Workspace rollup scorecard",
-              "No score",
-            )
-        },
-      )
-    }
     // The title and the score floor of the effective workflow: the floor is
     // the value that the gates use.
     let workflow = sdlc.effective_workflow
@@ -406,7 +394,7 @@ fn project_header(
         workflow_link(workflow.title, emit)
       } else {
         @html.span(
-          class="mc-pill-brand",
+          class="mc-project-strip-fact",
           title="Workflow \{workflow.name}",
           workflow.title,
         )
@@ -414,8 +402,8 @@ fn project_header(
     )
     chips.push(
       @html.span(
-        class="mc-pill-warn",
-        "Floor >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
+        class="mc-project-strip-fact",
+        "Score floor \{sdlc.effective_workflow.score_floor.value.to_int()}",
       ),
     )
   } else if model.perspective is Plan &&

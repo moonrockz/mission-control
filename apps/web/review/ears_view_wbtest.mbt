@@ -476,8 +476,9 @@ test "requirement card renders Added badge, Event-driven badge, role highlights,
   assert_true(html.contains("Low score"))
   assert_true(html.contains("a score is 80 and the floor is 95"))
   assert_true(html.contains("the gate fails"))
+  // The card of the one requirement has its pattern, so there is no count of it.
   let breakdown = render_ears_pattern_breakdown_from_view(view).render_to_string()
-  assert_true(breakdown.contains("Event-driven"))
+  assert_false(breakdown.contains("Event-driven"))
 }
 
 ///|

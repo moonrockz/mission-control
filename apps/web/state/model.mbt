@@ -797,7 +797,7 @@ pub struct Model {
   rule_plans : RulePlansState
   /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
   agents : AgentsState
-  /// Delivery -> Review `Decision & DRY` state guarded by per-workspace request epochs.
+  /// Delivery -> Review `Delivery checks` state guarded by per-workspace request epochs.
   decision : DecisionState
   /// The profiles of the account item (design ACC-2).
   profiles : ProfilesLoad
@@ -2251,7 +2251,7 @@ pub(all) enum Msg {
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   /// User navigated from a focused Today work item to a linked PRD/ADR/charter in Knowledge.
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
-  /// User navigated from a focused Today work item directly to Delivery -> Review Decision & DRY.
+  /// User navigated from a focused Today work item directly to Delivery -> Review `Delivery checks`.
   TodayOpenWorkDecision(
     @app.ProjectId,
     @app.WorkspaceId,
@@ -2262,13 +2262,13 @@ pub(all) enum Msg {
   DecisionLoaded(@app.WorkspaceId, Int32, @app.WorkspaceDecisionReport)
   /// Loading `read_workspace_decision` failed for one workspace and sequence number.
   DecisionFailed(@app.WorkspaceId, Int32, String)
-  /// User clicked one sub-tab (`Finding`, `Compare source`, or `Scoring rules`) in Decision & DRY.
+  /// User clicked one sub-tab (`Results`, `Repeated code`, or `Compare source`) in `Delivery checks`.
   DecisionSubTabChosen(DecisionSubTab)
-  /// User moved across Decision & DRY sub-tabs via keyboard arrows and shifted focus.
+  /// User moved across `Delivery checks` sub-tabs via keyboard arrows and shifted focus.
   DecisionSubTabMoved(DecisionSubTab)
-  /// User picked an intent item slug (or `None` for workspace rollup) in Decision & DRY.
+  /// User picked an intent item slug (or `None` for workspace rollup) in `Delivery checks`.
   DecisionItemSelected(String?)
-  /// User picked a DRY finding by ID in Decision & DRY.
+  /// User picked a DRY finding by ID in `Delivery checks`.
   DecisionFindingSelected(String)
   /// User refreshed `read_workspace_decision` for the active workspace.
   DecisionRefreshRequested
@@ -6355,16 +6355,12 @@ fn step_alone(
       )
     ReviewChangeQueryTyped(query) =>
       ({ ..model, review_change_query: query, }, [])
-    ReviewSurfaceChosen(review_surface) => {
-      let next = { ..model, review_surface, sidebar_hover: None, }
-      match (review_surface, next.open_id(), next.active_workspace_id()) {
-        (ReviewDecision, Some(project_id), Some(ws_id)) => {
-          let (loaded, fx) = next.ensure_workspace_decision(project_id, ws_id)
-          (loaded, fx.iter().collect())
-        }
-        _ => (next, [])
+    ReviewSurfaceChosen(review_surface) =>
+      match (review_surface, model.open_id(), model.active_workspace_id()) {
+        (ReviewDecision, Some(project_id), Some(ws_id)) =>
+          model.open_delivery_checks(project_id, ws_id)
+        _ => ({ ..model, review_surface, sidebar_hover: None, }, [])
       }
-    }
     ReviewLandingQueryChanged(review_landing_query) =>
       ({ ..model, review_landing_query, }, [])
     ReviewLandingDomainSelected(review_landing_domain) =>
@@ -8273,22 +8269,21 @@ fn step_alone(
       }
     }
     TodayOpenWorkDecision(project_id, workspace_id, work_id, sub_tab) => {
-      let desired_item = match
+      let opened = { ..model.decision, sub_tab, from_document: false, }
+      let next_dec = match
         model.decision_load(workspace_id).bind(DecisionLoad::report) {
-        Some(rep) =>
+        // Without a change for the work item, the last selected change stays.
+        Some(report) =>
           match
-            rep.items
+            report.items
             .iter()
             .find_first(i => i.slug == work_id || i.item_id == work_id) {
-            Some(matched) => matched.slug
-            None => work_id
+            Some(matched) =>
+              opened.with_selected_item(workspace_id, Some(matched.slug))
+            None => opened
           }
-        None => work_id
+        None => opened.with_selected_item(workspace_id, Some(work_id))
       }
-      let next_dec = { ..model.decision, sub_tab, }.with_selected_item(
-        workspace_id,
-        Some(desired_item),
-      )
       let base = {
         ..model,
         open_place: WorkspaceRoute(project_id, workspace_id),
