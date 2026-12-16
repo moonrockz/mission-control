@@ -43,6 +43,14 @@ small{display:block;font-size:13px;line-height:1.48}
 .primary:enabled:hover{background:#92144e;color:white}
 .back{color:var(--pink)}
 strong{font-weight:650}
+.reads{border:0;margin:14px 0;padding:0;min-width:0}
+.reads legend{font-weight:650;padding:0;margin-bottom:5px}
+.reads label{display:flex;align-items:center;margin:0;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.reads input{margin:0;width:19px;height:19px;accent-color:var(--pink);flex:none}
+.reads input:focus-visible{outline:2px solid var(--pink);outline-offset:3px}
+.reads label span{flex:1}
+.reads small{font-weight:400}
+.actions button:disabled{cursor:default;color:var(--dim);background:var(--pale);border-color:var(--line)}
 .ok{color:var(--ok)}
 .bad{color:var(--bad)}
 dl{margin:14px 0}
@@ -70,9 +78,31 @@ aside b{color:var(--ink)}
 </main>
 <script>
 const el=id=>document.getElementById(id)
-const tabs=['Link GitHub','Check a repository','Sign in','Accept invitation','Return to Home']
+const tabs=['Link GitHub','Check a repository','Sign in','Accept invitation','Return to Home','Product review']
+let fromReview=false, focusSource='discussion', reviewed=false
+function returnToWork(){return fromReview?'intent':'profile'}
 let tab=0, method='', saved=false, repo=0, person=0, proof=false
-const repos=['orbit-demo / atlas','orbit-demo / docs (public)','orbit-demo / empty','orbit-demo / restricted','orbit-demo / offline']
+const repos=['orbit-demo / atlas','orbit-demo / docs (public)','orbit-demo / empty','orbit-demo / restricted','orbit-demo / offline','orbit-demo / mixed access','orbit-demo / discussions off']
+const sources=['Issues','Discussions','Pull requests']
+const hints=['Customer needs and requirements','Questions, decisions and trade-offs','Code changes and reviews']
+let checked=[true,true,false]
+function selected(){return sources.filter((_,i)=>checked[i]).join(', ')}
+function pickReads(){
+ return '<fieldset class="reads"><legend>What would you like to read?</legend>'+sources.map((name,i)=>
+ '<label><input type="checkbox" data-source="'+i+'" '+(checked[i]?'checked':'')+'><span>'+name+'<small>'+hints[i]+'</small></span></label>').join('')+'</fieldset><small id="selection" role="status"></small>'
+}
+function syncReads(){
+ const any=checked.some(Boolean)
+ el('selection').textContent=any?'Only selected sources will be checked.':'Choose at least one source or skip this check.'
+ el('screen').querySelectorAll('[data-to="ready"],[data-to="revoked"]').forEach(b=>b.disabled=!any)
+}
+function outcome(i){
+ if(!checked[i])return '<span class="dim">Not checked</span>'
+ if(repo===4)return 'Could not check · Try again later'
+ if(repo===6&&i===1)return 'Disabled in this repository'
+ if(repo===3||(repo===5&&i===2))return '<span class="bad">Access unconfirmed</span><small>Check repository selection and permissions.</small>'
+ return '<span class="ok">'+(repo===1?'Readable · Public':repo===2?'Readable · Empty list':'Readable')+'</span>'
+}
 const people=['Choose your directory record…','Sam Lee · sam-lee · Platform','Sam Lee · sam-east · Sales','Create a new Individual · sam-new']
 function btn(text,to,cls=''){return '<button class="'+cls+'" data-to="'+to+'">'+text+'</button>'}
 const main=(t,to)=>btn(t,to,'primary'),back=(t,to)=>btn(t,to,'back')
@@ -81,16 +111,17 @@ const rows=(...pairs)=>'<dl>'+pairs.map(([k,v])=>'<div class="item"><dt>'+k+'</d
 const options=(label,key,values,n)=>'<label>'+label+'<select id="'+key+'">'+values.map((v,i)=>'<option '+(i===n?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
 const actions=(...items)=>'<div class="actions">'+items.join('')+'</div>'
 function view(title,lead,body,note,step=-1){
- const shared=tab>=3
- el('head').innerHTML='<span class="brand">'+(shared?'Studio · Shared':'Stable · Personal')+'</span><span class="row">'+(tab<2?'Account / My profile <span class="avatar">SL</span>':tab===2?'Account / Sign-in methods':tab===3?'Local launcher':'Home / Today')+'</span>'
+ const shared=tab===3||tab===4
+ el('head').innerHTML='<span class="brand">'+(shared?'Studio · Shared':'Stable · Personal')+'</span><span class="row">'+(tab===5?'Intent / Product review':tab<2?'Account / My profile <span class="avatar">SL</span>':tab===2?'Account / Sign-in methods':tab===3?'Local launcher':'Home / Today')+'</span>'
  el('tabs').innerHTML=tabs.map((t,i)=>'<button data-start="'+i+'" aria-pressed="'+(tab===i)+'">'+t+'</button>').join('')
  const progress=step<0?'':'<div class="steps">'+['Choose','Verify','Review','Linked'].map((t,i)=>'<span '+(i===step?'class="current" aria-current="step"':'')+'>'+t+'</span>').join('<i></i>')+'</div>'
  el('screen').innerHTML=progress+'<h1 tabindex="-1">'+title+'</h1><p class="dim">'+lead+'</p>'+body
  el('note').innerHTML='<b>Design note</b> &nbsp;'+note
 }
 function start(n){
- tab=n;method='';saved=false;repo=0;person=n===1?1:0;proof=false
- show(['choose','read','signin','invite','home'][n])
+ tab=n;method='';saved=false;repo=0;person=n===1?1:0;proof=false;checked=[true,true,false]
+ fromReview=n===5;focusSource='discussion';reviewed=false
+ show(['choose','read','signin','invite','home','intent'][n])
 }
 function show(s){
  switch(s){
@@ -134,22 +165,46 @@ function show(s){
   saved=false
   return view('GitHub identity disconnected','Your directory record and team relationships are unchanged. GitHub authorization is managed separately.',rows(['Individual',people[person].replace('Create a new Individual','New Individual')],['Linked identities','None'])+actions(main('Return to My profile','unlinked')),'Only the selected local link and its saved credential were removed.')
  case 'unlinked':return view('My profile','Sam Lee · Stable',rows(['Individual',people[person].replace('Create a new Individual','New Individual')],['Linked identities','None'])+actions(main('Link GitHub','choose')),'The person stays in the directory after disconnection.')
+ case 'intent':case 'issue':case 'discussion':{
+  tab=5
+  if(s!=='intent')focusSource=s
+  const issue=focusSource==='issue'
+  const unavailable=!issue&&repo===6
+  const state=reviewed?rows(...sources.map((name,i)=>[name,outcome(i)])):''
+  const prompt=unavailable?'Discussions are disabled here. The issue is still available.':issue?'People want to mute overnight reminders while keeping alarms audible.':'Should quiet hours follow the calendar or the device time zone?'
+  const result=unavailable?'':actions(btn('Simulate opening '+(issue?'issue #42':'discussion #73'),'source'))
+  return view('Quiet hours for reminders','Director of Product · '+repos[repo],
+   '<strong>Attached intent</strong>'+actions(btn('Issue #42','issue',issue?'primary':''),btn('Discussion #73','discussion',issue?'':'primary'))+
+   info('<strong>'+(issue?'Issue #42 · Customer need':'Discussion #73 · Design question')+'</strong><p>'+prompt+'</p>'+result)+state+
+   actions(main('Check repository access','read'),btn(repo===6?'Switch to Atlas':'Try discussions disabled','toggleFeature')),
+   'R2 · The review keeps its selected source. Opening an item is a separate authorized action. No code review is required.')
+ }
+ case 'toggleFeature':
+  repo=repo===6?0:6;reviewed=false
+  return show('intent')
+ case 'source':
+  return view(focusSource==='issue'?'Issue #42':'Discussion #73','Separate item read approved · '+repos[repo],
+   info(focusSource==='issue'?'Customer need · Mute overnight reminders without muting alarms.':'Design question · Which time zone should set the quiet hours?')+actions(main('Back to review','intent')),
+   'Reading a specific source needs its own permission. This example shows a separate successful lookup.')
  case 'read':
   tab=1;proof=false
-  return view('Can I read pull requests?','Choose one repository for @sam-orbit. This optional check requests one open pull request at most.',
-  options('Repository','repo',repos,repo)+info(saved?'Confirm use of the saved credential for @sam-orbit.':'The link was verified once. Verify again for this read. The credential will be discarded.')+
-  actions(saved?btn('Use saved credential','ready'):'',saved?back('Simulate revoked credential','revoked'):'',main('Use a fresh sample token','ready'),btn('Simulate GitHub approval','ready'),back('Skip','profile')),
-  'R1 · Proposed for #126. Only the named operation is tested. A stored credential still needs an explicit choice.')
- case 'revoked':return view('Verify @sam-orbit again','GitHub did not accept the saved credential. Your identity is still linked. Choose a fresh proof to check the selected repository.',rows(['Repository',repos[repo]])+actions(main('Use a fresh sample token','ready'),btn('Simulate GitHub approval','ready'),back('Cancel','profile')),'R1 · A failed credential check neither removes the confirmed link nor switches to the host login.')
+  view('Check repository access','@sam-orbit · Choose the sources you need. You can skip this step and stay linked.',
+  (fromReview?rows(['Repository',repos[repo]]):options('Repository','repo',repos,repo))+pickReads()+info(saved?'Choose a credential for this check.':'The link was verified once. Verify again for this check. The credential will be discarded.')+
+  actions(saved?btn('Use saved credential','ready'):'',saved?back('Simulate revoked credential','revoked'):'',main('Use a fresh sample token','ready'),btn('Simulate GitHub approval','ready'),back('Skip',returnToWork())),
+  'Product review example · Issues and discussions can carry intent. A Director of Product can check both without requesting pull requests. The selection is editable and grants no rights.')
+  syncReads()
+  return
+ case 'revoked':return view('Verify @sam-orbit again','GitHub did not accept the saved credential. Your identity is still linked.',rows(['Repository',repos[repo]],['Selected reads',selected()])+actions(main('Use a fresh sample token','ready'),btn('Simulate GitHub approval','ready'),back('Cancel',returnToWork())),'A failed credential check leaves the confirmed link intact.')
  case 'ready':
+  if(!selected())return show('read')
   proof=true
-  return view('Check this repository?','The verified GitHub ID matches the link.',rows(['Login','@sam-orbit · ID 4820193'],['Repository',repos[repo]],['Operation','List open pull requests'])+actions(main('Check read','result'),btn('Change repository','read'),back('Cancel','profile')),'No source files, titles or repository lists are needed. Do not substitute another identity.')
+  return view('Check selected reads?','The verified GitHub ID matches the link. Each check requests at most one ID and discards it.',rows(['Login','@sam-orbit · ID 4820193'],['Repository',repos[repo]],['Selected reads',selected()])+actions(main('Check selected reads','result'),btn('Change selection','read'),back('Cancel',returnToWork())),'No titles, comments or source files are saved. The check does not track or import work.')
  case 'result':{
   if(!proof)return show('read')
-  proof=false
-  const status=['Pull requests readable','Public pull requests readable','Readable · No open pull requests','Access unconfirmed','Could not check'][repo]
-  const detail=['This read succeeded. Other operations and repositories remain unchecked.','Public data may be visible to anyone. Private access is still unknown.','GitHub returned an empty list. The read succeeded.','Check the repository name, selected account and repository permissions. Your link is intact.','GitHub is unavailable. Try again later. Your link is intact.'][repo]
-  return view(status,detail,rows(['Repository',repos[repo]],['GitHub','@sam-orbit · Linked'],['Attempt','Today, 10:42 · Sample time'])+actions(main(repo>2?'Try again':'Check another repository','read'),btn('Done','profile')),'Each result belongs to one identity, repository, operation and time. It grants no Mission Control access.')
+  proof=false;reviewed=true
+  const detail=repo===1?'Public visibility does not confirm private access.':'Each result covers one list. Opening a specific item requires its own access.'
+  return view('Repository reads','@sam-orbit · '+repos[repo]+' · Today, 10:42 (sample)',rows(...sources.map((name,i)=>[name,outcome(i)]))+info(detail)+
+  actions(main('Change checks','read'),btn(fromReview?'Return to product review':'Done',returnToWork())),'Try the mixed access example with all three sources. One unavailable source leaves the other results and identity link intact.')
  }
  case 'signin':return view('How do you want to sign in?','Sam Lee · Personal instance',rows(['Current method','Trusted local launch'],['GitHub','@sam-orbit · Linked only'])+actions(main('Enable GitHub sign-in','enable'),btn('Set a password','password')),'P3 · Enroll a method separately. Keep offline access unless the owner expressly changes that policy.')
  case 'password':case 'enable':return view(s==='enable'?'Enable @sam-orbit for sign-in?':'Set an offline password',s==='enable'?'Verify your current Account, then approve a fresh GitHub request for the same ID.':'Verify your current Account and enter a new password twice in protected fields.',info('The trusted local launch policy will stay on.')+actions(main('Simulate successful enrollment','enabled'),back('Cancel','signin')),'This decision changes sign-in options independently of the GitHub link.')
@@ -183,6 +238,11 @@ el('screen').addEventListener('change',e=>{
  }
  if(e.target.id==='save')saved=n===1
  if(e.target.id==='repo')repo=n
+ if(e.target.hasAttribute('data-source')){
+  reviewed=false
+  checked[Number(e.target.dataset.source)]=e.target.checked
+  syncReads()
+ }
 })
 el('screen').addEventListener('click',e=>{
  const b=e.target.closest('[data-to]')
