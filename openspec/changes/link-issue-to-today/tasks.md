@@ -11,3 +11,8 @@
 - [ ] 2.2 Connect Today identity, evidence and return navigation. Verify assignment transitions, loss of access and branch-only checks.
 - [ ] 2.3 Deliver the web and interactive CLI paths, help, guides, screenshots and generated bundle. Verify against the approved handoff with keyboard, narrow layouts, contrast and screen readers.
 - [ ] 2.4 Run acceptance, laws, browser checks and platform verification. Record live outcomes separately for each client and host.
+
+## 3. Usage methods (moonbase-egr.2)
+
+- [ ] 3.1 Add the method selector, isolated API diagnostics and guided subscription export and validated return. Test revoked access before export, mismatches, stale drafts, mixed authentication and limits.
+- [ ] 3.2 Document and verify positive and negative results separately by host, method and client. Keep live and simulated evidence separate.

@@ -1,6 +1,27 @@
 # Spec Delta
 
 ## ADDED Requirements
+### Requirement: Choose the setup assistance method
+
+WHEN a person requests setup assistance in the web UI or interactive CLI, the system SHALL offer isolated API use and a user-run subscription handoff with separate chosen and verified method information, redacted recovery steps and no automatic fallback.
+
+#### Scenario: Return from a separate session
+- **WHEN** a person reviews the minimal input, checks the login in the same environment and returns a bounded structured response
+- **THEN** only matching suggestions for current authorized sources and the unchanged draft enter field review and the client identifies external permissions and billing as unverified
+
+#### Scenario: Access revoked before export
+- **WHEN** access or a source revision changes after preview and before export or copy
+- **THEN** both clients release no content, retain edits and require a fresh preview
+
+
+#### Scenario: Reject a return
+- **WHEN** the response is malformed, mismatched, excessive, contains an invented reference or follows a draft or access change
+- **THEN** the client rejects the return and keeps all edits
+
+#### Scenario: Diagnose a conflict
+- **WHEN** a key can override the requested login or an environment, authentication, policy, isolation, billing, limit or connection check fails
+- **THEN** the client shows the supported cause or uncertainty and a recovery step without exposing credentials, guessing balances, switching method or losing work
+
 
 ### Requirement: Qualify the local assistance host
 

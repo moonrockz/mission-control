@@ -24,3 +24,7 @@ Beads moonbase-egr.2. See the [delivery brief](issue-to-today-assisted.md.txt).
 ## Impact
 
 mission-control-contracts, mission-control-server, mission-control-web and mission-control-cli share the existing Work item, Issue, Discovery and Intent handoff. A link adds no artifact kind. Preserve RDF extension behavior. Exclude GitHub writes, automatic assignment, automatic execution and the demo controls.
+
+## Usage method
+
+Offer the [approved method choice](assist-usage-method.html) in both clients. Keep API requests isolated. Support subscription use through an explicit handoff to the person's own Claude Code session. Never handle subscription credentials or switch methods automatically.

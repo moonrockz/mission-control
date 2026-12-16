@@ -39,3 +39,15 @@ Use additive commands and backward compatible private storage. Keep old formats 
 ## Open Questions
 
 Live provider evidence is recorded separately for each host and client.
+
+## Choose a usage method
+
+Follow the [diagnostics reference](assist-usage-method.html) in setup and issue work. Preserve the reference through archive. Show the chosen method, host, what was verified, usage source and one recovery step. Keep technical detail collapsed. Do not use the demo state selector. Preserve drafts across retry, cancellation and a deliberate switch.
+
+The isolated API process receives only its approved key. Keep bare mode, disabled tools and isolated storage. A configured key does not prove acceptance, credit balance or a charge. Report explicit provider signals separately for authentication, billing, limits and network failure. A 429 alone is inconclusive about credit. Redact output and omit account identifiers.
+
+Bare mode excludes subscription login. For the approved external route the person checks `claude auth status --text` in the same terminal and environment, resolves conflicting keys or unsupported login and runs unmodified Claude Code themselves. A key can take precedence in noninteractive mode. Show exact minimal anonymous input before transfer. Warn that external permissions and billing cannot be verified. Never read a token, start a session or inspect the user's login. Bind the return to a local request, source selection and unchanged draft. Check size, shape, allowed fields and references, permissions and freshness. Keep results editable and require a separate save.
+
+See [Claude Code bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode), [authentication](https://code.claude.com/docs/en/authentication), [usage terms](https://code.claude.com/docs/en/legal-and-compliance) and [API errors](https://platform.claude.com/docs/en/api/errors).
+
+A Subscription handoff is an external assistance exchange. It does not create a trigger Subscription or a delivery Handoff. Recheck permission and source revisions immediately before every export, on return and before application. If access changed, release no content and require a new preview.

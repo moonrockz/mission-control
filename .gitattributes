@@ -41,3 +41,4 @@ tests/tools-bundle-acceptance/fixtures/*.tgz -text
 # Keep the approved issue journey and its handoff byte exact through archive.
 openspec/changes/**/issue-to-today-assisted.html -text
 openspec/changes/**/issue-to-today-assisted.md.txt -text
+openspec/changes/**/assist-usage-method.html -text

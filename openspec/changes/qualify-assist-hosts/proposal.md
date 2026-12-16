@@ -23,3 +23,7 @@ Beads moonbase-egr.1.
 ## Impact
 
 mission-control-server and mission-control-agents handle provider isolation for mission-control-web and mission-control-cli. Exclude remote execution, policy overrides, alternate endpoints and implicit fallback.
+
+## Usage method
+
+Offer the [approved method choice](assist-usage-method.html) in both clients. Keep API requests isolated. Support subscription use through an explicit handoff to the person's own Claude Code session. Never handle subscription credentials or switch methods automatically.

@@ -63,6 +63,10 @@ local:roadmap a skos:Concept ;
     skos:related local:milestone ;
     skos:scopeNote "One milestone can be on more than one roadmap."@en .
 
+local:subscription-handoff a skos:Concept ;
+    skos:definition "A person transfers reviewed assistance input to their own signed-in Claude Code session and returns structured suggestions for validation and draft review."@en ;
+    skos:prefLabel "Subscription handoff"@en .
+
 local:tool a skos:Concept ;
     skos:definition "A Mission Control contract command registered with a typed tool specification whose exposure policy controls programmatic or agent invocation."@en ;
     skos:prefLabel "Tool"@en ;
