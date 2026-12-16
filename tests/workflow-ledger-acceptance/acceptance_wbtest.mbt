@@ -67,6 +67,68 @@ fn configure_ledger_steps(
   setup.when1("I run CLI:", (doc : @moonspec.DocString) => {
     world.step(env => env.run_cli(doc.content))
   })
+  setup.when1("I run CLI on the files of the project:", (
+    doc : @moonspec.DocString,
+  ) => world.step(env => env.run_cli(doc.content, real_files=true)))
+  setup.then(
+    "the Problems panel has the same findings about documents as the last validation",
+    _ => {
+      world.step(env => {
+        let validated = env.validation_findings(about="document")
+        assert_false(validated.is_empty())
+        assert_eq(env.panel_findings(), validated)
+      })
+    },
+  )
+  setup.then(
+    "the dictionary has the same problems of declared types as the last validation",
+    _ => {
+      world.step(env => {
+        let validated = env.validation_findings(about="config")
+        assert_false(validated.is_empty())
+        let dictionary = env.server.call(
+          @app.list_workspace_dictionary,
+          env.main_workspace(),
+        )
+        assert_eq(
+          dictionary.problems
+          .iter()
+          .map(text => "declared-type-invalid: \{text}")
+          .collect(),
+          validated,
+        )
+      })
+    },
+  )
+  setup.then2(
+    "the catalog shows {string} as a suite with the declared type {string}",
+    (title : String, label : String) => {
+      world.step(env => {
+        let products = env.catalog()
+        guard products.iter().find_first(p => p.title == title) is Some(product) else {
+          fail("no product \{title}")
+        }
+        assert_true(product.kind is Suite)
+        assert_eq(product.declared_type.map(t => t.label), Some(label))
+      })
+    },
+  )
+  setup.then2(
+    "the catalog shows {string} as a component with the declared type {string}",
+    (title : String, label : String) => {
+      world.step(env => {
+        let products = env.catalog()
+        guard products
+          .iter()
+          .flat_map(p => p.components.iter())
+          .find_first(c => c.title == title)
+          is Some(component) else {
+          fail("no component \{title}")
+        }
+        assert_eq(component.declared_type.map(t => t.label), Some(label))
+      })
+    },
+  )
   setup.then1("the CLI exits with {int}", (expected : Int32) => {
     world.step(env => {
       guard env.last_outcome is Some(outcome) else {
@@ -1123,6 +1185,9 @@ async test "workflow ledger acceptance scenarios" {
     ),
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/declared_effort_kinds.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/declared_types.feature",
     ),
   ])
   let scenarios = []

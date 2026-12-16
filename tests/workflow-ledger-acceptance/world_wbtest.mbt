@@ -515,9 +515,84 @@ fn split_cli_args(raw : String) -> Array[String] {
 }
 
 ///|
-async fn LedgerEnv::run_cli(self : LedgerEnv, cmd_text : String) -> Unit {
+/// The files of the project, for a command that only reads them.
+priv struct ProjectFiles {
+  machine : @server.RealMachine
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn look(self, path) {
+  self.machine.look(path)
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn names(self, path) {
+  self.machine.names(path)
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn read_file(
+  self,
+  path,
+  limit,
+) {
+  self.machine.read_file(path, limit)
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn real_path(self, path) {
+  self.machine.real_path(path)
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn make_folder(_, _) {
+  Failed("These files are only for reads.")
+}
+
+///|
+impl @command.WorkspaceFiles for ProjectFiles with fn write_file(_, _, _) {
+  Failed("These files are only for reads.")
+}
+
+///|
+/// Runs one command. With `real_files` the command reads the files of the
+/// project, as the real program does, and not empty stores.
+async fn LedgerEnv::run_cli(
+  self : LedgerEnv,
+  cmd_text : String,
+  real_files~ : Bool = false,
+) -> Unit {
+  if real_files {
+    @async.with_task_group(reads => {
+      self.run_cli_with(
+        cmd_text,
+        ProjectFiles::{ machine: @server.RealMachine(reads), },
+        real_store=true,
+      )
+    })
+  } else {
+    self.run_cli_with(cmd_text, @command.MemoryFiles::new(), real_store=false)
+  }
+}
+
+///|
+async fn LedgerEnv::run_cli_with(
+  self : LedgerEnv,
+  cmd_text : String,
+  workspace_files : &@command.WorkspaceFiles,
+  real_store~ : Bool,
+) -> Unit {
   let args = split_cli_args(cmd_text)
-  let store = @memory.MemoryStore()
+  let store : &@provider.DocumentStore = if real_store {
+    let layout : @provider.MachineLayout = if self.platform is Windows {
+      WindowsDrives
+    } else {
+      RootSlash
+    }
+    @okf_fs.MachineStore(layout) as &@provider.DocumentStore
+  } else {
+    @memory.MemoryStore() as &@provider.DocumentStore
+  }
   let host : @command.Host = {
     store,
     config_files: @settings.StoreFiles(store),
@@ -540,10 +615,80 @@ async fn LedgerEnv::run_cli(self : LedgerEnv, cmd_text : String) -> Unit {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: None,
-    workspace_files: @command.MemoryFiles::new(),
+    workspace_files,
     repo_setup: @command.NoopRepoSetupHost::{ },
   }
   self.last_outcome = Some(@command.execute(args[:], host))
+}
+
+///|
+/// The main workspace of the project.
+async fn LedgerEnv::main_workspace(self : LedgerEnv) -> @app.WorkspaceRef {
+  guard self.project_id is Some(project) else { fail("no project") }
+  guard self.server.call(@app.list_workspaces, project) is Populated(set) else {
+    fail("no workspace")
+  }
+  { project, workspace: set.default_id(), }
+}
+
+///|
+/// The products of the catalog.
+async fn LedgerEnv::catalog(
+  self : LedgerEnv,
+) -> ReadOnlyArray[@app.DeclaredProduct] {
+  match self.server.call(@app.list_products, self.main_workspace()) {
+    Available(report) => report.products
+    Unavailable(reason) => fail(reason)
+  }
+}
+
+///|
+/// The findings of the last `kb validate` command with JSONL about one kind of
+/// subject, each as its rule and its message, in order.
+fn LedgerEnv::validation_findings(
+  self : LedgerEnv,
+  about~ : String,
+) -> Array[String] raise {
+  let found : Array[String] = []
+  for line in self.stdout_lines() {
+    if @json.parse(line)
+      is Object(
+        {
+          "finding": Object(
+            {
+              "rule": String(rule),
+              "message": String(text),
+              "subject": String(subject),
+              ..
+            },
+          ),
+          ..
+        },
+      ) &&
+      subject == about {
+      found.push("\{rule}: \{text}")
+    }
+  }
+  found.sort()
+  found
+}
+
+///|
+/// The findings of rules in the Problems panel, each as its rule and its
+/// message, in order.
+async fn LedgerEnv::panel_findings(self : LedgerEnv) -> Array[String] {
+  let panel = self.server.call(
+    @app.list_workspace_problems,
+    self.main_workspace(),
+  )
+  let found : Array[String] = []
+  for problem in panel.problems {
+    if problem.source is Rule(rule~) {
+      found.push("\{rule}: \{problem.message.to_string()}")
+    }
+  }
+  found.sort()
+  found
 }
 
 ///|
