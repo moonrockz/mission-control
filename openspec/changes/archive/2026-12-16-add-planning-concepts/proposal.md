@@ -60,7 +60,7 @@ A workspace extends each concept with one `rdfs:subClassOf` statement and with n
 
 ## Tracking
 
-The model comes from [decision 0026](../../../kb/mission-control/decisions/0026-the-vocabulary-is-open.md) and from `.mission-control/dictionary/local.ttl`. The change `honor-declared-subtypes` (#256) built the mechanism for subtypes. Create the tracker items after the owner approves this proposal, and add their IDs to `tasks.md`.
+The model comes from [decision 0026](../../../../kb/mission-control/decisions/0026-the-vocabulary-is-open.md) and from `.mission-control/dictionary/local.ttl`. The change `honor-declared-subtypes` (#256) built the mechanism for subtypes. Create the tracker items after the owner approves this proposal, and add their IDs to `tasks.md`.
 
 ## Impact
 

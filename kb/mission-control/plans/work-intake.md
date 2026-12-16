@@ -4,7 +4,7 @@ title: Work intake
 id: work-intake
 owner: Product owner
 tags: [plan, workstream, intake]
-status: draft
+status: stable
 description: All work that brings issues, discussions and pull requests from other tools into Mission Control.
 ---
 
