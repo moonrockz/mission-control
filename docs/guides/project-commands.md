@@ -54,7 +54,7 @@ on the same instance. Both clients show your saved choices.
 For optional help, choose **Assist setup** at the first persona prompt or
 from the checklist. Check the source list and read-only provider. You can
 describe your responsibilities before choosing **Suggest answers**.
-[See what the provider receives](home.md#assist-setup). In an interactive
+[See what the provider receives](assist-setup.md#request-and-review-suggestions). In an interactive
 native terminal, press Enter while waiting to cancel the request.
 
 Choose a suggestion to inspect its evidence, change it or leave it for

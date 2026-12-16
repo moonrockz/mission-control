@@ -18,7 +18,7 @@ Choose **Set up a product** and check the repository name.
 
 ![The product step showing the current repository and the choices to create or link a product](/assets/screenshots/setup-product.png)
 
-[Assist setup](home.md#assist-setup) can suggest an existing product
+[Assist setup](assist-setup.md) can suggest an existing product
 from its Studio catalog document. A relative link in the root `README.md`
 can help identify the right document. Expand the source before choosing
 the scope. The owner name opens a separate directory lookup.
