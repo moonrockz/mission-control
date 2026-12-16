@@ -179,7 +179,17 @@ test "The dictionary and the type loader read the same declarations" {
       empty_intent(repo_ws_id()),
     ),
   )
-  assert_eq(loaded.types, types)
+  assert_eq(
+    loaded.types.below("urn:mc:vocab#Product"),
+    types.below("urn:mc:vocab#Product"),
+  )
+  assert_eq(
+    loaded.types.below("urn:mc:vocab#Component"),
+    types.below("urn:mc:vocab#Component"),
+  )
+  // The dictionary has one problem for the file with the error.
+  assert_eq(loaded.dictionary.problems.length(), 2)
+  assert_eq(@core.type_problem_texts(types).length(), 2)
   assert_eq(
     types.resolve("https://acme.example/terms#Local").map(t => t.ancestor()),
     Some("urn:mc:vocab#ProductSuite"),
@@ -246,6 +256,58 @@ test "A new load parses only the changed files" {
   assert_eq(cache.parsed_files(), 3)
   assert_eq(removed.resolve("https://acme.example/terms#X"), None)
   assert_true(removed.resolve("Enterprise Suite") is Some(_))
+}
+
+///|
+test "A file with a syntax error is a problem of the types at each load" {
+  let cache = @core.ClassFileCache()
+  let tree = DictTree([
+    (
+      "/repo/.mission-control/dictionary/broken.ttl",
+      classes("acme:Track rdfs:subClassOf mc:Effort"),
+    ),
+    ("/repo/.mission-control/dictionary/good.ttl", classes(enterprise_suite)),
+  ])
+  for _ in 0..<2 {
+    let types = load_types([local_dictionary()], tree, cache~)
+    assert_eq(cache.parsed_files(), 2)
+    assert_true(types.resolve("Enterprise Suite") is Some(_))
+    let texts = @core.type_problem_texts(types)
+    assert_eq(texts.length(), 1)
+    assert_true(
+      texts[0].has_prefix(
+        ".mission-control/dictionary/broken.ttl: Turtle parse error on line ",
+      ),
+    )
+    let found = @core.resolve_effort_kinds(types, ["Track", "Epic"])
+    assert_eq(found.answers.length(), 2)
+    assert_eq(found.answers[0].kind, None)
+    assert_eq(found.answers[0].reason, Some("\{texts[0]}."))
+    assert_eq(found.answers[1].reason, None)
+  }
+}
+
+///|
+test "A class that is also a SKOS concept shows its built-in ancestor" {
+  let tree = DictTree([
+    (
+      "/repo/.mission-control/dictionary/line.ttl",
+      (
+        #|@prefix mc: <urn:mc:vocab#> .
+        #|@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+        #|<urn:acme:Line> a skos:Concept ; skos:prefLabel "Product Line" ;
+        #|  rdfs:subClassOf mc:ProductSuite .
+        #|
+      ),
+    ),
+  ])
+  let dict = inspect_repo([local_dictionary()], tree)
+  let line = dict.concepts.iter().find_first(c => c.iri == "urn:acme:Line")
+  assert_eq(
+    line.bind(c => c.builtin_ancestor),
+    Some("urn:mc:vocab#ProductSuite"),
+  )
 }
 
 ///|

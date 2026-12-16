@@ -213,7 +213,7 @@ fn within_limit(
       }
     }
     for file in here {
-      count += file.parents.length()
+      count += file.declarations + file.parents.length()
       for label in file.labels {
         // A label of a term that is not a class costs nothing. A glossary can
         // have many of them.
@@ -233,10 +233,12 @@ fn within_limit(
 ///|
 /// Makes the index from the built-in vocabulary and the class statements of the
 /// RDF files of a workspace, in any order. The index visits each statement a
-/// fixed number of times.
+/// fixed number of times. `unread` has a text for each source or file that the
+/// caller could not read.
 pub fn TypeIndex::TypeIndex(
   builtins~ : BuiltinVocabulary,
   files~ : ArrayView[ClassStatements],
+  unread~ : ArrayView[String] = [],
   limit~ : Int32 = max_class_statements,
 ) -> TypeIndex {
   let ordered = files.iter().filter(f => !f.is_empty()).collect()
@@ -248,7 +250,7 @@ pub fn TypeIndex::TypeIndex(
       a.file.lexical_compare(b.file)
     }
   })
-  let problems : Array[TypeProblem] = []
+  let problems : Array[TypeProblem] = unread.map(text => Unread(text~))
   let (accepted, dropped) = within_limit(ordered, limit)
   if dropped is Some(rank) {
     problems.push(TooManyStatements(rank~, limit~))
@@ -474,13 +476,14 @@ pub fn TypeIndex::TypeIndex(
       usable[key] = iri
     }
   }
-  problems.sort_by(compare_problems)
   let more = problems.length() - max_type_problems
   {
     builtins,
     types,
     labels: usable,
-    problems: ReadOnlyArray::from_iter(problems.iter().take(max_type_problems)),
+    problems: ReadOnlyArray::from_iter(
+      in_order(problems).take(max_type_problems),
+    ),
     more_problems: if more > 0 {
       more
     } else {

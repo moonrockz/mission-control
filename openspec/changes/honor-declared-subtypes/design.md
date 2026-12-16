@@ -97,7 +97,7 @@ The worker already reads the RDF files for the dictionary. It builds the index f
 
 The dictionary joins the files of a bundle into one dataset, which loses the name of the file. The loader thus gives the index the class statements of each file before it joins them. The checks of the real path, the size and the standards lock stay in the loader, so a file that the dictionary skips declares nothing.
 
-`kb validate` reads the same files for a workspace. A bundle outside a workspace has only its own RDF files. When an RDF file does not parse, the dictionary reports it as today, and its types are unknown.
+`kb validate` reads the same files for a workspace. A bundle outside a workspace has only its own RDF files. When an RDF file does not parse, its types are unknown. The dictionary reports the file as today, `kb validate` reports it as a warning, and a refused kind of effort names it as the reason. Without that warning, one error in the file would turn off the product rules with no message.
 
 ### PRD-1. The reply has the built-in kind and an optional declared type
 

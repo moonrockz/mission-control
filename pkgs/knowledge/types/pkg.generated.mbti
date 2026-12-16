@@ -54,7 +54,7 @@ pub fn SourceRank::to_repr(Self) -> @debug.Repr
 pub struct TypeIndex {
   // private fields
 }
-pub fn TypeIndex::TypeIndex(builtins~ : BuiltinVocabulary, files~ : ArrayView[ClassStatements], limit? : Int32) -> Self
+pub fn TypeIndex::TypeIndex(builtins~ : BuiltinVocabulary, files~ : ArrayView[ClassStatements], unread? : ArrayView[String], limit? : Int32) -> Self
 pub fn TypeIndex::below(Self, String) -> ReadOnlyArray[DeclaredType]
 pub fn TypeIndex::canonical_text(Self) -> String
 pub fn TypeIndex::empty() -> Self
@@ -70,6 +70,7 @@ pub impl @debug.Debug for TypeIndex
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TypeProblem {
+  Unread(text~ : String)
   BuiltinParent(class_iri~ : String, parent~ : String, file~ : String)
   ParentOverruled(class_iri~ : String, parent~ : String, file~ : String)
   LabelTaken(label~ : String, class_iri~ : String, files~ : ReadOnlyArray[String])

@@ -5,6 +5,9 @@
 /// its IRI.
 #derive(Eq, Debug)
 pub(all) enum TypeProblem {
+  /// A source or a file that Mission Control cannot read, so the types that it
+  /// declares are not known. The text names the source.
+  Unread(text~ : String)
   /// A file gives a parent to a class of the built-in vocabulary.
   BuiltinParent(class_iri~ : String, parent~ : String, file~ : String)
   /// A file gives a parent to a class whose parents a higher rank decides.
@@ -58,7 +61,7 @@ pub fn TypeProblem::files(self : TypeProblem) -> ReadOnlyArray[String] {
     | AmbiguousLabel(files~, ..)
     | Circle(files~, ..)
     | UnrelatedAncestors(files~, ..) => files
-    TooManyStatements(..) => []
+    Unread(..) | TooManyStatements(..) => []
   }
 }
 
@@ -81,6 +84,7 @@ fn names(list : ReadOnlyArray[String]) -> String {
 /// The problem as a text for people, with the classes and without the files.
 pub fn TypeProblem::message(self : TypeProblem) -> String {
   match self {
+    Unread(text~) => "\{text}. The types that it declares are not known"
     BuiltinParent(class_iri~, parent~, ..) =>
       "<\{class_iri}> is a built-in class, so the statement that it is a subclass of <\{parent}> has no effect"
     ParentOverruled(class_iri~, parent~, ..) =>
@@ -103,28 +107,41 @@ pub fn TypeProblem::message(self : TypeProblem) -> String {
 ///|
 fn TypeProblem::order(self : TypeProblem) -> Int32 {
   match self {
-    TooManyStatements(..) => 0
-    BuiltinParent(..) => 1
-    Circle(..) => 2
-    UnrelatedAncestors(..) => 3
-    AmbiguousLabel(..) => 4
-    LabelTaken(..) => 5
-    ParentOverruled(..) => 6
-    LabelOverruled(..) => 7
+    Unread(..) => 0
+    TooManyStatements(..) => 1
+    BuiltinParent(..) => 2
+    Circle(..) => 3
+    UnrelatedAncestors(..) => 4
+    AmbiguousLabel(..) => 5
+    LabelTaken(..) => 6
+    ParentOverruled(..) => 7
+    LabelOverruled(..) => 8
   }
 }
 
 ///|
-/// Orders the problems by kind, then by message, then by file. The order does
-/// not depend on the order of the files.
-fn compare_problems(a : TypeProblem, b : TypeProblem) -> Int32 {
-  let by_kind = a.order().compare(b.order())
-  if by_kind != 0 {
-    return by_kind
-  }
-  let by_message = a.message().lexical_compare(b.message())
-  if by_message != 0 {
-    return by_message
-  }
-  a.files().iter().join("\n").lexical_compare(b.files().iter().join("\n"))
+/// The problems in order: by kind, then by message, then by file. The order does
+/// not depend on the order of the files. Each text is made one time, because a
+/// large vocabulary can have thousands of problems.
+fn in_order(problems : Array[TypeProblem]) -> Iter[TypeProblem] {
+  let keyed = problems.map(problem => {
+    (
+      problem.order(),
+      problem.message(),
+      problem.files().iter().join("\n"),
+      problem,
+    )
+  })
+  keyed.sort_by((a, b) => {
+    let by_kind = a.0.compare(b.0)
+    if by_kind != 0 {
+      return by_kind
+    }
+    let by_message = a.1.lexical_compare(b.1)
+    if by_message != 0 {
+      return by_message
+    }
+    a.2.lexical_compare(b.2)
+  })
+  keyed.iter().map(item => item.3)
 }

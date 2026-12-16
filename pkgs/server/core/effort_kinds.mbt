@@ -123,12 +123,17 @@ fn declared_effort_kind(
 ///|
 /// Finds the kind that each name gives: a built-in kind, or a class that the
 /// workspace declares below `mc:Effort`, by its IRI or its label. A name of
-/// another class has no answer.
+/// another class has no answer. When a source cannot be read, the answer of a
+/// name that is not known gives the first such problem as the reason.
 pub fn resolve_effort_kinds(
   types : @types.TypeIndex,
   names : ReadOnlyArray[String],
 ) -> ResolvedEffortKinds {
   let kinds = types.below(effort_class_iri)
+  let unread = types
+    .problems()
+    .iter()
+    .find_first(problem => problem is Unread(..))
   let answers : Array[EffortKindAnswer] = []
   for name in names {
     if builtin_effort_kind_of_name(name.trim().to_owned()) is Some(kind) {
@@ -136,6 +141,13 @@ pub fn resolve_effort_kinds(
       continue
     }
     guard types.resolve(name) is Some(found) && kinds.contains(found) else {
+      if unread is Some(problem) {
+        answers.push({
+          name,
+          kind: None,
+          reason: Some("\{problem.message()}."),
+        })
+      }
       continue
     }
     answers.push(

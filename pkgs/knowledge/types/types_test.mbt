@@ -159,6 +159,11 @@ test "the shown label is English, then without a language, then in order" {
     label(base + "; rdfs:label \"Suite\"@fr , \"Plain\" ."),
     Some("Plain"),
   )
+  // English of a region is English.
+  assert_eq(
+    label(base + "; rdfs:label \"Anzug\"@de , \"Suite\"@en-GB ."),
+    Some("Suite"),
+  )
   assert_eq(
     label(base + "; rdfs:label \"Zett\"@de , \"Suite\"@fr ."),
     Some("Suite"),
@@ -355,11 +360,11 @@ test "a rank over the limit is dropped with the ranks below it" {
         name="m:a.ttl",
       ),
     ],
-    limit=4,
+    limit=5,
   )
   assert_eq(ancestor(index, "Enterprise Suite"), Some(mc + "ProductSuite"))
   assert_eq(ancestor(index, acme + "A"), None)
-  assert_eq(index.problems(), [TooManyStatements(rank=Mount, limit=4)])
+  assert_eq(index.problems(), [TooManyStatements(rank=Mount, limit=5)])
 }
 
 ///|
@@ -370,8 +375,39 @@ test "labels of terms that are not classes do not count for the limit" {
       "acme:t\{i} a skos:Concept ; skos:prefLabel \"Term \{i}\" .\n",
     )
   }
-  let index = index_of([file(suite_turtle + glossary.to_string())], limit=3)
+  let index = index_of([file(suite_turtle + glossary.to_string())], limit=4)
   assert_eq(ancestor(index, "Enterprise Suite"), Some(mc + "ProductSuite"))
+}
+
+///|
+test "a class with no parent and no label counts for the limit" {
+  let turtle = StringBuilder()
+  for i in 0..<5 {
+    turtle.write_string("acme:t\{i} a rdfs:Class .\n")
+  }
+  let bare = file(turtle.to_string(), rank=Mount, name="m:bare.ttl")
+  assert_eq(index_of([bare], limit=5).problems(), [])
+  assert_eq(index_of([bare], limit=4).problems(), [
+    TooManyStatements(rank=Mount, limit=4),
+  ])
+}
+
+///|
+test "a source that cannot be read is the first problem" {
+  let circle = file(
+    "acme:A rdfs:subClassOf acme:B . acme:B rdfs:subClassOf acme:A .",
+  )
+  let index = @types.TypeIndex(builtins=builtins(), files=[circle], unread=[
+    "b.ttl: cannot read", "a.ttl: cannot read",
+  ])
+  assert_eq(index.problems().length(), 3)
+  assert_eq(index.problems()[0], Unread(text="a.ttl: cannot read"))
+  assert_eq(index.problems()[1], Unread(text="b.ttl: cannot read"))
+  assert_eq(
+    index.problems()[0].message(),
+    "a.ttl: cannot read. The types that it declares are not known",
+  )
+  assert_true(index != index_of([circle]))
 }
 
 ///|

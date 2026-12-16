@@ -312,6 +312,7 @@ Feature: kb validate
       | use = ["product"]                                                    |               | error product-missing-charter /suite.md |
       | use = []                                                             | --use product | error product-missing-charter /suite.md |
       | use = ["product"], severity = { "product-missing-charter" = "warn" } |               | warn product-missing-charter /suite.md  |
+      | use = ["product"], disable = ["product-missing-charter"]             |               |                                         |
 
   Scenario: A bundle outside a workspace has only its own types
     Given the absolute file "/shared/kb/index.md":
@@ -352,6 +353,18 @@ Feature: kb validate
       """
     When I run "mission-control kb validate /shared/kb --use product --format jsonl"
     Then the findings are "error product-missing-charter /suite.md"
+
+  Scenario: A dictionary file with a syntax error
+    Given the file ".mission-control/dictionary/types.ttl":
+      """
+      @prefix mc: <urn:mc:vocab#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      <urn:acme:EnterpriseSuite> rdfs:label "Enterprise Suite" ; rdfs:subClassOf mc:ProductSuite
+      """
+    When I run "mission-control kb validate docs --strict --format text"
+    Then standard output mentions "warn declared-type-invalid: .mission-control/dictionary/types.ttl: Turtle parse error on line"
+    And standard output mentions "The types that it declares are not known"
+    And the exit code is 1
 
   Scenario: A circle of type declarations
     Given the file ".mission-control/dictionary/a.ttl":

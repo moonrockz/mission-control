@@ -45,7 +45,7 @@ priv enum LabelKind {
 }
 
 ///|
-/// English first, then no language, then each other language.
+/// English of each region first, then no language, then each other language.
 #derive(Eq, Compare)
 priv enum LabelLanguage {
   English
@@ -76,6 +76,8 @@ pub struct ClassStatements {
   /// The IRI subjects with the type `rdfs:Class` or `owl:Class`, or with a
   /// parent.
   priv classes : ReadOnlyArray[String]
+  /// The number of statements that give the type `rdfs:Class` or `owl:Class`.
+  priv declarations : Int32
   priv parents : ReadOnlyArray[ParentStatement]
   /// The labels of each IRI subject. A different file can say that the subject
   /// is a class.
@@ -92,6 +94,7 @@ pub fn ClassStatements::of_dataset(
   file~ : String,
 ) -> ClassStatements {
   let classes : Map[String, Unit] = Map([])
+  let mut declarations = 0
   let parents : Array[ParentStatement] = []
   let labels : Array[LabelStatement] = []
   let rdf_type = @rdf.Iri::rdf_type()
@@ -116,6 +119,7 @@ pub fn ClassStatements::of_dataset(
           }
         } else if predicate == rdf_type && class_types.contains(target) {
           classes[class_iri] = ()
+          declarations += 1
         }
       LiteralObject(literal) =>
         if label_kinds.search_by(pair => pair.0 == predicate) is Some(at) {
@@ -123,7 +127,7 @@ pub fn ClassStatements::of_dataset(
           if !text.is_empty() {
             let language : LabelLanguage = match literal {
               LangString(lang~, ..) =>
-                if lang.as_str() == "en" {
+                if lang.as_str() == "en" || lang.as_str().has_prefix("en-") {
                   English
                 } else {
                   Other
@@ -140,6 +144,7 @@ pub fn ClassStatements::of_dataset(
     rank,
     file,
     classes: ReadOnlyArray::from_iter(classes.keys()),
+    declarations,
     parents: ReadOnlyArray::from_array(parents),
     labels: ReadOnlyArray::from_array(labels),
   }

@@ -6,10 +6,13 @@
 /// only the files whose text changed. The owner of the cache keeps one for each
 /// workspace.
 pub struct ClassFileCache {
-  /// The fingerprint of the text and the statements, by rank, base IRI and
-  /// name of the file. A file with an error has no statements.
-  priv mut entries : Map[String, (String, @types.ClassStatements?)]
-  priv mut next : Map[String, (String, @types.ClassStatements?)]
+  /// The fingerprint of the text, and the statements or the error of the file,
+  /// by rank, base IRI and name of the file.
+  priv mut entries : Map[
+    String,
+    (String, Result[@types.ClassStatements, String]),
+  ]
+  priv mut next : Map[String, (String, Result[@types.ClassStatements, String])]
   priv mut parsed : Int32
 }
 
@@ -80,28 +83,34 @@ fn read_class_files(
       _ => {
         cache.parsed += 1
         match parse_dictionary_file(spec, file.rel, index, text) {
-          Ok(dataset) => Some(class_statements_of(spec, file.rel, dataset))
-          Err(_) => None
+          Ok(dataset) => Ok(class_statements_of(spec, file.rel, dataset))
+          Err(problem) => Err(problem)
         }
       }
     }
     cache.next[key] = (fingerprint, statements)
-    if statements is Some(statements) {
-      load.classes.push(statements)
+    match statements {
+      Ok(statements) => load.classes.push(statements)
+      Err(problem) =>
+        load.problems.push("\{spec.file_name(file.rel)}: \{problem}")
     }
   })
 }
 
 ///|
-/// The index of the declared types of these files.
-fn type_index_of(classes : Array[@types.ClassStatements]) -> @types.TypeIndex {
-  @types.TypeIndex(builtins=builtin_types(), files=classes[:])
+/// The index of the declared types of these files. `unread` has the sources and
+/// the files that cannot be read. The Data Dictionary reports them itself.
+fn type_index_of(
+  classes : Array[@types.ClassStatements],
+  unread~ : Array[String] = [],
+) -> @types.TypeIndex {
+  @types.TypeIndex(builtins=builtin_types(), files=classes[:], unread=unread[:])
 }
 
 ///|
 /// Reads the declared types of a workspace from the files that the Data
-/// Dictionary of the workspace reads. The dictionary reports the files that
-/// cannot be read, so this load does not report them again.
+/// Dictionary of the workspace reads. The problems of the index have each source
+/// and file that cannot be read.
 pub fn load_declared_types(
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
@@ -110,7 +119,7 @@ pub fn load_declared_types(
   cache.next = Map([])
   load_dictionary_sources(workspace_root, sources, Classes(cache)).map(load => {
     cache.entries = cache.next
-    type_index_of(load.classes)
+    type_index_of(load.classes, unread=load.problems)
   })
 }
 
@@ -241,9 +250,7 @@ fn with_builtin_ancestor(
   concept : @app.WireDictionaryConcept,
   types : @types.TypeIndex,
 ) -> @app.WireDictionaryConcept {
-  guard concept.origin != Intrinsic &&
-    concept.kind is Class &&
-    types.find(concept.iri) is Some(declared) else {
+  guard concept.origin != Intrinsic && types.find(concept.iri) is Some(declared) else {
     return concept
   }
   { ..concept, builtin_ancestor: Some(declared.ancestor()), }

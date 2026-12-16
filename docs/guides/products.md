@@ -171,8 +171,11 @@ Mission Control, its `type` line stays as you wrote it.
   bundles of the workspace, then the mounts.
 
 If a declared type has no effect, run `mission-control kb validate`. The rule
-`declared-type-invalid` reports a label that names two classes, classes that are
-subclasses of each other, and a class with two unrelated built-in parents.
+`declared-type-invalid` reports a file that Mission Control cannot read, a label
+that names two classes, classes that are subclasses of each other, and a class
+with two unrelated built-in parents. It is a warning, so it stops a run with
+`--strict`. To change that, set `severity` or `disable` for the rule in the `[kb]`
+section of `mission-control.toml`. The option `--skip` has no effect on this rule.
 
 ## Assist form (read-only AI suggestions)
 
