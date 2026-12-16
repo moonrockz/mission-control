@@ -136,7 +136,7 @@ fn live_review_landing_view(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   if intent.items.is_empty() && intent.specs.is_empty() {
-    // The `Comments` and `Decision & DRY` surfaces need no OpenSpec packet.
+    // The `Comments` and `Delivery checks` surfaces need no OpenSpec packet.
     return @html.div(class="mc-kb-landing", [
       @html.div(class="mc-kb-landing-inner", [
         decision_landing_entry(model, emit),

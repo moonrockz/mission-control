@@ -28,6 +28,10 @@ The cards of the Knowledge Base do not show the frontmatter of the document.
 
 ![Mission Control Review reading packet in Structured mode showing a requirement card of a proposed requirements specification with highlighted EARS clauses and the Scorecard and Rego Gates panel](/assets/screenshots/review-packet.png)
 
+Above a document in Review, you see its kind, its title and the reading time. The
+**Metadata** tab of the inspector has the path of the file, the score of the change and
+its gates. Only a gate that needs attention has a colored mark.
+
 ### Read an HTML design
 
 Open a change in **Review** and select **Design**. If the design is an HTML
@@ -194,36 +198,45 @@ in Review. Mission Control adds the comments of the old file to
 `.mission-control/comments.jsonl` with their identifiers, and then removes the
 old file. Commit the two files together.
 
-## Decision and DRY in Review
+## Delivery checks
 
-Open **Delivery -> Review -> Decision & DRY** (or select **Find reusable code**,
-**Compare source**, or **Explain the score** on a focused work item in **Today**)
-to inspect live Rego delivery decisions alongside advisory DRY source reuse findings.
-When a workspace has more than one active change and the focused work ID does not
-match a change slug, **Decision & DRY** opens the last selected (or first) change
-and lets you switch changes in the header.
+**Delivery checks** answers one question: can this change be delivered, and does it
+repeat existing code? Earlier versions called this screen **Decision & DRY**.
 
-| Sub-tab | What it shows |
+1. Open a change in **Delivery -> Review**.
+2. Select **Delivery checks** above the document. The screen opens with the results of
+   that change.
+
+You can also open it from the first page of Review. In **Today**, the actions
+**Find reusable code**, **Compare source** and **Explain the score** of a work item open
+the tab that fits. If no change has the name of the work item, the screen shows the last
+change that you selected, and you can select a different change below the title.
+
+| Tab | What you learn |
 | --- | --- |
-| **Finding** | Advisory DRY change score, match and reuse confidence meters, candidate vs target code sites, and the first blocking reason (open **Scoring rules** for every blocking check). |
-| **Compare source** | Side-by-side line-numbered excerpts sliced from the configured snapshot by Unicode code points. |
-| **Scoring rules** | Analyzer contribution factors, honest dimension scores (points such as `90 / 100` when assessed, or `Incomplete` / `Not assessed` without invented points), and live Rego **Decision replay** policy/input digests and checks. |
+| **Results** | **Allow** or **Hold**. Required checks that did not pass come first, each with its reason. Then come the other required checks, the advice, and the digests for a replay. |
+| **Repeated code** | Which new code repeats existing code, where both are, and how sure the analyzer is. |
+| **Compare source** | The two pieces of code side by side, from the snapshot that was checked. |
 
-- **Keyboard:** Use the Left, Right, Home, and End keys on the sub-tab bar to move between **Finding**, **Compare source**, and **Scoring rules**.
-- **Unconfigured fallback:** Workspaces without `[dry]` in `mission-control.toml` show no DRY score while keeping live Rego decision checks visible.
-- **Configuration and CLI replay:** See [Assess source reuse](source-reuse.md#inspect-dry-in-delivery-review) for `[dry]` setup and [Evaluate and replay delivery decisions](capabilities-and-policy.md#evaluate-and-replay-delivery-decisions) for `mission-control decision evaluate` and `mission-control decision replay`.
+![Delivery checks with the tab Results: the change Billing fee alignment is on hold because a review approval is missing, five required checks passed, and the advice about repeated code has a score of 90 out of 100](/assets/screenshots/review-scoring-rules.png)
 
-The **Finding** tab highlights the proposed reuse candidate, confidence meters, and the summary hold state:
+Advice never changes **Allow** or **Hold**. A change with a high score can still be on
+hold, for example when an approval is missing.
 
-![Mission Control Delivery Review Decision and DRY Finding view showing a 90/100 advisory DRY score alongside a mandatory Hold for a pending independent review approval, match and reuse confidence meters, and candidate and target locations](/assets/screenshots/review-dry-finding.png)
+The score has the name **DRY**, which means "do not repeat yourself". A part that the
+analyzer does not assess shows **Not assessed**, and no points.
 
-The **Compare source** tab displays candidate and target excerpts side by side from the assessed snapshot:
+![The tab Repeated code: the new function compute_bill_fee matches the existing function compute_fee, with a match confidence of 80 and a reuse confidence of 92](/assets/screenshots/review-dry-finding.png)
 
-![Mission Control Delivery Review Compare source view showing side-by-side line-numbered snapshot excerpts of the new candidate function and existing shared helper](/assets/screenshots/review-dry-compare.png)
+![The tab Compare source: the new function and the existing shared function side by side with line numbers](/assets/screenshots/review-dry-compare.png)
 
-The **Scoring rules** tab pairs the live Rego decision replay digests and mandatory checks with the honest rubric breakdown:
-
-![Mission Control Delivery Review Scoring rules view showing Rego policy and input digests, hold reason, mandatory checks, and assessed and not-assessed rubric dimension scores](/assets/screenshots/review-scoring-rules.png)
+- **With the keyboard:** the Left, Right, Home and End keys move between the tabs.
+- **Without `[dry]` in `mission-control.toml`:** the required checks still work, and
+  **Repeated code** tells you what to add. See
+  [Assess source reuse](source-reuse.md#inspect-dry-in-delivery-review).
+- **From the command line:** `mission-control decision evaluate` and
+  `mission-control decision replay` give the same result. See
+  [Evaluate and replay delivery decisions](capabilities-and-policy.md#evaluate-and-replay-delivery-decisions).
 
 ## Next steps
 

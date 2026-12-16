@@ -795,7 +795,7 @@ pub struct Model {
   rule_plans : RulePlansState
   /// AI Agent Sessions drawer, composer, streaming transcript, and proposal state (`UI-1`, `UI-2`).
   agents : AgentsState
-  /// Delivery -> Review `Decision & DRY` state guarded by per-workspace request epochs.
+  /// Delivery -> Review `Delivery checks` state guarded by per-workspace request epochs.
   decision : DecisionState
   /// The profiles of the account item (design ACC-2).
   profiles : ProfilesLoad
@@ -2245,7 +2245,7 @@ pub(all) enum Msg {
   TodayOpenWorkCapability(@app.ProjectId, @app.WorkspaceId, String, String)
   /// User navigated from a focused Today work item to a linked PRD/ADR/charter in Knowledge.
   TodayOpenWorkDocument(@app.ProjectId, @app.WorkspaceId, String, String)
-  /// User navigated from a focused Today work item directly to Delivery -> Review Decision & DRY.
+  /// User navigated from a focused Today work item directly to Delivery -> Review `Delivery checks`.
   TodayOpenWorkDecision(
     @app.ProjectId,
     @app.WorkspaceId,
@@ -2256,13 +2256,13 @@ pub(all) enum Msg {
   DecisionLoaded(@app.WorkspaceId, Int32, @app.WorkspaceDecisionReport)
   /// Loading `read_workspace_decision` failed for one workspace and sequence number.
   DecisionFailed(@app.WorkspaceId, Int32, String)
-  /// User clicked one sub-tab (`Finding`, `Compare source`, or `Scoring rules`) in Decision & DRY.
+  /// User clicked one sub-tab (`Results`, `Repeated code`, or `Compare source`) in `Delivery checks`.
   DecisionSubTabChosen(DecisionSubTab)
-  /// User moved across Decision & DRY sub-tabs via keyboard arrows and shifted focus.
+  /// User moved across `Delivery checks` sub-tabs via keyboard arrows and shifted focus.
   DecisionSubTabMoved(DecisionSubTab)
-  /// User picked an intent item slug (or `None` for workspace rollup) in Decision & DRY.
+  /// User picked an intent item slug (or `None` for workspace rollup) in `Delivery checks`.
   DecisionItemSelected(String?)
-  /// User picked a DRY finding by ID in Decision & DRY.
+  /// User picked a DRY finding by ID in `Delivery checks`.
   DecisionFindingSelected(String)
   /// User refreshed `read_workspace_decision` for the active workspace.
   DecisionRefreshRequested
@@ -6342,7 +6342,12 @@ fn step_alone(
       let next = { ..model, review_surface, sidebar_hover: None, }
       match (review_surface, next.open_id(), next.active_workspace_id()) {
         (ReviewDecision, Some(project_id), Some(ws_id)) => {
-          let (loaded, fx) = next.ensure_workspace_decision(project_id, ws_id)
+          let opened = {
+            ..model.opening_delivery_checks(ws_id),
+            review_surface,
+            sidebar_hover: None,
+          }
+          let (loaded, fx) = opened.ensure_workspace_decision(project_id, ws_id)
           (loaded, fx.iter().collect())
         }
         _ => (next, [])

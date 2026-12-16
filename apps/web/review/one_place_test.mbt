@@ -256,7 +256,7 @@ test "scenario One active change: the change, then the tools, then the specifica
   let place = text => html.find(text).unwrap_or(-1)
   let order = [
     place("Active Change Packets (1)"),
-    place("Decision &amp; DRY"),
+    place("Delivery checks"),
     place("Open the comments of the workspace"),
     place("Current specifications (1)"),
   ]

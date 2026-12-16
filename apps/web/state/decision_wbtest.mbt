@@ -294,23 +294,19 @@ test "TodayOpenWorkDecision opens Delivery ReviewDecision on requested sub-tab a
 test "DecisionSubTabMoved shifts active sub-tab and emits matching FocusElementId" {
   let (view, _) = decision_test_view()
   view.send(ReviewSurfaceChosen(ReviewDecision))
-  assert_eq(view.model.decision.sub_tab, Finding)
+  assert_eq(view.model.decision.sub_tab, Results)
 
   let (m1, eff1) = step(view.model, DecisionSubTabMoved(CompareSource))
   assert_eq(m1.decision.sub_tab, CompareSource)
   assert_true(eff1.iter().any(e => e == FocusElementId(CompareSource.tab_id())))
 
-  let (m2, eff2) = step(m1, DecisionSubTabMoved(DecisionSubTab::ScoringRules))
-  assert_eq(m2.decision.sub_tab, DecisionSubTab::ScoringRules)
-  assert_true(
-    eff2
-    .iter()
-    .any(e => e == FocusElementId(DecisionSubTab::ScoringRules.tab_id())),
-  )
+  let (m2, eff2) = step(m1, DecisionSubTabMoved(RepeatedCode))
+  assert_eq(m2.decision.sub_tab, RepeatedCode)
+  assert_true(eff2.iter().any(e => e == FocusElementId(RepeatedCode.tab_id())))
 
-  let (m3, eff3) = step(m2, DecisionSubTabMoved(Finding))
-  assert_eq(m3.decision.sub_tab, Finding)
-  assert_true(eff3.iter().any(e => e == FocusElementId(Finding.tab_id())))
+  let (m3, eff3) = step(m2, DecisionSubTabMoved(Results))
+  assert_eq(m3.decision.sub_tab, Results)
+  assert_true(eff3.iter().any(e => e == FocusElementId(Results.tab_id())))
 }
 
 ///|
@@ -373,9 +369,7 @@ test "TodayOpenWorkDecision cold navigation preserves non-first requested item u
   // 1. Requested by slug before any decision report is loaded
   let (view_slug, ws1) = decision_test_view()
   view_slug.send(HashChanged(HomeRoute))
-  view_slug.send(
-    TodayOpenWorkDecision(id(1), ws1.id, "second-change", ScoringRules),
-  )
+  view_slug.send(TodayOpenWorkDecision(id(1), ws1.id, "second-change", Results))
   assert_eq(view_slug.model.decision_epoch(ws1.id), 1)
   assert_true(
     view_slug.model.decision_load(ws1.id) is Some(DecisionWaiting(1, None)),
@@ -441,7 +435,7 @@ test "disconnect clears pending decision loads so reconnecting on another surfac
   view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
   assert_true(view.model.decision_load(ws.id) is None)
 
-  // Returning to Delivery -> Review -> Decision & DRY re-issues the RPC.
+  // Returning to Delivery -> Review -> Delivery checks re-issues the RPC.
   view.send(HashChanged(ProjectRoute(id(1))))
   let (m_back, eff_back) = step(view.model, ReviewSurfaceChosen(ReviewDecision))
   assert_eq(m_back.decision_epoch(ws.id), 3)
@@ -464,4 +458,46 @@ test "disconnect clears pending decision loads so reconnecting on another surfac
     m_drop.decision_load(ws.id).map(DecisionLoad::is_waiting).unwrap_or(false),
   )
   assert_eq(m_drop.decision_epoch(ws.id), 5)
+}
+
+///|
+test "Delivery checks opens at Results, and for the change of the open document" {
+  let (view, ws) = decision_test_view()
+  let intent = comments_intent(ws.id)
+  let template = intent.items[0]
+  let change = (slug : String) => {
+    ..template,
+    id: "urn:mc:intent:\{slug}",
+    slug,
+  }
+  let first = "explain-and-replay-decisions"
+  view.send(
+    IntentListed(ws.id, {
+      ..intent,
+      items: [change(first), change("second-change")],
+    }),
+  )
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  view.send(DecisionLoaded(ws.id, 1, sample_decision_report(ws.id)))
+
+  // The reader has the second change open, and the screen had the first one last.
+  view.send(DecisionItemSelected(Some(first)))
+  view.send(DecisionSubTabChosen(CompareSource))
+  view.send(LivePacketOpened("urn:mc:intent:second-change", 0))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.decision.sub_tab, Results)
+
+  // The landing page has no open document, so the last change stays.
+  view.send(DecisionSubTabChosen(RepeatedCode))
+  view.send(ReviewSurfaceChosen(ReviewLanding))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.selected_decision_item_slug(), Some("second-change"))
+  assert_eq(view.model.decision.sub_tab, Results)
+
+  // A current specification belongs to no change.
+  view.send(DecisionItemSelected(Some(first)))
+  view.send(LiveSpecOpened(0))
+  view.send(ReviewSurfaceChosen(ReviewDecision))
+  assert_eq(view.model.selected_decision_item_slug(), Some(first))
 }

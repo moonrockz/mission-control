@@ -139,7 +139,7 @@ fn document_header(
           on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
           [
             @assets.decorative_icon(Shield, size=Xs),
-            @html.span("Decision & DRY"),
+            @html.span("Delivery checks"),
           ],
         ),
         review_enlist_button(model, doc.path, doc.title, emit),

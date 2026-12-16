@@ -6022,7 +6022,7 @@ test("discarding a page closes its hub without starting a new session check", as
   await connected(page);
 });
 
-test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring rules, keyboard roving focus, Today shortcuts with Back, high-score hold, and fits 390px", async ({ page, machine }) => {
+test("Delivery checks shows the results, repeated code and the sources, with the keyboard, the actions of Today, and on a phone", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
     const full = path.join(repo, rel);
@@ -6133,50 +6133,62 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   }, null, 2));
 
   machine.git(repo, "add", ".");
-  machine.git(repo, "commit", "-m", "Seed Decision and DRY fixture");
+  machine.git(repo, "commit", "-m", "Seed the delivery checks fixture");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, link, "#/home");
   const main = page.getByRole("main");
 
-  // 1. Focus NW-42 on Today and jump straight into Delivery -> Review Finding via shortcut.
+  // 1. Focus NW-42 on Today and open the repeated code from there.
   const workBtn = main.getByRole("button", { name: /NW-42/ });
   await expect(workBtn).toBeVisible();
   await workBtn.click();
   await main.getByRole("button", { name: "Find reusable code", exact: true }).click();
 
-  // 2. Verify Finding shows high advisory DRY score (90/100) alongside mandatory Hold for pending approval.
-  await expect(main.locator('[data-decision-tab="finding"]')).toHaveAttribute("aria-selected", "true");
-  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90");
+  // 2. A high score is advice: it stays beside the hold of the missing approval.
+  const tab = key => main.locator(`[data-decision-tab="${key}"]`);
+  const expectFocused = key =>
+    expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-decision-tab-" + key);
+  await expect(main.getByText("Can this change be delivered, and does it repeat existing code?")).toBeVisible();
+  await expect(tab("repeated")).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90 out of 100");
   await expect(main.locator('[data-decision-summary="true"]')).toContainText("Hold");
   await expect(main).toContainText("compute_bill_fee");
   await expect(main).toContainText("compute_fee");
+  await expect(main.locator('[data-analyzer-factors="true"]')).toContainText("60 / 60");
   await expect(main).toContainText("NW-42 in focus");
 
-  // 3. Keyboard roving focus moves from Finding -> Compare source -> Scoring rules.
-  const findingTab = main.locator('[data-decision-tab="finding"]');
-  await findingTab.focus();
+  // 3. The arrow keys move the focus and the selection: Repeated code, Compare source, Results.
+  await tab("repeated").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="compare"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-compare");
+  await expect(tab("compare")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("compare");
   await expect(main.locator('[data-compare-side="candidate"]')).toContainText("src/billing.mbt");
   await expect(main.locator('[data-compare-side="target"]')).toContainText("src/shared.mbt");
 
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="rules"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-rules");
+  await expect(tab("results")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("results");
+  const required = main.locator('[data-required-checks="true"]');
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Review Approvals");
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Hold");
   await expect(main.locator('[data-rubric-scorecard="true"]')).toBeVisible();
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
 
-  // 4. Verify 390px mobile layout has zero horizontal overflow across all three tabs.
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const key of ["finding", "compare", "rules"]) {
-    await main.locator(`[data-decision-tab="${key}"]`).click();
-    await expect(main.locator(`[data-decision-tab="${key}"]`)).toHaveAttribute("aria-selected", "true");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(2);
+  // 4. Each tab has its complete name, and no panel is wider than a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const key of ["results", "repeated", "compare"]) {
+      await tab(key).click();
+      await expect(tab(key)).toHaveAttribute("aria-selected", "true");
+      for (const other of ["results", "repeated", "compare"])
+        await expectNotCut(tab(other), `the tab ${other} at ${width} px`);
+      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing")]
+        .filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className || box.tagName));
+      expect(wide, `${key} at ${width} px`).toEqual([]);
+    }
   }
 
   // 5. Return via `< Back · NW-42 in focus` to Today.
@@ -6185,26 +6197,28 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   await expect(main.getByRole("button", { name: "Compare source", exact: true })).toBeVisible();
 });
 
-test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigured while preserving Rego replay", async ({ page, machine }) => {
+test("Delivery checks has complete results without a [dry] section", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind-nodry");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1280, height: 860 });
   await open(page, link, "#/home");
 
-  // Open the project in Delivery -> Review -> Decision & DRY entry (available with zero OpenSpec changes).
+  // The entry needs no OpenSpec change.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
-  const entry = page.getByRole("main").locator('[data-review-entry="decision-dry"]');
+  const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
   await expect(entry).toBeVisible();
   await entry.click();
 
   const main = page.getByRole("main");
-  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
-  await main.locator('[data-decision-tab="rules"]').click();
+  await expect(main.locator('[data-decision-tab="results"]')).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
-  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("Allow");
+  await expect(main.locator('[data-rubric-scorecard="true"]')).toHaveCount(0);
+  await main.locator('[data-decision-tab="repeated"]').click();
+  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
 });
 
 

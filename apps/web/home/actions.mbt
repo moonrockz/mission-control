@@ -387,7 +387,12 @@ fn work_details(
         variant=Outline,
         size=Sm,
         on_click=emit(
-          TodayOpenWorkDecision(hw.project.id, hw.workspace, item.id, Finding),
+          TodayOpenWorkDecision(
+            hw.project.id,
+            hw.workspace,
+            item.id,
+            RepeatedCode,
+          ),
         ),
         "Find reusable code",
       ),
@@ -408,12 +413,7 @@ fn work_details(
         variant=Outline,
         size=Sm,
         on_click=emit(
-          TodayOpenWorkDecision(
-            hw.project.id,
-            hw.workspace,
-            item.id,
-            ScoringRules,
-          ),
+          TodayOpenWorkDecision(hw.project.id, hw.workspace, item.id, Results),
         ),
         "Explain the score",
       ),

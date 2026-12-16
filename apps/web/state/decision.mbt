@@ -1,36 +1,36 @@
-// Pure state management for Delivery -> Review `Decision & DRY` (`Finding`,
-// `Compare source`, and `Scoring rules`), guarded by per-workspace request
+// Pure state management for Delivery -> Review `Delivery checks` (`Results`,
+// `Repeated code`, and `Compare source`), guarded by per-workspace request
 // epochs so stale `read_workspace_decision` replies are ignored (Wave 7 Task 3.1).
 
 ///|
-/// Active sub-tab inside Delivery -> Review `Decision & DRY`.
+/// Active sub-tab inside Delivery -> Review `Delivery checks`.
 #derive(Eq, Debug)
 pub(all) enum DecisionSubTab {
-  Finding
+  Results
+  RepeatedCode
   CompareSource
-  ScoringRules
 }
 
 ///|
 pub fn DecisionSubTab::all() -> ReadOnlyArray[DecisionSubTab] {
-  [Finding, CompareSource, ScoringRules]
+  [Results, RepeatedCode, CompareSource]
 }
 
 ///|
 pub fn DecisionSubTab::key(self : DecisionSubTab) -> String {
   match self {
-    Finding => "finding"
+    Results => "results"
+    RepeatedCode => "repeated"
     CompareSource => "compare"
-    ScoringRules => "rules"
   }
 }
 
 ///|
 pub fn DecisionSubTab::label(self : DecisionSubTab) -> String {
   match self {
-    Finding => "Finding"
+    Results => "Results"
+    RepeatedCode => "Repeated code"
     CompareSource => "Compare source"
-    ScoringRules => "Scoring rules"
   }
 }
 
@@ -68,7 +68,7 @@ pub fn DecisionLoad::is_waiting(self : DecisionLoad) -> Bool {
 }
 
 ///|
-/// Consolidated state for Delivery -> Review `Decision & DRY`.
+/// Consolidated state for Delivery -> Review `Delivery checks`.
 /// Loads, request epochs, selected intent item, and selected DRY finding are
 /// all keyed per workspace so late replies from another workspace never
 /// overwrite the active workspace's selection.
@@ -86,7 +86,7 @@ pub fn DecisionState::initial() -> DecisionState {
   {
     loads: [],
     epochs: [],
-    sub_tab: Finding,
+    sub_tab: Results,
     selected_items: [],
     selected_findings: [],
   }
@@ -349,6 +349,26 @@ fn Model::step_decision_loaded(
 }
 
 ///|
+/// Opens `Delivery checks` from Review: at `Results`, and for the change of the
+/// document that the reader has open. Another document keeps the last change.
+fn Model::opening_delivery_checks(
+  self : Model,
+  workspace : @app.WorkspaceId,
+) -> Model {
+  let decision = { ..self.decision, sub_tab: Results, }
+  let decision = match self.active_live_intent() {
+    Some(intent) if self.review_surface is ReviewReader &&
+      !self.resolves_current_specs_review(intent) =>
+      match self.selected_live_intent_item(intent) {
+        Some(item) => decision.with_selected_item(workspace, Some(item.slug))
+        None => decision
+      }
+    _ => decision
+  }
+  { ..self, decision, }
+}
+
+///|
 fn DecisionState::with_selected_item(
   self : DecisionState,
   ws : @app.WorkspaceId,
@@ -384,7 +404,7 @@ fn DecisionState::epoch_of(
 
 ///|
 /// Clears any in-flight `DecisionWaiting` loads when the server connection is
-/// lost or reset: cold waits are removed so returning to Decision & DRY re-fetches,
+/// lost or reset: cold waits are removed so returning to Delivery checks re-fetches,
 /// refresh waits restore their last received report so Refresh stays enabled, and
 /// each interrupted workspace bumps its epoch so late replies are ignored.
 fn DecisionState::clear_in_flight(self : DecisionState) -> DecisionState {

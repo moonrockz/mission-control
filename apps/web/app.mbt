@@ -359,7 +359,7 @@ fn perspective_view(
       },
     )
   }
-  // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
+  // The `Comments` and `Delivery checks` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&
     active_ws is Some(_) {
