@@ -3,12 +3,17 @@
 
 ///|
 /// Native Git journal adapter wrapping `@eventing_git.Journal`.
-pub struct NativeEventingGitJournal {}
+pub struct NativeEventingGitJournal {
+  priv non_governance_max_bytes : Int32
+}
 
 ///|
-/// Constructs a `NativeEventingGitJournal`.
-pub fn NativeEventingGitJournal::NativeEventingGitJournal() -> NativeEventingGitJournal {
-  NativeEventingGitJournal::{ }
+/// Constructs a `NativeEventingGitJournal`. A test gives a smaller limit for the
+/// bytes outside governance, so that it can go past the limit with little data.
+pub fn NativeEventingGitJournal::NativeEventingGitJournal(
+  non_governance_max_bytes~ : Int32 = @state_store.non_governance_max_bytes,
+) -> NativeEventingGitJournal {
+  { non_governance_max_bytes, }
 }
 
 ///|
@@ -274,7 +279,7 @@ async fn read_remote_archive_footprint(
 
 ///|
 pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn sync(
-  _self,
+  self,
   repo_dir~,
   branch~,
   attempts~,
@@ -311,6 +316,7 @@ pub impl WorkflowLedgerGitJournal for NativeEventingGitJournal with fn sync(
           archive_bytes~,
           largest_archive_bytes~,
           archive_ids~,
+          non_governance_max_bytes=self.non_governance_max_bytes,
         ) {
         Ok(_) => ()
         Err(detail) => raise JournalLimitExceeded(detail~)
