@@ -62,7 +62,7 @@ The alternative was the file name when `id` is missing. A new file name would th
 
 Two documents of one type with the same identifier are ambiguous. The ledger then refuses a new link, and the view shows both documents with no work and with the reason.
 
-An identifier is permanent. If the team archives the milestone `beta` after it was reached, and then writes a different target with the id `beta`, the new target would inherit the result. An archived document thus keeps its identifier and counts as a duplicate. A merge of two branches gives the same report.
+An identifier is permanent. If the team archives the milestone `beta` after it was reached, and then writes a different target with the id `beta`, the new target would inherit the result. An archived document thus keeps its identifier and counts as a duplicate. A merge of two branches gives the same report. The ledger makes the same check for each new link and outcome, also when the workspace does not use the profile `planning`, because a warning does not stop a record.
 
 When the first document is removed and not archived, the files show no duplicate. The system then reads the new document as the same milestone, restored. The view shows the date and the producer of the result, so a person can see an old one. The guide tells the team to archive a milestone and not to remove it. The alternative was a generated identifier such as a UUID. It prevents the reuse, but a person cannot write or read it in a link.
 
@@ -130,11 +130,11 @@ sequenceDiagram
   participant D as Planning documents
   participant L as Ledger
   U->>S: link campaign to milestone:traceable-intake
-  S->>D: active milestones with this id
-  alt one document
+  S->>D: active and archived milestones with this id
+  alt one document, and it is active
     S->>L: record the link
     L-->>U: recorded
-  else none or more than one
+  else none, more than one or archived
     S-->>U: refused, with the identifiers or the files
   end
 ```

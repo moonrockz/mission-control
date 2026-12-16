@@ -14,11 +14,19 @@ The ledger SHALL accept `milestone:<id>` as the target of a `contributes-to` lin
 - **THEN** the ledger records nothing, and the message says that work contributes to a milestone
 
 ### Requirement: Milestone of a new record
-WHEN a user names a milestone in a new link or outcome, the ledger SHALL look for one active milestone document with that identifier. IF there is none, or more than one, THEN the ledger SHALL record nothing and name the identifiers that exist or the documents that conflict.
+WHEN a user names a milestone in a new link or outcome, the ledger SHALL look for that identifier in the active and the archived milestone documents. IF there is not exactly one document, or it is archived, THEN the ledger SHALL record nothing and SHALL name the identifiers that exist or the documents that it found. This check SHALL NOT depend on the profile `planning`.
 
 #### Scenario: Spelling mistake
 - **WHEN** a user links work to `milestone:traceable-intke`, which no document has
 - **THEN** the ledger records nothing, and the message names `traceable-intake`
+
+#### Scenario: Identifier of an archived milestone
+- **WHEN** an archived milestone and an active milestone have the id `beta`, and a user links work to `milestone:beta` in a workspace without the profile `planning`
+- **THEN** the ledger records nothing, and the message names both documents
+
+#### Scenario: Only an archived milestone
+- **WHEN** the only milestone with the id `beta` is archived and a user records an outcome for it
+- **THEN** the ledger records nothing, and the message says that the milestone is archived
 
 #### Scenario: Document is removed later
 - **WHEN** a user removes the document of a milestone that has links
