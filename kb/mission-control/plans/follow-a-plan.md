@@ -4,7 +4,7 @@ title: A team follows its plan in Mission Control
 id: follow-a-plan
 owner: Product owner
 tags: [plan, milestone]
-status: draft
+status: stable
 description: A team sees its targets, the work for each one and its results in one place, and corrects each gap there.
 ---
 

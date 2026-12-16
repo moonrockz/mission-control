@@ -4,7 +4,7 @@ title: A team shares one Mission Control
 id: shared-instance
 owner: Product owner
 tags: [plan, milestone, accounts]
-status: draft
+status: stable
 description: A person signs in to a Mission Control instance on a different computer and works there with their own name.
 ---
 
