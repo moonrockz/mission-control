@@ -368,7 +368,7 @@ reopen Account and review the current link before trying again.
 If a save fails, reopen Account to check the last saved settings. If the file
 is damaged, stop the instance and keep a copy of it before you restore a backup.
 
-Releases up to 0.18 cannot read version 4. They refuse the file and leave it
+An earlier release cannot read version 4. It refuses the file and leaves it
 unchanged. To go back to the release that you upgraded from:
 
 1. Disconnect each GitHub link that has a saved credential. The earlier release
@@ -377,9 +377,8 @@ unchanged. To go back to the release that you upgraded from:
 3. Rename `setup.before-version-4.json` to `setup.json`.
 
 You lose the changes that you saved after the upgrade. The renamed file opens in
-the release that wrote it. If you used a build from the repository, that file can
-have version 3, which release 0.18 also refuses. Do not edit the version number
-by hand.
+the release that wrote it. A release before that one can refuse it: release 0.18
+cannot read version 3, for example. Do not edit the version number by hand.
 
 ### Before you move an instance or change its store
 
