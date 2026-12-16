@@ -40,8 +40,9 @@ env:
   START: ${{ inputs.start }}
 
 jobs:
-  build:
-    runs-on: ${{ inputs.runner }}
+  linux:
+    if: inputs.runner == 'ubuntu-latest'
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -49,115 +50,49 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/windows-unzip
-      - uses: hustcer/setup-moonbit@v1
-        if: inputs.kind != 'cli' || runner.os != 'Linux'
-        with:
-          version: '1.0.0-rc1+3c0520448'
-          core-version: '1.0.0-rc1+3c0520448'
-      - run: moon update
-        if: inputs.kind != 'cli' || runner.os != 'Linux'
-      - name: Install the pinned cross compiler and MoonBit
-        if: inputs.kind == 'cli' && runner.os == 'Linux'
-        uses: ./.github/actions/setup
-        with:
-          cache-installs: 'false'
-      - name: Install GTK
-        if: inputs.kind == 'desktop' && runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev binutils
-      - name: Set up MSVC
-        if: inputs.kind == 'desktop' && runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+      - uses: ./.github/actions/fast-track-build
+
+  desktop-linux:
+    if: inputs.runner == 'ubuntu-22.04'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.sha }}
-          path: source
           persist-credentials: false
-      - name: Stamp the pinned source
-        shell: bash
-        run: moonx scripts/fast-track.mbtx stamp "${BUILD_TAG%-*}" "${BUILD_TAG##*-}" "$REVISION"
-      - name: Enable the build tasks in the pinned checkout
-        if: inputs.kind == 'cli' && runner.os == 'Linux'
-        working-directory: source
-        run: mise trust
-      - name: Build command
-        if: inputs.kind == 'cli'
-        working-directory: source
-        shell: bash
-        run: moonx scripts/dist.mbtx build-binary "$BINARY"
-      - name: Build desktop
-        if: inputs.kind == 'desktop'
-        working-directory: source
-        run: moonx scripts/desktop-package.mbtx --output desktop-files
-      - name: Verify startup and prepare files
-        uses: actions/github-script@v8
+      - uses: ./.github/actions/fast-track-build
+
+  macos:
+    if: inputs.runner == 'macos-latest'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
         with:
-          script: |
-            const fs = require('node:fs')
-            const path = require('node:path')
-            const {execFileSync} = require('node:child_process')
-            const {KIND, TARGET, BINARY, BUILD_TAG, REVISION, START} = process.env
-            const digest = f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')
-            const out = path.resolve('publish')
-            fs.mkdirSync(out)
-            const stage = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'check-'))
-            const run = (file, args) => execFileSync(file, args, {encoding: 'utf8', timeout: 120000})
-            let program
-            if (KIND === 'cli') {
-              const name = TARGET.startsWith('windows-') ? 'mission-control.exe' : 'mission-control'
-              const src = path.resolve('source/_build/binaries', BINARY, 'mission-control-cli.exe')
-              program = path.join(stage, name)
-              fs.copyFileSync(src, program)
-              fs.chmodSync(program, 0o755)
-              const archive = path.join(out, 'mission-control-' + TARGET + '.tar.gz')
-              run('tar', ['-czf', archive, '-C', stage, name])
-              fs.unlinkSync(program)
-              run('tar', ['-xzf', archive, '-C', stage])
-              if (digest(src) !== digest(program)) throw Error('CLI checksum mismatch')
-            } else {
-              const root = 'source/desktop-files/'
-              const manifest = JSON.parse(fs.readFileSync(root + 'desktop.json', 'utf8'))
-              for (const part of ['engine','app']) {
-                const entry = manifest.platforms[TARGET][part]
-                const name = 'mission-control-desktop-' + (part === 'engine' ? 'engine-' : '') + TARGET + '.tar.gz'
-                if (entry.file !== name || digest(root + name) !== entry.sha256) {
-                  throw Error('Desktop checksum mismatch')
-                }
-                fs.copyFileSync(root + name, path.join(out, name))
-                const linuxEngine = part === 'engine' && TARGET === 'linux-x64'
-                const into = linuxEngine ? path.join(stage, 'engine') : stage
-                if (linuxEngine) fs.mkdirSync(into)
-                run('tar', ['-xzf', root + name, '-C', into])
-              }
-              fs.copyFileSync(root + 'desktop.json', path.join(out, 'desktop-' + TARGET + '.json'))
-              if (process.platform === 'darwin') {
-                const bundle = path.join(stage, 'Mission Control Desktop.app/Contents')
-                const plist = path.join(bundle, 'Info.plist')
-                const exe = run('/usr/libexec/PlistBuddy', ['-c','Print :CFBundleExecutable',plist]).trim()
-                program = path.join(bundle,'MacOS',exe)
-              } else {
-                program = path.join(stage, 'mission-control-desktop' + (process.platform === 'win32' ? '.exe' : ''))
-              }
-            }
-            if (START === 'true') {
-              const result = run(program, [KIND === 'cli' ? 'version' : '--build-identity']).trim()
-              if (!result.endsWith(' ' + BUILD_TAG + ' ' + REVISION)) throw Error('Unexpected build identity')
-            }
-            const sums = fs.readdirSync(out).sort().map(f => digest(path.join(out, f)) + '  ' + f)
-            fs.writeFileSync(path.join(out, KIND + '-' + TARGET + '.sha256'), sums.join('\n') + '\n')
-      - uses: actions/upload-artifact@v4
+          persist-credentials: false
+      - uses: ./.github/actions/fast-track-build
+
+  windows:
+    if: inputs.runner == 'windows-latest'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
         with:
-          name: ${{ inputs.tag }}-${{ inputs.kind }}-${{ inputs.target }}
-          path: publish/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-          overwrite: true
+          persist-credentials: false
+      - uses: ./.github/actions/fast-track-build
 
   publish:
-    needs: build
+    needs: [linux, desktop-linux, macos, windows]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      contains(needs.*.result, 'success')
     runs-on: ubuntu-latest
     environment: release-insiders
     permissions:

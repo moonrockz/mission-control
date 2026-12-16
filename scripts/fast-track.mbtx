@@ -284,8 +284,8 @@ async test "Each target checks its own files and the publisher checks its author
   let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
   assert_true(workflow.contains("needs: plan"))
   assert_true(workflow.contains("fail-fast: false"))
-  assert_true(worker.contains("needs: build"))
-  assert_false(worker.contains("needs: ["))
+  assert_true(worker.contains("needs: [linux, desktop-linux, macos, windows]"))
+  assert_false(worker.contains("runs-on: ${{"))
   assert_true(worker.contains("persist-credentials: false"))
   let script =
     #|const fs = require('node:fs')
@@ -294,14 +294,16 @@ async test "Each target checks its own files and the publisher checks its author
     #|const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fast-track-'))
     #|const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor
     #|function scripts(file) {
-    #|  const source = fs.readFileSync('../.github/workflows/' + file + '.yml','utf8')
+    #|  const name = file==='build' ? 'actions/fast-track-build/action.yml' : 'workflows/'+file+'.yml'
+    #|  const source = fs.readFileSync('../.github/'+name,'utf8')
     #|  assert(!source.includes('release-production'))
     #|  assert(!source.includes('MOONCAKES'))
-    #|  return source.split('          script: |\n').slice(1).map(block =>
-    #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,10}\S)/)[0]))
+    #|  return source.split('script: |\n').slice(1).map(block =>
+    #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
     #|const [plan] = scripts('fast-track')
-    #|const [pack, publish] = scripts('fast-track-target')
+    #|const [pack] = scripts('build')
+    #|const [publish] = scripts('fast-track-target')
     #|const env = process.env
     #|const sha = 'a'.repeat(40)
     #|Object.assign(env, {CHANNEL:'insiders', SOURCE:'main', PLATFORMS:'linux-x64',
