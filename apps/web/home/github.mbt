@@ -202,20 +202,40 @@ fn github_fields(
           attrs=@html.Attrs::build()
             .tabindex(-1)
             .role("group")
+            .attribute("aria-describedby", "mc-github-return")
             .attribute(
               "aria-labelledby", "mc-github-instructions mc-github-code",
             ),
           [
-            @html.p(
-              id="mc-github-instructions",
-              "Open https://github.com/login/device and enter this code. Only approve a request you started.",
-            ),
+            @html.p(id="mc-github-instructions", [
+              @html.text("Open "),
+              @html.a(
+                class="link",
+                attrs=@html.Attrs::build().tabindex(0),
+                href="https://github.com/login/device",
+                target=Blank,
+                rel="noopener noreferrer",
+                escape=true,
+                "github.com/login/device",
+              ),
+              @html.text(
+                " in a new tab. In the desktop app, type this address in your browser. Enter the code, check your login and approve only the request you started for Moonrockz Mission Control.",
+              ),
+            ]),
             @html.div(class="sample", [
               @html.h3(id="mc-github-code", code.display()),
               @html.p(
                 "Waiting for approval · expires in \{(ms+999)/1000} seconds",
               ),
             ]),
+            @html.p(
+              id="mc-github-return",
+              if d.reading is Some(_) {
+                "Return here to review the repository and lists before checking access."
+              } else {
+                "Return here to review your GitHub login and ID. Nothing is linked until you confirm in Mission Control."
+              },
+            ),
           ],
         ),
       ]
@@ -227,7 +247,11 @@ fn github_fields(
           "@" + v.identity.login + " · ID " + v.identity.id,
         ),
       )
-      fields.push(@html.p("Wrong GitHub account? Cancel and verify again."))
+      fields.push(
+        @html.p(
+          "Wrong GitHub account? Cancel and verify again with the correct account. For device approval, switch accounts on GitHub first.",
+        ),
+      )
       let data = { ..r.data, records: v.records, }
       match d.phase {
         Find => {

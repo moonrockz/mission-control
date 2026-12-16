@@ -61,8 +61,8 @@ in Config DB. Adding a colleague creates only that directory record.
    - **Enter a personal access token** opens a hidden field. Paste your own
      token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
      a fine-grained token needs no extra permissions. Leave repository access off.
-   - **Approve on GitHub** gives you a code. Open [github.com/login/device](https://github.com/login/device),
-     enter the code and approve the request you started. Return to the same window.
+   - **Approve on GitHub** gives you a [device code](#approve-on-github).
+     Keep this window open and return after approving.
 3. Check the GitHub login and numeric ID. Choose **Create my directory record**
    or select your own Individual. Check the identifier and memberships if names match.
    If the GitHub account is wrong, select **Cancel** and verify again.
@@ -78,6 +78,19 @@ Reopen **Account** to see the linked login and numeric ID even after **Use once*
 Linking alone gives no project permissions and checks no repositories.
 
 ![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
+
+### Approve on GitHub
+
+Enter only your own code at [github.com/login/device](https://github.com/login/device).
+On desktop, type this address in your browser.
+Check your login and **Moonrockz Mission Control** before approving.
+After denial or expiry, select **Approve on GitHub** again.
+
+![Account waiting for GitHub approval with a sample code and instructions to return for review](/assets/screenshots/account-device.png)
+
+App owners can skip **Generate a private key**.
+[Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)
+needs no private key or GitHub CLI.
 
 ### Other ways to verify
 

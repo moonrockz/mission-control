@@ -699,11 +699,24 @@ async fn SetupSession::run_review(
     reply = send(Reuse(saved[i].id))
   }
   if reply is Pending(_, _) {
-    write("Open https://github.com/login/device. Press Q to cancel.")
+    write(
+      "Open https://github.com/login/device and enter the code. Press Q to cancel.",
+    )
+    write(
+      "Check your GitHub login and approve only the request you started for Moonrockz Mission Control.",
+    )
+    write(
+      if action is PrepareReads(_) {
+        "Return to this terminal to review the repository and lists before checking access."
+      } else {
+        "Return to this terminal to review your login and ID. Nothing is linked until you confirm here."
+      },
+    )
   }
   for ;; {
     guard reply is Pending(code, ms) else { break }
     if !(session.prompt)(code.display(), ms) {
+      write("Device approval cancelled. Choose My profile to start again.")
       return None
     }
     reply = send(Poll)
@@ -738,7 +751,7 @@ async fn SetupSession::run_review(
         " · ID " +
         verified.identity.id,
       )
-      if action is Token {
+      if action is (Token | Device) {
         write(
           "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
         )

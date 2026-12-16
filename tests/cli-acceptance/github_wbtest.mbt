@@ -3,11 +3,12 @@ async fn account_answers(
   answers : Array[String],
   actions : Array[@app.GitHubIntent],
   linked~ : Bool = false,
+  approve_device~ : Bool = false,
   records~ : ReadOnlyArray[@app.PartyLink] = [],
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
   let session : @command.GitHubSession = {
-    prompt: (code, ms) => code != "DEMO-TEST" || ms != 60000,
+    prompt: (code, ms) => approve_device && code == "DEMO-TEST" && ms == 60000,
     send: fn(action) raise @command.LaunchFailure {
       actions.push(action)
       match action {
@@ -121,7 +122,35 @@ async test "CLI Account cancels device verification without saving or selecting 
   let output = account_answers(["6", "1", ""], actions)
   assert_false(output.contains("DEMO-TEST"))
   assert_true(output.contains("https://github.com/login/device"))
+  assert_true(output.contains("Moonrockz Mission Control"))
+  assert_true(output.contains("Press Q to cancel"))
+  assert_true(output.contains("Device approval cancelled"))
   assert_eq(actions, [Device, Cancel])
+}
+
+///|
+async test "CLI device approval returns to the terminal for a separate link decision" {
+  for confirm in [false, true] {
+    let actions = []
+    let output = account_answers(
+      ["6", "1", "1", "Sam", "", "", if confirm { "y" } else { "" }, ""],
+      actions,
+      approve_device=true,
+    )
+    assert_true(output.contains("Return to this terminal"))
+    assert_true(output.contains("Wrong GitHub account?"))
+    assert_true(output.contains("@sample · ID 123 · Sam"))
+    assert_false(output.contains("DEMO-TEST"))
+    assert_eq(output.contains("Identity linked."), confirm)
+    assert_eq(actions.length(), 4)
+    assert_true(actions[0] is Device && actions[1] is Poll)
+    assert_true(actions[2] is Select(_, existing=false, remember=false))
+    if confirm {
+      assert_true(actions[3] is Confirm(existing=false, remember=false))
+    } else {
+      assert_true(actions[3] is Cancel)
+    }
+  }
 }
 
 ///|
