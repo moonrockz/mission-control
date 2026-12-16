@@ -42,8 +42,8 @@ Tracker: moonbase-775.4
 Tracker: moonbase-775.5
 
 - [x] 5.1 Add one acceptance workspace with a declared suite, a declared component and a declared kind of effort, and verify that the catalog, the Problems panel, `kb validate`, `product list` and the ledger report agree.
-- [ ] 5.2 Compare the generated interfaces of the published modules with `main`, write the steps for callers in the release notes, and verify that the version of the next release follows the release rules (finding 10).
-- [ ] 5.3 Update the section `Today` of decision 0026, and verify that `mission-control kb validate kb/mission-control` has no errors and no warnings.
+- [x] 5.2 Compare the generated interfaces of the published modules with `main`, write the steps for callers in the release notes, and verify that the version of the next release follows the release rules (finding 10).
+- [x] 5.3 Update the section `Today` of decision 0026, and verify that `mission-control kb validate kb/mission-control` has no errors and no warnings.
 
 ## Workflow follow-up
 

@@ -66,6 +66,22 @@ Compatibility has three parts:
 | --- | --- |
 | JSON replies | Additive. A reply without declared types has the same bytes as before |
 | Stored ledger and shared journal | v0.18.0 and earlier cannot read a ledger or a journal that has a declared kind. Records without one do not change |
-| MoonBit source | `WireEffortKind` and `EffortKind` get new cases, so an exhaustive `match` of a caller needs them. A caller that builds `ProductProfile::{ }` or one of the changed records as a literal needs the new field. A call of a function or of the constructor `ProductProfile()` does not change |
+| MoonBit source | Some callers must change. The table below gives each step |
+
+The generated interfaces at `main` and at this change differ for callers in these places. A direct call of a function or of the constructor `ProductProfile()` needs no change, because each new argument is optional. A caller that passes one of the changed functions as a value needs a closure.
+
+| Public type | Change | Step for a caller |
+| --- | --- | --- |
+| `DeclaredProduct`, `DeclaredComponent`, `DeclaredCapability`, `ProductRequirementDoc`, `ArchivedProductResource` and `ArchivedCapability` in `mission-control-contracts/app` | New field `declared_type` | Add `declared_type: None` to each literal |
+| `WireDictionaryConcept` in `mission-control-contracts/app` | New field `builtin_ancestor` | Add `builtin_ancestor: None` to each literal |
+| `WireEffortKind` in `mission-control-contracts/app`, `EffortKind` in `mission-control-server/workflow_ledger` | New cases `Declared` and `Unknown` | Add the two cases to each exhaustive `match`. `label()` gives the text to show |
+| `WorkflowLedgerWireError` in `mission-control-contracts/app` | New case `InvalidEffortKind` | Add the case to each exhaustive `match` |
+| `ProductProfile` in `mission-control-knowledge/product` | Its fields are private | Replace `ProductProfile::{ }` with `ProductProfile()` |
+| `LoadedWorkspaceProducts` and `LoadedDictionary` in `mission-control-server/core` | New field `types` | Add `types: TypeIndex::empty()` to each literal |
+| `WorkerOp` in `mission-control-server/core` | New case `ResolveEffortKinds` | Add the case to each exhaustive `match` |
+| `LedgerLinkRejection` in `mission-control-server/workflow_ledger` | New cases `EffortKindMismatch` and `UnknownEffortKind` | Add the two cases to each exhaustive `match` |
+| `ProductComponentSummary` and `ProductCapabilityRecord` in `mission-control-cli/output` | New field `declared_type` | Add `declared_type: None` to each literal |
+
+A 0.x version with breaking changes is a minor release. `git cliff --bumped-version` gives 0.19.0 for the next release.
 
 See the migration plan in [design.md](design.md#migration-plan).

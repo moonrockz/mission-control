@@ -33,7 +33,7 @@ The definition of a product is knowledge. Its runs and its health are live state
 These facts are from 2026-12-15.
 
 - The vocabulary and the types exist.
-- The extensibility is not complete. A team can define a subclass of `Product` in RDF, but the code does not treat a document of that type as a product. See [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md).
+- A team can define a subclass of `Product` in RDF, and Mission Control treats a document of that type as a product. See [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md).
 
 ## Related
 
