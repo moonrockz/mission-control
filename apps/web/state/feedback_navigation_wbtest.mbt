@@ -229,6 +229,79 @@ test "Today keeps one feedback read when setup restores the workspace" {
 }
 
 ///|
+test "a check opened from Today survives the rest of startup" {
+  let p = project(1, "/code/research")
+  let ws = sample_workspace(1, "main", p.path)
+  let row = feedback_link_row(p.id, "review")
+  let initial = TestView(strip=Home).model
+  let (connected, _) = step(initial, ConnectionChanged(Connected))
+  let (listed, _) = step(connected, ProjectsListed([p]))
+  let (requested, _) = step(listed, TrackedListed(p.id, Empty))
+  let setup = { ..home_view().model.setup.report.unwrap(), project: Some(p), }
+  let (selected, _) = step(
+    feedback_read(requested, row),
+    SetupChanged(Loaded(requested.setup.epoch, Status, Ok(setup))),
+  )
+  let (opened, _) = step(selected, Improvements(OpenFeedback(p.id, row.id)))
+  assert_eq(opened.strip, Process)
+  assert_eq(opened.open_id(), Some(p.id))
+  assert_true(opened.active_workspace_ref() is None)
+  let registered = {
+    ..p,
+    registration: Some({ count: 1, pending: false, revision: "second", }),
+  }
+  for current in [opened, feedback_read(opened, row)] {
+    let mut model = current
+    for
+      msg in [
+        Msg::WorkspacesListed(
+          p.id,
+          Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+        ),
+        ProjectsListed([registered]),
+      ] {
+      model = step(model, msg).0
+      assert_eq(model.improvements.project, Some(p.id))
+      assert_eq(model.improvements.selected, Some(row.id))
+      assert_eq(model.improvements.pending, current.improvements.pending)
+      assert_eq(model.improvements.reports, current.improvements.reports)
+    }
+    assert_true(model.active_workspace_ref() is Some(_))
+    let (removed, _) = step(model, ProjectsListed([]))
+    assert_eq(removed.improvements.project, None)
+    assert_true(removed.improvements.reports.is_empty())
+  }
+}
+
+///|
+test "another project or workspace clears the feedback open in Process" {
+  let first = project(1, "/code/research")
+  let second = project(2, "/work/docs")
+  let place = (value : Int32) => {
+    let ws = sample_workspace(value, "w\{value}", first.path)
+    Msg::WorkspacesListed(
+      first.id,
+      Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+    )
+  }
+  let view = connected_view()
+  view.send(HashChanged(ProjectRoute(first.id)))
+  view.reply("open_project", first)
+  view.send(place(1))
+  view.send(Improvements(Open(first.id, None)))
+  let opened = view.model
+  assert_eq(opened.open_id(), Some(first.id))
+  assert_true(opened.active_workspace_ref() is Some(_))
+  for msg in [place(2), HashChanged(ProjectRoute(second.id))] {
+    assert_eq(opened.improvements.project, Some(first.id))
+    let (moved, _) = step(opened, msg)
+    assert_true(moved.active_workspace_ref() != opened.active_workspace_ref())
+    assert_eq(moved.improvements.project, None)
+    assert_true(moved.improvements.pending.is_empty())
+  }
+}
+
+///|
 test "Today drops feedback of a removed project or an earlier connection" {
   let p = project(1, "/code/research")
   let row = feedback_link_row(p.id, "review")

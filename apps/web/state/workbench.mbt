@@ -535,11 +535,16 @@ fn Model::sync_workbench(
   }
   let mut state = self.improvements
   let effects = []
+  // Startup fills in the project, its workspace and its registration one after
+  // another. Only a switch or a removal makes the current feedback old.
   let changed = self.client_nonce != before.client_nonce ||
     self.connection != before.connection ||
-    self.projects != before.projects ||
-    self.open_id() != before.open_id() ||
-    self.active_workspace_ref() != before.active_workspace_ref()
+    before.project_ids().iter().any(id => self.find(id) is None) ||
+    (before.open_id() is Some(_) && self.open_id() != before.open_id()) ||
+    (
+      before.active_workspace_ref() is Some(_) &&
+      self.active_workspace_ref() != before.active_workspace_ref()
+    )
   let model = if self.dialog is FeedbackDialog(draft) &&
     (
       self.client_nonce != before.client_nonce ||
@@ -556,8 +561,8 @@ fn Model::sync_workbench(
   } else {
     self
   }
-  // Feedback belongs to a project and an identity. While Home stays in view,
-  // a restored workspace changes neither, so its reads and reports still apply.
+  // Home shows every project. A switch or a removal leaves the reads and reports
+  // of the other projects valid.
   let same_home = self.home_visible() &&
     before.home_visible() &&
     self.client_nonce == before.client_nonce
