@@ -17,6 +17,21 @@ The front page SHALL have a link to the documentation, to the API reference, to 
 - **WHEN** a contributor adds a package to the site configuration and adds no link to the front page
 - **THEN** the browser test of the site fails and names the package
 
+### Requirement: Front page uses the names of the product lifecycle
+The steps of the story on the front page SHALL be the stages of the built-in workflow `product-lifecycle-v1` in their order, with the labels of the workflow. WHERE the workflow has a gate between two stages, the story SHALL have a step with the name of the gate between their steps. Each step SHALL have the part "What is checked here". WHERE a stage has no check of its own, that part SHALL say that the stage has no gate.
+
+#### Scenario: Read the checks of a stage
+- **WHEN** a visitor reads the step Refine
+- **THEN** the step says that the form of each requirement, the score of each document and the plan are checked before anyone writes code
+
+#### Scenario: A stage without a gate
+- **WHEN** a visitor reads the step Intake
+- **THEN** the part "What is checked here" says that the stage has no gate
+
+#### Scenario: The workflow gets another name
+- **WHEN** a contributor changes the label of a stage in `product-lifecycle-v1` and does not change the front page
+- **THEN** the browser test of the site fails and shows the names of both
+
 ### Requirement: Front page marks a feature that the version does not have
 Each step of the story on the front page SHALL have a link to a guide of the same version that describes its feature. IF the version has no such guide, or the guide has the status `proposed`, THEN the front page SHALL show the text "Not released yet" beside the name of the step and SHALL have no link to the guide.
 

@@ -37,6 +37,19 @@ const pathAndHash = (url: string | URL) => {
   return u.pathname + u.hash;
 };
 
+// The stages of the built-in product lifecycle in order, with each gate between its two stages.
+function lifecycleSteps() {
+  const source = readFileSync('pkgs/knowledge/workflows/builtin.mbt', 'utf8').replaceAll('\r\n', '\n');
+  const start = source.indexOf('#|workflow: product-lifecycle-v1\n');
+  const text = source.slice(start, source.indexOf('\n\n', start)).replace(/^ *#\|/gm, '');
+  const stages = [...text.matchAll(/^  - id: (\S+)\n    label: (.+)$/gm)];
+  const gates = [...text.matchAll(/^  - \{ from: (\S+), to: \S+, gate: (\S+) \}$/gm)];
+  return stages.flatMap(([, id, label]) => [
+    label,
+    ...gates.filter(([, from]) => from === id).map(([, , gate]) => `${gate[0].toUpperCase()}${gate.slice(1)} gate`),
+  ]);
+}
+
 await waitForSite(180_000);
 // The commands in the installation section of the landing page.
 const installation = 'mise use -g github:moonrockz/mission-control\nmission-control web .';
@@ -115,12 +128,15 @@ try {
       name: step.querySelector('.mc-step-name')!.firstChild!.textContent!.trim(),
       guides: [...step.querySelectorAll('.mc-more')].map((link) => link.getAttribute('href')!),
       marked: step.querySelector('.mc-soon')?.textContent === 'Not released yet',
+      checked: step.querySelector('.mc-seen h4')?.textContent === 'What is checked here',
+      checks: step.querySelectorAll('.mc-seen :is(p, li)').length,
     })),
   );
+  const lifecycle = lifecycleSteps();
+  check(lifecycle.length > 1, 'the product lifecycle has stages');
   check(
-    JSON.stringify(steps.map((step) => step.name)) ===
-      JSON.stringify(['Intake', 'Plan', 'Refine', 'Ready: a person decides', 'Deliver', 'Release', 'Improve']),
-    'the story has its seven steps in order: ' + steps.map((step) => step.name).join(', '),
+    JSON.stringify(steps.map((step) => step.name)) === JSON.stringify(lifecycle),
+    `the story has the steps ${lifecycle.join(', ')}, not ${steps.map((step) => step.name).join(', ')}`,
   );
   const isReleased = (route: string) => {
     try {
@@ -131,15 +147,11 @@ try {
       return false;
     }
   };
-  for (const { name, guides, marked } of steps) {
+  for (const { name, guides, marked, checked, checks } of steps) {
+    check(checked && checks > 0, `the step ${name} says what is checked`);
     check(marked !== guides.length > 0, `the step ${name} has a link to a guide or the mark, and not both`);
     for (const guide of guides) check(isReleased(guide), `the guide of the step ${name} is there and not proposed`);
   }
-  // The roadmap comes with its guide, so the mark of the step Plan must go when the guide arrives.
-  check(
-    steps.find((step) => step.name === 'Plan')?.marked === !isReleased(base + 'docs/guides/planning/'),
-    'the step Plan has the mark only while its guide is missing',
-  );
 
   // The landing and docs use the shared Smithy palettes, including readable text and controls.
   for (const [theme, palette] of [
@@ -184,14 +196,16 @@ try {
             [...document.querySelectorAll(selector)].map((element) => ({
               selector,
               text: contrast(getComputedStyle(element).color, background(element)),
-              clear: (element as HTMLElement).checkVisibility({ opacityProperty: true }) && opacity(element) === 1,
+              clear:
+                (element as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+                opacity(element) === 1,
               words: element.textContent!.trim().slice(0, 30),
             })),
           );
         },
         route === ''
           ? [
-              '.mc-home :is(h1, h2, h3, p, li, dt, dd, a, span, strong, code)',
+              '.mc-home :is(h1, h2, h3, h4, p, li, dt, dd, a, span, strong, code)',
             ]
           : ['.brand', '.docs-article p', '.docs-sidebar a'],
       );
@@ -420,10 +434,10 @@ try {
   check(
     JSON.stringify(
       await plainPage
-        .locator('.mc-home :is(.mc-step h3, .mc-record, a)')
-        .evaluateAll((all) => all.map((element) => element.checkVisibility())),
-    ) === JSON.stringify(Array(7 + 7 + expected.length).fill(true)),
-    'without JavaScript each step, record and link shows',
+        .locator('.mc-home :is(.mc-step h3, .mc-seen, .mc-record, a)')
+        .evaluateAll((all) => all.map((element) => element.checkVisibility({ visibilityProperty: true }))),
+    ) === JSON.stringify(Array(3 * steps.length + expected.length).fill(true)),
+    'without JavaScript each step, its checks, its record and each link show',
   );
   check((await plainPage.locator('.mc-shot img:visible').count()) === 2, 'without JavaScript the pictures show');
   check(

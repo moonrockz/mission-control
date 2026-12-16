@@ -18,21 +18,17 @@ The example is the idea "Offline search" from the [workflow ledger guide](../../
 
 ### PAGE-1. One idea on one line
 
-The story is an ordered list of seven steps. An item has a name, a short heading, the text, a link to a guide and a small record. The record shows what Mission Control knows after that step, so the reader sees it grow.
+The story is an ordered list of seven steps. An item has a name, a short heading, the text, the part "What is checked here", a link to a guide and a small record. The record shows what Mission Control knows after that step, so the reader sees it grow.
 
-The names come from the built-in lifecycle `product-lifecycle-v1`, so a visitor finds the same words in the app. A step of the page is not always a stage of that lifecycle:
+The steps are the six stages of the built-in lifecycle `product-lifecycle-v1` and its one gate, `ready`, between Refine and Deliver. So a visitor finds the same words in the app. A milestone and its roadmap are not a stage. They are in a box beside the line, in the step Explore.
 
-| Step of the page | In `product-lifecycle-v1` |
-| --- | --- |
-| Intake | The stage `intake`. Its "not now" decision belongs to this stage. |
-| Plan | Not a stage. It is the milestone and the roadmap that the idea supports. |
-| Refine | The stages `explore` and `refine`. The page tells them as one step. |
-| Ready | The gate `ready` between `refine` and `deliver`. The page says that a person decides here. |
-| Deliver, Release, Improve | The stages with the same names. |
+Each step has the part "What is checked here", because checks are not only a part of delivery. The documents of the intent are checked before anyone writes code, so the score of a document is in Refine and not in Deliver. Intake and Explore have no gate, and the page says so.
 
-The page text does not call Plan or Ready a stage.
+The page is careful with two words. A stage *asks for* its inputs and shows what is present, stale or missing. It does not stop the work. Only a gate refuses. The name "Delivery checks" is the name of one screen of the app, so the page does not use it for checks in general.
 
-The color of the line has a meaning: rose for product work, indigo for engineering work, gold for a decision of a person. The step name is always in text, so the color is never the only signal.
+We also considered one overview of all checks above the story. It is shorter, but the checks are then far from the moment in which they matter.
+
+The color of the line has a meaning: rose for product work, indigo for engineering work, gold for the gate, where a person hands over. The step name is always in text, so the color is never the only signal.
 
 On a wide screen, the record is beside the text. On a phone, it is below the text. We also considered two parallel lines, one for product and one for engineering. They show the two sides better, but a phone has no space for both. A grid of features was the third option. It does not show that the parts use one record.
 
@@ -51,14 +47,14 @@ A browser that supports scroll-driven animations can fill the marker of a step w
 | Step | Claim | Source |
 | --- | --- | --- |
 | Intake | A note needs no branch and no run. A "not now" decision keeps its reason. | `docs/guides/workflow-ledger.md` |
-| Plan | A milestone has conditions, linked work and a confidence. | `docs/guides/planning.md`, from pull request 268 |
-| Refine | OpenSpec and Superpowers files stay as they are. The command `mission-control intent` shows drift and drafts an update that a person approves. The app has no view for it, and the page does not say that it has. | `docs/guides/intent-sync.md` |
-| Ready | The hand-off checks the revision, the content, the status and the gate artifacts. | `docs/guides/workflow-ledger.md` |
-| Deliver | Agents work in stages. Rules score documents, and a gate can hold a change. | `docs/guides/agent-sessions.md`, `docs/guides/workflows-and-scoring.md` |
-| Release | The outcome is `Unknown` until a person records it. | `docs/guides/workflow-ledger.md` |
-| Improve | Feedback points to the release and the revision. | `docs/guides/workflow-ledger.md` |
+| Explore | The stage produces a proposal, and Refine requires it. A milestone is one result with conditions. | `pkgs/knowledge/workflows/builtin.mbt`, `docs/guides/planning.md` |
+| Refine | Rules check the form of a requirement and its scenario, and give each document a score. The stage has a step for a review that tries to prove the plan wrong. | `docs/guides/okf-and-openspec.md`, `docs/guides/workflows-and-scoring.md`, `pkgs/knowledge/workflows/builtin.mbt` |
+| Ready gate | The hand-off checks the revision, the content, the status and the gate artifacts. | `docs/guides/workflow-ledger.md` |
+| Deliver | Agents work in stages. The stage requires its inputs, and gates show what does not pass. | `docs/guides/agent-sessions.md`, `docs/guides/workflows-and-scoring.md` |
+| Release | The release names the revision that it delivers. The stage requires the code, the tests and the check results. | `docs/guides/workflow-ledger.md`, `pkgs/knowledge/workflows/builtin.mbt` |
+| Improve | Feedback points to the release and the revision. The outcome is `Unknown` until a person records it. | `docs/guides/workflow-ledger.md` |
 
-A guide with the status `proposed` is not a source. Each step links to its guide, so the browser test can find a step whose guide is missing or proposed. The test reads the status from the front matter of the guide. While the branch does not contain pull request 268, `docs/guides/planning.md` is missing and the Plan step has the mark "Not released yet". This change merges after that pull request, so the merged page has no mark. The rule stays for the next planned feature.
+A guide with the status `proposed` is not a source. Each step links to its guide, so the browser test can find a step whose guide is missing or proposed. The test reads the status from the front matter of the guide. No step of the page has the mark "Not released yet" now. The rule stays for the next planned feature.
 
 A test cannot know whether a sentence is true, so a reviewer also compares the page with this table.
 
@@ -68,13 +64,13 @@ The cards become two lists: "Apps and tools" and "MoonBit libraries". The browse
 
 ### PIC-1. A task takes the pictures
 
-`mise run site:pictures` copies a new example project into a temporary folder, starts the real command on it, and takes each picture in Chromium. It writes WebP files for the light theme and the dark theme at twice the CSS size. The roadmap and the review also get a close-up for phones, because a full screen is not readable at 390 pixels.
+`mise run site:pictures` copies a new example project into a temporary folder, starts the real command on it, and takes each picture in Chromium. It writes WebP files for the light theme and the dark theme at twice the CSS size. The review also gets a close-up for phones, because a full screen is not readable at 390 pixels.
 
 The example project is part of this change. Its people are invented. A small substitute for the command `gh` gives the assigned work of Home, so the pictures have no data of a real person or of the machine, and no label of a service that the visitor does not use. The task runs on Linux and macOS, because the substitute is a shell command. The task is not a check of CI, because a picture can differ by a pixel between machines. A contributor runs it when the app changes.
 
 ### TEST-1. The site test covers the new page
 
-`apps/site/scripts/browser-test.ts` already checks links, themes, contrast and the page without JavaScript. It gets the new structure, the mark of a planned step, a width of 390 pixels, the reduced motion preference and the focus of each link. It also fails when an element with text is partly transparent. The headline does not contain the product name, so the test reads the name from the header and from the title of the page.
+`apps/site/scripts/browser-test.ts` already checks links, themes, contrast and the page without JavaScript. It reads the stages and the gates of `product-lifecycle-v1` from the source of the workflow and compares them with the names of the steps. It also gets the part "What is checked here", the mark of a planned step, a width of 390 pixels, the reduced motion preference and the focus of each link. It also fails when an element with text is partly transparent. The headline does not contain the product name, so the test reads the name from the header and from the title of the page.
 
 ## Risks / Trade-offs
 
@@ -83,7 +79,7 @@ The example project is part of this change. Its people are invented. A small sub
 | A picture becomes old when the app changes. | One task makes all pictures again. The writing guide says when to run it. |
 | The contrast test does not see a color that comes from a shadow. | A band sets its background color on the element that contains the text. |
 | A claim becomes false when a feature changes. | PAGE-3 names the guide for each claim. |
-| Pull request 268 does not merge soon. | This change waits. Only the owner can decide to merge the page earlier, with the mark and without the roadmap picture. |
+| The product lifecycle gets a new stage or a new name. | The browser test fails and shows both lists of names. |
 
 ## Migration Plan
 

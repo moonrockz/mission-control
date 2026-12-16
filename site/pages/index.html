@@ -27,20 +27,24 @@
     <div>
       <p>Product people follow the product development lifecycle (PDLC): ideas, outcomes, priorities. Engineers follow the software development lifecycle (SDLC): changes, reviews, releases.</p>
       <p>Each side has its own tools. So the reason for a change sits in one place, the change in another, and nobody can say if the change helped.</p>
-      <p>Below is one example idea that stays on one line. The record grows as the idea moves.</p>
+      <p>Below is one example idea that stays on one line. It goes through the product lifecycle that comes with Mission Control. At each stage you see what is checked, and the record grows.</p>
     </div>
   </section>
 
   <section class="mc-story" aria-label="The path of one idea">
-    <!-- Each step has a link to the guide of its feature (mc-more), or the mark mc-soon when this
-         version has no guide for it. The browser test of the site checks that. -->
+    <!-- The steps are the stages and the gate of the built-in workflow product-lifecycle-v1. Each
+         step has a link to the guide of its feature (mc-more), or the mark mc-soon when this version
+         has no guide for it. The browser test of the site checks both. -->
     <ol class="mc-line" role="list">
       <li class="mc-step mc-product">
         <div class="mc-say">
           <p class="mc-step-name">Intake</p>
           <h3>Someone writes it down.</h3>
           <p>Field engineers lose signal underground, so they cannot search. A researcher records that. It needs no branch and no running work yet.</p>
-          <p>If the team decides “not now”, the idea and the reason stay in the history.</p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <p>No gate here. The record keeps the reason and who wrote it, even if the team decides “not now”.</p>
+          </div>
           <p><a class="mc-more" href="/docs/guides/workflow-ledger/#1-record-a-discovery-before-delivery-starts">How to record an idea</a></p>
         </div>
         <div class="mc-record">
@@ -50,64 +54,88 @@
       </li>
       <li class="mc-step mc-product">
         <div class="mc-say">
-          <p class="mc-step-name">Plan <span class="mc-soon">Not released yet</span></p>
-          <h3>It gets a place on the roadmap.</h3>
-          <p>A milestone is one result with conditions that you can check. Link the work that moves it, and the roadmap shows what is on time, what is late and how sure you are.</p>
+          <p class="mc-step-name">Explore</p>
+          <h3>The team looks for an answer.</h3>
+          <p>Product people and architects compare the ways to solve it, and write a proposal: keep a copy of the manuals on the device.</p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <p>No gate here. The next stage asks for the proposal, so you see when it is missing.</p>
+          </div>
+          <div class="mc-beside">
+            <h4>Beside the line: the roadmap</h4>
+            <p>The idea can move a milestone, which is one result with conditions that you can check. <a class="mc-more" href="/docs/guides/planning/">How to plan with a roadmap</a></p>
+          </div>
         </div>
         <div class="mc-record">
-          <p>Milestone</p>
-          <dl><dt>Result</dt><dd>Search works with no signal</dd><dt>Confidence</dt><dd>medium</dd></dl>
+          <p>Proposal</p>
+          <dl><dt>Answer</dt><dd>Search a copy on the device</dd><dt>Milestone</dt><dd>Search works with no signal</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-product">
         <div class="mc-say">
           <p class="mc-step-name">Refine</p>
-          <h3>It becomes a specification.</h3>
-          <p>This is spec-driven development (SDD): agree on what the software must do before anyone writes code. Product and engineering read the same sentence.</p>
+          <h3>Your intent is checked before anyone writes code.</h3>
+          <p>This is spec-driven development (SDD): agree on what the software must do first. Product and engineering read the same sentence.</p>
           <div class="mc-requirement">
             <p><strong>When</strong> a device has no signal, the search <strong>shall</strong> show results from the copy on the device.</p>
-            <p>How to check it: turn off the network, search for a saved manual, and find it.</p>
+            <p>Scenario: turn off the network, search for a saved manual, and find it.</p>
           </div>
-          <p>Mission Control works with OpenSpec and Superpowers files as they are. If the product side and the engineering side drift apart, the command <code>mission-control intent</code> shows the difference and drafts an update for you to approve.</p>
-          <p><a class="mc-more" href="/docs/guides/intent-sync/">How to keep both sides in agreement</a></p>
+          <!-- The build changes only href and src, so each srcset is relative to this page. -->
+          <div class="mc-shot">
+            <picture class="mc-light"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-light.webp" width="606" height="844">
+              <img src="/assets/front-page/review-light.webp" width="1766" height="912" loading="lazy" decoding="async"
+                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+            <picture class="mc-dark"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-dark.webp" width="606" height="844">
+              <img src="/assets/front-page/review-dark.webp" width="1766" height="912" loading="lazy" decoding="async"
+                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+          </div>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <ul class="mc-checks" role="list">
+              <li>Each requirement says what the software shall do, and has a scenario.</li>
+              <li>Your rules give each document a score, and show what to improve.</li>
+              <li>A review tries to prove the plan wrong.</li>
+            </ul>
+          </div>
+          <p><a class="mc-more" href="/docs/guides/okf-and-openspec/">How requirements are checked</a></p>
         </div>
         <div class="mc-record">
           <p>Revisions</p>
           <dl><dt>r1</dt><dd>Draft</dd><dt>r2</dt><dd>Draft, smaller storage</dd><dt>r3</dt><dd>Ready</dd></dl>
         </div>
       </li>
-      <li class="mc-step mc-person">
+      <li class="mc-step mc-gate">
         <div class="mc-say">
-          <p class="mc-step-name">Ready: a person decides</p>
+          <p class="mc-step-name">Ready gate</p>
           <h3>You hand it over.</h3>
-          <p>This is where product work meets engineering work. Before Mission Control records the hand-off, it checks four things.</p>
-          <ul class="mc-checks" role="list">
-            <li>This is the latest revision.</li>
-            <li>The document did not change since that revision.</li>
-            <li>Its status is Ready.</li>
-            <li>The design, the requirements, the tasks and the review are there.</li>
-          </ul>
+          <p>A gate is a check between two stages. Here, product work meets engineering work. You offer the revision, and Mission Control records the hand-off only when all four are true.</p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <ul class="mc-checks" role="list">
+              <li>This is the latest revision.</li>
+              <li>The document did not change since that revision.</li>
+              <li>Its status is Ready.</li>
+              <li>The design, the requirements, the tasks and the review are there.</li>
+            </ul>
+          </div>
           <p><a class="mc-more" href="/docs/guides/workflow-ledger/#3-offer-revision-3-for-delivery">How a hand-off works</a></p>
         </div>
         <div class="mc-record">
           <p>Hand-off</p>
-          <dl><dt>Revision</dt><dd>r3</dd><dt>Offered by</dt><dd>pm:alex</dd><dt>Gate</dt><dd>passed</dd></dl>
+          <dl><dt>Revision</dt><dd>r3</dd><dt>Offered by</dt><dd>pm:alex</dd><dt>Ready gate</dt><dd>passed</dd></dl>
         </div>
       </li>
       <li class="mc-step mc-engineering">
         <div class="mc-say">
           <p class="mc-step-name">Deliver</p>
           <h3>The factory does the repeatable work.</h3>
-          <p>A software factory is a fixed way to build: stages, skills for agents, checks and evidence. Agents such as Claude Code and Codex write and test. Rules score each document, and gates show what does not pass yet.</p>
-          <p>You read the change in one packet, next to its score and its gates.</p>
-          <!-- The build changes only href and src, so each srcset is relative to this page. -->
-          <div class="mc-shot">
-            <picture class="mc-light"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-light.webp" width="606" height="780">
-              <img src="/assets/front-page/review-light.webp" width="1764" height="1114" loading="lazy" decoding="async"
-                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
-            <picture class="mc-dark"><source media="(max-width: 640px)" srcset="assets/front-page/review-phone-dark.webp" width="606" height="780">
-              <img src="/assets/front-page/review-dark.webp" width="1764" height="1114" loading="lazy" decoding="async"
-                alt="Review of a change in Mission Control: one requirement with its scenario, beside its score and its gates"></picture>
+          <p>A software factory is a fixed way to build: stages, skills for agents, checks and evidence. Agents such as Claude Code and Codex write and test. You read the change in one packet, and you decide.</p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <ul class="mc-checks" role="list">
+              <li>The stage asks for code, tests and check results, and shows what is missing.</li>
+              <li>Gates show what does not pass yet, such as a score below your floor.</li>
+            </ul>
           </div>
           <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/">How stages, scores and gates work</a></p>
         </div>
@@ -119,9 +147,15 @@
       <li class="mc-step mc-engineering">
         <div class="mc-say">
           <p class="mc-step-name">Release</p>
-          <h3>Shipped does not mean solved.</h3>
-          <p>The release points back to the exact revision that it delivers. The outcome stays “Unknown” until someone records what happened. A merged pull request never claims success for you.</p>
-          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#keep-unknown-outcomes-unknown-and-link-post-release-feedback">How outcomes stay honest</a></p>
+          <h3>It ships with its history.</h3>
+          <p>The release points back to the exact revision that it delivers. So you can always go from a version to the reason for it.</p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <ul class="mc-checks" role="list">
+              <li>The stage asks for the code, the tests and their results before a release.</li>
+            </ul>
+          </div>
+          <p><a class="mc-more" href="/docs/guides/workflows-and-scoring/#read-the-contract">How a stage asks for its inputs</a></p>
         </div>
         <div class="mc-record">
           <p>v1.4.0</p>
@@ -131,9 +165,15 @@
       <li class="mc-step mc-product">
         <div class="mc-say">
           <p class="mc-step-name">Improve</p>
-          <h3>The answer comes back to product.</h3>
+          <h3>Shipped does not mean solved.</h3>
           <p>Engineers now report that search drains the battery. That report links to the release and to the revision, so the next idea starts with its history.</p>
-          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#build-local-reports-and-inspect-history">How to read the history</a></p>
+          <div class="mc-seen">
+            <h4>What is checked here</h4>
+            <ul class="mc-checks" role="list">
+              <li>The outcome stays “Unknown” until a person records what happened. A merged pull request never claims success for you.</li>
+            </ul>
+          </div>
+          <p><a class="mc-more" href="/docs/guides/workflow-ledger/#keep-unknown-outcomes-unknown-and-link-post-release-feedback">How outcomes stay honest</a></p>
         </div>
         <div class="mc-record">
           <p>Feedback</p>

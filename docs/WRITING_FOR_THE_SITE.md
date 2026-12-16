@@ -43,10 +43,16 @@ for its layout. Scope styles below `.mc-home` and use Telescope's existing theme
 tokens so the documentation and landing page keep the same light/dark colors.
 Use logical routes such as `/docs/`; the build adds the active tree base.
 
-The page follows one example idea through seven steps. Each step has a name, a short
-heading, the text and a record of what Mission Control then knows. Write about what a
+The page follows one example idea through the stages of the built-in workflow
+`product-lifecycle-v1`. Each step has a name, a short heading, the text, the part "What
+is checked here" and a record of what Mission Control then knows. Write about what a
 person gets, and write out each abbreviation at its first use.
 
+- **The names come from the workflow.** A step has the label of its stage. A gate has its
+  own step between its two stages, such as "Ready gate". When the workflow changes, the
+  browser test fails until the page agrees.
+- **Say what is checked, and do not say more.** When a stage has no gate, say that too. A
+  stage *asks for* its inputs and shows what is missing. Only a gate refuses.
 - **A step needs a guide.** Put a link with the class `mc-more` in the step, to the
   guide of its feature. When this version has no such guide, or the guide has
   `status: proposed`, use `<span class="mc-soon">Not released yet</span>` beside the
@@ -55,7 +61,7 @@ person gets, and write out each abbreviation at its first use.
   repository". A library also needs its package in `packages` of `site/site.json`. Add
   the guide of a new app or tool to the list in `apps/site/scripts/browser-test.ts`.
 - **Colors have a meaning.** Rose is product work, indigo is engineering work, and gold
-  is a decision of a person. Always say it in words too.
+  is a gate, where a person hands over. Always say it in words too.
 - **An address in `srcset` or in a style sheet is relative** to its file, such as
   `assets/front-page/review-light.webp`. The build adds the active tree base only to
   `href` and `src`.

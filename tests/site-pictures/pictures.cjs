@@ -59,56 +59,37 @@ async function skipSetup(page, main) {
   await main.getByRole("button", { name: "Go to Home" }).click();
 }
 
-async function takePictures(browser, link, projectId, theme) {
+async function takePictures(browser, link, projectId) {
   const page = await browser.newPage({
     viewport: { width: 1080, height: 900 },
     deviceScaleFactor: 2,
-    colorScheme: theme,
+    colorScheme: "light",
     reducedMotion: "reduce",
   });
   const main = page.getByRole("main");
   const button = name => page.getByRole("button", { name, exact: true });
-  // Each picture shows one thing: the part of the view from the top of `first` to the end of `last`.
-  const shoot = async (name, first, last = first, margin = 0) => {
-    const width = page.viewportSize().width;
-    const start = await first.boundingBox();
-    const end = await last.boundingBox();
-    const x = margin ? 0 : start.x;
-    await page.screenshot({
-      path: path.join(out, `${name}-${theme}.webp`),
-      type: "webp",
-      quality: 88,
-      animations: "disabled",
-      clip: {
-        x,
-        y: start.y - margin,
-        width: margin ? width : start.width,
-        height: end.y + end.height - start.y + 2 * margin,
-      },
-    });
+  // One picture for each theme, with no focus and no pointer on a control.
+  const shoot = async (name, clip) => {
+    await page.evaluate(() => document.activeElement.blur());
+    const { width, height } = page.viewportSize();
+    await page.mouse.move(width - 1, height - 1);
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      const file = path.join(out, `${name}-${colorScheme}.webp`);
+      await page.screenshot({ path: file, type: "webp", quality: 88, animations: "disabled", clip });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
   };
 
   await page.goto(link);
   await expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
-  if (theme === "light") await skipSetup(page, main);
-
-  // Home in Zen mode: the question and the first task with its details.
-  const task = main.getByRole("button", { name: /Search without a signal/ }).first();
-  const question = main.getByRole("heading", { level: 1 });
-  await task.click();
-  await page.locator("#mc-zen").click();
-  await expect(page.getByText("Exit Zen")).toBeVisible();
-  await page.evaluate(() => document.activeElement.blur());
-  const toTop = () =>
-    main.locator(".mc-today").evaluate(view => {
-      for (let part = view; part; part = part.parentElement) part.scrollTop = 0;
-    });
-  await toTop();
-  await shoot("home", question, task, 20);
-  await page.setViewportSize({ width: 430, height: 1200 });
-  await toTop();
-  await shoot("home-phone", question, task, 16);
-  await page.keyboard.press("Escape");
+  await skipSetup(page, main);
+  await main.getByRole("button", { name: /Search without a signal/ }).first().click();
+  await expect(main.getByRole("heading", { name: "Search without a signal" })).toBeVisible();
+  await main.locator(".mc-today").evaluate(view => {
+    for (let part = view; part; part = part.parentElement) part.scrollTop = 0;
+  });
+  await shoot("home", { x: 0, y: 0, width: 1080, height: 680 });
 
   // A review: one requirement, and beside it the score and the gates of the change.
   await page.setViewportSize({ width: 1180, height: 780 });
@@ -117,17 +98,17 @@ async function takePictures(browser, link, projectId, theme) {
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   await button("Collapse project header").click();
   await page.getByRole("button", { name: /Resume: Search without a signal/ }).click();
-  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Search" }).last().click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "1 req" }).click();
   await expect(page.getByText("Find a saved manual underground")).toBeVisible();
   const requirement = page.locator(".mc-spec-req");
   // With the sidebar open, the requirement has about the width of a phone.
-  await shoot("review-phone", requirement);
+  await shoot("review-phone", await requirement.boundingBox());
   await button("Hide primary sidebar").click();
   await expect.poll(async () => (await requirement.boundingBox()).width).toBeGreaterThan(500);
-  await shoot("review", requirement);
-  const score = page.getByText("Scorecard & Rego Gates");
-  console.log(await score.evaluate(e => { const r=[]; for(;e&&r.length<5;e=e.parentElement) r.push(e.tagName+"."+e.className); return r; }));
-  await shoot("gates", score.locator("xpath=../.."));
+  const list = await page.locator(".mc-dock-navigation").boundingBox();
+  const end = await requirement.boundingBox();
+  const x = list.x + list.width;
+  await shoot("review", { x, y: list.y, width: 1180 - x, height: end.y + end.height + 24 - list.y });
   await page.close();
 }
 
@@ -143,7 +124,7 @@ async function takePictures(browser, link, projectId, theme) {
     fs.mkdirSync(out, { recursive: true });
     const projects = run(root, cli, "project", "list", "--format", "jsonl").split("\n").map(line => JSON.parse(line).project);
     const { id } = projects.find(({ name }) => name === "field-manuals");
-    for (const theme of ["light", "dark"]) await takePictures(browser, run(root, cli, "web", "--no-open"), id, theme);
+    await takePictures(browser, run(root, cli, "web", "--no-open"), id);
   } finally {
     await browser?.close();
     spawnSync(cli, ["stop"], { env, cwd: root });

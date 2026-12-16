@@ -1,7 +1,7 @@
 /* Mission Control front page. The shared Telescope shell owns the Smithy palette. */
 @font-face { font-family: Gabarito; src: url("fonts/gabarito.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
 
-/* Colors with a meaning: rose is product work, indigo is engineering work, gold is a decision of a person. */
+/* Colors with a meaning: rose is product work, indigo is engineering work, gold is a gate, where a person hands over. */
 .mc-home {
   --rose: #b81563; --rose-soft: #fdedf4; --rose-line: #ec5f98;
   --indigo-line: #6366f1;
@@ -26,10 +26,10 @@
   --quiet: #a0a8bb;
 }
 
-.mc-home :is(h1, h2, h3, p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
+.mc-home :is(h1, h2, h3, h4, p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
 .mc-home :is(ul, ol) { list-style: none; }
 .mc-home img { display: block; max-width: 100%; height: auto; }
-.mc-home :is(h1, h2, h3) { font-family: var(--display); letter-spacing: -.015em; line-height: 1.08; text-wrap: balance; }
+.mc-home :is(h1, h2, h3, h4) { font-family: var(--display); letter-spacing: -.015em; line-height: 1.08; text-wrap: balance; }
 .mc-home h1 { font-size: clamp(2.6rem, 6.4vw, 5rem); font-weight: 800; }
 .mc-home h2 { font-size: clamp(1.9rem, 3.8vw, 2.9rem); font-weight: 750; }
 .mc-home a { text-underline-offset: .2em; }
@@ -71,12 +71,12 @@
   background-size: 20px 22px; background-repeat: repeat-y; background-position: 2px 0, calc(100% - 2px) 0; }
 .mc-step { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--record); padding: 2.6rem 0 2.6rem var(--spine); }
 .mc-product { --c: var(--rose-line); --t: var(--rose); }
-.mc-person { --c: var(--gold-line); --t: var(--gold); }
+.mc-gate { --c: var(--gold-line); --t: var(--gold); }
 .mc-engineering { --c: var(--indigo-line); --t: var(--accent); }
 .mc-step::before { content: ""; position: absolute; left: var(--at); top: 0; bottom: 0; width: 8px; background: var(--c); }
 .mc-step:first-child::before { top: 3.2rem; }
 .mc-step::after { content: ""; position: absolute; left: calc(var(--at) - 13px); top: 2.95rem; box-sizing: border-box; width: 34px; height: 34px; border: 8px solid var(--c); border-radius: 50%; background: var(--page-bg); }
-.mc-person::after { border-radius: 4px; transform: rotate(45deg); }
+.mc-gate::after { border-radius: 4px; transform: rotate(45deg); }
 .mc-say { min-width: 0; padding-right: 2.6rem; }
 .mc-home .mc-step-name { color: var(--t); font-weight: 650; }
 .mc-step h3 { margin: .1rem 0 .7rem; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 750; }
@@ -96,9 +96,14 @@
 .mc-requirement { max-width: 36rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-left: 6px solid var(--gold-line); border-radius: .3rem .7rem .7rem .3rem; background: var(--surface); font-size: 1.06rem; }
 .mc-requirement strong { color: var(--gold); }
 .mc-home .mc-requirement p + p { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--border); color: var(--quiet); font-size: .95rem; }
-.mc-home .mc-checks { display: grid; gap: .45rem; max-width: 35rem; margin-top: 1rem; }
+/* The same part in each step. */
+.mc-seen { max-width: 35rem; margin-top: 1.4rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.mc-step h4 { font-size: 1.06rem; font-weight: 700; line-height: 1.3; }
+.mc-home .mc-seen p { margin-top: .4rem; color: var(--quiet); }
+.mc-beside { max-width: 35rem; margin-top: 1.4rem; padding: .9rem 1.1rem; border: 1px dashed var(--rose-line); border-radius: .6rem; }
+.mc-home .mc-checks { display: grid; gap: .45rem; margin-top: .5rem; }
 .mc-checks li { position: relative; padding-left: 1.8rem; }
-.mc-checks li::before { content: ""; position: absolute; left: .2rem; top: .35rem; width: .45rem; height: .8rem; border: solid var(--gold-line); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.mc-checks li::before { content: ""; position: absolute; left: .2rem; top: .35rem; width: .45rem; height: .8rem; border: solid var(--c); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 
 .mc-loop { position: relative; }
 .mc-loop svg { position: absolute; left: var(--at); top: 0; width: 150px; height: 74px; overflow: visible; }
