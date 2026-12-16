@@ -111,44 +111,6 @@ pub impl @json.FromJson for WireEffortId with fn from_json(json, path) {
 }
 
 ///|
-/// Classification label for a planning effort group. Labels imply no new gate
-/// or automatic schedule (`design.md` TERM-1).
-#derive(Eq, Hash, Debug)
-pub(all) enum WireEffortKind {
-  Epic
-  Sprint
-  Spree
-  FeaturePush
-  Campaign
-}
-
-///|
-pub fn WireEffortKind::label(self : WireEffortKind) -> String {
-  match self {
-    Epic => "Epic"
-    Sprint => "Sprint"
-    Spree => "Spree"
-    FeaturePush => "FeaturePush"
-    Campaign => "Campaign"
-  }
-}
-
-///|
-pub impl ToJson for WireEffortKind with fn to_json(self) {
-  Json::string(self.label())
-}
-
-///|
-pub impl @json.FromJson for WireEffortKind with fn from_json(json, path) {
-  case_of_name(
-    json,
-    path,
-    [Epic, Sprint, Spree, FeaturePush, Campaign],
-    WireEffortKind::label,
-  )
-}
-
-///|
 /// Stable work item identifier (`1..96` ASCII `[A-Za-z0-9_.:-]`).
 #derive(Eq, Hash, Debug)
 struct WireWorkItemKey {
@@ -1674,7 +1636,7 @@ pub impl @json.FromJson for WireLedgerLinksView with fn from_json(json, path) {
 
 ///|
 /// Request to register a planning effort group (`Epic`, `Sprint`, `Spree`,
-/// `FeaturePush`, or `Campaign`).
+/// `FeaturePush`, `Campaign`, or a kind that the project declares).
 #derive(Eq, Debug)
 pub(all) struct RegisterLedgerEffortRequest {
   project : ProjectId
@@ -2022,9 +1984,6 @@ pub let show_ledger_links : @proton_contract.Command[
 
 ///|
 pub extend WireEffortId with ToJson::{to_json}
-
-///|
-pub extend WireEffortKind with ToJson::{to_json}
 
 ///|
 pub extend WireWorkItemKey with ToJson::{to_json}

@@ -32,7 +32,7 @@
       "x-since": "0.1.0"
     },
     "kind": {
-      "description": "The kind of the record as a constructor name: \"Product\", \"Suite\", or \"Component\" for a standalone component.",
+      "description": "The kind of the record as a constructor name: \"Product\", \"Suite\", or \"Component\" for a standalone component. A resource of a declared type has the kind of its built-in type.",
       "type": "string",
       "enum": [
         "Product",
@@ -308,6 +308,24 @@
           },
           "status": {
             "type": "string"
+          },
+          "declared_type": {
+            "description": "The declared type of this document: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+            "type": "object",
+            "required": [
+              "iri",
+              "label"
+            ],
+            "properties": {
+              "iri": {
+                "description": "The IRI of the class in the Data Dictionary.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The preferred label of the class, such as Enterprise Suite.",
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -494,6 +512,25 @@
           "problem_count": {
             "type": "integer",
             "minimum": 0
+          },
+          "declared_type": {
+            "description": "The declared type of this component: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+            "type": "object",
+            "required": [
+              "iri",
+              "label"
+            ],
+            "properties": {
+              "iri": {
+                "description": "The IRI of the class in the Data Dictionary.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The preferred label of the class, such as Enterprise Suite.",
+                "type": "string"
+              }
+            },
+            "x-since": "0.2.0"
           }
         }
       },
@@ -563,6 +600,25 @@
     "archived_note": {
       "description": "Optional archive note explaining why this resource was retired.",
       "type": "string",
+      "x-since": "0.2.0"
+    },
+    "declared_type": {
+      "description": "The declared type of this resource: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+      "type": "object",
+      "required": [
+        "iri",
+        "label"
+      ],
+      "properties": {
+        "iri": {
+          "description": "The IRI of the class in the Data Dictionary.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The preferred label of the class, such as Enterprise Suite.",
+          "type": "string"
+        }
+      },
       "x-since": "0.2.0"
     }
   },

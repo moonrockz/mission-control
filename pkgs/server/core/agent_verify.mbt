@@ -1003,6 +1003,7 @@ pub fn verify_data_dictionary_overlay(
       ),
       exact_matches: [],
       different_from: [],
+      builtin_ancestor: None,
       constraints: ReadOnlyArray::from_array(
         term.constraints().iter().map(c => c.summary()).collect(),
       ),

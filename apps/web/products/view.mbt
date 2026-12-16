@@ -54,6 +54,32 @@ fn lifecycle_pill(lifecycle : @app.ProductLifecycle?) -> @html.Html {
 }
 
 ///|
+/// The type of a resource at the top of its detail view. A resource of a
+/// declared type shows the label of that type first and its built-in type
+/// after it, because the built-in type decides its rules.
+fn type_pills(declared : @app.DeclaredType?, builtin : String) -> @html.Html {
+  match declared {
+    None => @html.span(class="mc-pill-brand", builtin)
+    Some(declared) =>
+      @html.fragment([
+        @html.span(class="mc-pill-brand", title=declared.iri, declared.label),
+        @html.span(class="mc-chip-tag", builtin),
+      ])
+  }
+}
+
+///|
+/// The label of a declared type next to the title of a resource, or nothing
+/// for a resource of a built-in type.
+fn declared_type_tag(declared : @app.DeclaredType?) -> @html.Html {
+  match declared {
+    None => @html.nothing
+    Some(declared) =>
+      @html.span(class="mc-chip-tag", title=declared.iri, declared.label)
+  }
+}
+
+///|
 fn version_pill(
   version : String?,
   strategy : @app.VersioningStrategy?,
@@ -259,6 +285,7 @@ fn requirements_card(
               ),
               req.title,
             ),
+            declared_type_tag(req.declared_type),
           ]),
           @html.td(
             style=[
@@ -788,6 +815,7 @@ fn product_detail_view(
                   ],
                   [
                     @html.strong(style=["font-size:0.875rem"], comp.title),
+                    declared_type_tag(comp.declared_type),
                     match comp.kind {
                       Some(k) => @html.span(class="mc-chip-tag", k)
                       None => @html.nothing
@@ -993,7 +1021,7 @@ fn product_detail_view(
                   "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
                 ],
                 [
-                  @html.span(class="mc-pill-brand", kind_label),
+                  type_pills(prod.declared_type, kind_label),
                   version_pill(prod.version, prod.versioning_strategy),
                   lifecycle_pill(prod.lifecycle),
                   if prod.problem_count > 0 {
@@ -1013,6 +1041,17 @@ fn product_detail_view(
                 ],
                 prod.title,
               ),
+              if model.open_id() is Some(p) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(p, "product:" + prod.document_path)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               if !prod.description.is_empty() {
                 @html.p(
                   style=[
@@ -1252,7 +1291,7 @@ fn standalone_component_detail_view(
                   "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
                 ],
                 [
-                  @html.span(class="mc-pill-brand", "Standalone Component"),
+                  type_pills(comp.declared_type, "Standalone Component"),
                   match comp.kind {
                     Some(k) => @html.span(class="mc-chip-tag", k)
                     None => @html.nothing
@@ -1276,6 +1315,17 @@ fn standalone_component_detail_view(
                 ],
                 comp.title,
               ),
+              if model.open_id() is Some(p) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(p, "component:" + comp.document_path)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               if !comp.description.is_empty() {
                 @html.p(
                   style=[

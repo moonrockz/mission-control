@@ -46,13 +46,13 @@ test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag
     assert_eq(t.effect, ReadOnly)
     assert_true(t.exposure != InternalRpcOnly)
   }
-  // External with allow_writes=true: all 59 exposed tools
+  // External with allow_writes=true: all 60 exposed tools
   let ext_rw = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: true,
     namespace_filter: None,
     tag: None,
   })
-  assert_eq(ext_rw.tools.length(), 59)
+  assert_eq(ext_rw.tools.length(), 60)
   for
     blocked in [
       "attest_record", "attest_revoke", "attest_publish", "release_promote", "flag_set",
@@ -85,12 +85,14 @@ test "list_tools_for_caller filters by surface, allow_writes, namespace, and tag
     assert_eq(t.exposure, HostedAndExternal)
     assert_eq(t.effect, ReadOnly)
   }
-  // Hosted WorkspaceMutation with allow_writes=true: 26 HostedAndExternal tools
+  // Hosted WorkspaceMutation with allow_writes=true: 27 HostedAndExternal tools
   let hosted_rw = @core.list_tools_for_caller(
     HostedCaller(bound_workspace=sample_ws_a(), max_effect=WorkspaceMutation),
     { allow_writes: true, namespace_filter: None, tag: None, },
   )
-  assert_eq(hosted_rw.tools.length(), 26)
+  assert_eq(hosted_rw.tools.length(), 27)
+  assert_true(hosted_rw.tools.iter().any(t => t.id == "contribute_feedback"))
+  assert_false(hosted_rw.tools.iter().any(t => t.id == "improvements"))
   // Namespace and tag filters
   let prod_tools = @core.list_tools_for_caller(ExternalCaller, {
     allow_writes: false,

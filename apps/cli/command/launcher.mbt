@@ -116,6 +116,8 @@ pub(all) enum StopOutcome {
 /// The servers, the browser and the desktop app of the machine. The shell gives the real ones, and tests
 /// give a launcher in memory.
 pub(open) trait Launcher {
+  /// A private interaction. The host owns protected input and review handles.
+  async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   /// Finds the server of an instance, or starts one in the background, and waits until
   /// it answers. The port is only for a new server. The launcher calls `late` one time
   /// when this needs more than a second and a person looks at the terminal.
@@ -191,6 +193,18 @@ pub(open) trait Launcher {
 
 ///|
 pub extend ServerInfo with Eq::{not_equal, equal}
+
+///|
+/// Private setup channel. Only the shell handles protected token input.
+pub(all) struct GitHubSession {
+  prompt : (String, Int32) -> Bool
+  send : async (@app.GitHubIntent) -> @app.GitHubAnswer raise LaunchFailure
+}
+
+///|
+impl Launcher with fn github(_, _) {
+  raise Refused("GitHub verification is unavailable. Continue locally.")
+}
 
 ///|
 pub extend ServerInfo with @debug.Debug::{to_repr}

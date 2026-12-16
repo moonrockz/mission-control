@@ -43,6 +43,10 @@ pub fn start_server_call(
   let client = connection.client
   let failed = error => send(@state.CallFailed(failure_text(error)))
   let _ = match call {
+    GitHub(epoch, intent) => {
+      connection.start_github(epoch, intent, send)
+      return
+    }
     ReadInfo =>
       client.invoke_with_callbacks(
         @app.app_info,

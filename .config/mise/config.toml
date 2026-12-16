@@ -349,6 +349,14 @@ run = "moonx scripts/release.mbtx notes"
 description = "Decide what the Release workflow does (reads GITHUB_EVENT_NAME, GITHUB_REF_TYPE, GITHUB_REF_NAME, DRY_RUN; writes GITHUB_OUTPUT)"
 run = "moonx scripts/release.mbtx plan"
 
+[tasks."release:gate"]
+description = "Verify release-ok job outcomes, admin attestation overrides, and reuse_run_id provenance (CI only)"
+run = "moonx scripts/release.mbtx gate"
+
+[tasks."release:verify-dist"]
+description = "Verify dist/ assets, checksums coverage, and desktop.json version alignment (args: X.Y.Z)"
+run = "moonx scripts/release.mbtx verify-dist"
+
 [tasks."release:github"]
 description = "Create the GitHub release from dist/, or upload the assets it lacks (args: X.Y.Z [--prerelease]; needs GITHUB_SHA and RUNNER_TEMP)"
 run = "moonx scripts/release.mbtx github"

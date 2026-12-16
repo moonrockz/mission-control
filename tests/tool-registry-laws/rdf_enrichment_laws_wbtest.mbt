@@ -19,6 +19,7 @@ fn rdf_test_concept(
   {
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     iri,
     kind: Concept,
     source_graph: None,

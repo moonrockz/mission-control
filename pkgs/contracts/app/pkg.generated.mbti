@@ -70,6 +70,12 @@ pub let canonical_docs_bundle_dir : String
 
 pub let canonical_workspace_bundle_dir : String
 
+pub let change_intake : @proton_contract.Command[ChangeIntake, IntakeReply]
+
+pub let change_mixed_work : @proton_contract.Command[ChangeIntake, WorkReply]
+
+pub let change_work : @proton_contract.Command[ChangeIntake, WorkReply]
+
 pub let choose_folder : @proton_contract.Command[@proton_contract.EmptyRequest, ChosenFolder]
 
 pub let compact_ledger_detail : @proton_contract.Command[CompactLedgerDetailRequest, LedgerCompactionReply]
@@ -79,6 +85,8 @@ pub let confirm_ledger_archive : @proton_contract.Command[ConfirmLedgerArchiveRe
 pub let confirm_ledger_publication : @proton_contract.Command[ConfirmLedgerPublicationRequest, LedgerPublicationStatusReply]
 
 pub let confirm_workspaces : @proton_contract.Command[ConfirmWorkspaces, WorkspaceMutation]
+
+pub let contribute_feedback : @proton_contract.Command[AgentFeedback, String]
 
 pub let control_trigger : @proton_contract.Command[TriggerMutation, TriggerReceipt]
 
@@ -162,6 +170,8 @@ pub let intent_sync_status : @proton_contract.Command[IntentSyncStatusRequest, I
 
 pub fn is_canonical_workspace_bundle(String) -> Bool
 
+pub fn is_project_reference(String) -> Bool
+
 pub fn is_reserved_product_attribute_key(String) -> Bool
 
 pub fn is_valid_form_custom_attribute_key(String) -> Bool
@@ -170,7 +180,11 @@ pub fn is_valid_iso_date(String) -> Bool
 
 pub fn is_valid_semver(String) -> Bool
 
+pub fn is_work_reference(String) -> Bool
+
 pub fn json_text_exceeds_depth(String, Int32) -> Bool
+
+pub let link_work_project : @proton_contract.Command[LinkWorkProject, WorkProjectsReply]
 
 pub let list_activity : @proton_contract.Command[@proton_contract.EmptyRequest, ActivityMonitorSnapshot]
 
@@ -290,6 +304,8 @@ pub let projects_changed : @proton_contract.Event[Array[Project]]
 
 pub let purge_product_trash : @proton_contract.Command[PurgeProductTrashRequest, ProductMutationReply]
 
+pub let query_intake : @proton_contract.Command[QueryIntake, IntakeReply]
+
 pub let query_ledger_handoffs_report : @proton_contract.Command[QueryLedgerHandoffsReportRequest, LedgerHandoffsReportReply]
 
 pub let query_ledger_history_report : @proton_contract.Command[QueryLedgerHistoryReportRequest, LedgerHistoryReportReply]
@@ -297,6 +313,12 @@ pub let query_ledger_history_report : @proton_contract.Command[QueryLedgerHistor
 pub let query_ledger_outcomes_report : @proton_contract.Command[QueryLedgerOutcomesReportRequest, LedgerOutcomesReportReply]
 
 pub let query_ledger_progress_report : @proton_contract.Command[QueryLedgerProgressReportRequest, LedgerProgressReportReply]
+
+pub let query_mixed_work : @proton_contract.Command[QueryIntake, WorkReply]
+
+pub let query_work : @proton_contract.Command[QueryIntake, WorkReply]
+
+pub let query_work_projects : @proton_contract.Command[QueryWorkProjects, WorkProjectsReply]
 
 pub let read_agent_session : @proton_contract.Command[ReadAgentSessionRequest, AgentSessionDetailDto]
 
@@ -416,6 +438,8 @@ pub let sync_ledger_publication : @proton_contract.Command[SyncLedgerPublication
 
 pub let tool_registry : ReadOnlyArray[ToolSpec]
 
+pub fn type_label(DeclaredType?, String) -> String
+
 pub fn validate_tool_input(ParamSchema, @json.Json, max_depth? : Int32, omit_bound_workspace? : Bool) -> Result[Unit, ToolValidationError]
 
 pub let validate_workflows : @proton_contract.Command[WorkspaceRef, WorkflowValidationReply]
@@ -431,6 +455,11 @@ pub fn workspace_ref_schema(String) -> ParamSchema
 pub let workspaces_changed : @proton_contract.Event[WorkspacesChanged]
 
 // Errors
+pub suberror AccountIdentifierError {
+  InvalidAccountId
+  InvalidGitHubUserId
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror AdapterIdError {
   InvalidAdapterId(text~ : String, rule~ : OpenIdRule)
@@ -910,6 +939,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
   InvalidRepositorySlug(text~ : String, reason~ : String)
@@ -986,6 +1016,11 @@ pub impl @json.ToJson for WorkspaceSetError
 
 // Types and methods
 #derive(Eq, Hash, @debug.Debug)
+type AccountId
+pub fn AccountId::AccountId(String) -> Self raise AccountIdentifierError
+pub fn AccountId::to_string(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
 type ActionItemId
 pub fn ActionItemId::ActionItemId(String) -> Self raise LiveRunWireError
 pub fn ActionItemId::compare(Self, Self) -> Int32
@@ -1006,6 +1041,20 @@ pub impl Compare for ActionItemId
 pub impl Show for ActionItemId
 pub impl @json.FromJson for ActionItemId
 pub impl @json.ToJson for ActionItemId
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ActionSnapshot {
+  url : String
+  repository_id : String
+  run_id : String
+  attempt : String
+  workflow_id : String
+  name : String
+  head_sha : String
+  status : String
+  conclusion : String
+  confirmation : String?
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ActiveWork {
@@ -1322,6 +1371,20 @@ pub(all) enum AgentEffortDto {
 }
 pub impl @json.FromJson for AgentEffortDto
 pub impl @json.ToJson for AgentEffortDto
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AgentFeedback {
+  workspace : WorkspaceRef
+  request : String
+  target : String
+  text : String
+  context : String?
+  scope : ProjectId?
+  build : String?
+  environment : String?
+  links : String?
+}
+pub impl @json.FromJson for AgentFeedback
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AgentMcpMode {
@@ -1864,6 +1927,7 @@ pub(all) struct ArchivedCapability {
   availability : CapabilityAvailability?
   archived_at : String?
   archived_note : String?
+  declared_type : DeclaredType?
 }
 pub fn ArchivedCapability::compare(Self, Self) -> Int32
 pub fn ArchivedCapability::equal(Self, Self) -> Bool
@@ -1896,6 +1960,7 @@ pub(all) struct ArchivedProductResource {
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  declared_type : DeclaredType?
 }
 pub fn ArchivedProductResource::compare(Self, Self) -> Int32
 pub fn ArchivedProductResource::equal(Self, Self) -> Bool
@@ -2167,6 +2232,17 @@ pub(all) struct CatalogSource {
   document : String
 }
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ChangeIntake {
+  target : WorkspaceRef
+  change : IntakeChange
+}
+pub fn ChangeIntake::equal(Self, Self) -> Bool
+pub fn ChangeIntake::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChangeIntake::not_equal(Self, Self) -> Bool
+pub fn ChangeIntake::to_json(Self) -> @json.Json
+pub fn ChangeIntake::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 type ChangeName
 pub fn ChangeName::ChangeName(String) -> Self raise ChangeNameError
@@ -2272,6 +2348,19 @@ pub fn CharterSummary::to_json(Self) -> @json.Json
 pub fn CharterSummary::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CharterSummary
 pub impl @json.ToJson for CharterSummary
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CheckResult {
+  name : String
+  result : String
+  revision : String?
+  evidence : String?
+}
+pub fn CheckResult::equal(Self, Self) -> Bool
+pub fn CheckResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CheckResult::not_equal(Self, Self) -> Bool
+pub fn CheckResult::to_json(Self) -> @json.Json
+pub fn CheckResult::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChildLifecyclePolicy {
@@ -2712,6 +2801,7 @@ pub(all) struct DeclaredCapability {
   attributes : ReadOnlyArray[ResourceAttribute]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredCapability::compare(Self, Self) -> Int32
 pub fn DeclaredCapability::equal(Self, Self) -> Bool
@@ -2743,6 +2833,7 @@ pub(all) struct DeclaredComponent {
   connections : ReadOnlyArray[ResourceConnection]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredComponent::compare(Self, Self) -> Int32
 pub fn DeclaredComponent::equal(Self, Self) -> Bool
@@ -2752,6 +2843,20 @@ pub fn DeclaredComponent::to_json(Self) -> @json.Json
 pub fn DeclaredComponent::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredComponent
 pub impl @json.ToJson for DeclaredComponent
+
+#derive(@debug.Debug)
+pub struct DeclaredEffortKind {
+  // private fields
+}
+pub fn DeclaredEffortKind::DeclaredEffortKind(iri~ : String, label~ : String, ancestor~ : EffortKindAncestor) -> Self raise WorkflowLedgerWireError
+pub fn DeclaredEffortKind::ancestor(Self) -> EffortKindAncestor
+pub fn DeclaredEffortKind::iri(Self) -> String
+pub fn DeclaredEffortKind::label(Self) -> String
+pub fn DeclaredEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for DeclaredEffortKind
+pub impl Hash for DeclaredEffortKind
+pub impl @json.FromJson for DeclaredEffortKind
+pub impl @json.ToJson for DeclaredEffortKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DeclaredProduct {
@@ -2779,6 +2884,7 @@ pub(all) struct DeclaredProduct {
   shared_components : ReadOnlyArray[ProductRef]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  declared_type : DeclaredType?
 }
 pub fn DeclaredProduct::compare(Self, Self) -> Int32
 pub fn DeclaredProduct::equal(Self, Self) -> Bool
@@ -2788,6 +2894,19 @@ pub fn DeclaredProduct::to_json(Self) -> @json.Json
 pub fn DeclaredProduct::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for DeclaredProduct
 pub impl @json.ToJson for DeclaredProduct
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeclaredType {
+  iri : String
+  label : String
+}
+pub fn DeclaredType::equal(Self, Self) -> Bool
+pub fn DeclaredType::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeclaredType::not_equal(Self, Self) -> Bool
+pub fn DeclaredType::to_json(Self) -> @json.Json
+pub fn DeclaredType::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for DeclaredType
+pub impl @json.ToJson for DeclaredType
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DefaultBundlePlacement {
@@ -2810,6 +2929,23 @@ pub fn DeleteWorkspace::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn DeleteWorkspace::not_equal(Self, Self) -> Bool
 pub fn DeleteWorkspace::to_json(Self) -> @json.Json
 pub fn DeleteWorkspace::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DeliveryView {
+  revision : Int32
+  slug : String
+  stream : String
+  published : Bool
+  outcome : String
+  verification : String
+  merge : String?
+  checks : Array[CheckResult]
+}
+pub fn DeliveryView::equal(Self, Self) -> Bool
+pub fn DeliveryView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DeliveryView::not_equal(Self, Self) -> Bool
+pub fn DeliveryView::to_json(Self) -> @json.Json
+pub fn DeliveryView::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 type DiagnosticCapacity
@@ -3029,6 +3165,19 @@ pub fn DiscoveryLimit::value(Self) -> Int32
 pub impl @json.FromJson for DiscoveryLimit
 pub impl @json.ToJson for DiscoveryLimit
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct DiscussionSnapshot {
+  url : String
+  node_id : String
+  title : String
+  answered : Bool
+}
+pub fn DiscussionSnapshot::equal(Self, Self) -> Bool
+pub fn DiscussionSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn DiscussionSnapshot::not_equal(Self, Self) -> Bool
+pub fn DiscussionSnapshot::to_json(Self) -> @json.Json
+pub fn DiscussionSnapshot::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DispositionLedgerDiscoveryRequest {
   project : ProjectId
@@ -3220,6 +3369,21 @@ pub fn EffectiveWorkflowReply::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for EffectiveWorkflowReply
 pub impl @json.ToJson for EffectiveWorkflowReply
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EffortKindAncestor {
+  Effort
+  Epic
+  Sprint
+  Spree
+  FeaturePush
+  Campaign
+}
+pub fn EffortKindAncestor::all() -> ReadOnlyArray[Self]
+pub fn EffortKindAncestor::name(Self) -> String
+pub fn EffortKindAncestor::to_json(Self) -> @json.Json
+pub impl @json.FromJson for EffortKindAncestor
+pub impl @json.ToJson for EffortKindAncestor
+
 #derive(Eq, @debug.Debug)
 pub(all) enum FactoryAgentId {
   Claude
@@ -3251,6 +3415,39 @@ pub fn FactoryProfileId::label(Self) -> String
 pub fn FactoryProfileId::parse(String) -> Self?
 pub impl @json.FromJson for FactoryProfileId
 pub impl @json.ToJson for FactoryProfileId
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum FeedbackAction {
+  Review
+  Check
+  FollowUp
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum FeedbackKind {
+  Observation
+  Claim
+  Wave
+  IntentLink
+  Preview
+  Handoff
+  Delivery
+  Attempt
+  Decision
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct FeedbackRow {
+  kind : FeedbackKind
+  id : String
+  title : String
+  detail : String
+  state : String
+  action : FeedbackAction?
+  fields : ReadOnlyArray[ImprovementField]
+}
+pub fn FeedbackRow::get(Self, String) -> String?
+pub impl @json.FromJson for FeedbackRow
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldPatchDto[T] {
@@ -3296,11 +3493,80 @@ pub fn GitHubAdapter::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for GitHubAdapter
 pub impl @json.ToJson for GitHubAdapter
 
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubAnswer {
+  Storage(GitHubStorage)
+  Pending(GitHubUserCode, Int32)
+  Select(GitHubSelection)
+  Review(GitHubConfirmation)
+  Finished(String)
+  Cancelled
+}
+pub fn GitHubAnswer::parse(@json.Json) -> Self raise
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubConfirmation {
+  link : IdentityLink
+  relationships : ReadOnlyArray[PartyLink]
+  existing : Bool
+  remember : Bool
+  disconnect : Bool
+}
+pub fn GitHubConfirmation::confirmation(Self) -> String
+pub fn GitHubConfirmation::effect(Self) -> String
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct GitHubIdentity {
   id : String
   login : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubIntent {
+  Storage
+  Cleanup
+  Device
+  Poll
+  Token
+  Cli
+  Reuse(String)
+  Disconnect(String)
+  Select(Party, existing~ : Bool, remember~ : Bool)
+  Confirm(existing~ : Bool, remember~ : Bool)
+  Cancel
+}
+pub fn GitHubIntent::body(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubSelection {
+  identity : GitHubIdentity
+  account : PersonalAccount?
+  records : ReadOnlyArray[PartyLink]
+  can_remember : Bool
+}
+pub fn GitHubSelection::people(Self) -> Array[Party]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GitHubStorage {
+  available : Bool
+  saved : ReadOnlyArray[String]
+  missing : ReadOnlyArray[String]
+  unavailable : ReadOnlyArray[String]
+  cleanup : Bool
+}
+pub fn GitHubStorage::label(Self, String) -> String
+
+#derive(Eq)
+pub struct GitHubUserCode {
+  // private fields
+}
+pub fn GitHubUserCode::display(Self) -> String
+pub impl @debug.Debug for GitHubUserCode
+
+#derive(Eq, Hash, @debug.Debug)
+type GitHubUserId
+pub fn GitHubUserId::GitHubUserId(String) -> Self raise AccountIdentifierError
+pub fn GitHubUserId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HostedBridgeCall {
@@ -3393,6 +3659,7 @@ pub(all) struct ImprovementReport {
   operation : ImprovementVerb
   preview : RevisionId?
   rows : ReadOnlyArray[ImprovementItem]
+  feedback : ReadOnlyArray[FeedbackRow]
 }
 pub impl @json.FromJson for ImprovementReport
 pub impl @json.ToJson for ImprovementReport
@@ -3412,6 +3679,14 @@ pub impl @json.ToJson for ImprovementRequest
 pub(all) enum ImprovementVerb {
   Overview
   Feedback
+  Defer
+  AssignFeedback
+  GroupFeedback
+  LinkIntent
+  PreviewHandoff
+  AuthorizeHandoff
+  RecordDelivery
+  CheckOutcome
   Detect
   Suggest
   Assist
@@ -3541,6 +3816,56 @@ pub fn InstanceRuntimeState::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InstanceRuntimeState
 pub impl @json.ToJson for InstanceRuntimeState
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IntakeChange {
+  Track(String, String)
+  Promote(PromoteItem, String)
+  Materialize(PublishItem)
+}
+pub fn IntakeChange::equal(Self, Self) -> Bool
+pub fn IntakeChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntakeChange::not_equal(Self, Self) -> Bool
+pub fn IntakeChange::to_json(Self) -> @json.Json
+pub fn IntakeChange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IntakeQuery {
+  Inspect(String)
+  Show(WorkItemRef)
+  List
+  Preview(PromoteItem)
+}
+pub fn IntakeQuery::equal(Self, Self) -> Bool
+pub fn IntakeQuery::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntakeQuery::not_equal(Self, Self) -> Bool
+pub fn IntakeQuery::to_json(Self) -> @json.Json
+pub fn IntakeQuery::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum IntakeReply {
+  Items(Array[IntakeView])
+  Refused(String)
+}
+pub fn IntakeReply::equal(Self, Self) -> Bool
+pub fn IntakeReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntakeReply::not_equal(Self, Self) -> Bool
+pub fn IntakeReply::to_json(Self) -> @json.Json
+pub fn IntakeReply::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IntakeView {
+  id : WorkItemRef?
+  issue : IssueSnapshot
+  observed_at : UnixMillis
+  promotion : PromotionView?
+  delivery : DeliveryView?
+}
+pub fn IntakeView::equal(Self, Self) -> Bool
+pub fn IntakeView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IntakeView::not_equal(Self, Self) -> Bool
+pub fn IntakeView::to_json(Self) -> @json.Json
+pub fn IntakeView::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum IntentReconcileDraftReply {
   Draft(link~ : WireSyncLink, drift~ : WireDriftState, draft_digest~ : String, current_product_fingerprint~ : String?, current_framework_fingerprint~ : String?, product_exact_digest~ : String?, framework_exact_digest~ : String?, conflicts~ : ReadOnlyArray[WireSyncConflict], resolutions~ : ReadOnlyArray[WireConflictDecision], writes~ : ReadOnlyArray[WirePlannedFileWrite], expected_tokens~ : ReadOnlyArray[WireExpectedFileToken], approval_required~ : Bool)
@@ -3583,6 +3908,19 @@ pub fn IntentSyncStatusRequest::to_json(Self) -> @json.Json
 pub fn IntentSyncStatusRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for IntentSyncStatusRequest
 pub impl @json.ToJson for IntentSyncStatusRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IssueSnapshot {
+  url : String
+  node_id : String
+  title : String
+  state : String
+}
+pub fn IssueSnapshot::equal(Self, Self) -> Bool
+pub fn IssueSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn IssueSnapshot::not_equal(Self, Self) -> Bool
+pub fn IssueSnapshot::to_json(Self) -> @json.Json
+pub fn IssueSnapshot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ItemDecisionReplay {
@@ -3840,6 +4178,13 @@ pub fn LinkProvenance::to_repr(Self) -> @debug.Repr
 pub fn LinkProvenance::wire_name(Self) -> String
 pub impl @json.FromJson for LinkProvenance
 pub impl @json.ToJson for LinkProvenance
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LinkWorkProject {
+  target : WorkspaceRef
+  item : WorkItemRef
+  expected : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ListAgentActionsRequest {
@@ -5296,6 +5641,7 @@ pub(all) struct ProductRequirementDoc {
   version : String?
   date : String?
   status : String?
+  declared_type : DeclaredType?
 }
 pub fn ProductRequirementDoc::compare(Self, Self) -> Int32
 pub fn ProductRequirementDoc::equal(Self, Self) -> Bool
@@ -5518,6 +5864,15 @@ pub impl Show for ProjectId
 pub impl @json.FromJson for ProjectId
 pub impl @json.ToJson for ProjectId
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ProjectObservation {
+  project_id : String
+  url : String
+  title : String
+  item_id : String
+  status : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectRuns {
   Available(RunsReport)
@@ -5566,6 +5921,36 @@ pub fn ProjectWorkspaces::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProjectWorkspaces
 pub impl @json.ToJson for ProjectWorkspaces
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PromoteItem {
+  item : WorkItemRef
+  bundle : String
+  slug : String
+  title : WireDiscoveryTitle?
+  producer : WireProducerRef
+  rationale : WireRationale
+}
+pub fn PromoteItem::equal(Self, Self) -> Bool
+pub fn PromoteItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PromoteItem::not_equal(Self, Self) -> Bool
+pub fn PromoteItem::to_json(Self) -> @json.Json
+pub fn PromoteItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PromotionView {
+  discovery : WireDiscoveryId
+  path : String
+  digest : String
+  preview : String?
+  complete : Bool
+  current_revision : Int32?
+}
+pub fn PromotionView::equal(Self, Self) -> Bool
+pub fn PromotionView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PromotionView::not_equal(Self, Self) -> Bool
+pub fn PromotionView::to_json(Self) -> @json.Json
+pub fn PromotionView::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProposalAdmissionStateDto {
   PendingVerification
@@ -5583,6 +5968,20 @@ pub fn ProposalAdmissionStateDto::to_json(Self) -> @json.Json
 pub fn ProposalAdmissionStateDto::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ProposalAdmissionStateDto
 pub impl @json.ToJson for ProposalAdmissionStateDto
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PublishItem {
+  item : WorkItemRef
+  revision : WireRevisionNumber
+  slug : String
+  capability : String
+  checks : Array[String]
+}
+pub fn PublishItem::equal(Self, Self) -> Bool
+pub fn PublishItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PublishItem::not_equal(Self, Self) -> Bool
+pub fn PublishItem::to_json(Self) -> @json.Json
+pub fn PublishItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PullRequest {
@@ -5660,6 +6059,17 @@ pub fn PurgeTarget::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for PurgeTarget
 pub impl @json.ToJson for PurgeTarget
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QueryIntake {
+  target : WorkspaceRef
+  query : IntakeQuery
+}
+pub fn QueryIntake::equal(Self, Self) -> Bool
+pub fn QueryIntake::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn QueryIntake::not_equal(Self, Self) -> Bool
+pub fn QueryIntake::to_json(Self) -> @json.Json
+pub fn QueryIntake::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct QueryLedgerHandoffsReportRequest {
   project : ProjectId
@@ -5705,6 +6115,13 @@ pub(all) struct QueryLedgerProgressReportRequest {
 pub fn QueryLedgerProgressReportRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for QueryLedgerProgressReportRequest
 pub impl @json.ToJson for QueryLedgerProgressReportRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QueryWorkProjects {
+  target : WorkspaceRef
+  item : WorkItemRef
+  inspect : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ReadAgentSessionRequest {
@@ -8092,6 +8509,19 @@ pub fn UnixMillis::zero() -> Self
 pub impl @json.FromJson for UnixMillis
 pub impl @json.ToJson for UnixMillis
 
+#derive(@debug.Debug)
+pub struct UnknownEffortKind {
+  // private fields
+}
+pub fn UnknownEffortKind::is_text(Self) -> Bool
+pub fn UnknownEffortKind::label(Self) -> String
+pub fn UnknownEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
+pub fn UnknownEffortKind::text(Self) -> String
+pub fn UnknownEffortKind::to_json(Self) -> @json.Json
+pub impl Eq for UnknownEffortKind
+pub impl Hash for UnknownEffortKind
+pub impl @json.ToJson for UnknownEffortKind
+
 #derive(Eq, @debug.Debug)
 pub(all) struct UpdateProductPatch {
   bundle_label : String
@@ -9155,6 +9585,7 @@ pub(all) struct WireDictionaryConcept {
   related : ReadOnlyArray[String]
   exact_matches : ReadOnlyArray[String]
   different_from : ReadOnlyArray[String]
+  builtin_ancestor : String?
   constraints : ReadOnlyArray[String]
   turtle : String
   jsonld : String
@@ -9325,8 +9756,14 @@ pub(all) enum WireEffortKind {
   Spree
   FeaturePush
   Campaign
+  Declared(DeclaredEffortKind)
+  Unknown(UnknownEffortKind)
 }
+pub fn WireEffortKind::builtin(String) -> Self?
+pub fn WireEffortKind::builtins() -> ReadOnlyArray[Self]
+pub fn WireEffortKind::free_texts(Self) -> ReadOnlyArray[String]
 pub fn WireEffortKind::label(Self) -> String
+pub fn WireEffortKind::of_text(String) -> Self raise WorkflowLedgerWireError
 pub fn WireEffortKind::to_json(Self) -> @json.Json
 pub impl @json.FromJson for WireEffortKind
 pub impl @json.ToJson for WireEffortKind
@@ -10087,6 +10524,7 @@ pub impl @json.FromJson for WireIntentDiagnostic
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireIntentHandoff {
+  workspace : WorkspaceRef?
   fact_id : WireFactId
   revision : WireRevisionNumber
   intent_uri : WirePortableIntentUri
@@ -13422,6 +13860,50 @@ pub(all) enum WorkPriority {
 pub impl @json.FromJson for WorkPriority
 pub impl @json.ToJson for WorkPriority
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkProject {
+  work_id : WorkItemRef
+  issue_id : String
+  project : ProjectObservation
+  observed_at : UnixMillis
+  confirmation : String?
+  replaces : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkProjectsReply {
+  Projects(ReadOnlyArray[WorkProject])
+  Refused(String)
+}
+pub impl @json.FromJson for WorkProjectsReply
+pub impl @json.ToJson for WorkProjectsReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkReply {
+  Items(Array[WorkView])
+  Refused(String)
+}
+pub fn WorkReply::equal(Self, Self) -> Bool
+pub fn WorkReply::not_equal(Self, Self) -> Bool
+pub fn WorkReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for WorkReply
+pub impl @json.ToJson for WorkReply
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkSource {
+  Issue(IssueSnapshot)
+  Discussion(DiscussionSnapshot)
+  Actions(ActionSnapshot)
+}
+pub fn WorkSource::equal(Self, Self) -> Bool
+pub fn WorkSource::node_id(Self) -> String?
+pub fn WorkSource::not_equal(Self, Self) -> Bool
+pub fn WorkSource::title(Self) -> String
+pub fn WorkSource::to_repr(Self) -> @debug.Repr
+pub fn WorkSource::url(Self) -> String
+pub impl @json.FromJson for WorkSource
+pub impl @json.ToJson for WorkSource
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkSourceKind {
   GitHub
@@ -13465,6 +13947,21 @@ pub fn WorkSourceStatus::to_json(Self) -> @json.Json
 pub fn WorkSourceStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for WorkSourceStatus
 pub impl @json.ToJson for WorkSourceStatus
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WorkView {
+  id : WorkItemRef?
+  source : WorkSource
+  observed_at : UnixMillis
+  promotion : PromotionView?
+  delivery : DeliveryView?
+}
+pub fn WorkView::as_issue(Self) -> IntakeView?
+pub fn WorkView::equal(Self, Self) -> Bool
+pub fn WorkView::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn WorkView::not_equal(Self, Self) -> Bool
+pub fn WorkView::to_json(Self) -> @json.Json
+pub fn WorkView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowDetailReply {

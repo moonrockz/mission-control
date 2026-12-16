@@ -922,6 +922,7 @@ async fn App::record_ledger_handoff(
           let fact_id = self.workflow_ledger.next_fact_id("handoff")
           let recorded_at = (self.now)()
           let cmd : @workflow_ledger.WorkflowLedgerCommand = RecordIntentHandoff(
+            workspace=Some(ws.ws_ref),
             fact_id~,
             revision~,
             intent_uri=@intent.PortableIntentUri::build(
@@ -1104,17 +1105,6 @@ async fn WorkflowLedgerService::load_links_state(
 }
 
 ///|
-fn domain_effort_kind(k : @app.WireEffortKind) -> @workflow_ledger.EffortKind {
-  match k {
-    Epic => Epic
-    Sprint => Sprint
-    Spree => Spree
-    FeaturePush => FeaturePush
-    Campaign => Campaign
-  }
-}
-
-///|
 fn domain_link_relation(
   r : @app.WireLinkRelation,
 ) -> @workflow_ledger.LinkRelation {
@@ -1173,7 +1163,7 @@ fn domain_entity_ref(
       Effort(
         project~,
         effort_id=@workflow_ledger.EffortId(effort_id.to_string()),
-        kind=domain_effort_kind(effort_kind),
+        kind=@workflow_ledger.EffortKind::of_wire(effort_kind),
       )
     DiscoveryRevision(project~, discovery_id~, revision~) =>
       DiscoveryRevision(
@@ -1339,6 +1329,45 @@ fn domain_provenance(
 }
 
 ///|
+/// Reads what the dictionary of the main folder of the project says about the
+/// kinds of effort of the command. A command with only built-in kinds needs no
+/// dictionary. When the dictionary is not available, a command for a registered
+/// effort still has an effect.
+async fn App::read_effort_kinds(
+  self : App,
+  project : @app.ProjectId,
+  command : @workflow_ledger.LedgerLinkCommand,
+) -> @workflow_ledger.EffortKinds noraise {
+  let names = command.effort_kind_names()
+  if names.is_empty() {
+    return @workflow_ledger.EffortKinds()
+  }
+  let workspace = match self.resolve_ledger_workspace(project, None) {
+    Ok(main) => main.ws_ref
+    Err(reason) => return @workflow_ledger.EffortKinds(unavailable=reason)
+  }
+  let found = self
+    .analysis_executor()
+    .resolve_effort_kinds({ workspace, names, }) catch {
+      Refusal(reason) => return @workflow_ledger.EffortKinds(unavailable=reason)
+    }
+  let answers : Map[String, Result[@workflow_ledger.EffortKind, String]] = Map([])
+  for answer in found.answers {
+    match (answer.kind, answer.reason) {
+      (Some(kind), _) =>
+        answers[answer.name] = Ok(@workflow_ledger.EffortKind::of_wire(kind))
+      (None, Some(reason)) => answers[answer.name] = Err(reason)
+      (None, None) => ()
+    }
+  }
+  @workflow_ledger.EffortKinds(
+    answers~,
+    declared=found.declared,
+    more_declared=found.more_declared,
+  )
+}
+
+///|
 async fn App::apply_ledger_link_command(
   self : App,
   project : @app.ProjectId,
@@ -1351,13 +1380,16 @@ async fn App::apply_ledger_link_command(
   let cmd = build_command() catch {
     err => return Refused(code=InvalidInput, reason=err.message())
   }
+  // The analysis can take some time, so it ends before the ledger takes the
+  // lock. The decision in the lock compares the answers with the registration.
+  let kinds = self.read_effort_kinds(project, cmd)
   let outcome : Ref[@app.LedgerLinksReply] = Ref(
     Refused(code=StorageFailure, reason="uninitialized"),
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
     self.workflow_ledger.store.val.with_project_lock(project, () => {
       let current = self.workflow_ledger.load_links_state(project)
-      match @workflow_ledger.decide_links(current, cmd) {
+      match @workflow_ledger.decide_links(current, cmd, kinds~) {
         Err(rejection) =>
           outcome.val = Refused(
             code=@workflow_ledger.link_rejection_to_wire_code(rejection),
@@ -1395,8 +1427,9 @@ async fn App::apply_ledger_link_command(
 }
 
 ///|
-/// `register_ledger_effort`: registers an epic, sprint, spree, feature push, or
-/// campaign effort in the project's single owning link stream (`g_links`).
+/// `register_ledger_effort`: registers an epic, sprint, spree, feature push,
+/// campaign, or an effort of a kind that the project declares in the project's
+/// single owning link stream (`g_links`).
 async fn App::register_ledger_effort(
   self : App,
   request : @app.RegisterLedgerEffortRequest,
@@ -1414,7 +1447,7 @@ async fn App::register_ledger_effort(
       fact_id=self.workflow_ledger.next_fact_id("effort"),
       project=request.project,
       effort_id=@workflow_ledger.EffortId(request.effort_id.to_string()),
-      kind=domain_effort_kind(request.effort_kind),
+      kind=@workflow_ledger.EffortKind::of_wire(request.effort_kind),
       title=domain_title(request.title),
       provenance=prov,
     )

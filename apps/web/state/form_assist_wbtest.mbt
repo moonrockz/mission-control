@@ -744,6 +744,7 @@ test "Task 4.3 state: subset preview merges only selected fields, enforces place
     connections: [],
     attributes: [{ key: "x-tier", value: "gold", is_scalar: true, }],
     problem_count: 0,
+    declared_type: None,
   }
   let edit_draft = ProductStudioDraft::from_product(alpha_prod)
   let cleared_attr_draft : ProductStudioDraft = {

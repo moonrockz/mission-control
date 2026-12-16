@@ -8,6 +8,7 @@ import {
   "moonrockz/moon-lander-actors/runtime" @actors_rt,
   "moonrockz/moon-lander-eventing" @eventing_bridge,
   "moonrockz/moon-lander-eventing/actors" @eventing_actors,
+  "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

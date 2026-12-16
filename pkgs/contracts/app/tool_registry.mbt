@@ -1177,6 +1177,58 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "improvements",
     ["improvements", "decide"],
   ),
+  {
+    id: contribute_feedback.name(),
+    description: "Record an improvement observation with the host's verified agent identity. Returns only its ID.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "improvements",
+    tags: ["improvements", "write"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Report feedback without deciding or dispatching work.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "request",
+          param_string("Stable request ID for this report.", format=NonEmpty),
+        ),
+        ParamField::required(
+          "target",
+          param_string(
+            "general or kind:value for the affected subject.",
+            format=NonEmpty,
+          ),
+        ),
+        ParamField::required(
+          "text",
+          param_string("Original wording.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "context",
+          param_string("Journey where the problem occurred.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "scope",
+          param_string("Project ID of the affected subject.", format=ProjectUrn),
+        ),
+        ParamField::optional(
+          "build",
+          param_string("Observed build.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "environment",
+          param_string("Observed environment.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "links",
+          param_string("Comma-separated evidence references.", format=NonEmpty),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
   internal_spec(
     read_triggers.name(),
     "Read authorized trigger definitions and activity.",
@@ -2433,7 +2485,7 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   // 100. register_ledger_effort
   internal_spec(
     register_ledger_effort.name(),
-    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, or campaign).",
+    "Register a workflow ledger planning effort group (epic, sprint, spree, feature push, campaign, or a declared kind).",
     WorkspaceMutation,
     ProjectScoped,
     "ledger",
@@ -2925,6 +2977,70 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ProjectScoped,
     "flag",
     ["feature-flags", "governance", "publish"],
+  ),
+  internal_spec(
+    query_intake.name(),
+    "Inspect a source or read tracked work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_intake.name(),
+    "Track or promote a workspace item.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_work.name(),
+    "Inspect a source or read tracked work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_work.name(),
+    "Track or promote a workspace item.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_mixed_work.name(),
+    "Inspect GitHub sources or read mixed work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_mixed_work.name(),
+    "Track a GitHub source or promote reviewed work.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_work_projects.name(),
+    "Inspect or list projects for a tracked issue.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    link_work_project.name(),
+    "Confirm a project for a tracked issue.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
   ),
 ]
 

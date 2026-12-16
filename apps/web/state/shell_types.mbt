@@ -1377,6 +1377,7 @@ pub struct NavTarget {
   strip : StripItem
   perspective : Perspective
   plan_view : PlanView
+  process_view : ProcessView
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
@@ -1395,6 +1396,7 @@ pub fn NavTarget::NavTarget(
   strip? : StripItem,
   perspective~ : Perspective,
   plan_view~ : PlanView,
+  process_view~ : ProcessView = Automation,
   review_doc~ : ReviewDocId,
   knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
@@ -1402,7 +1404,15 @@ pub fn NavTarget::NavTarget(
     Some(item) => item
     None => StripItem::of_perspective(perspective)
   }
-  { route, strip, perspective, plan_view, review_doc, knowledge_view, }
+  {
+    route,
+    strip,
+    perspective,
+    plan_view,
+    process_view,
+    review_doc,
+    knowledge_view,
+  }
 }
 
 ///|

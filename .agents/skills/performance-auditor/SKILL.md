@@ -72,4 +72,5 @@ flowchart LR
 6. **Re-measure and verify.**
    - Re-run the exact baseline workload on the tuned code and report exact before/after deltas (`ms`, `%`, `bytes`, allocations, bundle size).
    - Verify correctness and cross-target health using the standard command roles in `.agents/factory/profile.md` (`format-check`, `type-check`, `unit-tests`, `property-laws`, `acceptance-tests`, `lint`, `validate`) and check secondary runtime targets so a speedup on one target does not regress another.
+   - **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI tests:** Never embed tight wall-clock latency upper bounds (such as `elapsed < 2000L` or `max_*_ms <= 500L`) as pass/fail assertions in functional, acceptance, or smoke tests that run on shared CI runners. Keep latency measurements in dedicated benchmark harnesses or print them as informational telemetry only; assert deterministic structural invariants (interleaving, bounded pools, typed timeouts) and generous deadlock guards (`>= 30s`) in CI tests.
    - Emit the structured audit report defined in [references/scoring-rubric.md](references/scoring-rubric.md).

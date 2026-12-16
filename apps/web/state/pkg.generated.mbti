@@ -94,6 +94,8 @@ pub fn config_scope_for_subject(@app.WireFindingSubject) -> @app.ConfigFileScope
 
 pub fn count_text(Int32, String) -> String
 
+pub fn declared_type_in_report(@app.ProductsReport, String, String) -> @app.DeclaredType?
+
 pub fn default_concept_card() -> ConceptCard
 
 pub let default_diagnostics_height : Int32
@@ -127,6 +129,12 @@ pub fn draft_explicitly_cleared_fields(ProductStudioDraft) -> ReadOnlyArray[@app
 pub fn draft_replaceable_locked_fields(ProductStudioDraft) -> ReadOnlyArray[@app.ProductFormFieldId]
 
 pub fn editable_rule_pack_path(@app.WirePolicy, plan? : @app.WorkspaceRulePlan?, kb? : @app.WorkspaceKnowledge?) -> String?
+
+pub fn feedback_in_wave(ReadOnlyArray[@app.FeedbackRow], String) -> ReadOnlyArray[@app.FeedbackRow]
+
+pub fn feedback_links(@app.FeedbackRow) -> Array[String]
+
+pub fn feedback_stage(@app.FeedbackRow) -> FeedbackStage
 
 pub fn finding_problem(String, @app.WireRuleFinding) -> @app.WireProblem?
 
@@ -173,6 +181,8 @@ pub fn kb_document_writable_path(@app.WorkspaceKnowledge, @app.WireKnowledgeDocu
 pub fn kb_document_write_block_reason(@app.WorkspaceKnowledge, @app.WireKnowledgeDocument) -> (String, String)?
 
 pub fn kb_documents() -> ReadOnlyArray[KbDocument]
+
+pub fn lane_trigger_id(@app.WireStageId) -> String
 
 pub fn live_eval_for(@app.WorkspaceSdlc?, String) -> @app.WireItemEvaluation?
 
@@ -384,6 +394,8 @@ pub fn spans_plain_text(ReadOnlyArray[ProseSpan]) -> String
 
 pub fn stage_accent(StageId) -> String
 
+pub fn stage_trigger_id(@app.WireStageId) -> String
+
 pub fn step(Model, Msg, now? : @app.UnixMillis?) -> (Model, ReadOnlyArray[Effect])
 
 pub let studio_assist_apply_id : String
@@ -427,6 +439,8 @@ pub let word_wrap_key : String
 pub fn workflow_item_trigger_id(Perspective, PlanView, WorkflowItemId) -> String
 
 pub fn workflow_stages_for_live(MockupWorkspace, @app.WorkspaceSdlc?) -> ReadOnlyArray[StageSpec]
+
+pub let workflow_trigger_id : String
 
 pub fn workspace_branch_name(@app.Workspace) -> String
 
@@ -583,6 +597,7 @@ pub(all) enum Action {
   ResetWorkspaceAction(@app.Project, @app.Workspace)
   DeleteWorkspaceAction(@app.Project, @app.Workspace)
   AddProject
+  CaptureFeedback
   RemoveProject(@app.Project)
   SelectStripItem(StripItem)
   SetPerspective(Perspective)
@@ -674,6 +689,7 @@ pub(all) enum ActionId {
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
+  FeedbackId
   RemoveId(@app.ProjectId)
   StripItemId(StripItem)
   PerspectiveId(Perspective)
@@ -1102,6 +1118,7 @@ pub struct AutomationState {
   revision : String
   grant_id : String
   notice : String?
+  // private fields
 }
 pub fn AutomationState::for_run(Self, @app.ProjectId, @app.Run) -> ReadOnlyArray[@app.TriggerEntry]
 pub fn AutomationState::parked_history(Self, @app.ProjectId, @app.RunsReport, @app.ParkedRun) -> ReadOnlyArray[@app.TriggerEntry]
@@ -1652,6 +1669,7 @@ pub fn DiagnosticsTab::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Dialog {
   NoDialog
+  FeedbackDialog(FeedbackDraft)
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
   Palette(query~ : String, selected~ : ActionId?)
@@ -1666,6 +1684,7 @@ pub fn Dialog::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum DialogElement {
   AddElement
+  FeedbackElement
   StopElement
   PaletteElement
   ReconnectElement
@@ -1927,6 +1946,42 @@ pub fn ExtraArtifactInput::not_equal(Self, Self) -> Bool
 pub fn ExtraArtifactInput::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct FeedbackDraft {
+  project : @app.ProjectId?
+  fields : ReadOnlyArray[@app.ImprovementField]
+  pending : @app.ImprovementRequest?
+  error : String?
+}
+pub fn FeedbackDraft::value(Self, String) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct FeedbackLookup {
+  scope : @app.ProjectId
+  target : String
+  item : @app.WireIntentItem?
+  remaining : ReadOnlyArray[@app.ProjectId]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FeedbackReturn {
+  source : @app.ProjectId
+  target : @app.ProjectId
+  outcome : String
+  key : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FeedbackStage {
+  Collect
+  ReviewOutcomes
+  Dispatch
+  Verify
+  History
+  Trials
+}
+pub fn FeedbackStage::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum FlagDraftField {
   FlagKeyField
   FlagChannelField
@@ -2150,6 +2205,20 @@ pub fn GateTab::label(Self) -> String
 pub fn GateTab::move_tab(Self, String) -> Self?
 pub fn GateTab::not_equal(Self, Self) -> Bool
 pub fn GateTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubPanel {
+  Methods
+  Password
+  Busy(@app.GitHubIntent)
+  Approval(@app.GitHubUserCode, Int32)
+  Storage(@app.GitHubStorage)
+  Selection(@app.GitHubSelection)
+  ReviewLink(@app.GitHubConfirmation)
+  Result(String)
+  Retry
+}
+pub fn GitHubPanel::active(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GovernanceLoad[T] {
@@ -2659,7 +2728,11 @@ pub struct Model {
   sources : ReadOnlyArray[(@app.WorkspaceId, SourcesLoad)]
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   selected_live_intent : String?
-  plan_diagram_stage : @app.WireStageId?
+  process_view : ProcessView
+  workflow_origin : @app.WireStageId?
+  workflow_diagram : WorkflowDiagram
+  stage_inspection : StageInspection
+  workflow_zoom : @diagrams.ZoomPercent
   live_inspector : LiveInspector
   inspector_dock : InspectorDock
   live_review_target : LiveReviewTarget
@@ -2748,6 +2821,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
   improvements : Workbench
+  feedback_return : FeedbackReturn?
   products_mode : ProductsMode
   products_selection : ProductsSelection
   setup : Setup
@@ -2875,6 +2949,7 @@ pub fn Model::has_perspectives(Self) -> Bool
 pub fn Model::home_reviews(Self) -> HomeReviewsFacts
 pub fn Model::home_scope_locked(Self) -> Bool
 pub fn Model::home_visible(Self) -> Bool
+pub fn Model::inspected_stage(Self) -> @app.WireStageId?
 pub fn Model::inspector_panel_id(Self) -> String?
 pub fn Model::intent_load(Self, @app.WorkspaceId) -> IntentLoad
 pub fn Model::is_default_workspace(Self, @app.ProjectId, @app.WorkspaceId) -> Bool
@@ -2999,6 +3074,12 @@ pub(all) enum Msg {
   IntentFailed(@app.WorkspaceId, String)
   LiveIntentSelected(String)
   LiveIntentOpened(String, String)
+  WorkflowOpened(@app.WireStageId?)
+  ProcessViewChosen(ProcessView)
+  WorkflowDiagramChosen(WorkflowDiagram)
+  WorkflowZoomChanged(@diagrams.ZoomPercent)
+  FocusWorkflowStage(@app.WireStageId)
+  StageDismissed
   PlanStageChosen(@app.WireStageId)
   CloseLiveInspector
   InspectorDockToggled
@@ -3474,10 +3555,11 @@ pub struct NavTarget {
   strip : StripItem
   perspective : Perspective
   plan_view : PlanView
+  process_view : ProcessView
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, process_view? : ProcessView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -3797,6 +3879,16 @@ pub fn ProblemsTreeStep::equal(Self, Self) -> Bool
 pub fn ProblemsTreeStep::msg(Self) -> Msg
 pub fn ProblemsTreeStep::not_equal(Self, Self) -> Bool
 pub fn ProblemsTreeStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcessView {
+  Workflow
+  Automation
+  Improvements
+}
+pub fn ProcessView::equal(Self, Self) -> Bool
+pub fn ProcessView::not_equal(Self, Self) -> Bool
+pub fn ProcessView::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProcessWatch {
@@ -4782,6 +4874,7 @@ pub(all) enum ServerCall {
   GovernanceCall(GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -4911,6 +5004,8 @@ pub(all) enum SetupDestination {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SetupDraft {
+  github : GitHubPanel
+  remember : Bool
   role : HomePersona
   path : String
   product : String
@@ -4962,6 +5057,10 @@ pub(all) enum SetupEdit {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupEvent {
+  GitHub(@app.GitHubIntent)
+  GitHubReply(Int32, @app.GitHubAnswer?)
+  ShowToken
+  Remember(Bool)
   Browse(PeopleSection)
   Resume
   Begin(SetupStep)
@@ -5167,6 +5266,16 @@ pub fn StageId::key(Self) -> String
 pub fn StageId::label(Self) -> String
 pub fn StageId::not_equal(Self, Self) -> Bool
 pub fn StageId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StageInspection {
+  FollowWork
+  Inspect(@app.WireStageId)
+  Dismissed
+}
+pub fn StageInspection::equal(Self, Self) -> Bool
+pub fn StageInspection::not_equal(Self, Self) -> Bool
+pub fn StageInspection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct StageSpec {
@@ -5448,6 +5557,11 @@ pub fn WorkResourceKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Workbench {
+  saved : Bool
+  stage : FeedbackStage
+  related : FeedbackLookup?
+  wave : String
+  prior : ReadOnlyArray[String]
   serial : Int32
   project : @app.ProjectId?
   selected : String?
@@ -5467,7 +5581,17 @@ pub fn Workbench::value(Self, String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkbenchMsg {
   Open(@app.ProjectId, String?)
+  Related(@app.ProjectId, String)
+  Revisit(String)
+  OpenFeedback(@app.ProjectId, String)
+  Browse(FeedbackStage, String?)
+  FilterWave(String)
+  CaptureEdit(String, String)
+  CaptureProject(@app.ProjectId)
+  DismissSaved
+  CaptureSend
   Leave
+  Start(String, @app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Fill(@app.ImprovementVerb, ReadOnlyArray[@app.ImprovementField])
   Choose(@app.ImprovementVerb)
   Edit(String, String)
@@ -5496,6 +5620,15 @@ pub struct WorkflowArtifact {
 pub fn WorkflowArtifact::equal(Self, Self) -> Bool
 pub fn WorkflowArtifact::not_equal(Self, Self) -> Bool
 pub fn WorkflowArtifact::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowDiagram {
+  StateMachine
+  Bpmn
+}
+pub fn WorkflowDiagram::equal(Self, Self) -> Bool
+pub fn WorkflowDiagram::not_equal(Self, Self) -> Bool
+pub fn WorkflowDiagram::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct WorkflowItem {

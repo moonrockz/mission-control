@@ -1013,7 +1013,7 @@ pub(all) enum ProblemDestination {
   ConfigEditorTarget(scope~ : @app.ConfigFileScope)
   /// The `Rules` view of Knowledge, with an optional matching policy/rule target.
   RulesView(target~ : RulesTarget?)
-  /// The Plan view that shows the effective workflow (`StateMachine`).
+  /// The Process view that shows the effective workflow (`StateMachine`).
   WorkflowView
   /// An in-workspace file outside any bundle, opened in the read-only source reader.
   WorkspaceFile(String)
@@ -1326,39 +1326,6 @@ pub fn Model::problem_destination(
 }
 
 ///|
-/// Switches to the Plan perspective on the State Machine view, which shows the
-/// effective workflow and its problems, and records one navigation history
-/// entry so `Alt+Left` returns to the previous perspective or view.
-fn Model::open_workflow_view(self : Model) -> (Model, Array[Effect]) {
-  let keep_pinned = self.inspector_dock is Pinned
-  let base = if keep_pinned {
-    self
-  } else {
-    self.update_active_mockup(ws => ws.close_inspector())
-  }
-  let moved : Model = {
-    ..base.with_perspective(Plan),
-    plan_view: StateMachine,
-  }
-  let history = base.history.push(moved.nav_target())
-  (
-    {
-      ..moved,
-      main_surface: PerspectiveSurface,
-      settings: Closed,
-      sidebar_hover: None,
-      live_inspector: if keep_pinned {
-        base.live_inspector
-      } else {
-        LiveInspectorClosed
-      },
-      history,
-    },
-    [],
-  )
-}
-
-///|
 /// Ensures `intent`, `knowledge`, and `products` loads start when the
 /// `Problems` drawer is open so document and product problem rows resolve their
 /// destinations from any starting perspective (design NAV-1).
@@ -1563,7 +1530,7 @@ fn Model::open_resolved_problem(
     KnowledgeDocument(doc_id~) => self.open_kb_document_from_elsewhere(doc_id)
     ProductItem(selection~) => self.open_product_for_problem(selection)
     RulesView(target~) => self.open_rules_view_for_problem(target~)
-    WorkflowView => self.open_workflow_view()
+    WorkflowView => (self.open_workflow_view(StateMachine), [])
     WorkspaceFile(path) => {
       guard self.active_workspace_ref() is Some(workspace) else {
         return (self, [])

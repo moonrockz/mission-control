@@ -13,10 +13,13 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Domain language | The terms of the product, of the delivery model and of the software factory | The project data dictionary in [.mission-control/dictionary/](.mission-control/dictionary/). `mission-control dictionary show` lists the terms |
 | Skills | The method for one kind of work (language-neutral core for shared factory skills) | `.agents/skills/<name>/SKILL.md`. Each tool has a wrapper that points to it |
 | Language profile and local rules | Maps command roles, targets, suites, and language review rules (`moonbit`), plus Mission Control's workspace test catalog and multi-suite gates | [.agents/factory/profile.md](.agents/factory/profile.md) and [.agents/factory/local.md](.agents/factory/local.md) |
-| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `performance-auditor`, `performance-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Agents | A skill that runs with its own context: `code-reviewer`, `adversarial-reviewer`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, `ui-designer`, `test-director`, `delivery-manager`, `delivery-auditor`, `docs-writer` | The agent tables in [AGENTS.md](AGENTS.md) |
+| Experience and product stewardship | Audit current behavior and independently review changes according to impact | [ui-ux-auditor](.agents/skills/ui-ux-auditor/SKILL.md), [ui-ux-reviewer](.agents/skills/ui-ux-reviewer/SKILL.md), [product-auditor](.agents/skills/product-auditor/SKILL.md), [product-reviewer](.agents/skills/product-reviewer/SKILL.md) |
+| Continuous improvement | Connect evidence and human decisions to individual return checks | [continuous-improvement](.agents/skills/continuous-improvement/SKILL.md) |
 | Performance engineering | Progressive-disclosure performance auditing/tuning (`performance-auditor`) and independent read-only performance-vs-design review (`performance-reviewer`), sharing a five-dimension `0–100` (`A`–`F`) graded rubric | [.agents/skills/performance-auditor/SKILL.md](.agents/skills/performance-auditor/SKILL.md) and [.agents/skills/performance-reviewer/SKILL.md](.agents/skills/performance-reviewer/SKILL.md) |
 | User documentation | Progressive-disclosure authoring blueprints, read-only doc review mode, UI-change documentation and screenshot parity triggers, anti-wall-of-text rubric, reusable OKF rule pack, and draft docs quality check | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md), `rules/user-docs.yaml`, and `checks/drafts/user-docs-quality/` |
 | Delivery manager | Compares the work with the approved plan at each delivery checkpoint, from the facts of `mission-control-tools factory converge`, and gives one verdict. The draft check `delivery-convergence` is the trial of the check | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md), `apps/tools/converge/` and `checks/drafts/delivery-convergence/` |
+| Delivery auditor | Audits, grades (`0–100`, `A–F`), and remediates release MTTR, CI queue/runner starvation, recurring flake signatures (`mise run factory:metrics`), pipeline redundancy, and timing-gate hygiene (`checks/drafts/no-timing-gates/`) | [.agents/skills/delivery-auditor/SKILL.md](.agents/skills/delivery-auditor/SKILL.md) and `checks/drafts/no-timing-gates/` |
 | Requirements and designs | The requirements that the team keeps, and the changes to them | `openspec/` and the OpenSpec skills |
 | Working documents | Specs, plans and scratch output that nobody commits | `.dev/` |
 | Work tracking | The issues of the work in progress, with their dependencies | `.beads/` and the `bd` command |
@@ -37,12 +40,16 @@ A change goes through these stages. Each skill states its own gate, so this tabl
 | Explore the problem | `openspec-explore` |
 | Write the proposal, the design, the requirements and the tasks | `openspec-propose` |
 | Try to prove the proposal wrong | `adversarial-review` |
+| Audit a task or a journey when its risks change | `ui-ux-auditor` for interaction and accessibility, `product-auditor` for discovery and outcomes |
+| Independently check a changed experience | Fresh read-only `ui-ux-reviewer` for visible interaction changes and `product-reviewer` for changed journeys or outcomes |
+| Collect feedback and return to the delivered task | `continuous-improvement` before, during or after delivery |
 | Build, tune, and test | `openspec-apply-change`, `test-director`, `performance-auditor`, `ui-design`, `user-docs` |
 | Compare the diff with the standards (and review performance tradeoffs, user docs, and UI screenshot parity where applicable) | `code-review`, `performance-reviewer`, `user-docs` (doc review mode) |
 | Land the code on `main` | A pull request and `ci-ok` |
 | Move the requirements into the main specs | `openspec-archive-change` |
 | Publish | The release process |
 | Keep the work converging on delivery, at each delivery checkpoint | `delivery-manager` |
+| Audit and harden delivery pipeline MTTR, starvation, flakes, and timing gates | `delivery-auditor` |
 
 A delivery checkpoint is a fixed point at which the agent that does the work runs the `delivery-manager` agent with a new context and follows its verdict before its next step:
 
@@ -108,7 +115,7 @@ At **Verify**, run `mise run verify:browser` against the intended base (default 
 - **Incompatible local WebKit.** On Arch the pinned browser can require Ubuntu libraries. For ordinary development with `test-browser` selected, prefer `mise run test:browser -- --defer-webkit` on the host. It runs Chromium and Firefox with the debug CLI. Report WebKit and the release CLI as pending until that job passes on the candidate. A failing browser assertion needs investigation. Deferral applies to an unavailable runtime.
 - **Full local coverage.** Use `mise run test:browser` on a compatible host or the [optional Ubuntu image](tests/README.md#webkit-cannot-load-a-shared-library-on-linux) for WebKit-specific work, an explicit full run, or when no selected CI job will supply the missing evidence. The container rebuilds in temporary storage and can take tens of minutes.
 
-CI decides independently from the validated merge diff or push to main. Only an explicit independent result can omit `test-browser` from an ordinary Linux run. `ci:full` keeps it selected for ordinary code. A skipped browser job earns no complete Linux cache record. Forks with code, missing comparisons, manual runs and merge groups retain full selected coverage. Before publishing the application, Release and release dry runs require all three engines on the exact candidate, independent of PR scope, cached passes or platform overrides.
+CI decides independently from the validated merge diff or push to main. Only an explicit independent result can omit `test-browser` from an ordinary Linux run. `ci:full` keeps it selected for ordinary code. A skipped browser job earns no complete Linux cache record. Forks with code, missing comparisons, manual runs and merge groups retain full selected coverage. Before publishing the application, Release and release dry runs require all three engines on the exact candidate, unless `ci.yml` already passed full Linux CI including all three browser engines on the exact commit (`push`/`merge_group`/`workflow_dispatch`) or a repository administrator explicitly attested `skip_browser=true` pre-1.0 with an `attestation_reason`.
 
 ### Standard flow
 
@@ -202,7 +209,7 @@ A file of the factory is code for CI. A requirements pull request that also chan
 - The landing is strict. The integration branch of a wave graduates to `Strict` mode before its pull request opens. It passes the [pre-push and pre-PR gate](.agents/skills/test-director/references/strict-mode.md), using the [verification record](#verification-for-the-intended-outcome). The same rule applies to each later push.
 - Tick a task in `tasks.md` after its code passes `Strict`. Put the ticks into the first push of the integration pull request of its wave, because a later push cancels a run that is in progress.
 - A task must not need text in the description of a pull request, because the description does not exist before the first push. Record a measurement or other evidence of a task in the issue of the campaign, and verify it there. The description of the pull request then copies it.
-- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on an integration pull request when the wave touches OS-specific behavior (processes, paths/links, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`). `ci-ok` gates on every selected slice; if a labeled macOS runner is starved during an outage, removing `ci:macos` and selecting **Re-run all jobs** unblocks `ci-ok`. Normal releases run consolidated macOS and Windows verification before publication (with an admin-only `workflow_dispatch` `skip_macos_smoke` / `skip_windows_smoke` guard available during prolonged runner outages).
+- Apply the minimal matching `ci:*` label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) on an integration pull request when the wave touches OS-specific behavior (processes, paths/links, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`). `ci-ok` gates on every selected slice; if a labeled macOS runner is starved during an outage, removing `ci:macos` and selecting **Re-run all jobs** unblocks `ci-ok`. Normal releases run fast built-artifact macOS and Windows verification before publication (with admin-audited `workflow_dispatch` overrides requiring `attestation_reason` and resumable `reuse_run_id` artifact reuse available during runner outages).
 
 #### Reviews
 

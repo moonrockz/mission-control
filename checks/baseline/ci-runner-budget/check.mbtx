@@ -166,18 +166,22 @@ fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
 }
 
 ///|
-/// Checks whether a workflow's `on` block defines a `pull_request` trigger.
+/// Checks whether a workflow's `on` block defines a `pull_request` or `pull_request_target` trigger.
 fn has_pull_request_trigger(doc : Map[String, @yaml.Yaml]) -> Bool {
   // YAML 1.1 parsers may map `on:` to either `"on"` or `"true"`.
   let on_node = match doc.get("on") {
     Some(v) => Some(v)
     None => doc.get("true")
   }
+  let is_pr = (s : String) => {
+    let t = s.trim()
+    t == "pull_request" || t == "pull_request_target"
+  }
   match on_node {
-    Some(String(s)) => s.trim() == "pull_request"
-    Some(Array(items)) =>
-      items.any(item => item is String(s) && s.trim() == "pull_request")
-    Some(Map(m)) => m.contains("pull_request")
+    Some(String(s)) => is_pr(s)
+    Some(Array(items)) => items.any(item => item is String(s) && is_pr(s))
+    Some(Map(m)) =>
+      m.contains("pull_request") || m.contains("pull_request_target")
     _ => false
   }
 }
@@ -314,8 +318,18 @@ fn resolve_job_runners(
     return []
   }
   if RunnerKind::parse(runs_on) is Some(kind) {
-    // Count static matrix rows if a static matrix also exists on this job.
-    let mult = static_matrix_multiplier(job)
+    // Count static matrix rows if a static matrix also exists on this job;
+    // fail closed if any matrix axis or include block is dynamic/unresolved.
+    guard static_matrix_multiplier(job) is Some(mult) else {
+      violations.push(
+        UnresolvedRunner(
+          workflow=workflow_name,
+          job=job_name,
+          expr="\{runs_on} (dynamic matrix)",
+        ),
+      )
+      return []
+    }
     let out : Array[RunnerKind] = []
     for _ in 0..<mult {
       out.push(kind)
@@ -427,32 +441,36 @@ fn resolve_job_runners(
 }
 
 ///|
-fn static_matrix_multiplier(job : Map[String, @yaml.Yaml]) -> Int32 {
+fn static_matrix_multiplier(job : Map[String, @yaml.Yaml]) -> Int32? {
   let matrix = yaml_map(job.get("strategy")).bind(s => yaml_map(s.get("matrix")))
-  guard matrix is Some(mat) else { return 1 }
+  guard matrix is Some(mat) else { return Some(1) }
   let mut base_axes = 0
   let mut base_mult = 1
   for k, v in mat {
-    if k != "include" &&
-      k != "exclude" &&
-      v is Array(items) &&
-      items.length() > 0 {
-      base_axes += 1
-      base_mult = base_mult * items.length()
+    if k == "include" || k == "exclude" {
+      continue
+    }
+    match v {
+      Array(items) if items.length() > 0 => {
+        base_axes += 1
+        base_mult = base_mult * items.length()
+      }
+      _ => return None
     }
   }
-  let include_count = match yaml_array(mat.get("include")) {
-    Some(rows) => rows.length()
+  let include_count = match mat.get("include") {
     None => 0
+    Some(Array(rows)) => rows.length()
+    Some(_) => return None
   }
   if base_axes == 0 {
     if include_count > 0 {
-      include_count
+      Some(include_count)
     } else {
-      1
+      Some(1)
     }
   } else {
-    base_mult + include_count
+    Some(base_mult + include_count)
   }
 }
 
@@ -730,6 +748,20 @@ async test "defective fixtures fail with the expected typed violations" {
     s
     .expect(check_workflows({ "ci.yml": permissive_or }))
     .to_equal([UngatedScarceCiJob(job="sneaky-macos", runner="macos-latest")])
+    let pr_target = "name: Release\non:\n  pull_request_target:\njobs:\n  p:\n    runs-on: ubuntu-latest\n"
+    s
+    .expect(check_workflows({ "release.yml": pr_target }))
+    .to_equal([ForbiddenReleasePullRequest(workflow="release.yml")])
+    let dyn_matrix = "name: Dynamic\non: workflow_dispatch\njobs:\n  sneaky:\n    runs-on: macos-latest\n    strategy:\n      matrix:\n        target: ${{ fromJSON(needs.plan.outputs.targets) }}\n"
+    s
+    .expect(check_workflows({ "release.yml": dyn_matrix }))
+    .to_equal([
+      UnresolvedRunner(
+        workflow="release.yml",
+        job="sneaky",
+        expr="macos-latest (dynamic matrix)",
+      ),
+    ])
   })
 }
 

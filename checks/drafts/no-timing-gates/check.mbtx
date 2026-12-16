@@ -1,0 +1,651 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Draft factory check: flag tight wall-clock pass/fail timing assertions in
+/// functional, acceptance, and smoke tests (`tests/`, `*_wbtest.mbt`, `*_test.mbt`).
+/// Run from the repository root via `mise run checks -- draft no-timing-gates`.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx checks/drafts/no-timing-gates/check.mbtx [--root <dir>]"
+
+///|
+/// Minimum upper-bound duration (in milliseconds) accepted as a generous deadlock guard.
+let deadlock_guard_min_ms : Int64 = 30_000L
+
+///|
+/// Category of forbidden wall-clock timing assertion.
+#derive(Eq, Debug)
+enum TimingGateKind {
+  ElapsedUpperBound
+  MaxLatencyThreshold
+  TightWallClockDiff
+}
+
+///|
+fn TimingGateKind::label(self : TimingGateKind) -> String {
+  match self {
+    ElapsedUpperBound => "elapsed-upper-bound"
+    MaxLatencyThreshold => "max-latency-threshold"
+    TightWallClockDiff => "tight-wall-clock-diff"
+  }
+}
+
+///|
+/// One detected wall-clock pass/fail timing assertion.
+#derive(Eq, Debug)
+struct TimingFinding {
+  path : String
+  line : Int32
+  kind : TimingGateKind
+  snippet : String
+}
+
+///|
+fn TimingFinding::describe(self : TimingFinding) -> String {
+  "\{self.path}:\{self.line} [\{self.kind.label()}]: \{self.snippet}"
+}
+
+///|
+/// Typed CLI argument parse error for `TargetRoot`.
+#derive(Eq, Debug)
+suberror TargetRootError {
+  EmptyRoot
+  InvalidArgs(String)
+}
+
+///|
+fn TargetRootError::message(self : TargetRootError) -> String {
+  match self {
+    EmptyRoot => "--root requires a non-empty directory path"
+    InvalidArgs(raw) => "unexpected arguments: \{raw}"
+  }
+}
+
+///|
+/// Parsed CLI target root directory.
+#derive(Eq, Debug)
+struct TargetRoot {
+  path : String
+}
+
+///|
+fn TargetRoot::parse(
+  args : ArrayView[String],
+) -> TargetRoot raise TargetRootError {
+  match args {
+    [] => { path: ".", }
+    ["--root", dir] => {
+      let trimmed = dir.trim().to_owned()
+      guard !trimmed.is_empty() else { raise EmptyRoot }
+      { path: trimmed, }
+    }
+    _ => raise InvalidArgs(args.to_owned().join(" "))
+  }
+}
+
+///|
+/// ASCII identifier code-unit predicate (safe on arbitrary UTF-16 code units, including surrogates).
+fn is_ident_unit(u : UInt16) -> Bool {
+  (u >= 97 && u <= 122) || // 'a'..'z'
+  (u >= 65 && u <= 90) || // 'A'..'Z'
+  (u >= 48 && u <= 57) || // '0'..'9'
+  u == 95 // '_'
+}
+
+///|
+/// ASCII identifier or member-access character (`a-z`, `A-Z`, `0-9`, `_`, `.`).
+fn is_ident_or_dot_unit(u : UInt16) -> Bool {
+  is_ident_unit(u) || u == 46 // '.'
+}
+
+///|
+/// Strip `//` line comments and blank out `"..."` and `'...'` literal contents so
+/// test titles, messages, char literals like `'"'`, and comments never trigger findings.
+fn sanitize_code_line(line : StringView) -> String {
+  let trimmed = line.trim_start()
+  if trimmed.has_prefix("#|") || trimmed.has_prefix("$|") {
+    return ""
+  }
+  let out = StringBuilder()
+  let chars = line.iter().collect()
+  let mut i = 0
+  let mut in_double = false
+  let mut in_single = false
+  let mut escaped = false
+  while i < chars.length() {
+    let c = chars[i]
+    if in_double {
+      if escaped {
+        escaped = false
+      } else if c == '\\' {
+        escaped = true
+      } else if c == '"' {
+        in_double = false
+        out.write_char('"')
+      }
+      if in_double {
+        out.write_char(' ')
+      }
+      i += 1
+      continue
+    }
+    if in_single {
+      if escaped {
+        escaped = false
+      } else if c == '\\' {
+        escaped = true
+      } else if c == '\'' {
+        in_single = false
+        out.write_char('\'')
+      }
+      if in_single {
+        out.write_char(' ')
+      }
+      i += 1
+      continue
+    }
+    if c == '"' {
+      in_double = true
+      out.write_char('"')
+      i += 1
+      continue
+    }
+    if c == '\'' {
+      in_single = true
+      out.write_char('\'')
+      i += 1
+      continue
+    }
+    if c == '/' && i + 1 < chars.length() && chars[i + 1] == '/' {
+      break
+    }
+    out.write_char(c)
+    i += 1
+  }
+  out.to_string()
+}
+
+///|
+/// Parse one leading non-negative integer literal (allowing `_` and trailing `L`/`U`),
+/// returning `(value, rest)` where `rest` is the remaining slice after the literal.
+fn parse_ms_token(raw : StringView) -> (Int64, StringView)? {
+  let trimmed = raw.trim_start()
+  let digits = StringBuilder()
+  let mut consumed = 0
+  let mut seen_digit = false
+  for c in trimmed {
+    if c >= '0' && c <= '9' {
+      digits.write_char(c)
+      seen_digit = true
+      consumed += 1
+    } else if c == '_' && seen_digit {
+      consumed += 1
+    } else if (c == 'L' || c == 'U') && seen_digit {
+      consumed += 1
+      break
+    } else if !seen_digit {
+      return None
+    } else {
+      break
+    }
+  }
+  if !seen_digit {
+    return None
+  }
+  let s = digits.to_string()
+  let val = if s.length() > 12 {
+    999_999_999_999L
+  } else {
+    let mut acc = 0L
+    for c in s {
+      acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+    }
+    acc
+  }
+  Some((val, trimmed[consumed:]))
+}
+
+///|
+/// Parse a constant millisecond expression (`30_000L` or `60 * 1000L`).
+/// Rejects shrinking arithmetic such as `30_000L / 100L` or `60_000L - 59_500L` by returning `None`.
+fn parse_ms_bound(raw : StringView) -> Int64? {
+  guard parse_ms_token(raw) is Some((first, rest)) else { return None }
+  let tail = rest.trim_start()
+  if tail.has_prefix("*") {
+    guard parse_ms_token(tail[1:]) is Some((second, after_mul)) else {
+      return None
+    }
+    let end_tail = after_mul.trim_start()
+    if end_tail.has_prefix("/") ||
+      end_tail.has_prefix("-") ||
+      end_tail.has_prefix("+") ||
+      end_tail.has_prefix("%") {
+      return None
+    }
+    return Some(first * second)
+  }
+  if tail.has_prefix("/") ||
+    tail.has_prefix("-") ||
+    tail.has_prefix("+") ||
+    tail.has_prefix("%") {
+    return None
+  }
+  Some(first)
+}
+
+///|
+/// True when `rhs` is a constant expression `>= deadlock_guard_min_ms` or an explicit `0`
+/// monotonicity check (`elapsed < 0L`).
+fn is_allowed_upper_bound(rhs : StringView) -> Bool {
+  match parse_ms_bound(rhs) {
+    Some(ms) => ms == 0L || ms >= deadlock_guard_min_ms
+    None => false
+  }
+}
+
+///|
+/// Find `<` or `<=` operator immediately following `start`, returning the RHS slice.
+fn upper_bound_rhs(code : String, start : Int32) -> StringView? {
+  let rest = code[start:].trim_start()
+  if rest.has_prefix("<=") {
+    Some(rest[2:].trim_start())
+  } else if rest.has_prefix("<") && !rest.has_prefix("<-") {
+    Some(rest[1:].trim_start())
+  } else {
+    None
+  }
+}
+
+///|
+/// Find `>` or `>=` operator immediately following `start`, returning the RHS slice.
+fn greater_bound_rhs(code : String, start : Int32) -> StringView? {
+  let rest = code[start:].trim_start()
+  if rest.has_prefix(">=") {
+    Some(rest[2:].trim_start())
+  } else if rest.has_prefix(">") {
+    Some(rest[1:].trim_start())
+  } else {
+    None
+  }
+}
+
+///|
+/// True when a `>` / `>=` timing comparison sits inside a failure guard (`if ... fail(`).
+fn is_fail_guard_line(code : String) -> Bool {
+  code.has_prefix("if ") && code.contains("fail(")
+}
+
+///|
+/// Check whether `code` contains an identifier `name` compared against a tight upper bound.
+fn has_ident_upper_bound(code : String, name : String) -> Bool {
+  let n = name.length()
+  let mut from = 0
+  while from + n <= code.length() {
+    guard code[from:].find(name) is Some(rel) else { break }
+    let idx = from + rel
+    let left_ok = idx == 0 || !is_ident_unit(code[idx - 1])
+    let after = idx + n
+    let right_ok = after == code.length() || !is_ident_unit(code[after])
+    if left_ok && right_ok {
+      if upper_bound_rhs(code, after) is Some(rhs) &&
+        !is_allowed_upper_bound(rhs) {
+        return true
+      }
+      if is_fail_guard_line(code) &&
+        greater_bound_rhs(code, after) is Some(rhs) &&
+        !is_allowed_upper_bound(rhs) {
+        return true
+      }
+    }
+    from = idx + 1
+  }
+  false
+}
+
+///|
+/// Check whether `code` contains any `max_*_ms` identifier compared against a tight bound.
+fn has_max_ms_upper_bound(code : String) -> Bool {
+  let mut from = 0
+  while from + 7 <= code.length() {
+    guard code[from:].find("max_") is Some(rel) else { break }
+    let idx = from + rel
+    let left_ok = idx == 0 || !is_ident_unit(code[idx - 1])
+    if left_ok {
+      let mut end = idx + 4
+      while end < code.length() && is_ident_unit(code[end]) {
+        end += 1
+      }
+      let ident = code[idx:end].to_owned()
+      if ident.has_suffix("_ms") {
+        if upper_bound_rhs(code, end) is Some(rhs) &&
+          !is_allowed_upper_bound(rhs) {
+          return true
+        }
+        if is_fail_guard_line(code) &&
+          greater_bound_rhs(code, end) is Some(rhs) &&
+          !is_allowed_upper_bound(rhs) {
+          return true
+        }
+      }
+    }
+    from = idx + 1
+  }
+  false
+}
+
+///|
+/// Check whether `code` contains `@async.now() - <expr>` or `@env.now() - <expr>`
+/// (optionally parenthesized or followed by `.reinterpret_as_int64()`) compared against a tight upper bound.
+fn has_tight_now_diff_for(code : String, call : String) -> Bool {
+  let call_len = call.length()
+  let mut from = 0
+  while from + call_len <= code.length() {
+    guard code[from:].find(call) is Some(rel) else { break }
+    let idx = from + rel
+    let after_now = code[idx + call_len:].trim_start()
+    if after_now.has_prefix("-") {
+      let after_minus = after_now[1:].trim_start()
+      // Consume identifier / dotted field access (e.g. `start`, `self.started`, `t0.val`).
+      let mut k = 0
+      while k < after_minus.length() && is_ident_or_dot_unit(after_minus[k]) {
+        k += 1
+      }
+      if k > 0 {
+        let mut rest = after_minus[k:].trim_start()
+        // Allow optional closing paren and conversion suffix (e.g. `).reinterpret_as_int64()`).
+        if rest.has_prefix(")") {
+          rest = rest[1:].trim_start()
+        }
+        if rest.has_prefix(".reinterpret_as_int64()") {
+          rest = rest[23:].trim_start()
+        }
+        if rest.has_prefix(".to_int64()") {
+          rest = rest[11:].trim_start()
+        }
+        let rhs_opt : StringView? = if rest.has_prefix("<=") {
+          Some(rest[2:].trim_start())
+        } else if rest.has_prefix("<") && !rest.has_prefix("<-") {
+          Some(rest[1:].trim_start())
+        } else if is_fail_guard_line(code) && rest.has_prefix(">=") {
+          Some(rest[2:].trim_start())
+        } else if is_fail_guard_line(code) && rest.has_prefix(">") {
+          Some(rest[1:].trim_start())
+        } else {
+          None
+        }
+        if rhs_opt is Some(rhs) && !is_allowed_upper_bound(rhs) {
+          return true
+        }
+      }
+    }
+    from = idx + 1
+  }
+  false
+}
+
+///|
+fn has_tight_now_diff(code : String) -> Bool {
+  has_tight_now_diff_for(code, "@async.now()") ||
+  has_tight_now_diff_for(code, "@env.now()")
+}
+
+///|
+/// Scan a single MoonBit test source file for forbidden wall-clock timing gates.
+fn scan_source(path : String, source : String) -> Array[TimingFinding] {
+  let findings : Array[TimingFinding] = []
+  let mut line_no = 0
+  for raw_line in source.split("\n") {
+    line_no += 1
+    let code = sanitize_code_line(raw_line).trim().to_owned()
+    if code.is_empty() ||
+      code.has_prefix("println(") ||
+      code.has_prefix("eprintln(") {
+      continue
+    }
+    if has_max_ms_upper_bound(code) {
+      findings.push({
+        path,
+        line: line_no,
+        kind: MaxLatencyThreshold,
+        snippet: raw_line.trim().to_owned(),
+      })
+    } else if has_tight_now_diff(code) {
+      findings.push({
+        path,
+        line: line_no,
+        kind: TightWallClockDiff,
+        snippet: raw_line.trim().to_owned(),
+      })
+    } else if has_ident_upper_bound(code, "elapsed") ||
+      has_ident_upper_bound(code, "elapsed_ms") {
+      findings.push({
+        path,
+        line: line_no,
+        kind: ElapsedUpperBound,
+        snippet: raw_line.trim().to_owned(),
+      })
+    }
+  }
+  findings
+}
+
+///|
+fn is_benchmark_file(name : String) -> Bool {
+  name == "bench_wbtest.mbt" ||
+  name == "bench_test.mbt" ||
+  name.has_suffix("_bench_wbtest.mbt") ||
+  name.has_suffix("_bench_test.mbt")
+}
+
+///|
+fn is_skipped_dir(name : String) -> Bool {
+  name.has_prefix(".") ||
+  name == "_build" ||
+  name == "target" ||
+  name == "node_modules"
+}
+
+///|
+async fn walk_test_files(
+  root : String,
+  rel : String,
+  tests_tree : Bool,
+  out : Array[String],
+) -> Unit {
+  let full = if rel.is_empty() { root } else { "\{root}/\{rel}" }
+  guard @fs.exists(full) else { return }
+  guard @fs.kind(full, follow_symlink=false) is Directory else { return }
+  for name in @fs.readdir(full, sort=true) {
+    if is_skipped_dir(name) {
+      continue
+    }
+    let child_rel = if rel.is_empty() { name } else { "\{rel}/\{name}" }
+    let child_full = "\{root}/\{child_rel}"
+    match @fs.kind(child_full, follow_symlink=false) {
+      Directory => walk_test_files(root, child_rel, tests_tree, out)
+      Regular => {
+        if is_benchmark_file(name) {
+          continue
+        }
+        let selected = if tests_tree {
+          name.has_suffix(".mbt")
+        } else {
+          name.has_suffix("_wbtest.mbt") || name.has_suffix("_test.mbt")
+        }
+        if selected {
+          out.push(child_rel)
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn main {
+  let target = TargetRoot::parse(@env.args()[1:]) catch {
+    err => {
+      eprintln("\{err.message()}\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let files : Array[String] = []
+  walk_test_files(target.path, "tests", true, files)
+  walk_test_files(target.path, "pkgs", false, files)
+  walk_test_files(target.path, "apps", false, files)
+  let findings : Array[TimingFinding] = []
+  for rel in files {
+    let text = @fs.read_file("\{target.path}/\{rel}").text()
+    for f in scan_source(rel, text) {
+      findings.push(f)
+    }
+  }
+  if findings.is_empty() {
+    println(
+      "✅ No wall-clock pass/fail timing gates found across \{files.length()} test files.",
+    )
+  } else {
+    eprintln(
+      "❌ Found \{findings.length()} wall-clock timing gate(s) across \{files.length()} test files:",
+    )
+    for f in findings {
+      eprintln("  - \{f.describe()}")
+    }
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+test "deadlock guard threshold, target root, and benchmark filter boundary cases" {
+  let default_root : Result[TargetRoot, TargetRootError] = Ok(
+    TargetRoot::parse([]),
+  ) catch {
+    e => Err(e)
+  }
+  let custom_root : Result[TargetRoot, TargetRootError] = Ok(
+    TargetRoot::parse(["--root", "  sub/dir  "]),
+  ) catch {
+    e => Err(e)
+  }
+  let empty_root : Result[TargetRoot, TargetRootError] = Ok(
+    TargetRoot::parse(["--root", "   "]),
+  ) catch {
+    e => Err(e)
+  }
+  let bad_args : Result[TargetRoot, TargetRootError] = Ok(
+    TargetRoot::parse(["--unknown"]),
+  ) catch {
+    e => Err(e)
+  }
+  @expect.expect_all(s => {
+    s.expect(parse_ms_bound("29_999L")).to_equal(Some(29_999L))
+    s.expect(parse_ms_bound("30_000L")).to_equal(Some(30_000L))
+    s.expect(parse_ms_bound("60 * 1000L")).to_equal(Some(60_000L))
+    s.expect(parse_ms_bound("30_000L / 100L")).to_equal(None)
+    s.expect(parse_ms_bound("60_000L - 59_500L")).to_equal(None)
+    s.expect(parse_ms_bound("limit_ms")).to_equal(None)
+    s.expect(is_allowed_upper_bound("29_999L")).to_equal(false)
+    s.expect(is_allowed_upper_bound("30_000L")).to_equal(true)
+    s.expect(is_allowed_upper_bound("60 * 1000L")).to_equal(true)
+    s.expect(is_allowed_upper_bound("0L")).to_equal(true)
+    s.expect(is_allowed_upper_bound("30_000L / 100L")).to_equal(false)
+    s.expect(is_allowed_upper_bound("limit.to_int64()")).to_equal(false)
+    s.expect(is_benchmark_file("bench_wbtest.mbt")).to_equal(true)
+    s.expect(is_benchmark_file("worker_bench_wbtest.mbt")).to_equal(true)
+    s.expect(is_benchmark_file("start_wbtest.mbt")).to_equal(false)
+    s.expect(default_root).to_equal(Ok({ path: ".", }))
+    s.expect(custom_root).to_equal(Ok({ path: "sub/dir", }))
+    s.expect(empty_root).to_equal(Err(EmptyRoot))
+    s.expect(bad_args).to_equal(Err(InvalidArgs("--unknown")))
+  })
+}
+
+///|
+test "scanner ignores strings, char quotes, multiline strings, and catches parens/env.now/fail-guards" {
+  let clean_src =
+    #|test "elapsed < 100ms is formatted" {
+    #|  let msg = "max_latency_ms <= 50"
+    #|  if c == '"' { () } // elapsed < 50
+    #|  let doc =
+    #|    #|elapsed < 500L
+    #|  assert_true(elapsed < 60 * 1000L)
+    #|  assert_true(elapsed < 0L)
+    #|  let emoji = "🧪"
+    #|}
+  let dirty_src =
+    #|assert_true((@async.now() - self.started) < 3000L)
+    #|assert_true((@env.now() - started).reinterpret_as_int64() < 3000L)
+    #|assert_true(elapsed < 30_000L / 100L)
+    #|if elapsed > 2000L { fail("too slow") }
+    #|if max_hub_ping_ms >= 500L { fail("too slow") }
+  let dirty_findings = scan_source("dirty.mbt", dirty_src)
+  @expect.expect_all(s => {
+    s.expect(scan_source("clean.mbt", clean_src)).to_equal([])
+    s
+    .expect(dirty_findings.map(f => (f.line, f.kind)))
+    .to_equal([
+      (1, TightWallClockDiff),
+      (2, TightWallClockDiff),
+      (3, ElapsedUpperBound),
+      (4, ElapsedUpperBound),
+      (5, MaxLatencyThreshold),
+    ])
+  })
+}
+
+///|
+async test "valid fixture passes with zero findings" {
+  let src = @fs.read_file("fixtures/valid-informational-telemetry.mbt").text()
+  @expect.expect(scan_source("valid.mbt", src)).to_equal([])
+}
+
+///|
+async test "defective fixtures fail with exact typed findings" {
+  let elapsed_src = @fs.read_file("fixtures/defect-elapsed-upper-bound.mbt").text()
+  let max_ms_src = @fs.read_file("fixtures/defect-max-ms-threshold.mbt").text()
+  let now_diff_src = @fs.read_file("fixtures/defect-tight-now-diff.mbt").text()
+  let elapsed_findings = scan_source("defect-elapsed.mbt", elapsed_src)
+  let max_ms_findings = scan_source("defect-max-ms.mbt", max_ms_src)
+  let now_diff_findings = scan_source("defect-now-diff.mbt", now_diff_src)
+  @expect.expect_all(s => {
+    s
+    .expect(elapsed_findings.map(f => (f.line, f.kind)))
+    .to_equal([(3, ElapsedUpperBound), (7, ElapsedUpperBound)])
+    s
+    .expect(max_ms_findings.map(f => (f.line, f.kind)))
+    .to_equal([(4, MaxLatencyThreshold)])
+    s
+    .expect(now_diff_findings.map(f => (f.line, f.kind)))
+    .to_equal([(3, TightWallClockDiff), (6, TightWallClockDiff)])
+  })
+}

@@ -532,6 +532,19 @@ fn RecordCase::lifecycle(
 }
 
 ///|
+/// No declared type, or one with any label.
+fn RecordCase::declared_type(
+  self : RecordCase,
+  index : Int32,
+) -> @app.DeclaredType? {
+  if self.pick(index, 2) == 0 {
+    None
+  } else {
+    Some({ iri: "https://acme.example/terms#T", label: self.text(index), })
+  }
+}
+
+///|
 /// A `product` record. A standalone component has no suite, no member products
 /// and no components, as the command writes it (design REC-9).
 fn RecordCase::product_record(self : RecordCase) -> @output.Record {
@@ -593,6 +606,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
         version: self.text_opt(24),
         date: Some("2026-12-09"),
         status: self.text_opt(25),
+        declared_type: self.declared_type(50),
       },
     ]
   }
@@ -637,6 +651,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           requirements~,
           connections~,
           problem_count~,
+          declared_type=self.declared_type(52),
         ),
       )
     pick => {
@@ -701,6 +716,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
             problem_count: @output.Count::of_length(
               Array::make(self.pick(37, 5), 0),
             ),
+            declared_type: self.declared_type(51),
           },
         ]
       }
@@ -753,6 +769,7 @@ fn RecordCase::product_record(self : RecordCase) -> @output.Record {
           } else {
             None
           },
+          declared_type=self.declared_type(52),
         ),
       )
     }
@@ -794,6 +811,7 @@ fn RecordCase::product_capability_record(self : RecordCase) -> @output.Record {
       None
     },
     archived_note: None,
+    declared_type: self.declared_type(8),
   })
 }
 
@@ -1513,7 +1531,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 75) {
+  match self.pick(0, 78) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -1984,6 +2002,51 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         )
       }
     }
+    67 =>
+      WorkActions({
+        id: None,
+        actions: {
+          url: "https://github.com/example/calendar/actions/runs/9001/attempts/1",
+          repository_id: "9007199254740993",
+          run_id: "9001",
+          attempt: "1",
+          workflow_id: "8",
+          name: "Calendar",
+          head_sha: "a".repeat(40),
+          status: "completed",
+          conclusion: "failure",
+          confirmation: Some(self.pick(0, 10).to_string().repeat(64)),
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
+    66 =>
+      WorkDiscussion({
+        id: None,
+        discussion: {
+          url: "https://github.com/example/calendar/discussions/73",
+          node_id: "D_73",
+          title: "Quiet hours",
+          answered: self.pick(1, 2) == 0,
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
+    65 =>
+      WorkItem({
+        id: None,
+        issue: {
+          url: "https://github.com/example/calendar/issues/42",
+          node_id: "I_42",
+          title: "Calendar",
+          state: "open",
+        },
+        observed_at: self.time(2),
+        promotion: None,
+        delivery: None,
+      })
     49 => {
       let verification : @app.DecisionReplayVerification = match
         self.pick(1, 4) {
@@ -2873,7 +2936,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         restored_at: ts,
       })
     }
-    65 => {
+    68 => {
       let project = @app.ProjectId("urn:mc:proj:attest-11223344") catch {
         _ => panic()
       }
@@ -2914,7 +2977,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         signing_payload: "\{@app.attestation_canonical_domain}:\{digest.to_string()}",
       })
     }
-    66 => {
+    69 => {
       let project = @app.ProjectId("urn:mc:proj:attest-11223344") catch {
         _ => panic()
       }
@@ -2931,7 +2994,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         verified_at_ms: ts,
       })
     }
-    67 => {
+    70 => {
       let project = @app.ProjectId("urn:mc:proj:attest-11223344") catch {
         _ => panic()
       }
@@ -2956,7 +3019,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         outcome: "PreviewReady",
       })
     }
-    68 => {
+    71 => {
       let project = @app.ProjectId("urn:mc:proj:rel-11223344") catch {
         _ => panic()
       }
@@ -2970,7 +3033,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         warnings: [],
       })
     }
-    69 => {
+    72 => {
       let project = @app.ProjectId("urn:mc:proj:rel-11223344") catch {
         _ => panic()
       }
@@ -2992,7 +3055,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         ],
       })
     }
-    70 => {
+    73 => {
       let v = @contracts.Version::Version("0.19.0") catch { _ => panic() }
       ReleaseVersion({
         version: v,
@@ -3010,7 +3073,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         promotion_attestation_ids: [],
       })
     }
-    71 => {
+    74 => {
       let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
         _ => panic()
       }
@@ -3031,7 +3094,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         },
       })
     }
-    72 => {
+    75 => {
       let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
         _ => panic()
       }
@@ -3047,7 +3110,7 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         warnings: [],
       })
     }
-    73 => {
+    76 => {
       let project = @app.ProjectId("urn:mc:proj:flag-11223344") catch {
         _ => panic()
       }

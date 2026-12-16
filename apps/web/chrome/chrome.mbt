@@ -251,6 +251,7 @@ pub fn screen(
       status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
+      feedback_dialog(model, emit),
       workspace_lifecycle_dialog(model, emit),
       stop_dialog(model, emit),
       reconnect_dialog(model, emit),
@@ -1134,6 +1135,24 @@ fn main_area(
         has_project=model.open_project() is Some(_),
       )
     },
+    if model.improvements.saved {
+      @html.div(
+        class="mc-feedback-saved",
+        attrs=@html.Attrs::build().role("status"),
+        [
+          @html.text("Feedback saved in Process → Improvements."),
+          @rui.button(
+            variant=Ghost,
+            size=IconSm,
+            attrs=@html.Attrs::build().aria_label("Dismiss confirmation"),
+            on_click=emit(Improvements(DismissSaved)),
+            @assets.decorative_icon(Close),
+          ),
+        ],
+      )
+    } else {
+      @html.nothing
+    },
     match (model.settings, model.notice) {
       (Closed, Some(text)) => notice(text, emit)
       _ => @html.nothing
@@ -1197,7 +1216,7 @@ fn main_content(
     match model.strip {
       Home => return home_view
       People => return people_view
-      Process => return automation_view(model, emit)
+      Process => return process_view(model, emit, perspective_view.canvas)
       Agents => return agents_view
       Products =>
         return if model.open_project() is None {

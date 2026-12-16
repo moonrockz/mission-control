@@ -112,6 +112,12 @@ domain type rules in `.agents/factory/profile.md`.
   or reaching into private internals instead of public APIs.
 - Filtered or project-scoped test runs with zero executed tests treated as
   passing evidence.
+- **No wall-clock pass/fail timing assertions in functional/acceptance/smoke CI
+  tests:** Flag tight wall-clock latency upper bounds (such as `elapsed < ...`,
+  `max_*_ms <= ...`, or `@async.now() - start < <30s`) in functional,
+  acceptance, or smoke tests; require deterministic structural assertions,
+  informational telemetry printing, or generous deadlock guards (`>= 30s`)
+  instead, reserving latency thresholds for dedicated benchmark harnesses.
 - An API contract or pure invariant without the verification assessment that
   the standards require, or proof evidence that exceeds its checked obligations
   and assumptions. Use the testing skill's
@@ -191,6 +197,10 @@ or on ARM64, and check CI runner hygiene:
   with a new meaning introduces a term. The finding names the term and the
   missing entry. The method for a term is `.agents/skills/domain-language/SKILL.md`;
   the review does not run the audit.
+
+## Journey evidence
+
+For a changed interaction, check the rendered evidence and consider a fresh [UI and UX review](../ui-ux-reviewer/SKILL.md). When entry points, scope or outcomes change, check who benefits and whether they can return to their work. Use [product review](../product-reviewer/SKILL.md) for material journey risks. Select by impact. A clean code review alone does not establish either result.
 
 ## Report
 

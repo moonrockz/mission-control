@@ -70,8 +70,9 @@ async fn main {
   up to 250 ms for space. The 60-second request budget includes workspace
   resolution, startup, queueing and execution. A refusal never triggers an
   automatic retry or a switch to in-process execution.
-- The ten analysis operations cover intent, dictionary, SDLC, scorecards,
-  resource views, rule plans, knowledge, products, draft previews and problems.
+- The eleven analysis operations cover intent, dictionary, SDLC, scorecards,
+  resource views, rule plans, knowledge, products, draft previews, problems and
+  the kinds of effort that a project declares.
   The hidden `__analysis-worker` command calls `run_analysis_worker` and uses
   length-prefixed JSON over pipes. Without a starter, the server uses
   `InProcessAnalysisExecutor` and yields between documents.

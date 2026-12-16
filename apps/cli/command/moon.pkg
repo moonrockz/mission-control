@@ -13,6 +13,7 @@ import {
   "moonrockz/mission-control-knowledge/openspec",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/resource/view",
   "moonrockz/resource/extension",
   "moonrockz/rego",

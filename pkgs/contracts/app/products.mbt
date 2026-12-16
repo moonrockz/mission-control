@@ -866,6 +866,45 @@ fn compare_version_class(a : VersionOrderClass, b : VersionOrderClass) -> Int32 
 }
 
 ///|
+/// The type that the workspace declares for a document: a subtype of a built-in
+/// product type. A reply has it only for a document with a declared subtype.
+/// The built-in type stays in the field of the resource, so a client that does
+/// not know this field shows the resource as before.
+#derive(Eq, Debug)
+pub(all) struct DeclaredType {
+  /// The IRI of the class in the Data Dictionary.
+  iri : String
+  /// The preferred label of the class, such as `Enterprise Suite`.
+  label : String
+}
+
+///|
+/// The text that names the type of a resource: the label of its declared type,
+/// or `builtin` for a resource of a built-in type.
+pub fn type_label(declared : DeclaredType?, builtin : String) -> String {
+  match declared {
+    Some(declared) => declared.label
+    None => builtin
+  }
+}
+
+///|
+pub impl ToJson for DeclaredType with fn to_json(self) {
+  Json::object({
+    "iri": Json::string(self.iri),
+    "label": Json::string(self.label),
+  })
+}
+
+///|
+pub impl @json.FromJson for DeclaredType with fn from_json(json, path) {
+  {
+    iri: required_field(json, path, "iri"),
+    label: required_field(json, path, "label"),
+  }
+}
+
+///|
 /// Versioned requirements document attached to a product, suite, or component.
 #derive(Eq, Debug)
 pub(all) struct ProductRequirementDoc {
@@ -875,6 +914,8 @@ pub(all) struct ProductRequirementDoc {
   version : String?
   date : String?
   status : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -927,6 +968,9 @@ pub impl ToJson for ProductRequirementDoc with fn to_json(self) {
   if self.status is Some(s) {
     obj["status"] = Json::string(s)
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -939,6 +983,7 @@ pub impl @json.FromJson for ProductRequirementDoc with fn from_json(json, path) 
     version: optional_field(json, path, "version"),
     date: optional_field(json, path, "date"),
     status: optional_field(json, path, "status"),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 
@@ -965,6 +1010,8 @@ pub(all) struct DeclaredComponent {
   connections : ReadOnlyArray[ResourceConnection]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -1034,6 +1081,9 @@ pub impl ToJson for DeclaredComponent with fn to_json(self) {
   if self.policy is Some(p) {
     obj["policy"] = p.to_json()
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -1071,6 +1121,7 @@ pub impl @json.FromJson for DeclaredComponent with fn from_json(json, path) {
     connections: ReadOnlyArray::from_array(connections),
     policy: optional_field(json, path, "policy"),
     problem_count: required_non_negative_int32(json, path, "problem_count"),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 
@@ -1103,6 +1154,8 @@ pub(all) struct DeclaredProduct {
   shared_components : ReadOnlyArray[ProductRef]
   policy : PolicyApplicabilitySummary?
   problem_count : Int32
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -1185,6 +1238,9 @@ pub impl ToJson for DeclaredProduct with fn to_json(self) {
   if self.policy is Some(p) {
     obj["policy"] = p.to_json()
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -1237,6 +1293,7 @@ pub impl @json.FromJson for DeclaredProduct with fn from_json(json, path) {
     shared_components: ReadOnlyArray::from_array(shared_components),
     policy: optional_field(json, path, "policy"),
     problem_count: required_non_negative_int32(json, path, "problem_count"),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 
@@ -1663,3 +1720,15 @@ pub extend WorkspaceProducts with ToJson::{to_json}
 
 ///|
 pub extend WorkspaceProducts with @json.FromJson::{from_json}
+
+///|
+pub extend DeclaredType with Eq::{not_equal, equal}
+
+///|
+pub extend DeclaredType with @debug.Debug::{to_repr}
+
+///|
+pub extend DeclaredType with ToJson::{to_json}
+
+///|
+pub extend DeclaredType with @json.FromJson::{from_json}

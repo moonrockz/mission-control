@@ -450,7 +450,11 @@ async test "the server reads no file for a declared extension that no rule plan 
     // The request knows the declaration, and it prepared nothing for it.
     assert_eq(loaded.extensions.declarations.map(d => d.name), [team_notes()])
     assert_eq(loaded.extensions.found.length(), 0)
-    for plan in [loaded.root_plan, loaded.with_dictionary(dictionary).root_plan] {
+    for
+      plan in [
+        loaded.root_plan,
+        loaded.with_dictionary(dictionary, types=@types.TypeIndex::empty()).root_plan,
+      ] {
       assert_eq(plan.extensions().length(), 0)
       assert_eq(plan.plan_problems().length(), 0)
     }
@@ -486,9 +490,12 @@ async test "the rule plan of the policy root has no scope, and the rule plan of 
     }
     assert_eq(scopes(loaded), [("notes", Some(["notes"]))])
     // A rule plan that the server makes again has the same scope.
-    assert_eq(scopes(loaded.with_dictionary(dictionary)), [
-      ("notes", Some(["notes"])),
-    ])
+    assert_eq(
+      scopes(
+        loaded.with_dictionary(dictionary, types=@types.TypeIndex::empty()),
+      ),
+      [("notes", Some(["notes"]))],
+    )
   })
 }
 

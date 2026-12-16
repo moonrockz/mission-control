@@ -27,6 +27,11 @@ pub(all) suberror StartError {
 let start_limit : Duration = Duration(10_000)
 
 ///|
+/// How long a start waits for the end of a server that recorded its failure. The server
+/// prints the reason after it writes the record.
+let last_words_limit : Duration = Duration(2000)
+
+///|
 /// The number of lines in `log_tail`.
 let log_tail_lines : Int32 = 20
 
@@ -142,7 +147,7 @@ async fn start(
   let has_ended = Ref(false)
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => has_ended.val = wait_for_end(pid))
-    wait_for_answer(folder, since~, limit, has_ended)
+    wait_for_answer(folder, since~, limit, Some(has_ended))
   }) catch {
     PortInUse(port) => raise PortInUse(port)
     Failed(..) as error => raise error
@@ -157,29 +162,34 @@ async fn wait_for_in(
   since~ : @app.UnixMillis,
   limit : Duration,
 ) -> RunningServer raise StartError {
-  wait_for_answer(folder, since~, limit, Ref(false))
+  wait_for_answer(folder, since~, limit, None)
 }
 
 ///|
 /// Waits until a server answers, or until it is clear that none does. `has_ended` says
-/// if the process of the new server ended.
+/// if the process of the new server ended. It is `None` when another program started the
+/// process.
 async fn wait_for_answer(
   folder : @core.InstanceFolder,
   since~ : @app.UnixMillis,
   limit : Duration,
-  has_ended : Ref[Bool],
+  has_ended : Ref[Bool]?,
 ) -> RunningServer raise StartError {
   let end = limit.after(@async.now())
   for ;; {
     // This comes before the look at the files: a process writes its record and then
     // ends.
-    let ended = has_ended.val
+    let ended = has_ended is Some(flag) && flag.val
     let look = look_at(folder)
     if look is Found(Answers(server)) {
       return server
     }
     if read_record(folder) is Known(Failed(at~, failure~)) &&
       at.to_int64() >= since.to_int64() {
+      // A port in use needs no log.
+      if has_ended is Some(has_ended) && !(failure is PortInUse(_)) {
+        wait_for_last_words(has_ended)
+      }
       raise start_failure(folder, failure)
     }
     // When a process has the lock, the user runs `serve` at the same time.
@@ -194,6 +204,15 @@ async fn wait_for_answer(
       }
       raise failed(folder, reason)
     }
+    @async.sleep(look_delay.millis())
+  }
+}
+
+///|
+/// Waits until the process of a server that failed ends, so its log is complete.
+async fn wait_for_last_words(has_ended : Ref[Bool]) -> Unit noraise {
+  let end = last_words_limit.after(@async.now())
+  while !has_ended.val && @async.now() < end {
     @async.sleep(look_delay.millis())
   }
 }

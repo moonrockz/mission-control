@@ -1,5 +1,6 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
 
 local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
@@ -27,6 +28,13 @@ local:effort a skos:Concept ;
     skos:prefLabel "Effort"@en ;
     skos:scopeNote "Distinct from Work item (delivery:WorkItem), Campaign (factory:campaign), and Live run (delivery:LiveRun); an existing campaign retains its own identity when linked to an effort."@en .
 
+local:feature a skos:Concept ;
+    owl:differentFrom <https://mission-control.local/ns/framework/spec-kit#Feature> ;
+    skos:definition "A part of a product that a team ships as one unit and that enables one or more product capabilities."@en ;
+    skos:prefLabel "Feature"@en ;
+    skos:related local:product-capability ;
+    skos:scopeNote "An effort delivers a feature. The effort is the work and the feature is the result. A Feature of Spec Kit is a unit of work."@en .
+
 local:feature-flag a skos:Concept ;
     skos:definition "An out-of-band named runtime capability toggle stored outside main in the state journal, governed by channel, platform, verified release evidence, or owner attestation."@en ;
     skos:prefLabel "Feature flag"@en .
@@ -39,6 +47,12 @@ local:intent-handoff a skos:Concept ;
     skos:definition "A workflow ledger decision offering a Ready intent revision for delivery, bound to the exact source digest, effective workflow digest, and required gate evidence, without replacing the intent document or authorizing a live run."@en ;
     skos:prefLabel "Intent handoff"@en ;
     skos:scopeNote "Distinct from trigger Handoff (local:handoff in delivery-model.ttl), which pairs a run observation with matching trigger revisions."@en .
+
+local:milestone a skos:Concept ;
+    skos:definition "A target state of a product or a workstream that efforts contribute to, with an owner, the conditions that show it is reached and an optional target date."@en ;
+    skos:prefLabel "Milestone"@en ;
+    skos:related local:effort ;
+    skos:scopeNote "An effort is a group of work. A milestone is a target, so an effort can end without reaching it. A GitHub milestone is one source of a milestone, and its issues are links to work, not the milestone."@en .
 
 local:participation-rule a skos:Concept ;
     skos:definition "The rule (Designated, AnyMember, AllMembers, Quorum, or RoleCombination) determining which eligible distinct actors and principals satisfy a review request."@en ;
@@ -56,6 +70,12 @@ local:release-promotion a skos:Concept ;
 local:review-request a skos:Concept ;
     skos:definition "A revision-bound workflow request assigning a participant target (Responsible, Accountable, Consulted, or Informed) to an artifact and workflow activity."@en ;
     skos:prefLabel "Review request"@en .
+
+local:roadmap a skos:Concept ;
+    skos:definition "An ordered view of the milestones that a team expects to reach, with the confidence of each. It arranges milestones and does not own them."@en ;
+    skos:prefLabel "Roadmap"@en ;
+    skos:related local:milestone ;
+    skos:scopeNote "One milestone can be on more than one roadmap."@en .
 
 local:state-journal a skos:Concept ;
     skos:definition "The single consolidated eventing-git orphan branch (__mission-control__) holding namespaced out-of-band Mission Control streams (wf/, attest/, flags/, release/, factory/) outside working branches."@en ;
@@ -77,3 +97,8 @@ local:work-source a skos:Concept ;
 local:workflow-ledger a skos:Concept ;
     skos:definition "An append-only event-sourced ledger of discovery, intent revisions, intent handoffs, typed relationships, delivery observations, and publication state that never authorizes workflow transitions or alters live runs."@en ;
     skos:prefLabel "Workflow ledger"@en .
+
+local:workstream a skos:Concept ;
+    skos:broader local:effort ;
+    skos:definition "An effort that continues with no planned end, with an owner and one area of work."@en ;
+    skos:prefLabel "Workstream"@en .

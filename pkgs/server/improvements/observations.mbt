@@ -11,7 +11,7 @@ pub fn run(subject : @evidence.Subject) -> @app.LiveRunId? {
   match subject {
     Run(id) => Some(id)
     Step(s) => Some(s.run)
-    Product(_) | Work(_) => None
+    _ => None
   }
 }
 
@@ -48,7 +48,7 @@ pub fn Observation::from_journal(
     (Delivery(_), Health(_) | Budget(_) | Verdict(_)) => ()
     (Automation(_), Outcome(_) | Verdict(_) | Check(_)) => ()
     (Ci(_), Check(_) | ChecksChanged(_)) => ()
-    (Person(_), Reported(_)) => ()
+    (Person(_) | Agent(_), Reported(_)) => ()
     _ => raise InvalidObservation
   }
   if record.trial is Some(t) {
@@ -57,7 +57,7 @@ pub fn Observation::from_journal(
       t.action == key.occurrence &&
       t.phase.text == "trial"
     guard (run(key.subject) == Some(t.participant) || inherited) &&
-      !(key.source is (Person(_) | RunLog)) else {
+      !(key.source is (Person(_) | Agent(_) | RunLog)) else {
       raise InvalidObservation
     }
   }
@@ -89,7 +89,7 @@ pub fn additions(
         fresh.push(observation)
       }
       Some(old) => {
-        let compared = if record.key.source is Person(_) {
+        let compared = if record.key.source is (Person(_) | Agent(_)) {
           { ..record, at: old.at, }
         } else {
           record

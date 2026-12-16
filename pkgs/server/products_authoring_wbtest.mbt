@@ -544,3 +544,110 @@ async test "bootstrap refuses non-OKF index.md that only mentions okf_version in
     },
   )
 }
+
+///|
+async test "An edit, archive, restore and bin keep the type line of a declared subtype" {
+  let suite_text = "---\n# The contract covers this suite.\ntype: 'Enterprise Suite' # our own type\ntitle: Acme Office\nowner: it\n---\n\n## Charter\n\nOffice work.\n"
+  let type_line = "type: 'Enterprise Suite' # our own type\n"
+  with_product_test_app(
+    async fn(ws_dir, _) {
+      write_workspace_file(
+        ws_dir, ".mission-control/dictionary/types.ttl", suite_types_ttl,
+      )
+      write_workspace_file(
+        ws_dir, "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n",
+      )
+      write_workspace_file(ws_dir, "kb/suite.md", suite_text)
+    },
+    async fn(app, ws_ref, ws_dir, _) {
+      let path = "\{ws_dir}/kb/suite.md"
+      let text = async fn() -> String { @fs.read_file(path).text() }
+      let applied = fn(
+        result : @app.ProductMutationReply,
+      ) -> @app.ProductsReport raise {
+        guard result is Applied(report~, ..) else {
+          fail("expected Applied, got \{@debug.to_string(result)}")
+        }
+        report
+      }
+      let label = (declared : @app.DeclaredType?) => declared.map(t => t.label)
+      guard app.list_products(ws_ref) is Available(listed) else {
+        fail("expected a report")
+      }
+      assert_eq(listed.products[0].kind, Suite)
+      // 1. An edit changes only the line of the owner.
+      let edited = applied(
+        app.save_product_resource({
+          workspace: ws_ref,
+          mode: Update({
+            ..@app.UpdateProductPatch::empty(
+              bundle_label="kb",
+              document_path="/suite.md",
+              expected_fingerprint=listed.products[0].document_fingerprint.unwrap(),
+            ),
+            owner: Set("platform"),
+          }),
+        }),
+      )
+      let edited_text = text()
+      assert_eq(
+        edited_text,
+        suite_text.replace_all(old="owner: it", new="owner: platform"),
+      )
+      assert_eq(
+        label(edited.products[0].declared_type),
+        Some("Enterprise Suite"),
+      )
+      // 2. The archived entry has the built-in kind and the exact type.
+      let archived = applied(
+        app.archive_product_resource({
+          workspace: ws_ref,
+          bundle_label: "kb",
+          document_path: "/suite.md",
+          expected_fingerprint: edited.products[0].document_fingerprint.unwrap(),
+          note: None,
+          children: RefuseIfActiveChildren,
+        }),
+      )
+      assert_true(text().contains(type_line))
+      let old = archived.archived_products[0]
+      assert_eq(old.kind, Suite)
+      assert_eq(label(old.declared_type), Some("Enterprise Suite"))
+      // 3. A restore gives the bytes before the archive.
+      let restored = applied(
+        app.restore_product_resource({
+          workspace: ws_ref,
+          target: FromArchive(
+            bundle_label="kb",
+            document_path="/suite.md",
+            expected_fingerprint=old.document_fingerprint,
+          ),
+        }),
+      )
+      assert_eq(text(), edited_text)
+      // 4. The bin has the built-in kind, and a recovery gives the same bytes.
+      let binned = applied(
+        app.bin_product_resource({
+          workspace: ws_ref,
+          bundle_label: "kb",
+          document_path: "/suite.md",
+          expected_fingerprint: restored.products[0].document_fingerprint.unwrap(),
+          children: RefuseIfActiveChildren,
+        }),
+      )
+      assert_false(@fs.exists(path))
+      assert_eq(binned.trashed_items[0].kind, Suite)
+      let recovered = applied(
+        app.restore_product_resource({
+          workspace: ws_ref,
+          target: FromTrash(entry_id=binned.trashed_items[0].id),
+        }),
+      )
+      assert_eq(text(), edited_text)
+      assert_eq(
+        label(recovered.products[0].declared_type),
+        Some("Enterprise Suite"),
+      )
+    },
+  )
+}

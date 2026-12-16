@@ -1,4 +1,4 @@
-// Tests of the `State Machine` and `BPMN 2.0` views of Plan for a live
+// Tests of the `State Machine` and `BPMN 2.0` views of Process for a live
 // workspace (UI-1). Each test names the scenario of the delta
 // `app/scorecards-and-sdlc` of the change `add-workflow-contracts` that it
 // covers.
@@ -304,15 +304,16 @@ fn plan_live_model(sdlc? : @app.WorkspaceSdlc) -> @state.Model {
 }
 
 ///|
-/// The text of the two diagram views of Plan for this live workspace.
+/// The text of the two diagram views of Process for this live workspace.
 fn plan_diagram_texts(
   intent : @app.WorkspaceIntent,
   model : @state.Model,
 ) -> Array[String] {
   let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
-  let ws = @state.MockupWorkspace::seed()
+  let loaded = @state.step(model, IntentListed(intent.workspace, intent)).0
   [@state.PlanView::StateMachine, Bpmn].map(view => {
-    @plan.live_view(sample_project(), ws, intent, model, view, emit).render_to_string()
+    let moved = @state.step(loaded, PlanViewChosen(view)).0
+    @plan.workflow_view(moved, emit).render_to_string()
   })
 }
 
@@ -378,8 +379,8 @@ test "change in the stage propose: the panel shows the contract of the reply and
   assert_eq(inputs[0].paths, ["openspec/changes/add-status/proposal.md"])
   assert_eq(outputs[2].status.map(status => status.text()), Some("Missing"))
   for html in plan_diagram_texts(intent, model) {
-    assert_true(html.contains("State Contract: Propose — Required Inputs"))
-    assert_true(html.contains("State Contract: Propose — Expected Outputs"))
+    assert_true(html.contains(">Inputs<"))
+    assert_true(html.contains(">Outputs<"))
     for
       label in ["Proposal", "Design", "Requirements specification", "Task list"] {
       assert_true(html.contains(label), msg="label: \{label}")
@@ -398,11 +399,7 @@ test "reply that is not loaded: the panel shows no entry and no demonstration te
   let model = plan_live_model()
   assert_true(@plan.live_contract_panel(None, Some(item), None) is NoContract)
   for html in plan_diagram_texts(intent, model) {
-    assert_true(
-      html.contains(
-        "The workflow of this workspace is not loaded, so there is no contract to show.",
-      ),
-    )
+    assert_true(html.contains("Loading workflow…"))
     assert_false(html.contains("Required Inputs"))
     assert_false(html.contains("Expected Outputs"))
     assert_no_demonstration_text(html)
@@ -434,16 +431,16 @@ test "workflow of the workspace: the diagram has the stages of the definition in
   // Each view has one stage control for each stage, in the order of the reply,
   // with the label of the stage and the number of items in it.
   let controls = [
-    "Find the problem (0)", "Write the proposal (2)", "Review the proposal (0)",
-    "Build (0)", "Done (0)",
+    "Find the problem", "Write the proposal (2)", "Review the proposal", "Build",
+    "Done",
   ]
   let texts = plan_diagram_texts(intent, model)
-  // The lane of the BPMN view has the name of the workflow.
-  assert_true(texts[1].contains("LANE: plan-demo · team-delivery"))
+  assert_true(texts[1].contains("mc-flow-track bpmn"))
+  assert_true(texts[1].contains("Team delivery stages"))
   for html in texts {
     let mut last = -1
     for control in controls {
-      guard html.find(control) is Some(at) else {
+      guard html.find("aria-label=\"\{control}\"") is Some(at) else {
         fail("no stage control: \{control}")
       }
       assert_true(at > last, msg="order of \{control}")
@@ -482,10 +479,8 @@ test "stage without an item: the control of the stage shows its contract with no
     assert_eq(row.paths, [])
   }
   for html in plan_diagram_texts(intent, model) {
-    assert_true(
-      html.contains("State Contract: Verify Gate — Required Inputs"),
-    )
-    assert_true(html.contains("Stage: Verify Gate"))
+    assert_true(html.contains(">Inputs<"))
+    assert_true(html.contains(">Verify Gate</h3>"))
     for status in ["Present", "Missing", "Stale", "Not tracked"] {
       assert_false(html.contains(status), msg="status: \{status}")
     }
@@ -516,7 +511,7 @@ test "stage that is off: the diagram has no node and no control for it" {
   ])
   for html in plan_diagram_texts(intent, model) {
     assert_false(html.contains("Security Gate"))
-    assert_true(html.contains("Verify Gate (0)"))
+    assert_true(html.contains("aria-label=\"Verify Gate\""))
   }
   // A control cannot select a stage that is off.
   let security = try! @app.WireStageId("security")
@@ -550,9 +545,9 @@ test "OpenSpec change in a workflow for LID: the panel names the stage and the w
     assert_false(html.contains("Required Inputs"))
     assert_false(html.contains("Expected Outputs"))
     // The diagram has the stages of the workflow, and no stage is active.
-    assert_true(html.contains("Intent (0)"))
-    assert_true(html.contains("Build (0)"))
-    assert_true(html.contains("Active: add-status (propose)"))
+    assert_true(html.contains("aria-label=\"Intent\""))
+    assert_true(html.contains("aria-label=\"Build\""))
+    assert_false(html.contains("(0)"))
   }
 }
 
@@ -585,5 +580,40 @@ test "refused setting: the views show the number of problems, the message, the f
   ])
   for html in plan_diagram_texts(intent, plan_live_model(sdlc=clean)) {
     assert_false(html.contains("Workflow problems"))
+  }
+}
+
+///|
+test "an evaluation for another item or an earlier stage cannot supply status" {
+  let original = plan_item("original", "propose")
+  let other = plan_item("other", "verify")
+  let stale = plan_evaluation(original, add_status_contract())
+  let sdlc = plan_sdlc(openspec_workflow(), [
+    { ..stale, stage: "verify", },
+    plan_evaluation(other, add_status_contract()),
+  ])
+  for chosen in [None, Some(try! @app.WireStageId("verify"))] {
+    guard @plan.live_contract_panel(Some(sdlc), Some(original), chosen)
+      is StageContract(inputs~, outputs~, ..) else {
+      fail("expected the inspected stage's contract")
+    }
+    for row in [..inputs, ..outputs] {
+      assert_true(row.status is None)
+      assert_eq(row.paths, [])
+    }
+  }
+}
+
+///|
+test "a failed workflow read shows its message without demonstration stages" {
+  let model = @state.step(
+      @state.step(plan_live_model(), ConnectionChanged(Connected)).0,
+      SdlcFailed(plan_workspace_id(), "No workflow reply"),
+    ).0
+  for html in plan_diagram_texts(plan_intent([]), model) {
+    assert_true(html.contains("Could not load workflow"))
+    assert_true(html.contains("No workflow reply"))
+    assert_false(html.contains("mc-flow-stage"))
+    assert_no_demonstration_text(html)
   }
 }

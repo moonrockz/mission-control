@@ -62,6 +62,14 @@ pub(all) struct Step {
 /// The scope of the reported work, including feedback without a run.
 #derive(Eq, Debug, Hash)
 pub(all) enum Subject {
+  General
+  Project(Reference)
+  Component(Reference)
+  Capability(Reference)
+  Journey(Reference)
+  Workflow(Reference)
+  Practice(Reference)
+  Intent(Reference)
   Run(@app.LiveRunId)
   Step(Step)
   Product(@app.RunProductRef)
@@ -72,6 +80,14 @@ pub(all) enum Subject {
 /// Encode Subject for the evidence journal.
 pub impl ToJson for Subject with fn to_json(self) {
   match self {
+    General => "General"
+    Project(x) => { "Project": ToJson::to_json(x) }
+    Component(x) => { "Component": ToJson::to_json(x) }
+    Capability(x) => { "Capability": ToJson::to_json(x) }
+    Journey(x) => { "Journey": ToJson::to_json(x) }
+    Workflow(x) => { "Workflow": ToJson::to_json(x) }
+    Practice(x) => { "Practice": ToJson::to_json(x) }
+    Intent(x) => { "Intent": ToJson::to_json(x) }
     Run(x) => { "Run": ToJson::to_json(x) }
     Step(x) => { "Step": ToJson::to_json(x) }
     Product(x) => { "Product": ToJson::to_json(x) }
@@ -83,6 +99,21 @@ pub impl ToJson for Subject with fn to_json(self) {
 /// Decode Subject and reject malformed values.
 pub impl @json.FromJson for Subject with fn from_json(json, path) {
   match json {
+    String("General") => General
+    Object(m) if m.length() == 1 && m.get("Project") is Some(x) =>
+      Project(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Component") is Some(x) =>
+      Component(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Capability") is Some(x) =>
+      Capability(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Journey") is Some(x) =>
+      Journey(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Workflow") is Some(x) =>
+      Workflow(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Practice") is Some(x) =>
+      Practice(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Intent") is Some(x) =>
+      Intent(@json.from_json(x, path~))
     Object(m) if m.length() == 1 && m.get("Run") is Some(x) =>
       Run(@json.from_json(x, path~))
     Object(m) if m.length() == 1 && m.get("Step") is Some(x) =>
@@ -103,6 +134,7 @@ pub(all) enum Source {
   Delivery(Reference)
   Automation(Reference)
   Ci(Reference)
+  Agent(Author)
   Person(Author)
 }
 
@@ -114,6 +146,7 @@ pub impl ToJson for Source with fn to_json(self) {
     Delivery(x) => { "Delivery": ToJson::to_json(x) }
     Automation(x) => { "Automation": ToJson::to_json(x) }
     Ci(x) => { "Ci": ToJson::to_json(x) }
+    Agent(x) => { "Agent": ToJson::to_json(x) }
     Person(x) => { "Person": ToJson::to_json(x) }
   }
 }
@@ -129,6 +162,8 @@ pub impl @json.FromJson for Source with fn from_json(json, path) {
       Automation(@json.from_json(x, path~))
     Object(m) if m.length() == 1 && m.get("Ci") is Some(x) =>
       Ci(@json.from_json(x, path~))
+    Object(m) if m.length() == 1 && m.get("Agent") is Some(x) =>
+      Agent(@json.from_json(x, path~))
     Object(m) if m.length() == 1 && m.get("Person") is Some(x) =>
       Person(@json.from_json(x, path~))
     _ => raise path.error("invalid Source")
@@ -164,11 +199,22 @@ pub(all) struct Attribution {
 }
 
 ///|
-/// Text and protected references submitted by a person.
+/// The observed journey is free text. Scope qualifies the affected subject.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct Capture {
+  context : String?
+  scope : @app.ProjectId?
+  build : Reference?
+  environment : Reference?
+}
+
+///|
+/// Original wording and protected references from a verified contributor.
 #derive(Eq, Debug, ToJson)
 pub struct Feedback {
   text : String
   supporting : ReadOnlyArray[Reference]
+  capture : Capture?
 }
 
 ///|
@@ -176,9 +222,10 @@ pub struct Feedback {
 pub fn Feedback::Feedback(
   text : String,
   supporting~ : ReadOnlyArray[Reference] = [],
+  capture? : Capture,
 ) -> Feedback raise EvidenceError {
   guard !text.trim().is_empty() else { raise EmptyFeedback }
-  { text, supporting, }
+  { text, supporting, capture, }
 }
 
 ///|
@@ -416,7 +463,11 @@ pub impl @json.FromJson for Feedback with fn from_json(json, path) {
   }
   let text : String = @json.from_json(t, path~)
   let refs : Array[Reference] = @json.from_json(s, path~)
-  Feedback(text, supporting=ReadOnlyArray::from_array(refs)) catch {
+  let capture : Capture? = match json {
+    { "capture": value, .. } => Some(@json.from_json(value, path~))
+    _ => None
+  }
+  Feedback(text, supporting=ReadOnlyArray::from_array(refs), capture?) catch {
     _ => raise path.error("invalid feedback")
   }
 }

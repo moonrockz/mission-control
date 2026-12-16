@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Release inputs
-The release script SHALL parse the GitHub event, `dry_run`, `skip_macos_smoke`, `skip_windows_smoke`, optional `channel`, `promote_version`, `attestation_id`, and the ref once into typed values (a run trigger of dry run, push, or promotion, a channel, a smoke-override or attestation selection, and a git ref of branch or version tag), and SHALL stop with a typed error naming any invalid value.
+The release script SHALL parse the GitHub event, `dry_run`, skip flags, `attestation_reason`, `reuse_run_id`, optional `channel`, `promote_version`, `attestation_id`, and the ref once into typed values (a run trigger of dry run, push, or promotion, a channel, a smoke-override or attestation selection, and a git ref of branch or version tag), and SHALL stop with a typed error naming any invalid event, flag, reason, run ID, channel, or ref type.
 
 #### Scenario: Unknown event
 - **WHEN** the release plan runs with the event `pull_request` or `pull-request`
@@ -18,14 +18,18 @@ The release script SHALL parse the GitHub event, `dry_run`, `skip_macos_smoke`, 
 - **THEN** the script stops with a typed error that names `canary`, and plans no release
 
 ### Requirement: Admin smoke override
-WHERE a person starts the Release workflow by hand with `skip_macos_smoke` or `skip_windows_smoke` set to `true`, the release script SHALL enforce an audited workflow guard that verifies via the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR` (falling back to `GITHUB_ACTOR`) holds `admin`. IF the event is not `workflow_dispatch`, the actor is not `admin`, or the check fails, THEN the script SHALL fail with a typed error before any build starts.
+WHERE a `workflow_dispatch` release enables an unsigned skip flag without a verified signed attestation, the release script SHALL require a single-line `attestation_reason` (>= 8 chars), verify via GitHub API that `GITHUB_TRIGGERING_ACTOR` holds `admin`, and restrict unsigned overrides on `>= 1.0.0` releases and `skip_linux_smoke`, `skip_validate`, and `skip_browser` to pre-1.0 releases. IF any guard fails, THEN the script SHALL fail with a typed error before building.
 
 #### Scenario: Administrator skips macOS smoke
-- **WHEN** a triggering actor with repository permission `admin` starts `release.yml` via `workflow_dispatch` on `main` with `skip_macos_smoke=true`
-- **THEN** the release plan succeeds, writes `skip-macos-smoke=true` and `skip-windows-smoke=false` to `GITHUB_OUTPUT`, and writes an audit warning to `GITHUB_STEP_SUMMARY`
+- **WHEN** a triggering actor with repository permission `admin` starts `release.yml` via `workflow_dispatch` on `main` with `skip_macos_smoke=true` and a valid `attestation_reason`
+- **THEN** the release plan succeeds, writes `skip-macos-smoke=true` and `skip-windows-smoke=false` to `GITHUB_OUTPUT`, and writes an audit record with the actor and reason to `GITHUB_STEP_SUMMARY`
+
+#### Scenario: Missing attestation reason blocks override
+- **WHEN** a triggering actor with repository permission `admin` starts `release.yml` via `workflow_dispatch` with `skip_macos_smoke=true` and an empty `attestation_reason` and no verified signed attestation
+- **THEN** the release script stops with a typed error requiring `attestation_reason`, and no build starts
 
 #### Scenario: Non-administrator attempts smoke override
-- **WHEN** a triggering actor with repository permission `write` starts or re-runs `release.yml` via `workflow_dispatch` with `skip_macos_smoke=true`
+- **WHEN** a triggering actor with repository permission `write` starts or re-runs `release.yml` via `workflow_dispatch` with `skip_macos_smoke=true` and a valid `attestation_reason`
 - **THEN** the release script stops with a typed error stating that only a repository administrator may skip platform smoke checks, and no build starts
 
 #### Scenario: Push event with skip environment variable
@@ -33,10 +37,10 @@ WHERE a person starts the Release workflow by hand with `skip_macos_smoke` or `s
 - **THEN** the release script refuses the override with a typed error
 
 ### Requirement: Release verification gate
-The Release workflow SHALL gate `publish` and `release` through `release-ok` (`if: always()`), re-verifying `admin` authority and any active attestation, allowing `skipped` only for authorized overrides or `NonProduction` deferred cross-OS jobs, and failing on any failure, cancellation, or unexpected skip. The `publish` and `release` jobs SHALL use explicit `!cancelled()` and `needs.<job>.result == 'success'` checks (allowing intentionally skipped `publish` on `NonProduction` releases).
+The Release workflow SHALL gate `publish` and `release` through `release-ok` (`if: always()`), re-verifying inputs, admin role, `attestation_reason`, `reuse_run_id`, resolved channel grade, and active attestations, allowing `skipped` only for authorized overrides or `NonProduction` deferred cross-OS jobs. The `publish` and `release` jobs SHALL check `!cancelled()` and `needs.<job>.result == 'success'` (allowing skipped `publish` on `NonProduction` releases).
 
 #### Scenario: Admin skip does not skip GitHub release
-- **WHEN** an administrator runs a release with `skip_macos_smoke=true`, `verify-macos` and `smoke-darwin-x64` are `skipped`, and every other required job is `success`
+- **WHEN** an administrator runs a release with `skip_macos_smoke=true` and a valid `attestation_reason`, `verify-macos` and `smoke-darwin-x64` are `skipped`, and every other required job is `success`
 - **THEN** `release-ok` succeeds, `publish` runs, and `release` creates the GitHub release
 
 #### Scenario: Cancelled macOS runner blocks publish
@@ -48,15 +52,15 @@ The Release workflow SHALL gate `publish` and `release` through `release-ok` (`i
 - **THEN** `release` still executes and creates GitHub Release `v0.19.0` with `prerelease: true`
 
 ### Requirement: Consolidated post-build release verification
-WHEN the Release workflow finishes packing `dist/` for a `Production` release, the Release workflow SHALL run the archive smoke check, the desktop installation check, and the platform smoke tests for `darwin-arm64` in `verify-macos` on one clean `macos-latest` runner, and for `windows-x64` in `verify-windows` on one clean `windows-latest` runner, running archive and desktop checks before checking out the repository.
+WHEN the Release workflow finishes packing `dist/` for a `Production` release, the Release workflow SHALL run the built-artifact archive smoke check (version and extension classifier) and desktop installation and HTTPS verification for `darwin-arm64` in `verify-macos` on one clean `macos-latest` runner, and for `windows-x64` in `verify-windows` on one clean `windows-latest` runner, without checking out or rebuilding the repository from source in Wave 2.
 
 #### Scenario: Single macOS runner per release wave
 - **WHEN** a normal `stable` release runs on `main`
 - **THEN** Wave 1 acquires one `macos-latest` runner (`build-desktop`) and finishes before `build` packs `dist/`, and Wave 2 acquires one clean `macos-latest` runner (`verify-macos`), so at most one `macos-latest` runner is requested at any time
 
-#### Scenario: Retrying a flaky launch test after dist is built
-- **WHEN** `build-desktop` and `build` pass and `verify-macos` fails during launch tests, and a person selects "Re-run failed jobs"
-- **THEN** GitHub re-runs only `verify-macos` and downstream gate/publish jobs, reusing the existing `build-desktop` and `dist` artifacts
+#### Scenario: Resuming a release with reuse_run_id
+- **WHEN** Wave 1 `build` and `site` succeeded in an earlier `release.yml` run for the exact same commit and an operator triggers `workflow_dispatch` with `reuse_run_id`
+- **THEN** `plan` and `release-ok` verify repository, workflow path, non-fork origin, commit SHA, job success, and unexpired artifacts, `build` downloads and verifies `dist/` checksums and `desktop.json` version alignment (`verify-dist`) plus `site-asset`, and downstream jobs complete without rebuilding Wave 1
 
 ## ADDED Requirements
 

@@ -50,7 +50,15 @@ Press Enter at the checklist to finish later. Resume here or in [Home](home.md#s
 on the same instance. Both clients show your saved choices.
 
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
-  and confirm your own Individual. Use **My teams** to change memberships.
+  and confirm your own Individual. Choose device approval first and press
+  `Q` to cancel. For a personal access token, use only the hidden prompt.
+  Both options need the native CLI in an interactive terminal. You can also
+  use your active GitHub CLI login or continue locally.
+- Check the login, numeric ID and Individual before confirming. Saving a
+  credential requires a separate **y**. In **My profile**, choose
+  **Check saved credentials and retry cleanup** to reuse a saved credential.
+  You can disconnect a login directly from **My profile**. Use **My teams**
+  to change memberships.
 - Choose **People & teams** to add directory records. Toggle relationships
   by number, review the changes and confirm the save. For an Individual,
   choose a title and group to [record a leadership role](people.md#assign-a-role).
@@ -312,9 +320,12 @@ As in `run list`, a field with a fixed set of values is a text, such as
 | `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
 | `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
 | `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+| `declared_type` | `{"iri":"...","label":"..."}` for a resource of [your own type](products.md#use-your-own-types); absent for a built-in type |
 
 The text table shows the kind and the lifecycle in lower case, such as
-`component` and `active`, or the custom text. These fields are text as the
+`component` and `active`, or the custom text. For a resource of your own type,
+the column `KIND` shows the label of that type, such as `Enterprise Suite`, and
+the record still has the built-in `kind`. These fields are text as the
 frontmatter gives them:
 
 - the `version` and the `owner`
@@ -350,5 +361,9 @@ mission-control web --no-open --format jsonl
 
 ## Next steps
 
+- [Track a GitHub issue through delivery](track-github-issues.md) or save it for later.
+- [Link GitHub Projects](link-github-projects.md) to compare board updates on one issue.
+- [Track a GitHub Discussion](track-github-discussions.md) from an accepted workaround to a verified fix.
+- [Track a failed GitHub Actions run](track-github-actions.md) even if a rerun passes.
 - [Add another workspace](web-ui.md#choose-your-workspaces) to track a second checkout.
 - [Inspect workflow stages](workflows-and-scoring.md) or [edit a product in the studio](products.md#edit-a-product-in-the-studio).

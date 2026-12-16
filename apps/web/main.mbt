@@ -29,7 +29,11 @@ fn page_connection(origin : String, key : String) -> @connection.Connection {
   let key = @connection.ViewKey(key) catch {
     _ => return @connection.Connection::without_key()
   }
-  @connection.Connection::to_origin(origin, key)
+  @connection.Connection::to_origin(
+    origin,
+    key,
+    take_token=@browser.take_github_token,
+  )
 }
 
 ///|

@@ -48,6 +48,7 @@ async fn with_place(
         searches,
         logs,
         machine: {
+          work_sources: WorkSources(),
           states: FolderStates(
             group,
             check=folder => slow(checks, folder),
@@ -82,6 +83,7 @@ async fn with_place(
           after_proposal_rename_hook: None,
           tool_tokens: ToolTokens::empty(),
           test_provider_runner: None,
+          github_store: None,
         },
       })
     })

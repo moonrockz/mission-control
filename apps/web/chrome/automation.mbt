@@ -1,8 +1,5 @@
 ///|
 fn automation_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  if model.improvements.project is Some(project) {
-    return workbench_view(model, emit, project)
-  }
   let state = model.automation
   let content : Array[@html.Html] = []
   let workspace = model.active_workspace_ref()
@@ -10,8 +7,8 @@ fn automation_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   content.push(
     @html.div(class="mc-automation-header", [
       @html.div([
-        @html.h1(
-          id=main_title_id,
+        @html.h2(
+          id="automation-heading",
           attrs=@html.Attrs::build().tabindex(-1),
           "Automation",
         ),
@@ -21,7 +18,6 @@ fn automation_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       ]),
       @html.div(class="mc-automation-actions", [
         automation_button(emit, "Refresh", Refresh, disabled=busy),
-        workbench_open(model, emit, busy || state.draft is Some(_)),
         automation_button(
           emit,
           "New rule",

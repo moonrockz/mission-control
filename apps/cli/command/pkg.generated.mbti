@@ -145,6 +145,11 @@ pub fn FoundInstance::equal(Self, Self) -> Bool
 pub fn FoundInstance::not_equal(Self, Self) -> Bool
 pub fn FoundInstance::to_repr(Self) -> @debug.Repr
 
+pub(all) struct GitHubSession {
+  prompt : (String, Int32) -> Bool
+  send : async (@app.GitHubIntent) -> @app.GitHubAnswer raise LaunchFailure
+}
+
 pub(all) struct Host {
   store : &@provider.DocumentStore
   config_files : &@settings.ConfigFiles
@@ -375,6 +380,7 @@ pub fn ToolPostReply::to_repr(Self) -> @debug.Repr
 
 // Traits
 pub(open) trait Launcher {
+  async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   async fn start(Self, @app.InstanceName, @core.PortChoice, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn start_desktop(Self, @app.InstanceName, folder~ : @core.FolderPath?, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure

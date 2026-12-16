@@ -111,6 +111,7 @@ fn component_summary_json(comp : ProductComponentSummary) -> Json {
     )
   }
   put_some(obj, "policy_summary", comp.policy_summary.map(p => p.to_json()))
+  put_some(obj, "declared_type", comp.declared_type.map(t => t.to_json()))
   Json::object(obj)
 }
 
@@ -555,6 +556,7 @@ pub fn Record::payload(self : Record) -> Json {
       }
       put_some(fields, "archived_at", p.archived_at.map(Json::string))
       put_some(fields, "archived_note", p.archived_note.map(Json::string))
+      put_some(fields, "declared_type", p.declared_type.map(t => t.to_json()))
     }
     ProductCapability(c) => {
       fields["project"] = c.project.to_json()
@@ -587,6 +589,7 @@ pub fn Record::payload(self : Record) -> Json {
       }
       put_some(fields, "archived_at", c.archived_at.map(Json::string))
       put_some(fields, "archived_note", c.archived_note.map(Json::string))
+      put_some(fields, "declared_type", c.declared_type.map(t => t.to_json()))
     }
     ProductPolicyBaseline(b) => {
       fields["project"] = b.project.to_json()
@@ -869,6 +872,10 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["reviews_summary"] = d.evidence.reviews_summary.to_json()
     }
+    WorkProject(item) => fields["item"] = ToJson::to_json(item)
+    WorkDiscussion(item) => fields["item"] = ToJson::to_json(item)
+    WorkActions(item) => fields["item"] = ToJson::to_json(item)
+    WorkItem(item) => fields["item"] = item.to_json()
     WorkflowLedgerDiscovery(d) => {
       fields["project"] = d.project.to_json()
       fields["discovery_id"] = d.discovery_id.to_json()

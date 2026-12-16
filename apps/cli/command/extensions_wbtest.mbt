@@ -104,8 +104,16 @@ impl Launcher for NoLauncher with fn copy_to_clipboard(_, _) {
 /// A host over files in memory, working in `/w`.
 fn plain_host(files : Array[(String, String)]) -> Host {
   let store = @memory.MemoryStore()
+  // The inquiries of the core read the same files as the document store.
+  let workspace_files = MemoryFiles::new()
   for file in files {
     store.put(@okf.StorePath(file.0) catch { _ => panic() }, file.1)
+    workspace_files.add_file(
+      @core.FolderPath("/" + file.0, Linux) catch {
+        _ => panic()
+      },
+      file.1,
+    )
   }
   {
     store,
@@ -126,7 +134,7 @@ fn plain_host(files : Array[(String, String)]) -> Host {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: None,
-    workspace_files: MemoryFiles::new(),
+    workspace_files,
     repo_setup: NoopRepoSetupHost::{ },
   }
 }

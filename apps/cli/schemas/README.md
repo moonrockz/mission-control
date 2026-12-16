@@ -21,6 +21,14 @@ breaks compatibility and a change of the patch part only adds optional fields.
 Each field has `x-since`, the record version that added it. The top-level keys
 `v`, `seq`, `ts`, `run` and `src` are reserved.
 
+Some optional fields came in a later release with no change of `v`, such as
+`shared_components` and `declared_type` in `product` 0.2.0, and `declared_type`
+in `product.capability` 0.2.0. Thus a reader must accept a record without them.
+
+In `workflow.ledger_links` 0.1.0, the kind of an effort is a string for a
+built-in kind and an object `{"Declared": {...}}` for a kind that the project
+declares. A script that reads the kind must accept both.
+
 The `dry.report` record contains a versioned source assessment. See
 [Assess source reuse](../../../docs/guides/source-reuse.md) for its fields.
 

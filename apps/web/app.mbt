@@ -53,7 +53,10 @@ fn effect_command(
     ShowDialog(element) => @browser.show_dialog_cmd(element.id())
     HideDialog(element) => @browser.hide_dialog_cmd(element.id())
     ShowEntry(id) => @browser.show_element_cmd(id.element())
-    PushHash(route) => @browser.push_hash_cmd(route.to_hash())
+    // Process shares the project URL. Pushing it from Today must not
+    // synthesize a second navigation into the project's perspective.
+    PushHash(route) =>
+      @browser.push_hash_cmd(route.to_hash(), notify=model.strip != Process)
     ReplaceHash(route) => @browser.replace_hash_cmd(route.to_hash())
     FocusPath => @browser.focus_element_cmd(@state.add_path_id)
     FocusSettingsBack => @browser.focus_element_cmd(@state.settings_back_id)
@@ -339,6 +342,15 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
+  if model.strip is Process {
+    return canvas_only(
+      if model.process_view is Workflow {
+        @plan.workflow_view(model, emit)
+      } else {
+        @html.nothing
+      },
+    )
+  }
   // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&

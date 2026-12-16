@@ -544,6 +544,28 @@ fn options_of(
           format,
         ],
       )
+    Work(verb) => {
+      let args = match verb {
+        Inspect => "URL"
+        Track => "URL --expect REFERENCE"
+        ProjectInspect | ProjectList => "ITEM"
+        ProjectLink => "ITEM --expect REFERENCE"
+        List => ""
+        Show => "ITEM"
+        Promote =>
+          "ITEM --bundle PATH --slug SLUG --producer REF --rationale TEXT [--title TITLE] [--apply --plan-digest SHA]"
+        Materialize =>
+          "ITEM --revision N --slug SLUG --capability PATH --require-check CHECK"
+      }
+      (
+        args,
+        [
+          ("--workspace WORKSPACE", "Registered project workspace"),
+          instance,
+          format,
+        ],
+      )
+    }
     Ledger(Discover) =>
       (
         "DISCOVERY_ID [PROJECT] --title TITLE --producer REF --source REF --rationale TEXT",
@@ -622,7 +644,7 @@ fn options_of(
         "EFFORT_ID [PROJECT] --effort-kind KIND --title TITLE --producer REF --rationale TEXT",
         [
           (
-            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, or campaign",
+            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, feature-push, campaign, or the label or IRI of a kind that the project declares",
           ),
           ("--title TITLE", "Human-readable effort title"),
           ("--producer REF", "Producer registering the effort"),

@@ -718,6 +718,10 @@ fn Fields::delivery_run_audit(
 }
 
 ///|
+/// The text of the form of a declared type, for an error.
+let declared_type_form = "an object with an iri and a label"
+
+///|
 /// The text of each wrapper form of a versioning strategy, for an error.
 let versioning_strategy_forms = "\"SemVer\", \"CalVer\", \"DateBased\" or {\"Custom\": text}"
 
@@ -807,6 +811,7 @@ fn Fields::product_component_summary(
     source_paths: ReadOnlyArray::from_array(source_paths),
     policy_summary,
     problem_count: sub.count("problem_count"),
+    declared_type: sub.decoded_opt("declared_type", declared_type_form),
   } catch {
     InvalidField(_, key, problem) =>
       raise self.fail("components", "has an item whose \{key} \{problem}")
@@ -883,6 +888,9 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   }
   let archived_at = self.text_opt("archived_at")
   let archived_note = self.text_opt("archived_note")
+  let declared_type : @app.DeclaredType? = self.decoded_opt(
+    "declared_type", declared_type_form,
+  )
   ProductRecord(
     project~,
     workspace~,
@@ -909,6 +917,7 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     archived~,
     archived_at~,
     archived_note~,
+    declared_type~,
   ) catch {
     ComponentWithSuite(_) as err => raise self.fail("suite", err.message())
     ComponentWithMemberProducts(_) as err =>
@@ -962,6 +971,7 @@ fn Fields::product_capability_record(
     archived,
     archived_at: self.text_opt("archived_at"),
     archived_note: self.text_opt("archived_note"),
+    declared_type: self.decoded_opt("declared_type", declared_type_form),
   }
 }
 
@@ -1872,6 +1882,45 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkProjectType =>
+      match f.fields.get("item") {
+        Some(j) =>
+          WorkProject(f.decoded("item", j, "a GitHub Project observation"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkActionsType =>
+      match f.fields.get("item") {
+        Some(j) => {
+          let row : ActionsRecord = f.decoded(
+            "item", j, "a failed GitHub Actions attempt",
+          )
+          ignore(@core.FailedAttempt(row.actions)) catch {
+            _ => raise f.fail("item", "has invalid Actions metadata")
+          }
+          let valid = match (row.id, row.actions.confirmation) {
+            (None, Some(reference)) => @app.is_work_reference(reference)
+            (Some(id), None) =>
+              id.to_string().strip_prefix("work-actions-") is Some(hash) &&
+              @app.is_work_reference(hash.to_owned())
+            _ => false
+          }
+          guard valid else {
+            raise f.fail("item", "has invalid Actions identity or confirmation")
+          }
+          WorkActions(row)
+        }
+        None => raise f.fail("item", "is missing")
+      }
+    WorkDiscussionType =>
+      match f.fields.get("item") {
+        Some(j) => WorkDiscussion(f.decoded("item", j, "a tracked Discussion"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkItemType =>
+      match f.fields.get("item") {
+        Some(j) => WorkItem(f.decoded("item", j, "a tracked item"))
+        None => raise f.fail("item", "is missing")
+      }
     WorkflowLedgerDiscoveryType => {
       let project = f.project_id("project", f.text("project"))
       let discovery_id : @app.WireDiscoveryId = match

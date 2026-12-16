@@ -46,6 +46,7 @@ You can [add a project](#add-a-project) whenever you are ready.
 | Add a repository or link a checkout | [Add a project](#add-a-project) and [choose a workspace](#choose-your-workspaces) |
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
+| Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
 | Investigate a rule or a validation problem | [Workspace checks](workspace-checks.md) |
@@ -67,7 +68,7 @@ field or a dialog has the focus.
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
 | `6` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `7` | **Process** | Open [Automation](automation.md) to edit workflow triggers and review their history. |
+| `7` | **Process** | Open [Automation](automation.md) to edit triggers, or choose **Workflow** or **Improvements**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
 **Settings** and **Account** are at the bottom of the strip. Home also has
@@ -143,18 +144,25 @@ Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS).
 If you're in Reading, exit it first. Type part of a project name or command,
 then press `Enter`.
 
-![Mission Control command palette open over the Intent board showing projects and workspace commands](/assets/screenshots/command-palette.png)
+![Mission Control command palette open over the Intent board showing the Add project command](/assets/screenshots/command-palette.png)
 
 In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
 or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
 sidebar keeps its width and visibility.
+
+## Open a workflow from Plan
+
+**Plan** has three views, **Board**, **Intents** and **Specifications**.
+Select the workflow name above them to [inspect a stage in Process](workflows-and-scoring.md#inspect-a-stage-in-process).
+Switch diagrams without changing the selected work. **Navigate Back** returns
+to the view you left.
 
 ## Add a project
 
 Add a folder from a terminal or from the page. The list is the same, and each
 open page shows a change at once.
 
-![Mission Control Intent Plan board showing added projects in the primary sidebar and an active OpenSpec change card in the Implement lane](/assets/screenshots/intent-plan.png)
+![Plan board with the project in the sidebar and the workflow name above the stage lanes](/assets/screenshots/intent-plan.png)
 
 | Where | Path that it accepts |
 | --- | --- |
@@ -326,9 +334,34 @@ your user can read them.
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |
 | `server.lock` | nothing. The server locks it, so an instance has one server only. |
+| `github-store.lock` | An empty file that keeps credential saves and cleanup in order across restarts. |
 
 The desktop app of an instance is in `desktop/<name>` below the base folder, if you
 [installed one](desktop.md). The log of these installations is in `logs`.
+
+### Upgrade or recover your setup
+
+Before an upgrade, stop the instance and keep a private backup of `setup.json`.
+Opening Account leaves a version 1 or 2 file unchanged. The first time you save
+a change, such as a new default persona, Mission Control writes version 3 with
+an Account ID for this instance. Your directory, relationships and existing
+GitHub links stay in place. You can do this offline.
+
+When you link, update or disconnect a GitHub account, Mission Control saves
+the change and its history together. The history keeps the numeric GitHub ID
+after you disconnect. If someone changes the same link while you confirm it,
+reopen Account and review the current link before trying again.
+
+If a save fails, reopen Account to check the last saved settings. If the file
+is damaged or a previous release cannot read version 3, stop the instance and
+keep a copy of the file. Use a compatible release to read it. Restoring your
+backup replaces any changes made since that backup. Do not edit the version
+number by hand.
+
+### Before you move an instance or change its store
+
+Disconnect saved credentials and [finish cleanup](home.md#keep-or-remove-a-github-credential)
+in the original instance. A backup of `setup.json` alone cannot restore a credential.
 
 ### Use another base folder
 

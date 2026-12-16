@@ -82,9 +82,20 @@ The merge changes `moon.mod` on `main`, so the Release workflow
 `smoke-engine`, `verify-macos`, `smoke-darwin-x64`, `verify-windows`,
 `smoke-windows-arm64`, `site`, `release-ok`, `publish` and `release`.
 
+- `validate` checks that every module, sibling import, and contract version matches
+  the release version (`moonx scripts/versions.mbtx check`). When `plan` verifies
+  that a full Linux `ci.yml` (`ci-ok`) run on a direct commit checkout (`push`,
+  `merge_group`, or `workflow_dispatch`) already passed for the exact candidate
+  commit SHA (including native/portable builds and tests, task scripts, Rego
+  policy modules, and Linux smoke tests — never preparation or guide-only runs),
+  `validate` skips the redundant serial `mise run check` and
+  `mise run test:scripts` run. Otherwise it runs the full validation suite.
 - `test-browser` runs Chromium, WebKit and Firefox against the release
-  candidate on Linux, including for dry runs. A skipped or failed engine
-  blocks publication. Local deferrals and PR scope do not apply here.
+  candidate on Linux, including for dry runs, unless `plan` verified that
+  `ci.yml` already passed `Test browser (chromium, webkit, firefox)` on the
+  exact same commit/tree or a repository administrator explicitly skipped it
+  pre-1.0 with an `attestation_reason`. A skipped or failed engine blocks
+  publication. Local deferrals and PR scope do not apply here.
 - `binaries` (`.github/workflows/binaries.yml`, which CI calls only when the
   `ci:binaries` or `ci:full` label is present) builds each native binary in its
   own job, at the same time, with `moonx scripts/dist.mbtx build-binary TARGET`.
@@ -95,22 +106,30 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   `scripts/dist.mbtx` together.
 - `build-desktop` builds the app on a machine of each platform, and
   `mise run release:desktop` adds the files to `dist/` with one `desktop.json`.
-- `build` also makes `rego-engine-vX.Y.Z.wasm`. `smoke-engine` checks the
-  checksums of `dist/` and runs Rego policy modules with this engine in the OPA
-  SDK for npm.
-- After `build` finishes, Wave 2 verifies each platform on a clean runner:
+- `build` also makes `rego-engine-vX.Y.Z.wasm` and runs `sha256sum --strict -c checksums.txt`
+  plus `moonx scripts/release.mbtx verify-dist` to verify all release assets and
+  `desktop.json` version alignment. `smoke-engine` verifies `dist/` checksums
+  and runs Rego policy modules with this engine in the OPA SDK for npm.
+- After `build` finishes, Wave 2 verifies each platform's built artifacts on a
+  clean runner (~90 seconds per OS, with no source checkout or rebuild):
   `smoke-linux` and `smoke-desktop-linux` check Linux; `verify-macos` runs
-  archive smoke, desktop install smoke (before checkout) and the platform smoke
-  tests on one `macos-latest` runner; `verify-windows` does the same on one
-  `windows-latest` runner; `smoke-darwin-x64` (`macos-15-intel`) and
-  `smoke-windows-arm64` (`windows-11-arm`) verify the secondary architectures.
+  `darwin-arm64` archive version, extension classifier, and desktop
+  install/HTTPS/server start-stop checks on one `macos-latest` runner;
+  `verify-windows` does the same for `windows-x64` on one `windows-latest`
+  runner; `smoke-darwin-x64` (`macos-15-intel`) and `smoke-windows-arm64`
+  (`windows-11-arm`) verify the secondary architectures. Full source platform
+  smoke tests (`.github/actions/smoke-tests`) run on PR opt-in (`ci:macos`,
+  `ci:windows`) and on a daily schedule in `.github/workflows/nightly-smoke.yml`.
   Keeping `build-desktop` in Wave 1 and `verify-macos` in Wave 2 limits peak
   `macos-latest` concurrency to one runner.
 - `release-ok` gates `publish` and `release`. It requires every verification
-  job to succeed unless an administrator explicitly skipped macOS or Windows
-  smoke checks via `workflow_dispatch`, supplied a verified `Commit`-targeted
-  SSH-signed Mission Control attestation, or ran a `NonProduction` channel that
-  defers cross-OS verification asynchronously.
+  job to succeed unless an administrator explicitly skipped checks via
+  `workflow_dispatch` with an `attestation_reason`, supplied a verified
+  `Commit`-targeted SSH-signed Mission Control attestation, ran a
+  `NonProduction` channel that defers cross-OS verification asynchronously,
+  `ci.yml` already qualified all three browser engines on the exact commit/tree,
+  or `reuse_run_id` reused verified `dist` and `site-asset` artifacts from a
+  prior `release.yml` run.
 - `verify-promotion`, `publish`, `release`, and `promote` run inside the
   protected `release-production` GitHub Environment (restricted to `main` and
   `v*` refs) holding `MOONCAKES_USER_TOKEN`. `checks/baseline/release-environment/`
@@ -134,7 +153,7 @@ Mission Control classifies release channels into two grades:
   `mise run release:record-post-release`. `mise run release:status` reports this
   state as `PrereleaseDeferred` without error.
 - **Production (`stable`):** requires cross-OS smoke verification (or a
-  verified signed `Commit`-targeted smoke waiver under pre-1.0 policy),
+  verified signed `Commit`-targeted smoke waiver / pre-1.0 admin override),
   publishes to `mooncakes.io`, and marks the GitHub Release `latest`.
 
 Set `[release] default_channel` in `mission-control.toml` (default `stable`), or
@@ -158,19 +177,33 @@ pass the `channel` input on `workflow_dispatch`.
    `release/ledger` for their own version, so the promoted binary moves from
    `NonProduction` to `Production` without rebuilding.
 
-### Dry runs, overrides, cancellation, and retries
+### Dry runs, overrides, artifact reuse, cancellation, and retries
 
 - `.github/workflows/release.yml` has no `pull_request` trigger. For a branch
   dry run, run `gh workflow run release.yml --ref <branch> -f dry_run=true`; it
   runs the jobs before `publish` only and never creates a release.
-- **Signed attestations and administrator smoke overrides.** Under pre-1.0
-  policy, a repository administrator can waive macOS or Windows smoke checks on
-  a direct `stable` release either via a signed `Commit`-targeted Mission
-  Control attestation (`attestation_id=<id>`) verified against
-  `origin/main:.config/mission-control-signers`, or via `workflow_dispatch`
-  `-f skip_macos_smoke=true` / `-f skip_windows_smoke=true` (always running
-  Linux and browser checks). Under production (`>= 1.0.0`) policy, unsigned
-  `workflow_dispatch` smoke overrides are refused.
+- **Signed attestations and admin-audited attestation skips.** When runners are
+  starved or an urgent pre-1.0 recovery is needed, a repository administrator can
+  waive macOS or Windows smoke checks on a direct `stable` release via a signed
+  `Commit`-targeted Mission Control attestation (`attestation_id=<id>`) verified
+  against `origin/main:.config/mission-control-signers`, or start `release.yml`
+  via `workflow_dispatch` with granular skip flags (`skip_macos_smoke`,
+  `skip_windows_smoke`, and — for pre-1.0 `0.x.y` releases — `skip_linux_smoke`,
+  `skip_validate`, `skip_browser`) paired with a mandatory `attestation_reason`
+  (at least 8 single-line characters). Both `plan` and `release-ok` verify via
+  the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR` holds
+  `admin`, reject missing/invalid reasons or post-1.0 unsigned overrides, and
+  record the actor, skipped checks, and reason in the step summary audit trail.
+- **Resumable artifact reuse (`reuse_run_id`).** If a release is interrupted or
+  starved after Wave 1 finishes, an operator can run `workflow_dispatch` with
+  `-f reuse_run_id=<PRIOR_RUN_ID>` on the same commit. Both `plan` and
+  `release-ok` verify that `<PRIOR_RUN_ID>` is a `.github/workflows/release.yml`
+  run from this repository (not a fork) for the exact same commit SHA whose
+  `Build` and `Build site asset` jobs succeeded with unexpired `dist` and
+  `site-asset` artifacts. `build` downloads those artifacts, verifies
+  `sha256sum --strict -c checksums.txt`, asset completeness, and `desktop.json`
+  version alignment (`verify-dist`), and re-uploads them so `release-ok -> publish -> release`
+  can finish in ~4 minutes without rebuilding Wave 1 binaries or desktop apps.
 - Runs on `main`, manual runs and releases are never cancelled by new pushes.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
   the run. `publish` skips a version that is already published. `release`

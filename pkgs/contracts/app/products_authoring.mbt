@@ -1448,6 +1448,8 @@ pub(all) struct ArchivedProductResource {
   charter : CharterStatus
   requirements : ReadOnlyArray[ProductRequirementDoc]
   connections : ReadOnlyArray[ResourceConnection]
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : DeclaredType?
 }
 
 ///|
@@ -1516,6 +1518,9 @@ pub impl ToJson for ArchivedProductResource with fn to_json(self) {
   if self.suite is Some(s) {
     obj["suite"] = s.to_json()
   }
+  if self.declared_type is Some(v) {
+    obj["declared_type"] = v.to_json()
+  }
   Json::object(obj)
 }
 
@@ -1557,6 +1562,7 @@ pub impl @json.FromJson for ArchivedProductResource with fn from_json(
     charter: required_field(json, path, "charter"),
     requirements: ReadOnlyArray::from_array(requirements),
     connections: ReadOnlyArray::from_array(connections),
+    declared_type: optional_field(json, path, "declared_type"),
   }
 }
 

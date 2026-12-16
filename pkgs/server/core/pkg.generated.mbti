@@ -14,6 +14,7 @@ import {
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/reviews",
   "moonrockz/mission-control-knowledge/scoring",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/mission-control-knowledge/workflows",
   "moonrockz/mission-control-server/runs",
   "moonrockz/moon-lander-actors/workers",
@@ -31,6 +32,10 @@ import {
 
 // Values
 pub let access_code_life_seconds : Int32
+
+pub fn action_reference(InstanceFolder, @app.WorkItemRef, FailedAttempt) -> String
+
+pub fn action_work_id(@app.WorkspaceRef, FailedAttempt) -> @app.WorkItemRef raise
 
 pub fn active_descendants_of(@app.ProductsReport, String, String) -> ReadOnlyArray[@app.ChildTargetSnapshot]
 
@@ -74,7 +79,7 @@ pub fn branch_batch_plan(FolderPath, @app.RevisionId, RunCandidates) -> Inquiry[
 
 pub fn build_hosted_bridge_schema(ReadOnlyArray[@app.ToolSpec], round~ : Int32) -> @json.Json
 
-pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource]) -> @packs.PolicyLayer
+pub fn build_server_policy_layer(@packs.KbSettings, openspec~ : @openspec.OpenSpecProfile, dictionary~ : DictionaryProfile, loaded_root_sources? : Map[String, @packs.RuleSource], ordered_root_sources? : ArrayView[@packs.RuleSource], types? : @types.TypeIndex) -> @packs.PolicyLayer
 
 pub fn build_workspace_decision_report(@app.WorkspaceId, @app.WorkspaceSdlc, @app.WorkspaceIntent, WorkspaceReviewsInputs, ReadOnlyArray[PersistedReviewResponse], ReadOnlyArray[String], Bool, @app.DryDecisionSummary?, ReadOnlyArray[String], Int64) -> @app.WorkspaceDecisionReport
 
@@ -83,6 +88,8 @@ pub fn build_workspace_reviews_report(@app.WorkspaceId, WorkspaceReviewsInputs, 
 pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.WireRuleScope, root~ : RulePlanRootInput, gates~ : @app.WireGatePolicy, bundles? : ReadOnlyArray[RulePlanBundleInput], stray_docs? : ReadOnlyArray[(String, String)], options? : RulePlanEvalOptions) -> @app.WireRulePlanReply raise RulePlanScopeError
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
+
+pub fn builtin_types() -> @types.BuiltinVocabulary
 
 pub fn bundle_dir_is_discoverable(String, DiscoveryPlan) -> Bool
 
@@ -104,7 +111,11 @@ pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
 
-pub fn check_editable_product_document(String, String) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
+pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
+
+pub fn check_editable_product_document(String, String, types? : @types.TypeIndex) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
+
+pub fn check_project_observation(@app.ProjectObservation) -> Unit raise GhOutputError
 
 pub fn check_proposal_in_action_scope(AuthoringAction, AuthoringRelPath, String, Platform) -> AuthoringRelPath raise ScopeError
 
@@ -250,6 +261,8 @@ pub fn dry_decision_facts_of(@app.DryDecisionSummary?) -> DryDecisionFacts
 
 pub fn effective_allowed_mutations(ReadOnlyArray[@app.AgentMutationPolicyDto], @app.AgentMutationPolicyDto?, @app.AgentMutationPolicyDto?) -> ReadOnlyArray[@app.AgentMutationPolicyDto]
 
+pub let effort_class_iri : String
+
 pub fn encode_frame(Bytes, FrameByteLimit) -> Bytes raise WorkerFrameError
 
 pub fn encode_trash_manifest(TrashManifest) -> String
@@ -314,6 +327,8 @@ pub fn find_dictionary_write_place(FolderPath, DictionaryFilePath) -> Inquiry[Di
 
 pub fn find_stored_product_baseline(@app.ProductsReport, kind~ : @app.ProductResourceKind, bundle_label~ : String, document_path~ : String) -> StoredProductFormBaseline raise FormEligibilityError
 
+pub fn find_workspace_root(FolderPath) -> Inquiry[FolderPath?]
+
 pub fn fnv1a_32_hex(String) -> String
 
 pub fn fnv1a_64_string(String) -> UInt64
@@ -345,6 +360,8 @@ pub fn git_delete_worktree(FolderPath, FolderPath, force? : Bool) -> Inquiry[Lif
 pub fn git_rename_worktree(FolderPath, String) -> Inquiry[LifecycleOutcome]
 
 pub fn git_reset_worktree(FolderPath, target? : String?, hard? : Bool) -> Inquiry[LifecycleOutcome]
+
+pub fn github_rest_user(String) -> @app.GitHubIdentity raise SetupError
 
 pub fn github_user(String) -> @app.GitHubIdentity raise SetupError
 
@@ -400,19 +417,27 @@ pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
 
+pub fn is_action_read(ReadOnlyArray[String]) -> Bool
+
 pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
 
 pub fn is_design_input(String) -> Bool
 
 pub fn is_diagnostic_self_traffic(String) -> Bool
 
+pub fn is_discussion_read(ReadOnlyArray[String]) -> Bool
+
 pub fn is_forbidden_evidence_rel_path(String, Platform) -> Bool
+
+pub fn is_issue_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_legacy_project_file(String) -> Bool raise ProjectFileError
 
 pub fn is_mission_control_mcp_connected(ReadOnlyArray[(String, String)]) -> Bool
 
 pub fn is_physical_path_within_root(FolderPath, FolderPath) -> Bool
+
+pub fn is_project_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_skipped_folder(String) -> Bool
 
@@ -458,9 +483,15 @@ pub fn live_openspec_change_role(String) -> (String, @intent.ArtifactRole)?
 
 pub fn load_agents_config(FolderPath?, HostEnv) -> Inquiry[AgentsConfigResult]
 
+pub fn load_bundle_types(FolderPath) -> Inquiry[@types.TypeIndex]
+
+pub fn load_declared_types(FolderPath, DomainWorkspaceSources, cache? : ClassFileCache) -> Inquiry[@types.TypeIndex]
+
 pub fn load_local_writable_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_root_dictionary(FolderPath, HostEnv) -> Inquiry[LoadedDictionary]
+
+pub fn load_root_types(FolderPath, HostEnv) -> Inquiry[@types.TypeIndex]
 
 pub fn load_workspace_dictionary(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, @app.WorkspaceIntent) -> Inquiry[LoadedDictionary]
 
@@ -468,7 +499,7 @@ pub fn load_workspace_dry_snapshot(FolderPath) -> Inquiry[(WorkspaceDryConfig, S
 
 pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry[MountConfigResult]
 
-pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[LoadedWorkspaceProducts]
+pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], types? : @types.TypeIndex) -> Inquiry[LoadedWorkspaceProducts]
 
 pub fn load_workspace_reviews_inputs(FolderPath) -> Inquiry[WorkspaceReviewsInputs]
 
@@ -656,7 +687,7 @@ pub fn project_id_of(Anchor) -> @app.ProjectId
 
 pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
-pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig) -> @app.WorkspaceProducts
+pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig, types? : @types.TypeIndex) -> @app.WorkspaceProducts
 
 pub fn pull_request_report(&GitHubSource, FolderPath) -> Inquiry[GitHubReport]
 
@@ -695,6 +726,8 @@ pub fn resolve_bundle_file_ref(String, String, String) -> Result[(String, Author
 pub fn resolve_config_files(FolderPath?, HostEnv) -> Inquiry[ConfigFilesResolution]
 
 pub fn resolve_create_bundle_target(LoadedWorkspaceProducts, @app.CreateProductDraft) -> CreateBundleResolution
+
+pub fn resolve_effort_kinds(@types.TypeIndex, ReadOnlyArray[String]) -> ResolvedEffortKinds
 
 pub fn resolve_finding_ref_in_scorecard(@app.ScorecardReply, String, rule_id~ : String, part_id_or_ordinal~ : String, occurrence_index~ : Int32) -> ResolvedFindingContext?
 
@@ -783,6 +816,8 @@ pub fn trash_entries_to_wire(TrashManifest) -> ReadOnlyArray[@app.TrashedProduct
 pub fn truncate_utf8_safe(String, Int32) -> (String, Bool)
 
 pub fn trust_tier_of_file_role(@moon-lander-config.FileRole) -> @app.TrustTier
+
+pub fn type_problem_texts(@types.TypeIndex) -> ReadOnlyArray[String]
 
 pub fn unlock_call(FolderPath) -> UnlockCall raise TreeRemovalError
 
@@ -1371,6 +1406,15 @@ pub fn AccessCodes::redeem(Self, AccessCode, @app.UnixMillis) -> AccessCodeRedee
 pub fn AccessCodes::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct ActionLocator {
+  // private fields
+}
+pub fn ActionLocator::args(Self) -> Array[String]
+pub fn ActionLocator::decode(Self, String) -> FailedAttempt raise GhOutputError
+pub fn ActionLocator::matches(Self, FailedAttempt) -> Bool
+pub fn ActionLocator::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ActiveBranchCommits {
   branch : BranchTip
   commits : ReadOnlyArray[@runs.Commit]
@@ -1723,6 +1767,12 @@ pub fn CheckoutManifestDiff::origin(Self) -> ManifestOrigin
 pub fn CheckoutManifestDiff::status(Self) -> ManifestScanStatus
 pub fn CheckoutManifestDiff::to_repr(Self) -> @debug.Repr
 
+pub struct ClassFileCache {
+  // private fields
+}
+pub fn ClassFileCache::ClassFileCache() -> Self
+pub fn ClassFileCache::parsed_files(Self) -> Int32
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CollectedFormEvidence {
   candidates : ReadOnlyArray[FormEvidenceCandidate]
@@ -2022,6 +2072,22 @@ pub(all) struct DiscoveryScope {
   declared : ReadOnlyArray[DeclaredRoot]
 }
 
+pub struct DiscussionKey {
+  // private fields
+}
+pub fn DiscussionKey::DiscussionKey(@app.WorkspaceRef, String) -> Self raise GhOutputError
+pub fn DiscussionKey::prefix(@app.WorkspaceRef) -> String
+pub fn DiscussionKey::work_item(Self) -> @app.WorkItemRef raise @app.LiveRunWireError
+
+#derive(Eq, @debug.Debug)
+pub struct DiscussionLocator {
+  // private fields
+}
+pub fn DiscussionLocator::args(Self) -> Array[String]
+pub fn DiscussionLocator::decode(Self, String) -> @app.DiscussionSnapshot raise GhOutputError
+pub fn DiscussionLocator::parse(String) -> Self?
+pub fn DiscussionLocator::url(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct DomainBundleSource {
   id : @app.SourceId
@@ -2207,6 +2273,13 @@ pub fn EffectiveProductFormValues::equal(Self, Self) -> Bool
 pub fn EffectiveProductFormValues::not_equal(Self, Self) -> Bool
 pub fn EffectiveProductFormValues::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EffortKindAnswer {
+  name : String
+  kind : @app.WireEffortKind?
+  reason : String?
+}
+
 #derive(Eq, @debug.Debug)
 pub struct Entry {
   id : @app.ProjectId
@@ -2272,6 +2345,13 @@ pub fn ExtractedSingleFileProposal::not_equal(Self, Self) -> Bool
 pub fn ExtractedSingleFileProposal::path(Self) -> AuthoringRelPath
 pub fn ExtractedSingleFileProposal::summary(Self) -> String
 pub fn ExtractedSingleFileProposal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FailedAttempt {
+  // private fields
+}
+pub fn FailedAttempt::FailedAttempt(@app.ActionSnapshot) -> Self raise GhOutputError
+pub fn FailedAttempt::to_snapshot(Self) -> @app.ActionSnapshot
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct FileStamp {
@@ -2504,12 +2584,22 @@ pub fn GhCliSource::merged_arguments() -> Array[String]
 pub fn GhCliSource::merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
 pub fn GhCliSource::open_arguments() -> Array[String]
 pub fn GhCliSource::open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
+pub impl ActionSource for GhCliSource
+pub impl DiscussionSource for GhCliSource
 pub impl GitHubSource for GhCliSource
+pub impl IssueSource for GhCliSource
+pub impl ProjectItemSource for GhCliSource
 
 pub struct GhWorkSource {
 }
 pub fn GhWorkSource::GhWorkSource() -> Self
 pub impl WorkSource for GhWorkSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubCredentialChoice {
+  Temporary
+  Remember
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GitHubFailure {
@@ -2521,6 +2611,22 @@ pub fn GitHubFailure::equal(Self, Self) -> Bool
 pub fn GitHubFailure::not_equal(Self, Self) -> Bool
 pub fn GitHubFailure::reason(Self) -> String
 pub fn GitHubFailure::to_repr(Self) -> @debug.Repr
+
+pub(all) enum GitHubLinkEvidence {
+  Verified(GitHubLinkMethod, @app.GitHubIdentity)
+  Disconnect
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubLinkMethod {
+  Device(GitHubCredentialChoice)
+  PersonalToken(GitHubCredentialChoice)
+  GitHubCli
+}
+
+#derive(Eq, @debug.Debug)
+type GitHubLinkRevision
+pub fn GitHubLinkRevision::GitHubLinkRevision(@app.GitHubUserId, Int32) -> Self raise SetupError
 
 #derive(Eq, @debug.Debug)
 type GitHubLogin
@@ -2564,6 +2670,12 @@ pub fn GitHubReport::recent_merges(Self, now~ : @app.UnixMillis) -> ReadOnlyArra
 pub fn GitHubReport::state(Self) -> @app.PullRequestState
 pub fn GitHubReport::to_repr(Self) -> @debug.Repr
 pub fn GitHubReport::tracked(Self, ReadOnlyArray[@app.LineName]) -> Self
+
+type GitHubReview
+pub fn GitHubReview::confirm(Self, @app.SetupData, @app.AccountId?, GitHubLinkRevision, GitHubLinkEvidence) -> @app.SetupData raise SetupError
+pub fn GitHubReview::prepare(@app.SetupData, @app.AccountId?, GitHubLinkRevision, @app.SetupAction, GitHubLinkEvidence) -> Self raise SetupError
+pub fn GitHubReview::relationships(Self) -> ReadOnlyArray[@app.PartyLink]
+pub fn GitHubReview::subject(Self) -> @app.GitHubUserId
 
 pub(all) struct GitProfileSource {
   folder : FolderPath
@@ -2625,6 +2737,7 @@ pub fn[T, U] Inquiry::then(Self[T], (T) -> Self[U]) -> Self[U]
 type InstanceFolder
 pub fn InstanceFolder::attestations_dir(Self) -> FolderPath
 pub fn InstanceFolder::base(Self) -> BaseFolder
+pub fn InstanceFolder::canonical_key(Self) -> String
 pub fn InstanceFolder::equal(Self, Self) -> Bool
 pub fn InstanceFolder::feature_flags_dir(Self) -> FolderPath
 pub fn InstanceFolder::file(Self, String) -> String
@@ -2641,6 +2754,27 @@ pub fn InstanceFolder::release_channels_dir(Self) -> FolderPath
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath
+
+pub struct IssueKey {
+  // private fields
+}
+pub fn IssueKey::IssueKey(@app.WorkspaceRef, String) -> Self raise GhOutputError
+pub fn IssueKey::prefix(@app.WorkspaceRef) -> String
+pub fn IssueKey::work_item(Self) -> @app.WorkItemRef raise @app.LiveRunWireError
+
+#derive(Eq, @debug.Debug)
+pub struct IssueLocator {
+  // private fields
+}
+pub fn IssueLocator::args(Self) -> Array[String]
+pub fn IssueLocator::decode(Self, String) -> @app.IssueSnapshot raise GhOutputError
+pub fn IssueLocator::parse(String) -> Self?
+pub fn IssueLocator::url(Self) -> String
+
+pub(all) enum IssueReadFailure {
+  PullRequest
+  Unavailable(GitHubFailure)
+}
 
 pub struct JiraFixtureWorkSource {
 }
@@ -2736,6 +2870,7 @@ pub(all) struct LoadedDictionary {
   replaced_by : Map[String, ReadOnlyArray[String]]
   local_files : ReadOnlyArray[LocalDictionaryFile]
   subjects : Map[String, Unit]
+  types : @types.TypeIndex
 }
 
 pub(all) struct LoadedProductBundleEntry {
@@ -2760,6 +2895,7 @@ pub(all) struct LoadedWorkspaceProducts {
   severity_overrides : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]
   policy_config : WorkspacePolicyConfig
   problems : ReadOnlyArray[String]
+  types : @types.TypeIndex
 }
 
 #derive(Eq, @debug.Debug)
@@ -3269,6 +3405,12 @@ pub(all) enum ProductIndexPlan {
 }
 pub fn ProductIndexPlan::review_text(Self) -> String?
 
+pub(all) enum ProjectDecision {
+  Save
+  Retry
+  Stale
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectExtensionStep {
   NoRead(@extension.UnavailableReason)
@@ -3310,6 +3452,13 @@ pub fn ProjectList::replace_entry(Self, Entry) -> Self
 pub fn ProjectList::to_file_text(Self) -> String
 pub fn ProjectList::to_repr(Self) -> @debug.Repr
 
+pub struct ProjectLookup {
+  // private fields
+}
+pub fn ProjectLookup::ProjectLookup(String) -> Self raise GhOutputError
+pub fn ProjectLookup::args(Self) -> Array[String]
+pub fn ProjectLookup::decode(Self, String) -> ReadOnlyArray[@app.ProjectObservation] raise GhOutputError
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectRef {
   ById(@app.ProjectId)
@@ -3321,6 +3470,13 @@ pub fn ProjectRef::equal(Self, Self) -> Bool
 pub fn ProjectRef::find(Self, ArrayView[@app.Project]) -> @app.Project raise ProjectRefError
 pub fn ProjectRef::not_equal(Self, Self) -> Bool
 pub fn ProjectRef::to_repr(Self) -> @debug.Repr
+
+pub struct ProjectScope {
+  // private fields
+}
+pub fn ProjectScope::ProjectScope(InstanceFolder, @app.WorkspaceRef, String) -> Self raise
+pub fn ProjectScope::decide(Self, @app.ProjectObservation, (@app.ProjectObservation, String)?, String) -> ProjectDecision
+pub fn ProjectScope::reference(Self, @app.ProjectObservation, String?) -> String
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProtocolVersion {
@@ -3412,6 +3568,21 @@ pub(all) enum RegistrationOrigin {
 pub fn RegistrationOrigin::equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::not_equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ResolveEffortKindsRequest {
+  workspace : @app.WorkspaceRef
+  names : ReadOnlyArray[String]
+}
+pub impl @json.FromJson for ResolveEffortKindsRequest
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ResolvedEffortKinds {
+  answers : ReadOnlyArray[EffortKindAnswer]
+  declared : ReadOnlyArray[String]
+  more_declared : Int32
+}
+pub impl @json.FromJson for ResolvedEffortKinds
 
 #derive(Eq, @debug.Debug)
 pub struct ResolvedFindingContext {
@@ -4178,6 +4349,7 @@ pub(all) enum WorkerOp {
   ListProducts
   PreviewProductDraft
   ListWorkspaceProblems
+  ResolveEffortKinds
 }
 pub fn WorkerOp::equal(Self, Self) -> Bool
 pub fn WorkerOp::hash(Self) -> Int32
@@ -4525,9 +4697,17 @@ pub using @workers {type WorkerSupervisor}
 pub using @workers {type WorkerTime}
 
 // Traits
+pub(open) trait ActionSource {
+  fn failed_attempt(Self, FolderPath, ActionLocator) -> Inquiry[Result[FailedAttempt, GitHubFailure]]
+}
+
 pub(open) trait BundleDiscoveryStrategy {
   fn id(Self) -> @app.StrategyId
   fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
+pub(open) trait DiscussionSource {
+  fn discussion(Self, FolderPath, DiscussionLocator) -> Inquiry[Result[@app.DiscussionSnapshot, GitHubFailure]]
 }
 
 pub(open) trait GitHubSource {
@@ -4535,6 +4715,10 @@ pub(open) trait GitHubSource {
   fn open_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[OpenPullRequest], GitHubFailure]]
   fn merged_pull_requests(Self, FolderPath) -> Inquiry[Result[ReadOnlyArray[MergedPullRequest], GitHubFailure]]
   fn active_login(Self, FolderPath) -> Inquiry[Result[GitHubLogin, GitHubFailure]]
+}
+
+pub(open) trait IssueSource {
+  fn issue(Self, FolderPath, IssueLocator) -> Inquiry[Result[@app.IssueSnapshot, IssueReadFailure]]
 }
 
 pub(open) trait MetadataDeriver {
@@ -4548,6 +4732,10 @@ pub(open) trait MountProvider {
 
 pub(open) trait ProfileSource {
   fn profile(Self) -> Inquiry[@app.Profile?]
+}
+
+pub(open) trait ProjectItemSource {
+  fn project_items(Self, FolderPath, ProjectLookup) -> Inquiry[Result[ReadOnlyArray[@app.ProjectObservation], GitHubFailure]]
 }
 
 pub(open) trait SourceAdapter {

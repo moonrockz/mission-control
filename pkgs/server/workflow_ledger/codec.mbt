@@ -201,6 +201,7 @@ pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
         }),
       })
     IntentHandoffRecorded(
+      workspace~,
       fact_id~,
       revision~,
       intent_uri~,
@@ -215,6 +216,10 @@ pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
     ) =>
       Json::object({
         "IntentHandoffRecorded": Json::object({
+          "workspace": match workspace {
+            Some(w) => w.to_json()
+            None => Json::null()
+          },
           "fact_id": Json::string(fact_id.as_str()),
           "revision": @json.to_json(revision.to_int()),
           "intent_uri": Json::string(intent_uri.as_str()),
@@ -406,6 +411,15 @@ pub fn decode_event_json(
       DiscoveryWithdrawn(fact_id~, producer~, rationale~, recorded_at~)
     }
     "IntentHandoffRecorded" => {
+      let workspace : @app.WorkspaceRef? = match body.get("workspace") {
+        None | Some(Null) => None
+        Some(raw) =>
+          Some(
+            @json.from_json(raw) catch {
+              _ => raise MalformedEnvelope(reason="invalid handoff workspace")
+            },
+          )
+      }
       let fact_raw = req_str(body, "fact_id")
       let rev_raw = req_int32(body, "revision")
       let uri_raw = req_str(body, "intent_uri")
@@ -457,6 +471,7 @@ pub fn decode_event_json(
         err => raise MalformedEnvelope(reason=err.message())
       }
       IntentHandoffRecorded(
+        workspace~,
         fact_id~,
         revision~,
         intent_uri~,
@@ -622,6 +637,7 @@ fn wire_handoff(
     evidence_refs.push(wire_evidence_ref(e))
   }
   {
+    workspace: h.workspace(),
     fact_id: wire_fact_id(h.fact_id()),
     revision: wire_revision_number(h.revision()),
     intent_uri: wire_intent_uri(h.intent_uri()),

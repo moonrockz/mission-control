@@ -721,7 +721,7 @@ The download works with the OpenSpec CLI alone, but nothing then checks the file
 
 ## Install the factory skills
 
-The factory bundle ships the eight portable skills of the Mission Control software factory:
+The factory bundle ships the thirteen portable skills of the Mission Control software factory:
 
 - `mission-control` — consumer entry skill (commands, managed files, OpenSpec setup, factory flow links, ledger, domain dictionary).
 - `test-director` — verification modes (`Strict`, `Focused`, `Rapid Prototyping`), non-negotiable invariants, graduation checklists, and contract/proof discipline.
@@ -729,10 +729,13 @@ The factory bundle ships the eight portable skills of the Mission Control softwa
 - `adversarial-review` — independent evidence-based review method for proposals, formats, security boundaries, and platform claims.
 - `performance-auditor` — measurement-first bottleneck hunting, tuning, and graded (`0–100`, `A`–`F`) performance health auditing.
 - `performance-reviewer` — independent, read-only performance review weighing performance needs against module/project design principles by degrees (`0–100`, `A`–`F`).
+- `ui-ux-auditor` and `ui-ux-reviewer` check how people read and operate the interface.
+- `product-auditor` and `product-reviewer` follow the person from the original need to the delivered result.
+- `continuous-improvement` connects feedback, owner decisions, handoffs and individual return checks.
 - `delivery-manager` — checkpoint-driven delivery convergence method using `mission-control-tools factory converge`.
 - `domain-language` — project data dictionary workflow using `mission-control dictionary` (`mission-control >= 0.15.0`).
 
-The seven shared method skills name commands only by **role** (such as `format`, `type-check`, `unit-tests`, `full-check`) and contain no MoonBit commands. A **language profile** installed at `.agents/factory/profile.md` maps each role to concrete commands and language review rules, and an optional consumer-owned `.agents/factory/local.md` holds repository-specific test catalogs, benchmark harnesses, extra CI gates, and local overrides. `factory install` also installs `.agents/factory/SOFTWARE_FACTORY.template.md`, a managed starter skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`.
+The twelve shared method skills name commands only by **role** (such as `format`, `type-check`, `unit-tests`, `full-check`) and contain no MoonBit commands. A **language profile** installed at `.agents/factory/profile.md` maps each role to concrete commands and language review rules, and an optional consumer-owned `.agents/factory/local.md` holds repository-specific test catalogs, benchmark harnesses, extra CI gates, and local overrides. `factory install` also installs `.agents/factory/SOFTWARE_FACTORY.template.md`, a managed starter skeleton you can copy to your own unlocked `SOFTWARE_FACTORY.md`.
 
 Each skill has its canonical files under `.agents/skills/<skill>/`. Each agent tool that does not read `.agents/skills/` also gets a short wrapper that points to the canonical `SKILL.md`. In the root of your repository:
 
@@ -812,15 +815,15 @@ Add the line-ending rules for `.agents/skills/**`, `.agents/factory/**`, and you
 **Adopting in a repository with hand-copied skills (no factory lock yet):**
 
 1. Move repository-specific module lists, task commands, and CI overrides into `AGENTS.md` and optional `.agents/factory/local.md`.
-2. Remove the hand-copied skills under `.agents/skills/` (`mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`) AND remove any per-tool symlinks (for example, `.claude/skills/<skill>`) so the symlink guard does not refuse the install.
+2. Remove the hand-copied skills under `.agents/skills/` (`mission-control`, `test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, `continuous-improvement`) AND remove any per-tool symlinks (for example, `.claude/skills/<skill>`) so the symlink guard does not refuse the install.
 3. Pin `mission-control-tools` in `.config/mise/config.toml` (and main `mission-control >= 0.15.0` if adopting `mission-control dictionary`), then run `mission-control-tools factory install --agents claude,codex --profile scala3-sbt-kyo`.
 4. Add the `.gitattributes` lines above, commit the managed files and `.config/factory.lock.json`, and add `mission-control-tools factory check --bundle` to CI.
 
 **Upgrading an existing `0.3.0` factory lock:**
 
 1. Bump `mission-control-tools` in `.config/mise/config.toml` and run `mise install`.
-2. If the repository also keeps hand-copied skills (`test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`) next to the `0.3.0` lock, move any local rules into `.agents/factory/local.md` and remove those hand copies and any per-tool symlinks first (otherwise `factory install` stops with a local-file or symlink refusal before writing).
-3. Run `mission-control-tools factory install --profile <id>` once (for example, `--profile scala3-sbt-kyo`, `--profile moonbit`, or `--profile custom`). Your recorded `--agents` list is preserved automatically, all eight skills plus `.agents/factory/SOFTWARE_FACTORY.template.md` (and `.agents/factory/profile.md` for named profiles) are installed, and `.config/factory.lock.json` records `"profile": ["<id>"]`.
+2. If the repository also keeps hand-copied skills (`test-director`, `code-review`, `adversarial-review`, `delivery-manager`, `domain-language`, `performance-auditor`, `performance-reviewer`, `ui-ux-auditor`, `ui-ux-reviewer`, `product-auditor`, `product-reviewer`, `continuous-improvement`) next to the `0.3.0` lock, move any local rules into `.agents/factory/local.md` and remove those hand copies and any per-tool symlinks first (otherwise `factory install` stops with a local-file or symlink refusal before writing).
+3. Run `mission-control-tools factory install --profile <id>` once (for example, `--profile scala3-sbt-kyo`, `--profile moonbit`, or `--profile custom`). Your recorded `--agents` list is preserved automatically, all thirteen skills plus `.agents/factory/SOFTWARE_FACTORY.template.md` (and `.agents/factory/profile.md` for named profiles) are installed, and `.config/factory.lock.json` records `"profile": ["<id>"]`.
 4. Run `mission-control-tools factory check --bundle`.
 
 To roll back, remove the installed files and `.config/factory.lock.json`, or revert the pull request.

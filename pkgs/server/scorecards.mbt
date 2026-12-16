@@ -784,7 +784,9 @@ priv struct LoadedWorkspaceRulePlans {
   effective_settings : @packs.KbSettings
   config_failure : (String, String)?
   ordered_root_sources : ReadOnlyArray[@packs.RuleSource]
-  bundle_layers : Map[String, Array[@packs.Layer]]
+  /// The rule layers of each bundle, by its folder. The rules of the product
+  /// profile need the types that the workspace declares.
+  bundle_layers : Map[String, (@types.TypeIndex) -> Array[@packs.Layer]]
   /// The extensions of the request, with the bytes that it read.
   extensions : WorkspaceExtensions
   /// The uses of an extension in the policy root. Each rule plan has them.
@@ -807,11 +809,13 @@ fn LoadedWorkspaceRulePlans::has_okf_bundle(
 }
 
 ///|
-/// Rebuilds the rule plans with an updated `dictionary` profile while reusing
-/// every already-loaded rule pack and policy file (no additional disk reads).
+/// Rebuilds the rule plans with an updated `dictionary` profile and the types
+/// that the workspace declares, while reusing every already-loaded rule pack
+/// and policy file (no additional disk reads).
 fn LoadedWorkspaceRulePlans::with_dictionary(
   self : LoadedWorkspaceRulePlans,
   dictionary : @core.DictionaryProfile,
+  types~ : @types.TypeIndex,
 ) -> LoadedWorkspaceRulePlans {
   let openspec = @openspec.OpenSpecProfile(lexicon?=self.lexicon)
   let policy = @core.build_server_policy_layer(
@@ -819,6 +823,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     openspec~,
     dictionary~,
     ordered_root_sources=self.ordered_root_sources[:],
+    types~,
   )
   // A new rule plan asks the host again, so it has its own call ports. It reads no file.
   //
@@ -846,7 +851,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
   for b in self.bundles {
     let layers : Array[@packs.Layer] = match
       self.bundle_layers.get(b.root_rel) {
-      Some(l) => l
+      Some(layers_with) => layers_with(types)
       None => []
     }
     let b_uses = self.bundle_uses.get(b.root_rel).unwrap_or(self.root_uses)
@@ -1226,7 +1231,8 @@ async fn load_workspace_rule_plans(
   }
 
   let bundles : Array[@core.ScoringBundleInput] = []
-  let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+  let bundle_layers : Map[String, (@types.TypeIndex) -> Array[@packs.Layer]] = Map([],
+  )
   let bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]] = Map([])
   let bundle_rule_metas : Map[String, LoadedBundleRuleMeta] = Map([])
 
@@ -1285,7 +1291,7 @@ async fn load_workspace_rule_plans(
             extra_problems=os_extra[:],
           ),
         )
-        bundle_layers["openspec"] = []
+        bundle_layers["openspec"] = _ => []
         bundle_uses["openspec"] = root_uses
         bundle_rule_metas["openspec"] = {
           has_layer: false,
@@ -1335,12 +1341,15 @@ async fn load_workspace_rule_plans(
       b_slot += 1
     }
     let b_sources : Array[@packs.RuleSource] = []
+    let product_slots : Array[Int32] = []
     if meta.index_failed is None {
       for src_ref in meta.own.uses {
         match src_ref {
           Builtin(OpenSpec) => b_sources.push(ProfileSource(openspec))
-          Builtin(Product) =>
+          Builtin(Product) => {
+            product_slots.push(b_sources.length())
             b_sources.push(ProfileSource(@product.ProductProfile()))
+          }
           BuiltinRuleSet(OpenSpecQuality) =>
             b_sources.push(
               ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
@@ -1400,13 +1409,18 @@ async fn load_workspace_rule_plans(
       }
     }
     let has_layer = meta.index_failed is None && !meta.own.is_empty()
-    let layers : Array[@packs.Layer] = if !has_layer {
-      []
-    } else {
+    let layers_with = (types : @types.TypeIndex) => {
+      if !has_layer {
+        return []
+      }
+      let sources = b_sources.copy()
+      for slot in product_slots {
+        sources[slot] = ProfileSource(@product.ProductProfile(types~))
+      }
       [
         @packs.Layer::bundle(
           meta.label,
-          sources=b_sources[:],
+          sources=sources[:],
           severities=meta.own.severities[:],
           scopes=meta.own.scopes[:],
           weights=meta.own.weights[:],
@@ -1415,6 +1429,7 @@ async fn load_workspace_rule_plans(
         ),
       ]
     }
+    let layers : Array[@packs.Layer] = layers_with(@types.TypeIndex::empty())
     let b_uses = if has_layer {
       ReadOnlyArray::from_array(
         [
@@ -1468,7 +1483,7 @@ async fn load_workspace_rule_plans(
         extra_problems=meta.extra_problems[:],
       ),
     )
-    bundle_layers[meta.root_rel] = layers
+    bundle_layers[meta.root_rel] = layers_with
     bundle_uses[meta.root_rel] = b_uses
     bundle_rule_metas[meta.root_rel] = {
       has_layer,

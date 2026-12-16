@@ -49,6 +49,7 @@ pub extend AddState with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub(all) enum Dialog {
   NoDialog
+  FeedbackDialog(FeedbackDraft)
   /// The field for the path of a new project. `path` is the text of the user, and
   /// only the server knows its rules.
   AddDialog(path~ : String, state~ : AddState)
@@ -80,6 +81,7 @@ pub fn Dialog::add() -> Dialog {
 #derive(Eq, Debug)
 pub(all) enum DialogElement {
   AddElement
+  FeedbackElement
   StopElement
   PaletteElement
   ReconnectElement
@@ -97,6 +99,7 @@ pub extend DialogElement with @debug.Debug::{to_repr}
 pub fn DialogElement::id(self : DialogElement) -> String {
   match self {
     AddElement => "add-project-dialog"
+    FeedbackElement => "feedback-dialog"
     StopElement => "stop-dialog"
     PaletteElement => "palette"
     ReconnectElement => "reconnect-dialog"
@@ -118,6 +121,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
   match self {
     NoDialog => None
     AddDialog(..) => Some(AddElement)
+    FeedbackDialog(_) => Some(FeedbackElement)
     ConfirmStop => Some(StopElement)
     Palette(..) => Some(PaletteElement)
     ReconnectDialog(_) => Some(ReconnectElement)
@@ -509,10 +513,12 @@ pub struct Model {
   intents : ReadOnlyArray[(@app.WorkspaceId, IntentLoad)]
   /// Currently focused live intent item ID (when live OpenSpec items are loaded).
   selected_live_intent : String?
-  /// The stage that the user selected in the `State Machine` or `BPMN 2.0`
-  /// view of Plan with the control of a stage that has no live intent item.
-  /// `None` when the diagram shows the stage of the selected item.
-  plan_diagram_stage : @app.WireStageId?
+  /// The tab, diagram and inspection do not select a different work item.
+  process_view : ProcessView
+  workflow_origin : @app.WireStageId?
+  workflow_diagram : WorkflowDiagram
+  stage_inspection : StageInspection
+  workflow_zoom : @diagrams.ZoomPercent
   /// Live Change & Gate Inspector sheet state in Plan or Build.
   live_inspector : LiveInspector
   /// Whether the Change & Gate Inspector floats or is pinned as a right sidebar.
@@ -684,6 +690,7 @@ pub struct Model {
   products : ReadOnlyArray[(@app.WorkspaceId, ProductsLoad)]
   automation : AutomationState
   improvements : Workbench
+  feedback_return : FeedbackReturn?
   /// Top-level browse mode in the `Products` strip view (`Catalog` or `Capabilities`).
   products_mode : ProductsMode
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
@@ -876,7 +883,11 @@ pub fn Model::Model(
     sources: [],
     intents: [],
     selected_live_intent: None,
-    plan_diagram_stage: None,
+    process_view: Automation,
+    workflow_origin: None,
+    workflow_diagram: StateMachine,
+    workflow_zoom: @diagrams.ZoomPercent::clamped(100),
+    stage_inspection: FollowWork,
     live_inspector: LiveInspectorClosed,
     inspector_dock: Floating,
     live_review_target: ActiveChangePacket,
@@ -965,6 +976,7 @@ pub fn Model::Model(
     products: [],
     automation: AutomationState::initial(),
     improvements: Workbench::initial(),
+    feedback_return: None,
     products_mode: Catalog,
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
@@ -1076,6 +1088,11 @@ fn Model::nav_target(self : Model) -> NavTarget {
     strip=self.strip,
     perspective=self.perspective,
     plan_view=self.plan_view,
+    process_view=if self.strip is Process {
+      self.process_view
+    } else {
+      Automation
+    },
     review_doc=self.review_doc,
     knowledge_view=self.knowledge_view,
   )
@@ -1488,8 +1505,10 @@ pub fn Model::selected_live_intent_item(
     Some(id) =>
       match intent.items.iter().find_first(item => item.id == id) {
         Some(found) => Some(found)
+        None if self.strip is Process || self.feedback_return is Some(_) => None
         None => intent.items.get(0)
       }
+    None if self.feedback_return is Some(link) => link.resolve(intent)
     None => intent.items.get(0)
   }
 }
@@ -1923,8 +1942,19 @@ pub(all) enum Msg {
   LiveIntentSelected(String)
   /// Selects a live OpenSpec change and opens the live Change & Gate Inspector sheet.
   LiveIntentOpened(String, String)
-  /// Selects a stage of the Plan diagram that has no live intent item, so the
-  /// State Contract panel shows the contract of that stage with no status.
+  /// Open the workflow from the Plan header or a lane.
+  WorkflowOpened(@app.WireStageId?)
+  /// Select a tab within Process.
+  ProcessViewChosen(ProcessView)
+  /// Switch diagrams without adding a history entry.
+  WorkflowDiagramChosen(WorkflowDiagram)
+  /// Change the size of the workflow diagram.
+  WorkflowZoomChanged(@diagrams.ZoomPercent)
+  /// Move keyboard focus without selecting a stage.
+  FocusWorkflowStage(@app.WireStageId)
+  /// Close the stage details and return focus to the stage.
+  StageDismissed
+  /// Inspect a stage without opening or selecting a work item.
   PlanStageChosen(@app.WireStageId)
   /// Closes the live Change & Gate Inspector sheet and restores focus to its trigger.
   CloseLiveInspector
@@ -2705,6 +2735,7 @@ pub(all) enum ServerCall {
   GovernanceCall(GovernanceRpc)
   ImprovementCall(@app.ImprovementRequest)
   GuidedSetup(Int32, @app.SetupRequest)
+  GitHub(Int32, @app.GitHubIntent)
   ReadInfo
   ReadProjects
   ReadProfiles
@@ -3121,7 +3152,11 @@ fn Model::ensure_sources(
   let symbols = self.dialog is Palette(query~, ..) &&
     query.trim().has_prefix("@")
   let review = active && self.strip is Delivery && self.perspective is Review
-  let plan = active && (self.strip is Intent || self.strip is Delivery)
+  let workflow = active &&
+    self.strip is Process &&
+    self.process_view is Workflow
+  let plan = active &&
+    (self.strip is Intent || self.strip is Delivery || workflow)
   let knowledge = active && self.strip is Knowledge
   let mut next = self
   let effects : Array[Effect] = []
@@ -3164,10 +3199,11 @@ fn Model::ensure_sources(
         (self.perspective is Build || self.selected_live_intent is Some(_))
       ) ||
       (active && self.is_live_inspector_open()) ||
+      workflow ||
       (
         active &&
         self.strip is Intent &&
-        (self.plan_view is StateMachine || self.plan_view is Bpmn)
+        self.intent_load(workspace_id) is Ready(_)
       ) ||
       self.settings is Open(Workflow | Scorecards)
     ) &&
@@ -3803,6 +3839,7 @@ fn Model::apply_history(
       self.delivery_view,
     ),
     plan_view: target.plan_view,
+    process_view: target.process_view,
     review_doc: target.review_doc,
     knowledge_view: target.knowledge_view,
     main_surface,
@@ -3817,6 +3854,18 @@ fn Model::apply_history(
     },
   }
   let effects : Array[Effect] = []
+  if self.strip is Process && target.strip is Intent && !place_changed {
+    effects.push(
+      FocusElementId(
+        match self.workflow_origin {
+          Some(id) if target.plan_view is Board => lane_trigger_id(id)
+          _ => workflow_trigger_id
+        },
+      ),
+    )
+  } else if target.strip is Process && target.process_view is Workflow {
+    effects.push(FocusElementId("mc-process-workflow"))
+  }
   let mut final_model = next
   // The address follows the place and the strip, so Back from Delivery to Home
   // writes `#/home` (design UI-3).
@@ -4087,10 +4136,12 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         ),
       )
     AddProject => self.open_dialog(Dialog::add())
+    CaptureFeedback => self.open_dialog(FeedbackDialog(self.feedback_draft()))
     RemoveProject(project) => {
       let (model, effects) = self.dismiss_notice()
       (model, [Call(Remove(project.id)), ..effects])
     }
+    SelectStripItem(Process) => (self.show_process(Automation), [])
     SelectStripItem(item) =>
       match item.perspective(self.delivery_view) {
         // With an open project, the item opens its perspective.
@@ -4265,7 +4316,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       }
     OpenSettings => {
       let initial_tab = match self.open_project() {
-        Some(_) => Workflow
+        Some(_) => SettingsTab::Workflow
         None => Appearance
       }
       let base = {
@@ -4530,6 +4581,7 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     // These dialogs are over each control.
     AddDialog(..)
+    | FeedbackDialog(_)
     | ConfirmStop
     | ReconnectDialog(_)
     | WorkspaceLifecycleDialog(_) => (self, [])
@@ -4698,6 +4750,7 @@ fn dialog_label(dialog : Dialog) -> String {
   match dialog {
     NoDialog => "dialog"
     AddDialog(..) => "Add project"
+    FeedbackDialog(_) => "Feedback"
     ConfirmStop => "Confirm stop"
     Palette(..) => "Command palette"
     ReconnectDialog(_) => "Reconnect"
@@ -5100,12 +5153,18 @@ fn record_client_diagnostic(
         "Opened change inspector for \{item_id}",
         true,
       )
+    FocusWorkflowStage(_)
+    | WorkflowOpened(_)
+    | ProcessViewChosen(_)
+    | WorkflowDiagramChosen(_)
+    | StageDismissed
+    | WorkflowZoomChanged(_) => None
     PlanStageChosen(stage) =>
       rec(
         ClientAction,
         Info,
-        "ui.plan_stage",
-        "Selected stage \{stage} in the Plan diagram",
+        "ui.workflow_stage",
+        "Selected stage \{stage} in the workflow diagram",
         true,
       )
     CloseLiveInspector =>
@@ -5619,6 +5678,35 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let (next, effects) = if model.setup.draft.github.active() &&
+    (
+      !(next.strip is Home &&
+      next.home_view is Today &&
+      next.setup.screen is Some(Profile)) ||
+      msg
+      is SetupChanged(
+        Go(_)
+        | Begin(_)
+        | Account(_)
+        | Resume
+        | Close
+        | Save(_, _),
+      ) ||
+      next.is_over()
+    ) {
+    let draft = {
+      ..next.setup.draft,
+      github: Methods,
+      remember: false,
+      phase: Start,
+    }
+    (
+      { ..next, setup: { ..next.setup, draft, }, },
+      [Call(GitHub(model.setup.epoch, Cancel)), ..effects],
+    )
+  } else {
+    (next, effects)
+  }
   let next = if next.main_surface is WorkspaceSource(req, _) &&
     next.active_workspace_ref() != Some(req.workspace) {
     { ..next, main_surface: PerspectiveSurface, }
@@ -5653,7 +5741,8 @@ pub fn step(
       } else {
         next.selected_run
       },
-      plan_diagram_stage: None,
+      stage_inspection: FollowWork,
+      workflow_origin: None,
     }
   } else {
     next
@@ -5688,8 +5777,14 @@ pub fn step(
     _ => (next, [])
   }
   let (next, text_effects) = next.ensure_open_document_text()
-  let (next, automation_effects) = next.sync_automation(model, msg)
   let (next, workbench_effects) = next.sync_workbench(model, msg)
+  let next = if next.process_view is Improvements &&
+    next.improvements.project is None {
+    { ..next, process_view: Automation, }
+  } else {
+    next
+  }
+  let (next, automation_effects) = next.sync_automation(model, msg)
   let (next, rule_plan_effects) = next.sync_rule_plan_after_step()
   let effects = [
     ..effects, ..scorecard_effects, ..speech_effects, ..focus_effects, ..text_effects,
@@ -6014,7 +6109,7 @@ fn step_alone(
         {
           ..model,
           selected_live_intent: Some(item_id),
-          plan_diagram_stage: None,
+          stage_inspection: FollowWork,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: 0,
@@ -6024,14 +6119,50 @@ fn step_alone(
         },
         [],
       )
-    PlanStageChosen(stage) =>
-      ({ ..model, plan_diagram_stage: Some(stage), }, [])
+    WorkflowOpened(stage) => {
+      let next = model.open_workflow_view(model.workflow_diagram)
+      let inspection : StageInspection = match stage {
+        Some(id) => Inspect(id)
+        None => FollowWork
+      }
+      (
+        { ..next, workflow_origin: stage, stage_inspection: inspection, },
+        [FocusElementId("mc-process-workflow")],
+      )
+    }
+    ProcessViewChosen(view) => {
+      guard model.strip is Process else { return (model, []) }
+      if view is Improvements && model.improvements.project is None {
+        return (model, [])
+      }
+      (model.show_process(view), [])
+    }
+    WorkflowDiagramChosen(diagram) =>
+      ({ ..model, workflow_diagram: diagram, }, [])
+    WorkflowZoomChanged(zoom) => {
+      let zoom = @diagrams.ZoomPercent::clamped(
+        zoom.value().clamp(min=75, max=175),
+      )
+      let effects = match model.inspected_stage() {
+        Some(id) => [ShowElement(stage_trigger_id(id))]
+        None => []
+      }
+      ({ ..model, workflow_zoom: zoom, }, effects)
+    }
+    FocusWorkflowStage(id) => (model, [FocusElementId(stage_trigger_id(id))])
+    StageDismissed => model.dismiss_stage()
+    PlanStageChosen(stage) => {
+      if model.inspected_stage() == Some(stage) {
+        return model.dismiss_stage()
+      }
+      ({ ..model, stage_inspection: Inspect(stage), }, [])
+    }
     LiveIntentOpened(item_id, trigger_id) =>
       (
         {
           ..model,
           selected_live_intent: Some(item_id),
-          plan_diagram_stage: None,
+          stage_inspection: FollowWork,
           live_inspector: LiveInspectorOpen(
             item_id~,
             trigger=LiveItemTrigger(trigger_id),
@@ -6067,7 +6198,7 @@ fn step_alone(
         {
           ..moved,
           selected_live_intent: Some(item_id),
-          plan_diagram_stage: None,
+          stage_inspection: FollowWork,
           live_review_target: ActiveChangePacket,
           review_surface: ReviewReader,
           selected_live_doc: doc_idx,
@@ -7160,6 +7291,8 @@ fn step_alone(
       let (next, effects) = model.do_action(action)
       (next, [..effects, Focus(PerspectiveTab(perspective))])
     }
+    PlanViewChosen(StateMachine) => (model.open_workflow_view(StateMachine), [])
+    PlanViewChosen(Bpmn) => (model.open_workflow_view(Bpmn), [])
     PlanViewChosen(plan_view) => {
       let target : NavTarget = { ..model.nav_target(), plan_view, }
       let history = model.history.push(target)

@@ -646,6 +646,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   show_live_run.name(),
   list_run_audit.name(),
   improvements.name(),
+  contribute_feedback.name(),
   read_triggers.name(),
   preview_trigger_edit.name(),
   save_trigger_edit.name(),
@@ -764,6 +765,14 @@ pub let server_commands : ReadOnlyArray[String] = [
   flag_enable.name(),
   flag_disable.name(),
   flag_publish.name(),
+  query_intake.name(),
+  change_intake.name(),
+  query_work.name(),
+  change_work.name(),
+  query_mixed_work.name(),
+  change_mixed_work.name(),
+  query_work_projects.name(),
+  link_work_project.name(),
 ]
 
 ///|

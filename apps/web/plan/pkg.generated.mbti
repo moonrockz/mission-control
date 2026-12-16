@@ -20,6 +20,8 @@ pub fn mockup_view(@app.Project, @state.MockupWorkspace, @state.PlanView, @cmd.E
 
 pub fn view_switch(@state.PlanView, @cmd.Emit[@state.Msg]) -> @html.Html
 
+pub fn workflow_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
 // Errors
 
 // Types and methods
