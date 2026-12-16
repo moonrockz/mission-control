@@ -337,8 +337,8 @@ fn check_duplicate_id(
 ) -> Array[@knowledge.Issue] {
   let key_of = (doc : @okf.Document) => {
     match (doc_type(doc, types=profile.types), document_id(doc)) {
-      (Some(Milestone), Some(id)) => Some("milestone:\{id}")
-      (Some(Workstream), Some(id)) => Some("workstream:\{id}")
+      (Some(Milestone), Some(id)) => Some("milestone:\{id.to_string()}")
+      (Some(Workstream), Some(id)) => Some("workstream:\{id.to_string()}")
       _ => None
     }
   }
@@ -376,7 +376,9 @@ fn check_duplicate_id(
       in_run(profile.scope_of(ctx, bundle))
     })
     for doc in bundle.concepts() {
-      guard key_of(doc) is Some(key) else { continue }
+      guard key_of(doc) is Some(key) && document_id(doc) is Some(id) else {
+        continue
+      }
       let own = profile.name_of(bundle, doc)
       let others : Array[String] = []
       for names in [in_workspace, nearby] {
@@ -394,7 +396,7 @@ fn check_duplicate_id(
         @knowledge.Issue::at(
           bundle,
           doc,
-          "id `\{document_id(doc).unwrap_or("")}` is also the id of `\{others.join("`, `")}`",
+          "id `\{id.to_string()}` is also the id of `\{others.join("`, `")}`",
           line?=doc.metadata().line_of("id"),
           hint="An id is permanent, also for an archived document. Give the newer document a different id.",
         ),

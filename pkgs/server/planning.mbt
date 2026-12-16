@@ -134,7 +134,7 @@ fn planning_milestone(
     Some(
       @workflow_ledger.LedgerEntityRef::Milestone(
         project~,
-        milestone_id=@workflow_ledger.MilestoneId(id),
+        milestone_id=@workflow_ledger.MilestoneId(id.to_string()),
       ),
     ) catch {
       _ => None
@@ -163,7 +163,12 @@ fn planning_milestone(
       (
         Unknown,
         None,
-        Unknown(shared_id_reason(milestone.id.unwrap_or(""), others)),
+        Unknown(
+          shared_id_reason(
+            milestone.id.map(id => id.to_string()).unwrap_or(""),
+            others,
+          ),
+        ),
       )
     (Some(_), Err((_, reason))) => (Unknown, None, Unknown(reason))
     (Some(entity), Ok(facts)) => {
@@ -181,7 +186,7 @@ fn planning_milestone(
   }
   {
     document: milestone.document,
-    id: milestone.id,
+    id: milestone.id.map(id => id.to_string()),
     target: milestone.target,
     conditions: milestone.conditions,
     workstream: milestone.workstream,
@@ -224,7 +229,8 @@ fn effort_title(
     .iter()
     .find_first(item => {
       !item.archived &&
-      item.id == Some(effort_id.as_str()) &&
+      item.id is Some(id) &&
+      id.to_string() == effort_id.as_str() &&
       documents.same_workstreams(item).is_empty()
     })
     is Some(workstream) {
@@ -286,7 +292,7 @@ fn planning_workstreams(
   for workstream in documents.workstreams {
     guard !workstream.archived else { continue }
     let others = documents.same_workstreams(workstream)
-    let effort = workstream.id.bind(id => efforts.get(id))
+    let effort = workstream.id.bind(id => efforts.get(id.to_string()))
     let (kind, work) : (@app.WireEffortKind?, @app.PlanningWork) = match
       (workstream.id, facts) {
       (None, _) =>
@@ -297,7 +303,7 @@ fn planning_workstreams(
           ),
         )
       (Some(id), _) if !others.is_empty() =>
-        (None, Unknown(shared_id_reason(id, others)))
+        (None, Unknown(shared_id_reason(id.to_string(), others)))
       (Some(_), Err((_, reason))) => (None, Unknown(reason))
       (Some(_), Ok(facts)) =>
         match effort {
@@ -320,7 +326,7 @@ fn planning_workstreams(
     }
     out.push({
       title: workstream.document.title,
-      id: workstream.id,
+      id: workstream.id.map(id => id.to_string()),
       document: Some(workstream.document),
       kind,
       work,
@@ -329,7 +335,9 @@ fn planning_workstreams(
   if facts is Ok(facts) {
     for id, entity in efforts {
       // An archived document hides its effort, as it hides itself.
-      if documents.workstreams.iter().any(item => item.id == Some(id)) {
+      if documents.workstreams
+        .iter()
+        .any(item => item.id is Some(own) && own.to_string() == id) {
         continue
       }
       guard entity is Effort(effort_id~, ..) else { continue }

@@ -70,7 +70,7 @@ fn documents(
       entries
       .iter()
       .mapi((index, entry) => @workflow_ledger.MilestoneDocument::{
-        id: entry.0,
+        id: try! @workflow_ledger.MilestoneId(entry.0),
         name: "kb/plans:/\{entry.0}-\{index}.md",
         archived: entry.1,
       })
@@ -373,6 +373,49 @@ test "a milestone counts its work one time through each path" {
     // Only an outcome says that a milestone is reached.
     s.expect(state.goal_outcome_for(beta)).to_equal(Unknown)
   })
+}
+
+///|
+test "two spellings of one repository are one pull request" {
+  let beta = milestone_ref("beta")
+  let first = effort_ref("first", Campaign)
+  let second = effort_ref("second", Campaign)
+  let pull_request = (repository : String) => {
+    @workflow_ledger.PullRequestRef(
+      project=kind_project(),
+      forge=@workflow_ledger.ForgeHost("github.com"),
+      repository=@workflow_ledger.RepositorySlug(repository),
+      number=@workflow_ledger.PullRequestNumber(7),
+    )
+  }
+  let observe = (
+    fact : String,
+    repository : String,
+    state : @workflow_ledger.PullRequestObservedState,
+  ) => {
+    @workflow_ledger.LedgerLinkCommand::RecordObservation(
+      fact_id=@workflow_ledger.FactId(fact),
+      observation=PullRequestStateObserved(
+        pr=pull_request(repository),
+        state~,
+        authoritative=true,
+      ),
+      provenance=mk_prov(),
+    )
+  }
+  let commands = [
+    link("a", first, beta),
+    link("b", second, beta),
+    link("c", pull_request("Acme/Platform").to_entity_ref(), first),
+    link("d", pull_request("acme/platform").to_entity_ref(), second),
+    observe("o-1", "ACME/platform", Merged),
+  ]
+  assert_eq(counts(state_after(commands[:]), beta), (2, 0, 1, 1))
+  // The latest observation decides, also with a different spelling.
+  let reopened = state_after(
+    [..commands, observe("o-2", "acme/Platform", Open)],
+  )
+  assert_eq(counts(reopened, beta), (2, 0, 1, 0))
 }
 
 ///|

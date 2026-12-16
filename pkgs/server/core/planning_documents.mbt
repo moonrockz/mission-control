@@ -8,7 +8,7 @@
 pub(all) struct MilestoneRecord {
   document : @app.PlanningDocument
   /// The valid identifier of the document.
-  id : String?
+  id : @planning.PlanningId?
   archived : Bool
   target : String?
   conditions : ReadOnlyArray[String]
@@ -22,7 +22,7 @@ pub(all) struct MilestoneRecord {
 pub(all) struct WorkstreamRecord {
   document : @app.PlanningDocument
   /// The valid identifier of the document.
-  id : String?
+  id : @planning.PlanningId?
   archived : Bool
 }
 
@@ -79,6 +79,24 @@ fn[T : @json.FromJson] planning_optional(
 }
 
 ///|
+/// The identifier of a record. A text that is not an identifier is an error,
+/// because the writer had a valid one.
+fn planning_id(
+  json : Json,
+  path : @json.DecodeContext,
+) -> @planning.PlanningId? raise @json.JsonDecodeError {
+  let text : String? = planning_optional(json, path, "id")
+  match text {
+    None => None
+    Some(text) =>
+      match @planning.PlanningId::parse(text) {
+        Some(id) => Some(id)
+        None => raise path.add_key("id").error("expected a planning identifier")
+      }
+  }
+}
+
+///|
 pub impl ToJson for MilestoneRecord with fn to_json(self) {
   let fields : Map[String, Json] = Map([
     ("document", self.document.to_json()),
@@ -86,7 +104,7 @@ pub impl ToJson for MilestoneRecord with fn to_json(self) {
     ("conditions", ToJson::to_json(self.conditions)),
     ("products", ToJson::to_json(self.products)),
   ])
-  set_optional(fields, "id", self.id.map(Json::string))
+  set_optional(fields, "id", self.id.map(id => Json::string(id.to_string())))
   set_optional(fields, "target", self.target.map(Json::string))
   set_optional(
     fields,
@@ -100,7 +118,7 @@ pub impl ToJson for MilestoneRecord with fn to_json(self) {
 pub impl @json.FromJson for MilestoneRecord with fn from_json(json, path) {
   {
     document: effort_kind_field(json, path, "document"),
-    id: planning_optional(json, path, "id"),
+    id: planning_id(json, path),
     archived: effort_kind_field(json, path, "archived"),
     target: planning_optional(json, path, "target"),
     conditions: planning_list(json, path, "conditions"),
@@ -115,7 +133,7 @@ pub impl ToJson for WorkstreamRecord with fn to_json(self) {
     ("document", self.document.to_json()),
     ("archived", ToJson::to_json(self.archived)),
   ])
-  set_optional(fields, "id", self.id.map(Json::string))
+  set_optional(fields, "id", self.id.map(id => Json::string(id.to_string())))
   Json::object(fields)
 }
 
@@ -123,7 +141,7 @@ pub impl ToJson for WorkstreamRecord with fn to_json(self) {
 pub impl @json.FromJson for WorkstreamRecord with fn from_json(json, path) {
   {
     document: effort_kind_field(json, path, "document"),
-    id: planning_optional(json, path, "id"),
+    id: planning_id(json, path),
     archived: effort_kind_field(json, path, "archived"),
   }
 }
@@ -154,9 +172,9 @@ pub impl @json.FromJson for PlanningDocuments with fn from_json(json, path) {
 /// The other documents with the same identifier, by name. Two documents with
 /// one identifier are ambiguous, also when one of them is archived.
 fn same_id_names(
-  id : String?,
+  id : @planning.PlanningId?,
   own : String,
-  records : Iter[(String?, String)],
+  records : Iter[(@planning.PlanningId?, String)],
 ) -> ReadOnlyArray[String] {
   guard id is Some(id) else { return [] }
   ReadOnlyArray::from_array(

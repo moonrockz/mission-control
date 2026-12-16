@@ -42,7 +42,10 @@ fn milestone_id_answers(text : String) -> (Bool, Bool, Bool) {
   } noraise {
     id => id.as_str() == text
   }
-  (@planning.is_valid_id(text), wire, ledger)
+  let document = @planning.PlanningId::parse(text)
+    .map(id => id.to_string() == text)
+    .unwrap_or(false)
+  (document, wire, ledger)
 }
 
 ///|

@@ -14,9 +14,7 @@ pub fn declared_type(@okf.Document, @types.TypeIndex) -> @types.DeclaredType?
 
 pub fn doc_type(@okf.Document, types? : @types.TypeIndex) -> PlanningDocType?
 
-pub fn document_id(@okf.Document) -> String?
-
-pub fn is_valid_id(String) -> Bool
+pub fn document_id(@okf.Document) -> PlanningId?
 
 // Errors
 
@@ -36,7 +34,7 @@ pub fn Confidence::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Milestone {
-  id : String?
+  id : PlanningId?
   title : String
   owner : String?
   target : TargetDate?
@@ -69,6 +67,17 @@ pub fn PlanningDocType::not_equal(Self, Self) -> Bool
 pub fn PlanningDocType::of_class(String) -> Self?
 pub fn PlanningDocType::of_name(String, types? : @types.TypeIndex) -> Self?
 pub fn PlanningDocType::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PlanningId {
+  // private fields
+}
+pub fn PlanningId::equal(Self, Self) -> Bool
+pub fn PlanningId::hash_combine(Self, Hasher) -> Unit
+pub fn PlanningId::not_equal(Self, Self) -> Bool
+pub fn PlanningId::parse(String) -> Self?
+pub fn PlanningId::to_repr(Self) -> @debug.Repr
+pub fn PlanningId::to_string(Self) -> String
 
 pub struct PlanningProfile {
   // private fields
@@ -132,7 +141,7 @@ pub fn TargetDate::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Workstream {
-  id : String?
+  id : PlanningId?
   title : String
   owner : String?
 }

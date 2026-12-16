@@ -1390,7 +1390,10 @@ async fn App::read_milestone_documents(
   for milestone in found.milestones {
     if milestone.id is Some(id) {
       milestones.push({
-        id,
+        // The document and the ledger have the same rule for an identifier.
+        id: @workflow_ledger.MilestoneId(id.to_string()) catch {
+          _ => continue
+        },
         name: milestone.document.name,
         archived: milestone.archived,
       })

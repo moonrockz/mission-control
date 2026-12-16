@@ -386,8 +386,8 @@ async test "PooledWorkerExecutor and InProcessAnalysisExecutor return identical 
           (item.id, item.document.name, item.archived)
         }),
         [
-          (Some("beta"), "team-kb:/beta.md", true),
-          (Some("gate"), "team-kb:/gate.md", false),
+          (@planning.PlanningId::parse("beta"), "team-kb:/beta.md", true),
+          (@planning.PlanningId::parse("gate"), "team-kb:/gate.md", false),
         ],
       )
       guard wk_planning.roadmaps is [year] else { fail("no roadmap") }

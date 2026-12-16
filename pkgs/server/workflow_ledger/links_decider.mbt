@@ -994,8 +994,12 @@ pub fn LedgerLinkState::groups_for_entity(
 ) -> ReadOnlyArray[EffortRecord] {
   let out : Array[EffortRecord] = []
   let graph = self.work_graph()
+  let key = entity.work_key()
   for e in self.efforts {
-    if graph.reachable(e.entity_ref()).contains(entity) {
+    if graph
+      .reachable(e.entity_ref())
+      .iter()
+      .any(found => found.work_key() == key) {
       out.push(e)
     }
   }
@@ -1060,7 +1064,7 @@ pub fn LedgerLinkState::is_pull_request_merged_undisputed(
   self : LedgerLinkState,
   pr : PullRequestRef,
 ) -> Bool {
-  self.merged_pull_requests().contains(pr)
+  self.merged_pull_requests().contains(pr.to_entity_ref().work_key())
 }
 
 ///|
@@ -1074,7 +1078,7 @@ pub fn LedgerLinkState::distinct_merged_prs_for_effort(
     self
     .distinct_pull_requests_for_effort(effort_id)
     .iter()
-    .filter(pr => is_merged_entity(merged, pr))
+    .filter(pr => merged.contains(pr.work_key()))
     .collect(),
   )
 }

@@ -3029,7 +3029,7 @@ pub fn MetadataDerivers::resolve(Self, Located, explicit~ : DerivedMetadata) -> 
 #derive(Eq, @debug.Debug)
 pub(all) struct MilestoneRecord {
   document : @app.PlanningDocument
-  id : String?
+  id : @planning.PlanningId?
   archived : Bool
   target : String?
   conditions : ReadOnlyArray[String]
@@ -4719,7 +4719,7 @@ pub fn WorkspaceWorkflowLedgerRetentionConfig::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct WorkstreamRecord {
   document : @app.PlanningDocument
-  id : String?
+  id : @planning.PlanningId?
   archived : Bool
 }
 pub fn WorkstreamRecord::equal(Self, Self) -> Bool

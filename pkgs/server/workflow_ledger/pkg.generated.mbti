@@ -747,7 +747,7 @@ pub(all) struct MaterializedReportBundle {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MilestoneDocument {
-  id : String
+  id : MilestoneId
   name : String
   archived : Bool
 }

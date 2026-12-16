@@ -12,7 +12,7 @@ let max_named_milestones : Int32 = 20
 /// One milestone document of the project.
 #derive(Eq, Debug)
 pub(all) struct MilestoneDocument {
-  id : String
+  id : MilestoneId
   /// The text that names the document for a person, such as
   /// `kb/plans:/beta.md`.
   name : String
@@ -47,7 +47,7 @@ fn MilestoneDocuments::problem(
 ) -> String? {
   let found = self.documents
     .iter()
-    .filter(doc => doc.id == milestone_id.as_str())
+    .filter(doc => doc.id == milestone_id)
     .collect()
   match found {
     [{ archived: false, .. }] => None
@@ -77,8 +77,8 @@ fn MilestoneDocuments::unknown_message(
 ) -> String {
   let ids : Array[String] = []
   for doc in self.documents {
-    if !doc.archived && !ids.contains(doc.id) {
-      ids.push(doc.id)
+    if !doc.archived && !ids.contains(doc.id.as_str()) {
+      ids.push(doc.id.as_str())
     }
   }
   ids.sort_by((a, b) => a.lexical_compare(b))

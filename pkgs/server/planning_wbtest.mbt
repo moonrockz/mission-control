@@ -27,7 +27,7 @@ fn plan_milestone(
 ) -> @core.MilestoneRecord {
   {
     document: plan_document(path),
-    id,
+    id: id.bind(@planning.PlanningId::parse),
     archived,
     target,
     conditions: [],

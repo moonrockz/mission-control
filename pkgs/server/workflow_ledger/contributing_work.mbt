@@ -5,19 +5,21 @@
 ///|
 /// The active links as steps from a target to its work. `steps` has the
 /// contributors of an entity and the artifacts that it produced, in the order of
-/// the links.
+/// the links. The keys are work keys, so two spellings of one repository are one
+/// pull request, as in the panel for links.
 priv struct WorkGraph {
-  steps : Map[LedgerEntityRef, Array[LedgerEntityRef]]
+  steps : Map[String, Array[LedgerEntityRef]]
 }
 
 ///|
 /// The steps of the active links.
 fn LedgerLinkState::work_graph(self : LedgerLinkState) -> WorkGraph {
-  let steps : Map[LedgerEntityRef, Array[LedgerEntityRef]] = Map([])
+  let steps : Map[String, Array[LedgerEntityRef]] = Map([])
   fn add(from : LedgerEntityRef, to : LedgerEntityRef) {
-    match steps.get(from) {
+    let key = from.work_key()
+    match steps.get(key) {
       Some(known) => known.push(to)
-      None => steps[from] = [to]
+      None => steps[key] = [to]
     }
   }
   for link in self.active_links() {
@@ -37,14 +39,15 @@ fn WorkGraph::reachable(
   self : WorkGraph,
   root : LedgerEntityRef,
 ) -> Array[LedgerEntityRef] {
-  let seen : Map[LedgerEntityRef, Unit] = Map([(root, ())])
+  let seen : Map[String, Unit] = Map([(root.work_key(), ())])
   let found : Array[LedgerEntityRef] = []
   let mut current = root
   let mut next = 0
   while true {
-    for entity in self.steps.get(current).unwrap_or([]) {
-      if !seen.contains(entity) {
-        seen[entity] = ()
+    for entity in self.steps.get(current.work_key()).unwrap_or([]) {
+      let key = entity.work_key()
+      if !seen.contains(key) {
+        seen[key] = ()
         found.push(entity)
       }
     }
@@ -58,42 +61,35 @@ fn WorkGraph::reachable(
 }
 
 ///|
-/// The pull requests that are merged. The latest active observation of the
-/// forge decides, and the latest active claim when the forge gave none. Facts
-/// that are retracted, superseded or disputed do not count.
+/// The work keys of the pull requests that are merged. The latest active
+/// observation of the forge decides, and the latest active claim when the forge
+/// gave none. Facts that are retracted, superseded or disputed do not count.
 fn LedgerLinkState::merged_pull_requests(
   self : LedgerLinkState,
-) -> Map[PullRequestRef, Unit] {
+) -> Map[String, Unit] {
   let inactive = self.retracted_or_superseded_set()
   let disputed = self.explicitly_disputed_set(inactive)
-  let states : Map[PullRequestRef, PullRequestObservedState] = Map([])
+  let claims : Map[String, PullRequestObservedState] = Map([])
+  let observed : Map[String, PullRequestObservedState] = Map([])
   for record in self.observations {
     if record.observation
-      is PullRequestStateObserved(pr~, state~, authoritative=false) &&
+      is PullRequestStateObserved(pr~, state~, authoritative~) &&
       !inactive.contains(record.fact_id) &&
       !disputed.contains(record.fact_id) {
-      states[pr] = state
+      let states = if authoritative { observed } else { claims }
+      states[pr.to_entity_ref().work_key()] = state
     }
   }
-  for pr, latest in self.latest_active_auth_pr_states(inactive, disputed) {
-    states[pr] = latest.1
+  for key, state in observed {
+    claims[key] = state
   }
-  let merged : Map[PullRequestRef, Unit] = Map([])
-  for pr, state in states {
+  let merged : Map[String, Unit] = Map([])
+  for key, state in claims {
     if state is Merged {
-      merged[pr] = ()
+      merged[key] = ()
     }
   }
   merged
-}
-
-///|
-fn is_merged_entity(
-  merged : Map[PullRequestRef, Unit],
-  entity : LedgerEntityRef,
-) -> Bool {
-  entity is PullRequest(project~, forge~, repository~, number~) &&
-  merged.contains(PullRequestRef(project~, forge~, repository~, number~))
 }
 
 ///|
@@ -141,7 +137,7 @@ pub fn LedgerLinkState::contributing_work(
       work_items: ReadOnlyArray::from_array(work_items),
       pull_requests: ReadOnlyArray::from_array(pull_requests),
       merged_pull_requests: ReadOnlyArray::from_array(
-        pull_requests.filter(pr => is_merged_entity(merged, pr)),
+        pull_requests.filter(pr => merged.contains(pr.work_key())),
       ),
     }
   })

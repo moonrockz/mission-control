@@ -146,7 +146,8 @@ test "the milestone of the spec gives each value" {
   )
   assert_eq(@planning.doc_type(doc), Some(Milestone))
   let milestone = @planning.Milestone::of_document(doc)
-  assert_eq(milestone.id, Some("traceable-intake"))
+  assert_eq(milestone.id, @planning.PlanningId::parse("traceable-intake"))
+  assert_true(milestone.id is Some(_))
   assert_eq(milestone.title, "Outside work is traceable to delivery")
   assert_eq(milestone.owner, Some("Intake team"))
   assert_eq(milestone.target.map(date => date.to_string()), Some("2027-01-31"))
@@ -172,6 +173,18 @@ test "a field that is not valid is absent" {
   assert_eq(milestone.workstream, None)
   assert_eq(milestone.products, ["/p.md"])
   assert_eq(milestone.conditions, [])
+}
+
+///|
+test "an identifier has 1 to 64 characters of the rule" {
+  let longest = "a".repeat(64)
+  for text in ["a", "7", "A-b_9", "a-", longest] {
+    guard @planning.PlanningId::parse(text) is Some(id) else { fail(text) }
+    assert_eq(id.to_string(), text)
+  }
+  for text in ["", " ", "-a", "_a", "a b", " a", "a/b", "é", longest + "a"] {
+    assert_true(@planning.PlanningId::parse(text) is None, msg=text)
+  }
 }
 
 ///|

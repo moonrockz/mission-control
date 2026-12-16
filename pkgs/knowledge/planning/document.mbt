@@ -91,30 +91,53 @@ pub fn declared_type(
 }
 
 ///|
-/// The rule for the identifier of a milestone or of a workstream: 1 to 64
-/// ASCII letters, digits, `-` or `_`, with a letter or a digit first. The
-/// ledger has the same rule for an effort and for a milestone.
-pub fn is_valid_id(text : String) -> Bool {
+/// The identifier of a milestone or of a workstream: 1 to 64 ASCII letters,
+/// digits, `-` or `_`, with a letter or a digit first. The ledger has the same
+/// rule for an effort and for a milestone.
+#derive(Eq, Hash, Debug)
+pub struct PlanningId {
+  priv text : String
+}
+
+///|
+pub extend PlanningId with Eq::{equal, not_equal}
+
+///|
+pub extend PlanningId with Hash::{hash_combine}
+
+///|
+pub extend PlanningId with @debug.Debug::{to_repr}
+
+///|
+/// Reads an identifier. `None` when the text does not obey the rule.
+pub fn PlanningId::parse(text : String) -> PlanningId? {
   let mut count = 0
   for c in text {
     let alnum = (c >= 'a' && c <= 'z') ||
       (c >= 'A' && c <= 'Z') ||
       (c >= '0' && c <= '9')
     if !alnum && (count == 0 || !(c == '-' || c == '_')) {
-      return false
+      return None
     }
     count += 1
   }
-  count >= 1 && count <= 64
+  if count >= 1 && count <= 64 {
+    Some({ text, })
+  } else {
+    None
+  }
+}
+
+///|
+/// The identifier as the document has it.
+pub fn PlanningId::to_string(self : PlanningId) -> String {
+  self.text
 }
 
 ///|
 /// The valid identifier of a milestone or of a workstream.
-pub fn document_id(doc : @okf.Document) -> String? {
-  match field_text(doc, "id") {
-    Some(id) if is_valid_id(id) => Some(id)
-    _ => None
-  }
+pub fn document_id(doc : @okf.Document) -> PlanningId? {
+  field_text(doc, "id").bind(PlanningId::parse)
 }
 
 ///|
@@ -193,7 +216,7 @@ pub fn TargetDate::is_before(self : TargetDate, today : String) -> Bool {
 /// What a milestone document says.
 #derive(Eq, Debug)
 pub(all) struct Milestone {
-  id : String?
+  id : PlanningId?
   title : String
   owner : String?
   target : TargetDate?
@@ -229,7 +252,7 @@ pub fn Milestone::of_document(doc : @okf.Document) -> Milestone {
 /// What a workstream document says.
 #derive(Eq, Debug)
 pub(all) struct Workstream {
-  id : String?
+  id : PlanningId?
   title : String
   owner : String?
 }
