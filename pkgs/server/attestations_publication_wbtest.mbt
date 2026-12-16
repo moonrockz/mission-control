@@ -874,7 +874,7 @@ test "evaluate_state_store_replay dispatches wf/ to workflow replay policy and r
 
 ///|
 async test "local JSONL stores serialize concurrent flag, attestation, and release writes without losing events" {
-  with_limited_folder("mc-jsonl-lock-", async fn(tmp) {
+  with_folder("mc-jsonl-lock-", async fn(tmp) {
     let (clone_a, _) = init_bare_and_two_clones(tmp)
     let key_path = below(tmp, "owner_ed25519")
     let (kc, _, ke) = @process.collect_output("ssh-keygen", [
@@ -1454,6 +1454,197 @@ async test "SSH-signed attestation from trusted signer who lost GitHub admin per
         unavail_verify.status
         is Rejected(code="SignatureVerificationFailed", ..),
       )
+    })
+  })
+}
+
+///|
+async test "a revoked approval changes no flag and gives no release, also among unrelated attestations" {
+  with_folder("mc-revoked-", async fn(tmp) {
+    let (clone, _) = init_bare_and_two_clones(tmp)
+    let key_path = below(tmp, "owner_ed25519")
+    let (code, _, err) = @process.collect_output("ssh-keygen", [
+      "-t", "ed25519", "-N", "", "-C", "owner@test", "-f", key_path,
+    ])
+    assert_eq(code, 0, msg=err.text())
+    let pub_key = @fs.read_file(key_path + ".pub").text().trim().to_owned()
+    @fs.mkdir(below(clone.to_string(), ".config"))
+    @fs.write_file(
+      below(clone.to_string(), ".config/mission-control-signers"),
+      "github:damian namespaces=\"\{@app.attestation_ssh_namespace}\" \{pub_key}\n",
+    )
+    @fs.write_file(
+      below(clone.to_string(), "mission-control.toml"),
+      "[state_store]\nenabled = true\n",
+    )
+    run_git(clone.to_string(), [
+      "add", ".config/mission-control-signers", "mission-control.toml",
+    ])
+    run_git(clone.to_string(), ["commit", "-m", "init state_store"])
+    run_git(clone.to_string(), ["push", "origin", "main"])
+    let fixed_now = @app.UnixMillis(1_780_272_000_000L)
+    @async.with_task_group(async fn(group) {
+      let (app, project) = make_instance_app(
+        group,
+        below(tmp, "inst-revoked"),
+        clone,
+        "inst-revoked",
+        now=() => fixed_now,
+      )
+      let sha = @app.WireGitCommitId("a".repeat(40))
+      let digest = @app.WireSha256Digest("sha256:" + "c".repeat(64))
+      let version = @contracts.Version::Version("0.20.0")
+      let flag_key = @app.WireFlagKey("desktop.revoked")
+      let rule : @app.WireFlagRule = Disabled(
+        reason=@app.WireAttestationText("stop"),
+      )
+      let record = async fn(
+        id : String,
+        target : @app.WireAttestationTarget,
+        scope : @app.WireAttestationScope,
+      ) {
+        ignore(
+          app.call(
+            @app.attest_record.name(),
+            @app.WireAttestRecordRequest::{
+              project,
+              id: @app.WireAttestationId(id),
+              actor: @app.WireActorIdentity("github:damian"),
+              authority_role: RepoAdmin,
+              target,
+              scope,
+              disposition: Approved,
+              policy_context: Pre1_0,
+              rationale: @app.WireAttestationRationale("approval \{id}"),
+              evidence_refs: [],
+              expires_at_ms: None,
+              sign_key_path: Some(key_path),
+            }.to_json(),
+          ),
+        )
+      }
+      let revoke = async fn(id : String) {
+        ignore(
+          app.call(
+            @app.attest_revoke.name(),
+            @app.WireAttestRevokeRequest::{
+              project,
+              id: @app.WireAttestationId("revoke-\{id}"),
+              replaces: @app.WireAttestationId(id),
+              actor: @app.WireActorIdentity("github:damian"),
+              authority_role: RepoAdmin,
+              rationale: @app.WireAttestationRationale("taken back"),
+              sign_key_path: Some(key_path),
+            }.to_json(),
+          ),
+        )
+      }
+      // `None` when the server accepts the change, else its reason.
+      let disable = async fn(id : String) -> String? {
+        ignore(
+          app.call(
+            @app.flag_disable.name(),
+            @app.WireFlagDisableRequest::{
+              project,
+              key: flag_key,
+              reason: @app.WireAttestationText("stop"),
+              attestation_id: Some(@app.WireAttestationId(id)),
+            }.to_json(),
+          ),
+        ) catch {
+          err => return Some(@debug.to_string(err))
+        }
+        None
+      }
+      let flags = async fn() -> Int32 {
+        let reply : @app.WireFlagListReply = @json.from_json(
+          app.call(
+            @app.flag_list.name(),
+            @app.WireFlagListRequest::{ project, }.to_json(),
+          ),
+        )
+        reply.flags.length()
+      }
+      let releases = async fn() -> ReadOnlyArray[@app.WireReleaseVersionStatus] {
+        app.release_status({ project, version: None, }).releases
+      }
+      let flag_scope : @app.WireAttestationScope = FeatureFlag(
+        flag_key~,
+        rule_digest=Some(@app.wire_flag_rule_digest(flag_key, rule)),
+      )
+      let commit : @app.WireAttestationTarget = Commit(
+        commit_sha=sha,
+        version=None,
+      )
+      record("gate", commit, Gate(gate=Release))
+      record("flag-old", commit, flag_scope)
+      record("flag-new", commit, flag_scope)
+      revoke("flag-old")
+      guard disable("flag-old") is Some(reason) else {
+        fail("a revoked approval changed the flag")
+      }
+      assert_true(reason.contains("UnauthorizedFlagChange"), msg=reason)
+      assert_eq(flags(), 0)
+      assert_eq(disable("flag-new"), None)
+      assert_eq(flags(), 1)
+
+      let target : @app.WireAttestationTarget = Release(
+        version~,
+        commit_sha=sha,
+        artifact_digest=digest,
+      )
+      record("publish", target, ChannelPublish(channel=Preview))
+      let published : @app.WireReleaseVersionStatus = app.release_verify_post_release({
+          project,
+          event: ChannelReleasePublished(
+            version~,
+            channel=Preview,
+            commit_sha=sha,
+            artifact_digest=digest,
+            attestation_id=@app.WireAttestationId("publish"),
+            mooncakes_published=false,
+            published_at_ms=fixed_now,
+          ),
+        },
+      )
+      // The reply after a write is the same as a new read of the ledger.
+      assert_eq(releases(), [published])
+      // The proofs of a release read do not change what the flags say.
+      assert_eq(flags(), 1)
+      revoke("publish")
+      assert_eq(releases(), [])
+      revoke("flag-new")
+      assert_eq(flags(), 0)
+    })
+  })
+}
+
+///|
+async test "a reader without the lock always sees each saved attestation" {
+  with_folder("mc-att-read-", async fn(tmp) {
+    let store = JsonlAttestationStore(
+      @core.FolderPath(below(tmp, "attestations"), test_platform()),
+    )
+    let project = @app.ProjectId("urn:mc:proj:attest-11223344")
+    let make = (id : String) => {
+      make_signed_test_attestation(id, 1000L, "one of many", [])
+    }
+    store.append(project, make("att-0"))
+    let saved = Ref(1)
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        for i in 1..<60 {
+          store.append(project, make("att-\{i}"))
+          saved.val += 1
+        }
+      })
+      group.spawn_bg(async fn() {
+        while saved.val < 60 {
+          let before = saved.val
+          let seen = store.read_all(project).length()
+          assert_true(seen >= before, msg="\{seen} of \{before}")
+        }
+      })
     })
   })
 }
