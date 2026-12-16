@@ -12,7 +12,7 @@ WHILE a project is open at any viewport width from 320 px to 1440 px, the UI SHA
 - **THEN** the top bar shows the complete badge with the grade, and the first word of the project title or its ellipsis
 
 ### Requirement: Icon-first dock panel chrome and shared-slot tabs
-Each dockable panel (`Specs`, `Packet`, `Docs`, `Dictionary`, `Metadata`, `Links`, `Audit`, `Review`, and `Project`) SHALL declare a vector icon, a short label of one to two words, and a full accessible title. WHERE a single panel occupies a dock slot, the UI SHALL render one uniform header with its icon, short label, and quiet close control. WHERE two or more panels occupy the same dock slot, the UI SHALL render compact icon tabs to switch between them, and SHALL leave out the icons before it cuts the short label of a tab.
+Each dockable panel (`Specs`, `Packet`, `Docs`, `Dictionary`, `Metadata`, `Links`, `Audit`, `Review`, and `Project`) SHALL declare a vector icon, a short label of one to two words, and a full accessible title. WHERE a single panel occupies a dock slot, the UI SHALL render one uniform header with its icon, short label, and quiet close control. WHERE two or more panels occupy the same dock slot, the UI SHALL render compact icon tabs, and SHALL omit the icons before it cuts a label.
 
 #### Scenario: Single panel in Inspector renders icon and short label
 - **WHEN** `Metadata` is the sole panel docked in `Inspector`

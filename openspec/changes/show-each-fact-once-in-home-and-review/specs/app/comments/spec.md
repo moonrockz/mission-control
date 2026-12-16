@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Comments surface entry and listing in Review
-The UI SHALL provide a `Comments` surface in Review needing no open document and a Review landing page entry showing total threads, open threads, and detached resources, including with no OpenSpec changes or specifications and when loading changes fails. WHERE the loaded comments have no thread and no detached resource, the entry SHALL say that there are no comments yet in place of the three counts. WHILE the `Comments` surface is open, the UI SHALL list workspace documents with comments, detached resources (with last path or unknown-path notice, candidates, and threads), and server problems.
+The UI SHALL provide a `Comments` surface in Review needing no open document and a Review landing page entry showing total threads, open threads, and detached resources (or `No comments yet` when all are zero), including with no OpenSpec changes or specifications and when loading changes fails. WHILE the `Comments` surface is open, the UI SHALL list workspace documents with comments, detached resources (with last path or unknown-path notice, candidates, and threads), and server problems.
 
 #### Scenario: Review landing page entry shows three counts
 - **WHEN** a workspace has 3 threads, 1 open thread, and 1 detached resource and the user opens the Review landing page

@@ -14,7 +14,11 @@ WHEN the UI renders a Markdown document in the Review or Knowledge Base reader, 
 ## ADDED Requirements
 
 ### Requirement: One place for each fact in the Review reader
-WHILE Review shows a document in the Workspace layout, the UI SHALL show the role and the baseline of the document in the document header, the path of the document in the `Metadata` tab, and the score and the gates of the change in the gates card of the `Metadata` tab. The UI SHALL NOT repeat the path in the document header, the role or the baseline in the `Metadata` tab, or the rollup grade of the workspace in the project header. The packet list SHALL show one line of facts below the title of each document, and the change picker SHALL show the grade of each change so that a user can compare them.
+WHILE Review shows a document in the Workspace layout, the UI SHALL show its role and baseline in the document header and not in the `Metadata` tab, its path in the `Metadata` tab and not in the document header, and the score and the gates of the change in the gates card of the `Metadata` tab. The project header SHALL NOT show the rollup grade, which the top bar shows.
+
+#### Scenario: Several changes
+- **WHEN** a workspace has three changes and a user opens the change picker
+- **THEN** the picker shows the grade of each change, so that the user can compare them
 
 #### Scenario: Requirements document of a change
 - **WHEN** a user opens the requirements document with one requirement of the change `add-status` at a width of 1440 px
