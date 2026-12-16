@@ -9,7 +9,7 @@
   --quiet: #545e6f;
   --night: #171d35; --on-night: #eef0fb;
   --display: Gabarito, var(--font-sans);
-  font-family: var(--font-sans); line-height: 1.6;
+  font-family: var(--font-sans); line-height: 1.6; overflow-wrap: anywhere;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mc-home {
@@ -30,7 +30,7 @@
 .mc-home :is(ul, ol) { list-style: none; }
 .mc-home img { display: block; max-width: 100%; height: auto; }
 .mc-home :is(h1, h2, h3, h4) { font-family: var(--display); letter-spacing: -.015em; line-height: 1.08; text-wrap: balance; }
-.mc-home h1 { font-size: clamp(2.2rem, 6.4vw, 5rem); font-weight: 800; overflow-wrap: anywhere; }
+.mc-home h1 { font-size: clamp(2.2rem, 6.4vw, 5rem); font-weight: 800; }
 .mc-home h2 { font-size: clamp(1.9rem, 3.8vw, 2.9rem); font-weight: 750; }
 .mc-home a { text-underline-offset: .2em; }
 
@@ -93,7 +93,7 @@
 .mc-home .mc-record-name { color: var(--quiet); font: 600 .8rem/1.6 var(--font-sans); }
 .mc-home .mc-record dl { margin-top: .35rem; padding-top: .45rem; border-top: 1px dashed var(--line); }
 .mc-record dt { color: var(--quiet); }
-.mc-home .mc-record dd { margin-bottom: .35rem; overflow-wrap: anywhere; }
+.mc-home .mc-record dd { margin-bottom: .35rem; }
 
 .mc-requirement { max-width: 36rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-left: 6px solid var(--gold-line); border-radius: .3rem .7rem .7rem .3rem; background: var(--surface); font-size: 1.06rem; }
 .mc-requirement strong { color: var(--gold); }
@@ -104,14 +104,15 @@
 .mc-home .mc-seen p { margin-top: .4rem; color: var(--quiet); }
 .mc-beside { max-width: 35rem; margin-top: 1.4rem; padding: .9rem 1.1rem; border: 1px dashed var(--rose-line); border-radius: .6rem; }
 .mc-home .mc-checks { display: grid; gap: .45rem; margin-top: .5rem; }
-.mc-checks li { position: relative; padding-left: 1.8rem; }
+.mc-checks li { position: relative; padding-left: 1.8rem; hyphens: auto; }
 .mc-checks li::before { content: ""; position: absolute; left: .2rem; top: .35rem; width: .45rem; height: .8rem; border: solid var(--c); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 
 .mc-loop { position: relative; }
 .mc-loop svg { position: absolute; left: var(--at); top: 0; width: 150px; height: 74px; overflow: visible; }
 .mc-loop-line { fill: none; stroke: var(--rose-line); stroke-width: 8; }
 .mc-loop-head { fill: var(--rose-line); }
-.mc-home .mc-loop p { padding: 2.6rem calc(var(--record) + 2rem) 3.2rem 11.5rem; font-weight: 600; }
+/* Reserve space for the fixed-width arrow and record even when the text grows. */
+.mc-home .mc-loop p { padding: 2.6rem calc(var(--record) + 32px) 3.2rem 184px; font-weight: 600; }
 
 .mc-own { --band: var(--rose-soft); }
 .mc-own a { color: var(--rose); font-weight: 650; }

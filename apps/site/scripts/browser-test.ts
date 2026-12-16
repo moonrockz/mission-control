@@ -375,14 +375,23 @@ try {
         `at 390 px the picture ${name} shows its close-up`,
       );
     }
-    // A visitor can make the text twice as large.
-    for (const width of [320, 390, 1024]) {
+    // Include the first width where the record sits beside the story.
+    for (const width of [320, 390, 641, 1024]) {
       await phone.setViewportSize({ width, height: 844 });
       const wide = await phone.evaluate(() => {
         document.documentElement.style.fontSize = '200%';
         return document.documentElement.scrollWidth - innerWidth;
       });
       check(wide <= 0, `with text of 200% the landing page has no horizontal scroll at ${width} px, not ${wide} px more`);
+      if (width === 320) {
+        // Exercise long words in the checklists even with a narrow system font.
+        const spacing = await phone.addStyleTag({ content: '.mc-checks { letter-spacing: 0.12em; }' });
+        const fits = await phone.locator('.mc-checks').evaluateAll((lists) =>
+          lists.every((list) => list.scrollWidth <= list.clientWidth),
+        );
+        check(fits, 'at 320 px with 200% text and increased letter spacing, each checklist fits its column');
+        await spacing.evaluate((style) => style.remove());
+      }
     }
     await phone.setViewportSize({ width: 390, height: 844 });
   }
