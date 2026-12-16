@@ -320,9 +320,12 @@ As in `run list`, a field with a fixed set of values is a text, such as
 | `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
 | `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
 | `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+| `declared_type` | `{"iri":"...","label":"..."}` for a resource of [your own type](products.md#use-your-own-types); absent for a built-in type |
 
 The text table shows the kind and the lifecycle in lower case, such as
-`component` and `active`, or the custom text. These fields are text as the
+`component` and `active`, or the custom text. For a resource of your own type,
+the column `KIND` shows the label of that type, such as `Enterprise Suite`, and
+the record still has the built-in `kind`. These fields are text as the
 frontmatter gives them:
 
 - the `version` and the `owner`

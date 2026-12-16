@@ -158,7 +158,7 @@ priv struct App {
   registered_roots : Ref[ReadOnlyArray[@core.FolderPath]]
   /// Bounded two-layer analysis cache used by `InProcessAnalysisExecutor`.
   in_process_cache : AnalysisCache
-  /// Optional supervised child worker pool; when `Some`, all ten analysis RPCs
+  /// Optional supervised child worker pool; when `Some`, all analysis RPCs
   /// execute out-of-process through `PooledWorkerExecutor`.
   worker_pool : Ref[WorkerPool?]
   /// Per-workspace mutation generation and pending `force_rehash` flag.

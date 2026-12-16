@@ -12,6 +12,24 @@ pub fn load_root_dictionary(
   root : FolderPath,
   host_env : HostEnv,
 ) -> Inquiry[LoadedDictionary] {
+  load_root_sources(root, host_env).then(sources => {
+    let workspace = sources.workspace
+    load_workspace_dictionary(workspace, root, sources, {
+      workspace,
+      items: [],
+      specs: [],
+      diagnostics: [],
+    })
+  })
+}
+
+///|
+/// The sources that the server finds for the folder: the local dictionary, the
+/// knowledge bundles, and the mounts of the configuration files.
+fn load_root_sources(
+  root : FolderPath,
+  host_env : HostEnv,
+) -> Inquiry[DomainWorkspaceSources] {
   let workspace = workspace_id_of(root)
   load_workspace_mounts(Some(workspace), Some(root), host_env).then(config => {
     compose_workspace_sources(
@@ -22,14 +40,7 @@ pub fn load_root_dictionary(
       config.mounts,
       config.source_problems(),
       plan=config.plan,
-    ).then(sources => {
-      load_workspace_dictionary(workspace, root, sources, {
-        workspace,
-        items: [],
-        specs: [],
-        diagnostics: [],
-      })
-    })
+    )
   })
 }
 

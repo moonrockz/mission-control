@@ -579,6 +579,7 @@ test "active_descendants_of traverses nested suites transitively and terminates 
     connections: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let prod_c : @app.DeclaredProduct = {
     kind: Product,
@@ -609,6 +610,7 @@ test "active_descendants_of traverses nested suites transitively and terminates 
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let suite_b : @app.DeclaredProduct = {
     ..prod_c,
@@ -690,4 +692,118 @@ test "requirements_draft_to_paths preserves cross-bundle links and refuses works
     LinkExisting(bundle_label=None, path="../../../etc/passwd.md"),
   ])
   assert_true(escaped is Err(_))
+}
+
+///|
+test "The reply gives the declared type of each resource next to its built-in kind" {
+  let root = prod_linux("/repo")
+  let ws_id = prod_ws_id()
+  let typed = (type_ : String, title : String, more : String) => {
+    "---\ntype: \{type_}\ntitle: \{title}\ndescription: Text\n\{more}---\n\n## Charter\n\nIt exists.\n"
+  }
+  let class_of = (name : String, label : String, parent : String) => {
+    "acme:\{name} a owl:Class ; rdfs:label \"\{label}\" ; rdfs:subClassOf mc:\{parent} ."
+  }
+  let files : Map[String, String] = Map([
+    (
+      "/repo/.mission-control/dictionary/types.ttl",
+      classes(
+        [
+          class_of("EnterpriseSuite", "Enterprise Suite", "ProductSuite"),
+          class_of("DataPipeline", "Data Pipeline", "Component"),
+          class_of("RegulatedCapability", "Regulated Capability", "Capability"),
+          class_of("Contract", "Contract Terms", "RequirementsDocument"),
+        ].join("\n"),
+      ),
+    ),
+    ("/repo/kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Catalog\n---\n"),
+    ("/repo/kb/suite.md", typed("Enterprise Suite", "Office", "")),
+    (
+      "/repo/kb/terms.md",
+      typed("Contract Terms", "Terms", "product: /suite.md\n"),
+    ),
+    ("/repo/kb/word/product.md", typed("Product", "Word", "")),
+    (
+      "/repo/kb/word/feed.md",
+      typed(
+        "Data Pipeline", "Feed", "kind: service\nproduct: /word/product.md\n",
+      ),
+    ),
+    (
+      "/repo/kb/approve.md",
+      typed("Regulated Capability", "Approve", "components: [/word/feed.md]\n"),
+    ),
+    ("/repo/kb/old.md", typed("Enterprise Suite", "Old", "archived: true\n")),
+    (
+      "/repo/kb/old-feed.md",
+      typed("Data Pipeline", "Old feed", "kind: batch\narchived: true\n"),
+    ),
+    (
+      "/repo/kb/old-approve.md",
+      typed("Regulated Capability", "Old approve", "archived: true\n"),
+    ),
+  ])
+  let sources : @core.DomainWorkspaceSources = {
+    workspace: ws_id,
+    sources: [local_dictionary(), Bundle(prod_bundle_source(ws_id, root, "kb"))],
+    problems: [],
+  }
+  let reply = run_products_inquiry(
+    @core.inspect_workspace_products(ws_id, root, sources),
+    files,
+  )
+  guard reply is Available(report) else { fail("expected a report") }
+  let declared = (name : String, label : String) => {
+    Some(
+      ({ iri: "https://acme.example/terms#\{name}", label, } : @app.DeclaredType),
+    )
+  }
+  let suite_type = declared("EnterpriseSuite", "Enterprise Suite")
+  let pipeline_type = declared("DataPipeline", "Data Pipeline")
+  let capability_type = declared("RegulatedCapability", "Regulated Capability")
+  assert_eq(
+    report.products
+    .iter()
+    .map(p => (p.title, p.kind, p.declared_type))
+    .collect(),
+    [("Office", Suite, suite_type), ("Word", Product, None)],
+  )
+  let office = report.products[0]
+  assert_eq(
+    office.requirements.iter().map(r => (r.title, r.declared_type)).collect(),
+    [("Terms", declared("Contract", "Contract Terms"))],
+  )
+  // The architectural kind of a component is a different fact.
+  assert_eq(
+    report.products[1].components
+    .iter()
+    .map(c => (c.title, c.kind, c.declared_type))
+    .collect(),
+    [("Feed", Some("service"), pipeline_type)],
+  )
+  assert_eq(
+    report.capabilities.iter().map(c => (c.title, c.declared_type)).collect(),
+    [("Approve", capability_type)],
+  )
+  assert_eq(
+    report.archived_products
+    .iter()
+    .map(p => (p.title, p.kind, p.declared_type))
+    .collect(),
+    [("Old", Suite, suite_type)],
+  )
+  assert_eq(
+    report.archived_components
+    .iter()
+    .map(c => (c.title, c.component_kind, c.declared_type))
+    .collect(),
+    [("Old feed", Some("batch"), pipeline_type)],
+  )
+  assert_eq(
+    report.archived_capabilities
+    .iter()
+    .map(c => (c.title, c.declared_type))
+    .collect(),
+    [("Old approve", capability_type)],
+  )
 }

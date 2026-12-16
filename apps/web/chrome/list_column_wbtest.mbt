@@ -207,6 +207,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         shared_components: [],
         policy: None,
         problem_count: 0,
+        declared_type: None,
       },
       {
         kind: Product,
@@ -237,6 +238,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         shared_components: [],
         policy: None,
         problem_count: 0,
+        declared_type: None,
       },
     ],
     standalone_components: [
@@ -260,6 +262,7 @@ test "Products list column shows projects with no open project and Landscape Gra
         connections: [],
         policy: None,
         problem_count: 1,
+        declared_type: None,
       },
     ],
     capabilities: [],
@@ -302,6 +305,47 @@ test "Products list column shows projects with no open project and Landscape Gra
   assert_false(filtered_html.contains("Word"))
   assert_true(filtered_html.contains("Archive"))
   assert_true(filtered_html.contains("Recycle bin"))
+
+  // A resource of a declared type shows the label of that type, and the filter
+  // finds it by the label. The built-in kind still decides its group.
+  let typed_report : @app.ProductsReport = {
+    ..report,
+    products: ReadOnlyArray::from_array([
+      {
+        ..report.products[0],
+        declared_type: Some({
+          iri: "https://acme.example/terms#EnterpriseSuite",
+          label: "Enterprise Suite",
+        }),
+      },
+      report.products[1],
+    ]),
+    standalone_components: [
+      {
+        ..report.standalone_components[0],
+        kind: Some("tool"),
+        declared_type: Some({
+          iri: "https://acme.example/terms#Terminal",
+          label: "Terminal App",
+        }),
+      },
+    ],
+  }
+  let typed = apply_msgs(open_m, [
+    ProductsListed(ws.id, Available(typed_report)),
+  ])
+  let typed_html = sidebar_html(typed)
+  assert_true(typed_html.contains(">Enterprise Suite<"))
+  assert_true(typed_html.contains(">Terminal App · tool<"))
+  let found = sidebar_html(
+    apply_msgs(typed, [ProductsAction(SetQuery("enterprise"))]),
+  )
+  assert_true(found.contains("Microsoft Office"))
+  assert_false(found.contains("Standalone CLI"))
+  let suites = sidebar_html(
+    apply_msgs(typed, [ProductsAction(SetKindFilter(Suites))]),
+  )
+  assert_true(suites.contains("Microsoft Office"))
 }
 
 ///|

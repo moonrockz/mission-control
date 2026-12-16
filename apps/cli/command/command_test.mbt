@@ -5,8 +5,16 @@ fn host(
   stdin~ : String = "",
 ) -> @command.Host {
   let store = @memory.MemoryStore()
+  // The inquiries of the core read the same files as the document store.
+  let workspace_files = @command.MemoryFiles::new()
   for file in files {
     store.put(@okf.StorePath(file.0) catch { _ => panic() }, file.1)
+    workspace_files.add_file(
+      @core.FolderPath("/" + file.0, Linux) catch {
+        _ => panic()
+      },
+      file.1,
+    )
   }
   {
     store,
@@ -27,7 +35,7 @@ fn host(
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: None,
-    workspace_files: @command.MemoryFiles::new(),
+    workspace_files,
     repo_setup: @command.NoopRepoSetupHost::{ },
   }
 }

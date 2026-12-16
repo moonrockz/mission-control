@@ -2,6 +2,7 @@
 
 ## 2026-12-15
 
+* **Update**: The owner confirmed the consequences of [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md). The section `Today` of that record and of [A product is a resource](/decisions/0016-a-product-is-a-resource.md) now says that the code honors a declared subtype for products and efforts.
 * **Creation**: Added [The vocabulary is open](/decisions/0026-the-vocabulary-is-open.md), which the owner decided.
 * **Update**: Moved this bundle to `main`. The records before this date were only on the branch `docs/product-knowledge-bundle`.
 * **Update**: Checked the facts of each record against `main` at commit `60c086a9` and added a section `Today`. The check changed no decision.

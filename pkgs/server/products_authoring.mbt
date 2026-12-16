@@ -1169,7 +1169,12 @@ async fn App::save_reviewed_resource(
           Ok(v) => v
           Err(reply) => return reply
         }
-        match @core.check_editable_product_document(existing_text, norm_doc) {
+        match
+          @core.check_editable_product_document(
+            existing_text,
+            norm_doc,
+            types=loaded.types,
+          ) {
           Ok(_) => ()
           Err((code, message)) => return Refused(code~, message~)
         }

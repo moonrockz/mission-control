@@ -53,6 +53,11 @@ fn configure_ledger_steps(
     path : String,
     doc : @moonspec.DocString,
   ) => world.step(env => env.write_file(path, doc.content)))
+  setup.given1("the workspace no longer has file {string}", (path : String) => {
+    world.step(env => {
+      @fs.remove(env.project_root.join_tree(@app.TreePath(path)).to_string())
+    })
+  })
   setup.given2(
     "the workspace has complete refine artifacts for {string} under {string}",
     (intent_id : String, dir : String) => {
@@ -62,6 +67,68 @@ fn configure_ledger_steps(
   setup.when1("I run CLI:", (doc : @moonspec.DocString) => {
     world.step(env => env.run_cli(doc.content))
   })
+  setup.when1("I run CLI on the files of the project:", (
+    doc : @moonspec.DocString,
+  ) => world.step(env => env.run_cli(doc.content, real_files=true)))
+  setup.then(
+    "the Problems panel has the same findings about documents as the last validation",
+    _ => {
+      world.step(env => {
+        let validated = env.validation_findings(about="document")
+        assert_false(validated.is_empty())
+        assert_eq(env.panel_findings(), validated)
+      })
+    },
+  )
+  setup.then(
+    "the dictionary has the same problems of declared types as the last validation",
+    _ => {
+      world.step(env => {
+        let validated = env.validation_findings(about="config")
+        assert_false(validated.is_empty())
+        let dictionary = env.server.call(
+          @app.list_workspace_dictionary,
+          env.main_workspace(),
+        )
+        assert_eq(
+          dictionary.problems
+          .iter()
+          .map(text => "declared-type-invalid: \{text}")
+          .collect(),
+          validated,
+        )
+      })
+    },
+  )
+  setup.then2(
+    "the catalog shows {string} as a suite with the declared type {string}",
+    (title : String, label : String) => {
+      world.step(env => {
+        let products = env.catalog()
+        guard products.iter().find_first(p => p.title == title) is Some(product) else {
+          fail("no product \{title}")
+        }
+        assert_true(product.kind is Suite)
+        assert_eq(product.declared_type.map(t => t.label), Some(label))
+      })
+    },
+  )
+  setup.then2(
+    "the catalog shows {string} as a component with the declared type {string}",
+    (title : String, label : String) => {
+      world.step(env => {
+        let products = env.catalog()
+        guard products
+          .iter()
+          .flat_map(p => p.components.iter())
+          .find_first(c => c.title == title)
+          is Some(component) else {
+          fail("no component \{title}")
+        }
+        assert_eq(component.declared_type.map(t => t.label), Some(label))
+      })
+    },
+  )
   setup.then1("the CLI exits with {int}", (expected : Int32) => {
     world.step(env => {
       guard env.last_outcome is Some(outcome) else {
@@ -77,6 +144,12 @@ fn configure_ledger_steps(
     world.step(env => {
       let text = env.stdout_lines().join("\n")
       @expect.expect(text.contains(needle), label="stdout:\n\{text}").to_be_true()
+    })
+  })
+  setup.then1("CLI stdout does not contain {string}", (needle : String) => {
+    world.step(env => {
+      let text = env.stdout_lines().join("\n")
+      @expect.expect(text).not().to_contain(needle)
     })
   })
   setup.then1("CLI stderr contains {string}", (needle : String) => {
@@ -436,6 +509,29 @@ fn configure_ledger_steps(
         @expect.expect_all(s => {
           s.expect(refs_after).to_equal(refs_before)
           s.expect(issues_after).to_equal(env.initial_issues_content)
+        })
+      })
+    },
+  )
+  setup.then1(
+    "the published progress report of a second clone contains {string}",
+    (needle : String) => {
+      world.step(env => {
+        env.with_second_clone(clone => {
+          // A report never fetches, so the clone synchronizes first.
+          clone.run_cli("ledger publish sync --format jsonl")
+          @expect.expect(clone.last_outcome.map(o => o.exit.to_int())).to_equal(
+            Some(0),
+          )
+          clone.run_cli(
+            "ledger report progress --scope published --format text",
+          )
+          @expect.expect_all(s => {
+            s
+            .expect(clone.last_outcome.map(o => o.exit.to_int()))
+            .to_equal(Some(0))
+            s.expect((try! clone.stdout_lines()).join("\n")).to_contain(needle)
+          })
         })
       })
     },
@@ -1086,6 +1182,12 @@ async test "workflow ledger acceptance scenarios" {
   let options = @moonspec.RunOptions::RunOptions([
     @moonspec.FeatureSource::File(
       "workflow-ledger-acceptance/features/workflow_ledger.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/declared_effort_kinds.feature",
+    ),
+    @moonspec.FeatureSource::File(
+      "workflow-ledger-acceptance/features/declared_types.feature",
     ),
   ])
   let scenarios = []

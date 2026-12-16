@@ -178,6 +178,36 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Connection" ;
   #|  rdfs:comment "A typed dependency or runtime interaction between products or components." .
   #|
+  #|mc:Effort a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Effort" ;
+  #|  rdfs:comment "Work toward one goal that an actor of the workflow ledger registers and follows through its work items." .
+  #|
+  #|mc:Epic a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Epic" ;
+  #|  rdfs:comment "An effort that is too large for one intent and divides its goal into smaller pieces of work." .
+  #|
+  #|mc:Sprint a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Sprint" ;
+  #|  rdfs:comment "An effort with a fixed length and a goal that a team selects at the start." .
+  #|
+  #|mc:Spree a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Spree" ;
+  #|  rdfs:comment "A short effort that completes many small pieces of related work." .
+  #|
+  #|mc:FeaturePush a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Feature push" ;
+  #|  rdfs:comment "An effort that completes the work for one feature." .
+  #|
+  #|mc:Campaign a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Effort ;
+  #|  rdfs:label "Campaign" ;
+  #|  rdfs:comment "An effort that applies one change or one improvement in many places." .
+  #|
   #|mc:version a rdf:Property ;
   #|  rdfs:label "Version" ;
   #|  rdfs:comment "Version label of a product, suite, component, or requirements document." .
@@ -260,6 +290,60 @@ pub let intrinsic_vocabulary_turtle : String =
   #|
 
 ///|
+/// The IRI of the built-in class of all efforts. A class that a workspace
+/// declares below it is a kind of effort.
+pub let effort_class_iri : String = "urn:mc:vocab#Effort"
+
+///|
+/// The names of the built-in kinds of effort that a person can write, beside
+/// the labels of their classes.
+let effort_kind_names : ReadOnlyArray[String] = [
+  "FeaturePush", "feature-push", "feature_push",
+]
+
+///|
+fn parse_intrinsic_vocabulary() -> @rdf.Dataset {
+  @rdf.parse_turtle(intrinsic_vocabulary_turtle) catch {
+    err =>
+      abort(
+        "embedded intrinsic vocabulary Turtle is invalid: \{@debug.to_string(err)}",
+      )
+  }
+}
+
+///|
+let builtin_types_memo : Ref[@types.BuiltinVocabulary?] = Ref(None)
+
+///|
+/// The built-in classes that a workspace can extend with `rdfs:subClassOf`. A
+/// declared class cannot take the name of a built-in product type or kind of
+/// effort.
+pub fn builtin_types() -> @types.BuiltinVocabulary {
+  if builtin_types_memo.val is Some(known) {
+    return known
+  }
+  let dataset = parse_intrinsic_vocabulary()
+  let plain = @types.BuiltinVocabulary::of_dataset(dataset, reserved_names=[])
+  let reserved : Array[String] = [
+    ..@product.ProductDocType::names(),
+    ..effort_kind_names,
+  ]
+  for term in @rdf.extract_vocabulary_terms(dataset) {
+    let iri = term.iri().as_str()
+    if @product.ProductDocType::of_class(iri) is Some(_) ||
+      plain.is_a(iri, effort_class_iri) {
+      reserved.push(term.label())
+    }
+  }
+  let known = @types.BuiltinVocabulary::of_dataset(
+    dataset,
+    reserved_names=reserved[:],
+  )
+  builtin_types_memo.val = Some(known)
+  known
+}
+
+///|
 /// Prefix bindings used for Turtle and JSON-LD rendering across the Data
 /// Dictionary, including `mc:`, `dcterms:`, and `local:`.
 pub fn dictionary_prefixes() -> Array[(String, @rdf.Iri)] {
@@ -282,12 +366,7 @@ pub fn dictionary_prefixes() -> Array[(String, @rdf.Iri)] {
 /// Parses the embedded `mc:` vocabulary Turtle into a named-graph RDF dataset
 /// and projects all intrinsic `VocabularyTerm` items.
 pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm] {
-  let parsed = @rdf.parse_turtle(intrinsic_vocabulary_turtle) catch {
-    err =>
-      abort(
-        "embedded intrinsic vocabulary Turtle is invalid: \{@debug.to_string(err)}",
-      )
-  }
+  let parsed = parse_intrinsic_vocabulary()
   let graph_iri = @rdf.Iri(intrinsic_graph_id) catch {
     _ => abort("intrinsic_graph_id is a valid IRI")
   }
@@ -349,6 +428,7 @@ pub fn intrinsic_dictionary_entries() -> (
       ),
       exact_matches: [],
       different_from: [],
+      builtin_ancestor: None,
       constraints: ReadOnlyArray::from_array(
         term.constraints().iter().map(c => c.summary()).collect(),
       ),

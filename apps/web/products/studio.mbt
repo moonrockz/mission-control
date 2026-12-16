@@ -518,11 +518,16 @@ fn studio_form_body(
   } else {
     @html.div(class="mc-prod-field", [
       @html.span(class="mc-prod-label", "Resource kind"),
-      @html.span(
-        class="mc-pill-brand",
-        style=["align-self:flex-start"],
-        resource_kind_label(draft.kind),
-      ),
+      @html.div(style=["display:flex;align-items:center;gap:0.4rem"], [
+        type_pills(
+          @state.declared_type_in_report(
+            report,
+            draft.bundle_dir,
+            draft.document_path,
+          ),
+          resource_kind_label(draft.kind),
+        ),
+      ]),
     ])
   }
 
@@ -1734,8 +1739,8 @@ fn archive_list_view(
                     "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
                   ],
                   [
-                    @html.span(
-                      class="mc-pill-brand",
+                    type_pills(
+                      item.declared_type,
                       resource_kind_label(item.kind),
                     ),
                     @html.span(class="mc-chip-tag", "Archived"),
@@ -1879,10 +1884,7 @@ fn archived_detail_view(
                 "display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap",
               ],
               [
-                @html.span(
-                  class="mc-pill-brand",
-                  resource_kind_label(item.kind),
-                ),
+                type_pills(item.declared_type, resource_kind_label(item.kind)),
                 @html.span(class="mc-chip-tag", "Archived · Read-only"),
                 match item.archived_at {
                   Some(d) => @html.span(class="mc-chip-tag", "Archived \{d}")

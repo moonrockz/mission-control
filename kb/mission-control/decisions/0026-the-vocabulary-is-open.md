@@ -22,7 +22,7 @@ A new concept needs a reason. The author first looks for a concept that exists, 
 
 ## What follows
 
-An agent proposed these consequences. The owner confirms them with the design of the change that closes the gap.
+The owner confirmed these consequences on 2026-12-15 with the design of the change `honor-declared-subtypes`.
 
 - The code finds the nearest built-in ancestor of a type and uses its behavior. The exact type stays visible.
 - An extension can add fields and stricter rules. It cannot make a built-in rule weaker.
@@ -30,10 +30,12 @@ An agent proposed these consequences. The owner confirms them with the design of
 
 ## Today
 
-The code does not obey this decision yet. These facts are from 2026-12-15.
+The code obeys this decision for products and efforts. The change `honor-declared-subtypes` did this work. These facts are from 2026-12-15.
 
-- `doc_type` in `pkgs/knowledge/product/profile.mbt` compares the type of a document with a fixed list of names. A document of type `Enterprise Suite` is not a suite.
-- The change `add-product-vocabulary-and-products-view` promised RDF subclasses. Its requirement only asked the dictionary to list them, so the tests passed.
-- The workflow ledger refuses to read a kind of effort that it does not know.
+- A document of type `Enterprise Suite` is a suite in the catalog, in the rules and in an edit, and each view shows the name `Enterprise Suite`. The same is true for a subtype of Product, Component, Charter, Requirements and Capability.
+- A person can register an effort with a kind that the project declares. The ledger keeps a kind that it does not know. Version 0.18.0 and earlier versions cannot read a ledger that has a declared kind.
+- Only `rdfs:subClassOf` makes a subtype. An ambiguous or circular definition is a problem in the dictionary and a warning of `kb validate`, and the document then has no built-in behavior.
+- A subtype of a workflow role, of an artifact kind or of a work item does not get the behavior of its parent yet.
+- Mission Control shows SHACL shapes and does not evaluate them, so a team cannot yet add a stricter rule with a shape.
 
-New work must close this gap and must not make it larger.
+New work must close the gaps that stay and must not make them larger.

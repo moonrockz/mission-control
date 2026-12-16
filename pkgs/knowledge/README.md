@@ -44,6 +44,7 @@ their definitions change. Existing files and stores need no conversion.
 | `moonrockz/mission-control-knowledge/packs` | YAML and Rego rule packs | all |
 | `moonrockz/mission-control-knowledge/workflows` | Delivery workflow packs | all |
 | `moonrockz/mission-control-knowledge/product` | Product profiles and policy | all |
+| `moonrockz/mission-control-knowledge/types` | The types that a workspace declares in RDF, and their built-in ancestors | all |
 | `moonrockz/mission-control-knowledge/reviews` | Review conventions | all |
 | `moonrockz/mission-control-knowledge/markdown` | Markdown views | all |
 | `moonrockz/okf/edit` | Text edits that keep every other byte, and edit plans | all |

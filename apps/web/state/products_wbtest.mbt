@@ -48,6 +48,7 @@ fn test_product(
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
 }
 
@@ -77,6 +78,7 @@ fn test_standalone_component(
     connections: [],
     policy: None,
     problem_count: 1,
+    declared_type: None,
   }
 }
 
@@ -606,6 +608,7 @@ test "editing requirements in studio preserves cross-bundle requirement bundle_l
         version: Some("1.0.0"),
         date: None,
         status: Some("accepted"),
+        declared_type: None,
       },
     ],
   }

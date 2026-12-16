@@ -84,6 +84,8 @@ pub fn config_scope_for_subject(@app.WireFindingSubject) -> @app.ConfigFileScope
 
 pub fn count_text(Int32, String) -> String
 
+pub fn declared_type_in_report(@app.ProductsReport, String, String) -> @app.DeclaredType?
+
 pub fn default_concept_card() -> ConceptCard
 
 pub let default_diagnostics_height : Int32

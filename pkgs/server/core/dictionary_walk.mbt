@@ -398,9 +398,35 @@ fn read_rdf_files(
   on_file~ : (RdfFileToRead, String, @rdf.Dataset?) -> Unit = (_, _, _) => (),
 ) -> Inquiry[@rdf.Dataset] {
   let quads : Array[@rdf.Quad] = []
-  fn read_at(index : Int32) -> Inquiry[@rdf.Dataset] {
+  read_rdf_texts(spec, files, problems, (index, file, text) => {
+    match parse_dictionary_file(spec, file.rel, index, text) {
+      Ok(dataset) => {
+        on_file(file, text, Some(dataset))
+        for quad in dataset.quads() {
+          quads.push(quad)
+        }
+      }
+      Err(problem) => {
+        on_file(file, text, None)
+        problems.push("\{spec.name}/\{file.rel}: \{problem}")
+      }
+    }
+  }).map(_ => @rdf.Dataset(quads))
+}
+
+///|
+/// Reads the files that the walk kept, and gives the text of each file to
+/// `on_text` with its position in `files`. A file that cannot be read, or that
+/// differs from the standards lock, adds a problem.
+fn read_rdf_texts(
+  spec : DictGraphSpec,
+  files : Array[RdfFileToRead],
+  problems : Array[String],
+  on_text : (Int32, RdfFileToRead, String) -> Unit,
+) -> Inquiry[Unit] {
+  fn read_at(index : Int32) -> Inquiry[Unit] {
     if index >= files.length() {
-      return Done(@rdf.Dataset(quads))
+      return Done(())
     }
     let file = files[index]
     let label = "\{spec.name}/\{file.rel}"
@@ -414,19 +440,7 @@ fn read_rdf_files(
         Found(content) if spec.container is Standards(node) &&
           !verified_vocabulary(node, file.rel, content) =>
           problems.push("\{label}: content differs from the standards lock")
-        Found(content) =>
-          match parse_dictionary_file(spec, file.rel, index, content) {
-            Ok(dataset) => {
-              on_file(file, content, Some(dataset))
-              for quad in dataset.quads() {
-                quads.push(quad)
-              }
-            }
-            Err(problem) => {
-              on_file(file, content, None)
-              problems.push("\{label}: \{problem}")
-            }
-          }
+        Found(content) => on_text(index, file, content)
         TooLarge if spec.container is Standards(_) =>
           problems.push("\{label}: skipped (exceeds 1 MiB)")
         TooLarge => problems.push("\{label}: skipped (exceeds 16 MiB)")

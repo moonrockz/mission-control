@@ -138,6 +138,7 @@ test "Products view renders product suite Overview with custom attributes, chart
         version: Some("2.1.0"),
         date: Some("2026-12-09"),
         status: Some("active"),
+        declared_type: None,
       },
     ],
     connections: [],
@@ -145,6 +146,7 @@ test "Products view renders product suite Overview with custom attributes, chart
     shared_components: [],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let word = mk_prod(
     "Word",
@@ -311,6 +313,7 @@ test "Products studio renders Form and OKF Markdown preview, flags reserved attr
     charter: Missing,
     requirements: [],
     connections: [],
+    declared_type: None,
   }
   let trash_entry : @app.TrashedProductEntry = {
     id: "01JTRASH000000000000000001",
@@ -747,6 +750,7 @@ test "Products renders Capabilities view, Policy & Applicability card, Shared co
     attributes: [],
     policy: Some(policy),
     problem_count: 0,
+    declared_type: None,
   }
   let report : @app.ProductsReport = {
     workspace: mk_ws(),
@@ -870,4 +874,160 @@ test "Studio Assist form renders Custom model option, shared provider brand mark
   let codex_html = @products.view(m5, emit).render_to_string()
   assert_true(codex_html.contains("data-agent-brand=\"codex\""))
   assert_true(codex_html.contains("GPT-5.4"))
+}
+
+///|
+test "Products shows the declared type of a suite, its component, its requirements, a capability and an archived suite" {
+  let emit : @cmd.Emit[@state.Msg] = @cmd.Emit(_ => @cmd.none)
+  let declared = (name : String, label : String) => {
+    Some(
+      ({ iri: "https://acme.example/terms#\{name}", label, } : @app.DeclaredType),
+    )
+  }
+  let suite_type = declared("EnterpriseSuite", "Enterprise Suite")
+  let base = mk_prod("Office", "kb", "/suite.md")
+  let pipeline = {
+    ..mk_comp("Feed", "kb", "/feed.md"),
+    kind: Some("service"),
+    declared_type: declared("DataPipeline", "Data Pipeline"),
+  }
+  let suite : @app.DeclaredProduct = {
+    ..base,
+    kind: Suite,
+    declared_type: suite_type,
+    components: [pipeline],
+    requirements: [
+      {
+        title: "Terms",
+        bundle_label: "kb",
+        document_path: "/terms.md",
+        version: None,
+        date: None,
+        status: None,
+        declared_type: declared("Contract", "Contract Terms"),
+      },
+    ],
+  }
+  let report : @app.ProductsReport = {
+    workspace: mk_ws(),
+    products: [suite, mk_prod("Word", "kb", "/word.md")],
+    standalone_components: [
+      { ..pipeline, title: "Import", document_path: "/import.md", },
+    ],
+    capabilities: [
+      {
+        title: "Approve",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/approve.md",
+        access: ReadWrite,
+        availability: None,
+        components: [],
+        source_paths: [],
+        linked_documents: [],
+        attributes: [],
+        policy: None,
+        problem_count: 0,
+        declared_type: declared("Regulated", "Regulated Capability"),
+      },
+    ],
+    archived_products: [
+      {
+        kind: Suite,
+        title: "Old office",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/old.md",
+        access: ReadWrite,
+        document_fingerprint: "fp",
+        version: None,
+        versioning_strategy: None,
+        lifecycle: None,
+        owner: None,
+        component_kind: None,
+        archived_at: None,
+        archived_note: None,
+        suite: None,
+        member_products: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        declared_type: suite_type,
+      },
+    ],
+    archived_components: [],
+    archived_capabilities: [],
+    baseline_policy: None,
+    trashed_items: [],
+    writable_bundles: ["kb"],
+    findings: [],
+    problems: [],
+  }
+  let model = products_test_model(Available(report))
+  let show = (selection : @state.ProductsSelection) => {
+    @products.view(
+      @state.step(model, ProductsSelectionChosen(selection)).0,
+      emit,
+    ).render_to_string()
+  }
+  // The declared type comes first, and the built-in type after it.
+  let suite_pills = "class=\"mc-pill-brand\">Enterprise Suite</span><span class=\"mc-chip-tag\">Suite</span>"
+  let suite_html = show(SelectedProduct("kb", "/suite.md"))
+  assert_true(suite_html.contains(suite_pills))
+  assert_true(
+    suite_html.contains("title=\"https://acme.example/terms#EnterpriseSuite\""),
+  )
+  assert_true(suite_html.contains(">Data Pipeline</span>"))
+  assert_true(suite_html.contains(">service</span>"))
+  assert_true(suite_html.contains(">Contract Terms</span>"))
+  // A resource of a built-in type shows only that type.
+  let word_html = show(SelectedProduct("kb", "/word.md"))
+  assert_true(
+    word_html.contains("<span class=\"mc-pill-brand\">Product</span>"),
+  )
+  let import_html = show(SelectedStandaloneComponent("kb", "/import.md"))
+  assert_true(
+    import_html.contains(
+      ">Data Pipeline</span><span class=\"mc-chip-tag\">Standalone Component</span>",
+    ),
+  )
+  assert_true(import_html.contains(">service</span>"))
+  // The archive and the form have the full name of the built-in type.
+  let full_pills = "class=\"mc-pill-brand\">Enterprise Suite</span><span class=\"mc-chip-tag\">Product Suite</span>"
+  assert_true(show(ArchiveList).contains(full_pills))
+  assert_true(show(ArchivedDetail("kb", "/old.md")).contains(full_pills))
+  let capability = @state.step(
+      model,
+      ActionChosen(SetProductsMode(Capabilities)),
+    ).0
+  let capability_html = @products.view(
+    @state.step(
+      capability,
+      ProductsSelectionChosen(SelectedCapability("kb", "/approve.md")),
+    ).0,
+    emit,
+  ).render_to_string()
+  assert_true(
+    capability_html.contains(
+      ">Regulated Capability</span><span class=\"mc-chip-tag\">Capability</span>",
+    ),
+  )
+  // The form to edit the suite names the same type.
+  let edit = @state.step(
+      @state.step(
+        model,
+        ProductsSelectionChosen(SelectedProduct("kb", "/suite.md")),
+      ).0,
+      ProductsAction(
+        StartEditProduct(
+          bundle_label="kb",
+          document_path="/suite.md",
+          focus_charter=false,
+        ),
+      ),
+    ).0
+  assert_true(
+    @products.view(edit, emit).render_to_string().contains(full_pills),
+  )
 }

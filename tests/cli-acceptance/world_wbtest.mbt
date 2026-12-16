@@ -707,6 +707,18 @@ fn host_of(
   for folder in inputs.folders {
     folder_map[folder] = true
   }
+  // The inquiries of the core read the same files as the document store.
+  let workspace_files = @command.MemoryFiles::new()
+  for given in inputs.files {
+    let text = machine.store_text(given.0)
+    let (native, platform) : (String, @core.Platform) = if machine.windows {
+      (text.replace_all(old="/", new="\\"), Windows)
+    } else {
+      ("/" + text, Linux)
+    }
+    let path = @core.FolderPath(native, platform) catch { _ => continue }
+    workspace_files.add_file(path, given.1)
+  }
   let env_map : Map[String, String] = Map([])
   for pair in inputs.env_vars {
     env_map[pair.0] = pair.1
@@ -747,7 +759,7 @@ fn host_of(
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: Some(extension_host),
-    workspace_files: @command.MemoryFiles::new(),
+    workspace_files,
     repo_setup: @command.NoopRepoSetupHost::{ },
   }
   (host, counting, extension_host)

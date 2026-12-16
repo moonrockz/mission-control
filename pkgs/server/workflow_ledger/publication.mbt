@@ -491,7 +491,7 @@ fn shareable_fact_summary_text(payload : ShareableFactPayload) -> String {
     IntentHandoffPublished(revision~, workflow~, gate~, ..) =>
       "handoff r\{revision.to_int()} via \{workflow.to_string()} gate=\{gate.as_str()}"
     EffortPublished(effort_id~, kind~, ..) =>
-      "effort \{effort_id.as_str()} (\{effort_kind_label(kind)})"
+      "effort \{effort_id.as_str()} (\{kind.label()})"
     LinkAddedPublished(link_id~, relation~, ..) =>
       "link \{link_id.as_str()} (\{relation_label(relation)})"
     LinkRemovedPublished(link_id~, ..) => "unlink \{link_id.as_str()}"
@@ -692,7 +692,7 @@ pub fn encode_shareable_fact_bytes(payload : ShareableFactPayload) -> Bytes {
           "fact_id": Json::string(fact_id.as_str()),
           "project": project.to_json(),
           "effort_id": Json::string(effort_id.as_str()),
-          "effort_kind": Json::string(effort_kind_label(kind)),
+          "effort_kind": effort_kind_json(kind),
           "title": Json::string(title.as_str()),
           "provenance": encode_provenance_json(provenance),
         }),
@@ -991,7 +991,7 @@ pub fn decode_shareable_fact_bytes(
         None => raise MalformedEnvelope(reason="missing project")
       }
       let effort_id = req_str_ledger(p, "effort_id", s => EffortId(s))
-      let kind = parse_effort_kind_label(req_str(p, "effort_kind"))
+      let kind = req_effort_kind(p)
       let title = req_str_ledger(p, "title", s => DiscoveryTitle(s))
       let provenance = match p.get("provenance") {
         Some(v) => decode_provenance_json(v)
@@ -1093,8 +1093,16 @@ fn link_event_fact_id(event : LedgerLinkEvent) -> FactId {
 }
 
 ///|
+/// Whether the IRI, the label or another text of a kind has a local path. The
+/// IRI of a declared kind can be a `file:` IRI.
+fn effort_kind_has_private_path(kind : EffortKind) -> Bool {
+  kind.to_wire().free_texts().iter().any(is_private_local_path)
+}
+
+///|
 fn entity_has_private_path(entity : LedgerEntityRef) -> Bool {
   match entity {
+    Effort(kind~, ..) => effort_kind_has_private_path(kind)
     Artifact(source~, source_ref~, ..) =>
       is_private_local_path(source.as_str()) ||
       is_private_local_path(source_ref.as_str())
@@ -1296,6 +1304,7 @@ pub fn project_link_event_for_export(
   match event {
     EffortRegistered(fact_id~, project~, effort_id~, kind~, title~, provenance~) =>
       if is_private_local_path(title.as_str()) ||
+        effort_kind_has_private_path(kind) ||
         provenance_has_private_path(provenance) {
         Err(
           (

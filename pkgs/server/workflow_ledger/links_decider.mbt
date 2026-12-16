@@ -130,6 +130,18 @@ pub(all) enum LedgerLinkRejection {
     actual_project~ : @app.ProjectId,
   )
   EffortAlreadyExists(effort_id~ : EffortId)
+  /// The command gives a registered effort a kind that it does not have.
+  EffortKindMismatch(
+    effort_id~ : EffortId,
+    registered~ : EffortKind,
+    given~ : EffortKind,
+  )
+  /// The kind is not a built-in kind, and the project does not declare it.
+  UnknownEffortKind(
+    name~ : String,
+    accepted~ : ReadOnlyArray[String],
+    reason~ : String?,
+  )
   LinkAlreadyExists(link_id~ : LinkId)
   LinkNotFound(link_id~ : LinkId)
   LinkAlreadyRemoved(link_id~ : LinkId)
@@ -144,6 +156,15 @@ pub fn LedgerLinkRejection::message(self : LedgerLinkRejection) -> String {
       "Cross-project boundary violation: stream belongs to project '\{expected_project.to_string()}', not '\{actual_project.to_string()}'."
     EffortAlreadyExists(effort_id~) =>
       "Effort '\{effort_id}' already exists in this project."
+    EffortKindMismatch(effort_id~, registered~, given~) =>
+      "Effort '\{effort_id}' has the kind '\{registered.label()}' and not '\{given.label()}'."
+    UnknownEffortKind(name~, accepted~, reason~) => {
+      let detail = match reason {
+        Some(text) => " \{text}"
+        None => ""
+      }
+      "The project has no kind of effort '\{name}'. The accepted kinds are: \{accepted.iter().join(", ")}.\{detail}"
+    }
     LinkAlreadyExists(link_id~) =>
       "Link '\{link_id}' already exists with different endpoints or relation."
     LinkNotFound(link_id~) =>
@@ -1248,19 +1269,46 @@ fn validate_observation_projects(
 }
 
 ///|
+/// Refuses a command that names an entity of another project.
+fn command_project_error(
+  project : @app.ProjectId,
+  command : LedgerLinkCommand,
+) -> LedgerLinkRejection? {
+  match command {
+    RegisterEffort(project=actual, ..) =>
+      check_project_boundary(project, actual)
+    AddLink(from_ref~, to_ref~, ..) =>
+      match check_project_boundary(project, from_ref.project()) {
+        Some(err) => Some(err)
+        None => check_project_boundary(project, to_ref.project())
+      }
+    RecordObservation(observation~, ..) =>
+      validate_observation_projects(project, observation)
+    RemoveLink(..) | CorrectFact(..) => None
+  }
+}
+
+///|
 /// Pure decider for one project's relationship, observation, and correction
 /// stream. Enforces project boundaries, unique fact IDs, idempotent suppression
 /// of repeated identical facts, preserved removal history, and
-/// provenance-tracked corrections.
+/// provenance-tracked corrections. `kinds` gives the kinds of effort that the
+/// project declares. Without it, only the built-in kinds are accepted for an
+/// effort that the project did not register.
 pub fn decide_links(
   state : LedgerLinkState,
   command : LedgerLinkCommand,
+  kinds~ : EffortKinds = EffortKinds(),
 ) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection] {
+  if command_project_error(state.project, command) is Some(err) {
+    return Err(err)
+  }
+  let command = match state.with_known_kinds(command, kinds) {
+    Ok(known) => known
+    Err(rejection) => return Err(rejection)
+  }
   match command {
     RegisterEffort(fact_id~, project~, effort_id~, kind~, title~, provenance~) => {
-      if check_project_boundary(state.project, project) is Some(err) {
-        return Err(err)
-      }
       if state.find_effort(effort_id) is Some(existing) {
         // Idempotent re-registration of the exact same effort definition
         if existing.kind == kind &&
@@ -1286,12 +1334,6 @@ pub fn decide_links(
       ])
     }
     AddLink(fact_id~, link_id~, from_ref~, to_ref~, relation~, provenance~) => {
-      if check_project_boundary(state.project, from_ref.project()) is Some(err) {
-        return Err(err)
-      }
-      if check_project_boundary(state.project, to_ref.project()) is Some(err) {
-        return Err(err)
-      }
       // Idempotent suppression if the exact same active semantic link from the
       // same source + source_revision already exists (excluding retracted or
       // superseded link facts).
@@ -1344,9 +1386,6 @@ pub fn decide_links(
       Ok([LinkRemoved(fact_id~, link_id~, provenance~)])
     }
     RecordObservation(fact_id~, observation~, provenance~) => {
-      if validate_observation_projects(state.project, observation) is Some(err) {
-        return Err(err)
-      }
       let inactive = state.retracted_or_superseded_set()
       // Suppress repeated identical active facts from the same source +
       // source_revision while permitting state cycles (e.g., Open ->

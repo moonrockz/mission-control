@@ -23,6 +23,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
   InvalidEffortId(text~ : String, reason~ : String)
+  InvalidEffortKind(text~ : String, reason~ : String)
   InvalidWorkItemKey(text~ : String, reason~ : String)
   InvalidForgeHost(text~ : String, reason~ : String)
   InvalidRepositorySlug(text~ : String, reason~ : String)
@@ -75,6 +76,8 @@ pub fn WorkflowLedgerWireError::message(
       "the portable intent URI \"\{text}\" is invalid: \{reason}"
     InvalidEffortId(text~, reason~) =>
       "the effort id \"\{text}\" is invalid: \{reason}"
+    InvalidEffortKind(text~, reason~) =>
+      "the kind of effort \"\{text}\" is invalid: \{reason}"
     InvalidWorkItemKey(text~, reason~) =>
       "the work item key \"\{text}\" is invalid: \{reason}"
     InvalidForgeHost(text~, reason~) =>

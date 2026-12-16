@@ -2090,6 +2090,25 @@ fn find_component_in_report(
 }
 
 ///|
+/// The declared type of the active product, suite or component at a path of the
+/// report, or `None` for a resource of a built-in type.
+pub fn declared_type_in_report(
+  report : @app.ProductsReport,
+  bundle_label : String,
+  document_path : String,
+) -> @app.DeclaredType? {
+  for p in report.products {
+    if p.bundle_label == bundle_label && p.document_path == document_path {
+      return p.declared_type
+    }
+  }
+  match find_component_in_report(report, bundle_label, document_path) {
+    Some((component, _)) => component.declared_type
+    None => None
+  }
+}
+
+///|
 fn Model::with_products_draft(
   self : Model,
   draft : ProductStudioDraft,

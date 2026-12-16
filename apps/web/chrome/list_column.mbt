@@ -336,6 +336,24 @@ fn runs_list_column(
 }
 
 ///|
+/// True when the label of the declared type contains the search text `q`.
+fn declared_type_matches(declared : @app.DeclaredType?, q : String) -> Bool {
+  declared is Some({ label, .. }) && label.to_lower().contains(q)
+}
+
+///|
+/// The type of a component in a list: the label of its declared type, and the
+/// architectural kind, such as `service`. A component with neither shows
+/// `Component`.
+fn component_type_text(comp : @app.DeclaredComponent) -> String {
+  match (comp.declared_type, comp.kind) {
+    (Some({ label, .. }), Some(kind)) => "\{label} · \{kind}"
+    (Some({ label, .. }), None) => label
+    (None, kind) => kind.unwrap_or("Component")
+  }
+}
+
+///|
 fn product_matches_query(prod : @app.DeclaredProduct, q : String) -> Bool {
   if q.is_empty() {
     return true
@@ -344,6 +362,7 @@ fn product_matches_query(prod : @app.DeclaredProduct, q : String) -> Bool {
   prod.description.to_lower().contains(q) ||
   prod.bundle_label.to_lower().contains(q) ||
   prod.document_path.to_lower().contains(q) ||
+  declared_type_matches(prod.declared_type, q) ||
   prod.owner.map(o => o.to_lower().contains(q)).unwrap_or(false)
 }
 
@@ -357,6 +376,7 @@ fn component_matches_query(comp : @app.DeclaredComponent, q : String) -> Bool {
   comp.bundle_label.to_lower().contains(q) ||
   comp.document_path.to_lower().contains(q) ||
   comp.kind.map(k => k.to_lower().contains(q)).unwrap_or(false) ||
+  declared_type_matches(comp.declared_type, q) ||
   comp.owner.map(o => o.to_lower().contains(q)).unwrap_or(false)
 }
 
@@ -483,6 +503,7 @@ fn products_list_column(
           let matches = query.is_empty() ||
             cap.title.to_lower().contains(query) ||
             cap.description.to_lower().contains(query) ||
+            declared_type_matches(cap.declared_type, query) ||
             cap.document_path.to_lower().contains(query)
           if !matches {
             continue
@@ -519,6 +540,10 @@ fn products_list_column(
                 @html.span(class="mc-list-lines", [
                   @html.span(class="mc-cut mc-list-title", cap.title),
                   @html.span(class="mc-list-meta", [
+                    match cap.declared_type {
+                      Some(declared) => @html.span(declared.label)
+                      None => @html.nothing
+                    },
                     avail_badge,
                     @html.span(
                       @ui.count_text(
@@ -712,7 +737,9 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", prod.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(kind_badge),
+                      @html.span(
+                        @app.type_label(prod.declared_type, kind_badge),
+                      ),
                       match prod.version {
                         Some(v) => @html.span(v)
                         None => @html.nothing
@@ -775,7 +802,7 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", comp.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(comp.kind.unwrap_or("Component")),
+                      @html.span(component_type_text(comp)),
                       @html.span(prod.title),
                       if comp.problem_count > 0 {
                         @html.span(
@@ -838,7 +865,7 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", comp.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(comp.kind.unwrap_or("Component")),
+                      @html.span(component_type_text(comp)),
                       @html.span(comp.bundle_label),
                       if comp.problem_count > 0 {
                         @html.span(
