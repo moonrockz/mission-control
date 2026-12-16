@@ -152,7 +152,8 @@ Feature: Scope of a CI run
   Scenario: Release workflows gate publication through release-ok and release-tools-ok
     Then the job "release-ok" of "release.yml" has the condition "always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')"
     And the job "release-ok" of "release.yml" needs "test-browser"
-    And the job "test-browser" of "release.yml" has the condition "needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'"
+    And the job "release-ok" of "release.yml" needs "site"
+    And the job "test-browser" of "release.yml" has the condition "(needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') && needs.plan.outputs.skip-browser != 'true' && needs.plan.outputs.ci-browser-passed != 'true'"
     And the job "release-ok" of "release.yml" needs "verify-macos"
     And the job "release-ok" of "release.yml" needs "verify-windows"
     And the job "release-ok" of "release.yml" needs "smoke-darwin-x64"
@@ -160,7 +161,8 @@ Feature: Scope of a CI run
     And the job "publish" of "release.yml" needs "release-ok"
     And the job "publish" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' && needs.plan.outputs.release == 'true'"
     And the job "release" of "release.yml" needs "publish"
-    And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.publish.result == 'success' && needs.site.result == 'success' && needs.plan.outputs.release == 'true'"
+    And the job "release" of "release.yml" needs "release-ok"
+    And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' && needs.publish.result == 'success' && needs.plan.outputs.release == 'true'"
     And the job "release-ok" of "release.yml" rechecks admin permission on active smoke overrides
     And the job "verify-macos" of "release.yml" has the condition "needs.plan.outputs.skip-macos-smoke != 'true'"
     And the job "verify-windows" of "release.yml" has the condition "needs.plan.outputs.skip-windows-smoke != 'true'"
