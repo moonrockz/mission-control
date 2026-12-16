@@ -167,6 +167,11 @@ Mission Control, its `type` line stays as you wrote it.
 | Charter | `mc:Charter` |
 | Requirements | `mc:RequirementsDocument` |
 
+You can also extend `mc:Invitation`, which is not a product type. A document
+with your type then appears when you choose or search for **Invitation** in
+**Knowledge Base**, and it keeps your name. The document only describes an
+invitation. It gives nobody access to Mission Control.
+
 - A type can also be a subclass of another type that you declared.
 - Only `rdfs:subClassOf` gives a document the behavior of a built-in type.
   `skos:broader` does not.

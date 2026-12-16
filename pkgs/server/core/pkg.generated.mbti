@@ -90,6 +90,8 @@ pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.Wi
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
+pub fn builtin_type_label(String) -> String?
+
 pub fn builtin_types() -> @types.BuiltinVocabulary
 
 pub fn bundle_dir_is_discoverable(String, DiscoveryPlan) -> Bool
@@ -404,7 +406,7 @@ pub fn inspect_workspace_effective_workflow(@app.WorkspaceId, @app.WireWorkflowN
 
 pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter], superpowers_options? : SuperpowersAdapterOptions) -> Inquiry[@app.WorkspaceIntent]
 
-pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
+pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, types? : @types.TypeIndex) -> Inquiry[@app.WorkspaceKnowledge]
 
 pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[@app.WorkspaceProducts]
 
@@ -421,6 +423,8 @@ pub let intrinsic_vocab_ns : String
 pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
+
+pub let invitation_class_iri : String
 
 pub fn is_action_read(ReadOnlyArray[String]) -> Bool
 

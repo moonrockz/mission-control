@@ -28,6 +28,8 @@ Use distinct parsed IDs for instance, Account, invitation and session. Use a pro
 
 Define Invitation as an offer to join one instance. A directory entry describes a person and an assignment describes work. Neither carries this offer. Add the term to the dictionary and intrinsic Knowledge. Include declared subtypes in invitation queries using the existing RDF type relation. A workspace description has no redemption value. Keep real invitations and all authentication records outside indexed content.
 
+Each document in a Knowledge reply has its declared type and the label of the built-in type that it extends, as [declared types](../../specs/resource/declared-types/spec.md) require. The type filter and the search use both names. This applies to every built-in type, so an Enterprise Suite is also in the list of Product Suites. `Invitation` is a reserved name: a workspace cannot declare a different class with that label. The account service has no operation that takes a document.
+
 #### Account records
 
 The pure package `pkgs/server/accounts` holds the records and their transitions. It does no I/O and reads no clock. The stored envelope and the wire types stay separate.

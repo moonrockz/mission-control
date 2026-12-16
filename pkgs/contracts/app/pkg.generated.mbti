@@ -11573,6 +11573,8 @@ pub(all) struct WireKnowledgeDocument {
   summary : String
   kind : WireKnowledgeDocKind
   concept_type : String?
+  declared_type : DeclaredType?
+  builtin_type : String?
   status : String?
   trust_tier : WireKnowledgeTrustTier
   tags : ReadOnlyArray[String]
@@ -11588,6 +11590,8 @@ pub fn WireKnowledgeDocument::from_json(@json.Json, @json.DecodeContext) -> Self
 pub fn WireKnowledgeDocument::not_equal(Self, Self) -> Bool
 pub fn WireKnowledgeDocument::to_json(Self) -> @json.Json
 pub fn WireKnowledgeDocument::to_repr(Self) -> @debug.Repr
+pub fn WireKnowledgeDocument::type_name(Self) -> String?
+pub fn WireKnowledgeDocument::type_names(Self) -> ReadOnlyArray[String]
 pub impl @json.FromJson for WireKnowledgeDocument
 pub impl @json.ToJson for WireKnowledgeDocument
 

@@ -446,6 +446,8 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
         summary: "Retail finance bundle.",
         kind: RootIndex,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: Unverified,
         tags: [],
@@ -477,6 +479,8 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
         summary: "Recognized revenue.",
         kind: Concept,
         concept_type: Some("Metric"),
+        declared_type: None,
+        builtin_type: None,
         status: Some("stable"),
         trust_tier: HumanReviewed,
         tags: ["finance", "revenue"],
@@ -535,6 +539,49 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(landing_html.contains("Entries (2)"))
   assert_true(landing_html.contains("OKF 0.3"))
   assert_true(landing_html.contains("okf-scan"))
+
+  // A document of a declared type is in the list of the built-in type too.
+  let offers : @app.WorkspaceKnowledge = {
+    ..kb,
+    documents: ReadOnlyArray::from_iter(
+      kb.documents
+      .iter()
+      .map(d => {
+        if d.id == rev_id {
+          {
+            ..d,
+            concept_type: Some("https://acme.example/terms#SupplierOffer"),
+            declared_type: Some({
+              iri: "https://acme.example/terms#SupplierOffer",
+              label: "Supplier offer",
+            }),
+            builtin_type: Some("Invitation"),
+          }
+        } else {
+          d
+        }
+      }),
+    ),
+  }
+  let (with_offers, _) = @state.step(model, KnowledgeListed(w1.id, offers))
+  let shown_on_landing = fn(model : @state.Model) -> String {
+    whole_html(@knowledge.view(model, @state.MockupWorkspace::seed(), emit))
+  }
+  let all_types = shown_on_landing(with_offers)
+  assert_true(all_types.contains("Supplier offer (1)"))
+  assert_true(all_types.contains("Invitation (1)"))
+  for
+    msg in [
+      @state.Msg::LiveKbTypeSelected(Some("Invitation")),
+      KbQueryChanged("invitation"),
+    ] {
+    let found = shown_on_landing(@state.step(with_offers, msg).0)
+    assert_true(found.contains("Entries (1)"))
+  }
+  let (offer, _) = @state.step(with_offers, LiveKbDocSelected(rev_id))
+  let offer_html = shown_on_landing(offer)
+  assert_true(offer_html.contains(">Supplier offer<"))
+  assert_true(offer_html.contains(">Invitation<"))
 
   // Opening a bundle transitions to the three-pane Reader at its root index.
   let (model1, _) = @state.step(model, LiveKbBundleOpened(bundle_id))
@@ -862,6 +909,8 @@ test "KB Structured mode from paired view places range mark with 4-line frontmat
     summary: "Calm goals.",
     kind: Concept,
     concept_type: Some("Guide"),
+    declared_type: None,
+    builtin_type: None,
     status: None,
     trust_tier: Unverified,
     tags: [],
@@ -1105,6 +1154,8 @@ test "KB Structured mode renders a proposed requirements specification as sectio
         summary: "",
         kind: Document,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: Unverified,
         tags: [],
@@ -1124,6 +1175,8 @@ test "KB Structured mode renders a proposed requirements specification as sectio
         summary: "",
         kind: Document,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: Unverified,
         tags: [],
@@ -1282,6 +1335,8 @@ test "Knowledge Base inspector tab order is Links, Comments, Scoring with Links 
         summary: "Guide summary.",
         kind: Concept,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: HumanReviewed,
         tags: [],
@@ -1389,6 +1444,8 @@ test "KB reader enables Enlist agent for writable workspace docs and disables mo
         summary: "",
         kind: Document,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: Unverified,
         tags: [],
@@ -1408,6 +1465,8 @@ test "KB reader enables Enlist agent for writable workspace docs and disables mo
         summary: "",
         kind: Document,
         concept_type: None,
+        declared_type: None,
+        builtin_type: None,
         status: None,
         trust_tier: Unverified,
         tags: [],

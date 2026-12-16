@@ -89,6 +89,10 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Account" ;
   #|  rdfs:comment "The record of access to one instance. An Account can link an Individual to verified external identities." .
   #|
+  #|mc:Invitation a rdfs:Class ;
+  #|  rdfs:label "Invitation" ;
+  #|  rdfs:comment "An offer to join one instance. The instance issues it. A description of an invitation in a workspace grants no access." .
+  #|
   #|mc:Principal a rdfs:Class ;
   #|  rdfs:label "Principal" ;
   #|  rdfs:comment "The actor whose permissions the system evaluates. A Principal can be a person, a service or an agent." .
@@ -319,6 +323,12 @@ pub let intrinsic_vocabulary_turtle : String =
 pub let effort_class_iri : String = "urn:mc:vocab#Effort"
 
 ///|
+/// The IRI of the built-in class of invitations. A workspace can describe an
+/// invitation with this class or with a class that it declares below it. Only
+/// the records of the instance give access.
+pub let invitation_class_iri : String = "urn:mc:vocab#Invitation"
+
+///|
 /// The names of the built-in kinds of effort that a person can write, beside
 /// the labels of their classes.
 let effort_kind_names : ReadOnlyArray[String] = [
@@ -341,7 +351,7 @@ let builtin_types_memo : Ref[@types.BuiltinVocabulary?] = Ref(None)
 ///|
 /// The built-in classes that a workspace can extend with `rdfs:subClassOf`. A
 /// declared class cannot take the name of a built-in product type, planning
-/// type or kind of effort.
+/// type, kind of effort or invitation.
 pub fn builtin_types() -> @types.BuiltinVocabulary {
   if builtin_types_memo.val is Some(known) {
     return known
@@ -358,7 +368,8 @@ pub fn builtin_types() -> @types.BuiltinVocabulary {
   for term in @rdf.extract_vocabulary_terms(dataset) {
     let iri = term.iri().as_str()
     if @product.ProductDocType::of_class(iri) is Some(_) ||
-      plain.is_a(iri, effort_class_iri) {
+      plain.is_a(iri, effort_class_iri) ||
+      iri == invitation_class_iri {
       reserved.push(term.label())
     }
   }
@@ -368,6 +379,26 @@ pub fn builtin_types() -> @types.BuiltinVocabulary {
   )
   builtin_types_memo.val = Some(known)
   known
+}
+
+///|
+let builtin_labels_memo : Ref[Map[String, String]?] = Ref(None)
+
+///|
+/// The label of a built-in class, such as `Product Suite`.
+pub fn builtin_type_label(iri : String) -> String? {
+  let labels = match builtin_labels_memo.val {
+    Some(known) => known
+    None => {
+      let labels : Map[String, String] = Map([])
+      for term in intrinsic_vocabulary_terms() {
+        labels[term.iri().as_str()] = term.label()
+      }
+      builtin_labels_memo.val = Some(labels)
+      labels
+    }
+  }
+  labels.get(iri)
 }
 
 ///|

@@ -447,3 +447,72 @@ test "An answer has the labels of no more than 20 declared kinds" {
   assert_eq(found.more_declared, 3)
   assert_true(found.answers[0].kind is Some(Declared(_)))
 }
+
+///|
+test "a query for invitations finds the documents of a declared subtype" {
+  let offer = (kind : String) => "---\ntype: \{kind}\ntitle: T\n---\n# T\n"
+  let terms = "https://acme.example/terms#"
+  let documents = [
+    ("a.md", "Partner Invitation", Some("PartnerInvitation")),
+    ("b.md", "\{terms}PartnerInvitation", Some("PartnerInvitation")),
+    ("c.md", "Regional offer", Some("RegionalOffer")),
+    ("d.md", "Invitation", None),
+    ("e.md", "Guest list", None),
+  ]
+  let files = documents.map(d => ("/repo/kb/\{d.0}", offer(d.1)))
+  files.push(
+    (
+      "/repo/.mission-control/dictionary/types.ttl",
+      classes(
+        "acme:PartnerInvitation a owl:Class ; rdfs:label \"Partner Invitation\" ; rdfs:subClassOf mc:Invitation . acme:RegionalOffer a owl:Class ; rdfs:label \"Regional offer\" ; rdfs:subClassOf acme:PartnerInvitation . acme:GuestList <http://www.w3.org/2004/02/skos/core#broader> mc:Invitation ; rdfs:label \"Guest list\" .",
+      ),
+    ),
+  )
+  let sources = sources_of([
+    local_dictionary(),
+    Bundle(bundle_source(repo_ws_id(), linux_path("/repo"), "kb")),
+  ])
+  let knowledge = DictTree(files).run(
+    @core.inspect_workspace_knowledge(
+      repo_ws_id(),
+      linux_path("/repo"),
+      sources,
+    ),
+  )
+  assert_eq(knowledge.problems, [])
+  assert_eq(knowledge.documents.length(), documents.length())
+  for i, document in knowledge.documents {
+    let (_, written, declared) = documents[i]
+    assert_eq(document.concept_type, Some(written))
+    assert_eq(
+      document.declared_type.map(t => t.iri),
+      declared.map(name => terms + name),
+    )
+    assert_eq(document.builtin_type, declared.map(_ => "Invitation"))
+    assert_eq(
+      document.type_names().iter().any(name => name == "Invitation"),
+      written != "Guest list",
+    )
+    let reply : @app.WireKnowledgeDocument = @json.from_json(document.to_json())
+    assert_eq(reply, document)
+  }
+}
+
+///|
+test "a declared class cannot take the name of a built-in invitation" {
+  let types = load_types(
+    [local_dictionary()],
+    DictTree([
+      (
+        "/repo/.mission-control/dictionary/types.ttl",
+        classes(
+          "acme:Invitation a owl:Class ; rdfs:label \"invitation\" ; rdfs:subClassOf mc:Product .",
+        ),
+      ),
+    ]),
+  )
+  assert_true(types.resolve("Invitation") is None)
+  assert_true(
+    @core.type_problem_texts(types).iter().any(p => p.contains("built-in type")),
+  )
+}
