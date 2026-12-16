@@ -397,12 +397,15 @@ fn setup_checklist(
   }
   let back = if step is Profile { None } else { setup_back(step, d) }
   let welcome = step is Profile &&
+    s.report is Some(_) &&
     d.phase is Start &&
     r.data.account is None &&
     !s.account_view
   let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
-  if back is Some(_) || (index > 0 && !s.account_view) {
+  if step is Profile && d.github is ReviewLink({ disconnect: false, .. }) {
+    actions.push(setup_button("Back", send(GitHub(Reselect))))
+  } else if back is Some(_) || (index > 0 && !s.account_view) {
     actions.push(
       @html.button(
         class="back",
@@ -422,6 +425,9 @@ fn setup_checklist(
     if !(d.github is Busy(Confirm(..))) {
       actions.push(setup_button("Cancel", send(GitHub(Cancel))))
     }
+  } else if step is Profile && s.report is None {
+    // Refresh the unknown outcome before offering another link.
+    ()
   } else if step is Profile && r.data.account is Some(_) && !s.account_view {
     actions.push(setup_button("Continue", send(Go(Role))))
   } else if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {

@@ -3,7 +3,7 @@
 pub struct GitHubClientSession {
   priv server : RunningServer
   priv client : String
-  priv review : String
+  priv mut review : String
 }
 
 ///|
@@ -77,6 +77,11 @@ pub async fn GitHubClientSession::send(
   let reply = self.server.account_post(self.client, Some(self.review), body)
   if action is Cancel {
     return Cancelled
+  }
+  if action is Reselect {
+    let (handle, selection) = @app.GitHubAnswer::reselection(reply, self.review)
+    self.review = handle
+    return selection
   }
   @app.GitHubAnswer::parse(reply)
 }

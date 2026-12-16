@@ -43,7 +43,7 @@ priv enum GitHubPhase {
     @core.GitHubReview,
     @app.IdentityLink,
     @app.SetupAction,
-    GitHubProof?,
+    GitHubSelectionSnapshot?,
     @core.GitHubCredentialChoice,
   )
   Checking
@@ -51,8 +51,17 @@ priv enum GitHubPhase {
 }
 
 ///|
+/// The original, verified selection is reusable only within this attempt.
+priv struct GitHubSelectionSnapshot {
+  proof : GitHubProof
+  setup : StoredSetup
+  available : Bool
+}
+
+///|
 priv struct GitHubAttempt {
   handle : @core.Secret
+  cancel_only : @core.Secret?
   mut opened : Int64
   mut deadline : Int64
   mut phase : GitHubPhase
@@ -125,11 +134,29 @@ fn GitHubAttempts::start(
   let handle = new_secret()
   self.live[client] = {
     handle,
+    cancel_only: None,
     opened: now,
     deadline: now + 300_000L,
     phase: Opened,
   }
   Reply::json(Success, { "handle": Json::string(handle.to_text()) })
+}
+
+///|
+/// A lost Back reply leaves the client with the retired handle. Until it
+/// selects again, that handle can only discard the outstanding proof.
+fn GitHubAttempts::abandoned_selection(
+  self : GitHubAttempts,
+  client : GitHubClient,
+  handle : String,
+) -> GitHubAttempt? {
+  guard self.live.get(client) is Some(attempt) &&
+    attempt.phase is Selecting(_, _, _, _) &&
+    attempt.cancel_only is Some(old) &&
+    old.matches(handle) else {
+    return None
+  }
+  Some(attempt)
 }
 
 ///|
@@ -163,13 +190,7 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
       })
     }
     Selecting(identity, setup, _, available) =>
-      Reply::json(Success, {
-        "state": "select",
-        "can_remember": ToJson::to_json(available),
-        "identity": ToJson::to_json(identity),
-        "directory": ToJson::to_json(setup.data.records),
-        "account": ToJson::to_json(setup.data.account),
-      })
+      Reply::json(Success, selection_reply(identity, setup, available))
     Review(review, link, action, _, choice) =>
       Reply::json(Success, {
         "state": "review",
@@ -181,5 +202,20 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
       })
     Checking => Reply::json(Success, { "state": "checking" })
     Saving => Reply::json(Success, { "state": "saving" })
+  }
+}
+
+///|
+fn selection_reply(
+  identity : @app.GitHubIdentity,
+  setup : StoredSetup,
+  available : Bool,
+) -> Json {
+  {
+    "state": "select",
+    "can_remember": ToJson::to_json(available),
+    "identity": ToJson::to_json(identity),
+    "directory": ToJson::to_json(setup.data.records),
+    "account": ToJson::to_json(setup.data.account),
   }
 }

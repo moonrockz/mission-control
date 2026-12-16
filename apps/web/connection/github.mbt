@@ -114,9 +114,23 @@ async fn GitHubChannel::exchange(
     @async.sleep(2000)
   }
   guard self.current(session) else { return Cancelled }
-  @app.GitHubAnswer::parse(
-    @json.parse(self.post(session, body), reject_duplicate_keys=true),
+  let response = @json.parse(
+    self.post(session, body),
+    reject_duplicate_keys=true,
   )
+  if intent is Reselect {
+    let (handle, answer) = @app.GitHubAnswer::reselection(
+      response,
+      session.handle,
+    )
+    session.handle = handle
+    if !self.current(session) {
+      ignore(self.post(session, { "operation": "cancel" }))
+      return Cancelled
+    }
+    return answer
+  }
+  @app.GitHubAnswer::parse(response)
 }
 
 ///|
@@ -136,7 +150,7 @@ fn Connection::start_github(
       channel.retire()
       return
     }
-    Select(_, ..) | Confirm(..) | Poll | Cleanup => {
+    Select(_, ..) | Reselect | Confirm(..) | Poll | Cleanup => {
       guard channel.active is Some(old) else {
         reply(None)
         return

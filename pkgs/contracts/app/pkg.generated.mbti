@@ -3394,6 +3394,7 @@ pub(all) enum GitHubAnswer {
   Cancelled
 }
 pub fn GitHubAnswer::parse(@json.Json) -> Self raise
+pub fn GitHubAnswer::reselection(@json.Json, String) -> (String, Self) raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubConfirmation {
@@ -3423,6 +3424,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
 }

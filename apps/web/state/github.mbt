@@ -100,7 +100,7 @@ fn Model::github_reply(
     Some(Finished(text)) => {
       let saved = {
         ..self,
-        setup: { ..s, draft: { ..base, github: Result(text), }, },
+        setup: { ..s, report: None, draft: { ..base, github: Result(text), }, },
       }
       saved.request_setup(Status, Some(Profile))
     }
@@ -109,11 +109,16 @@ fn Model::github_reply(
       if s.draft.github is Busy(Confirm(..)) {
         let refresh = {
           ..self,
-          setup: { ..s, draft: { ..base, github: Retry, }, },
+          setup: { ..s, report: None, draft: { ..base, github: Retry, }, },
         }
         return refresh.request_setup(Status, Some(Profile))
       }
-      ({ ..next, setup: { ..next.setup, problem: Some(github_retry), }, }, fx)
+      let problem = if s.draft.github is Busy(Token) {
+        "Could not verify the token. Check that it is valid and GitHub is reachable. Try again or approve on GitHub."
+      } else {
+        github_retry
+      }
+      ({ ..next, setup: { ..next.setup, problem: Some(problem), }, }, fx)
     }
   }
 }

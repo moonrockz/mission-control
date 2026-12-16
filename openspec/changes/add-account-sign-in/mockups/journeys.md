@@ -10,7 +10,7 @@ These are experience priorities within the approved campaign. Rows 1 and 2 start
 
 | Order | Outcome | Starting point and work remaining | Evidence to move on |
 | --- | --- | --- | --- |
-| 1 | Connect with my own personal access token | Shipped for personal use. Make the token path easy to find and distinguish a saved link from a saved credential. | Complete G1 and G3 through Account and native setup. Reopen without the token. Repeat with a wrong subject, locked store and disconnect. |
+| 1 | Connect with my own personal access token | Personal linking shipped. The wave 2 candidate adds a dedicated token button, retry guidance and the numeric ID on return. | [Personal G1 and G3 verification](#personal-token-verification). Keep shared Account isolation and repository reads separate. |
 | 2 | Ask GitHub to verify me without pasting a token | Device approval shipped. Make the return to the original client and the final confirmation explicit. | Complete G2 and G3 on a machine without GitHub CLI. Deny, cancel, expire, switch accounts and retry. A late approval never creates a link. |
 | 3 | Check the GitHub sources I use | After either link, choose the repository and any combination of issues, discussions and pull requests. Coordinate these reads with [GitHub API #126](https://github.com/moonrockz/mission-control/issues/126). | Complete R1–R3. A Director of Product can check issues and discussions without a pull request read. Show mixed results without losing the link. |
 | 4 | Sign in and return to the right place | Wave 2. Keep offline personal access, separate sign-in enrollment and verified shared launch. | P1–P3 and C1–C3 on browser, desktop and CLI. No other user sees a prior session's work. |
@@ -117,6 +117,18 @@ Baseline at `c4870b12` on Windows. The [Account screen](../../../../apps/web/hom
 | P, S, W, C | Use the named requirements in [enrollment](../specs/app/account-enrollment/spec.md), [access](../specs/app/access/spec.md), [Account](../specs/app/account/spec.md) and [launch](../specs/cli/launch/spec.md). Tasks refer to the wave 2 list. |
 
 For each trial record the revision, client, platform, starting account state, result and redacted return evidence. Repeat with keyboard only and a narrow window. Mark a live provider check pending until an authorized person completes it. Never collect tokens, device codes or invitation values as evidence. Failure frequency is unknown. Priority reflects the owner's order and the impact of a failed handoff.
+
+### Personal token verification
+
+On Windows, the priority 1 build based on `0b12a296` started with two empty, disposable personal instances. One used Chromium and one used interactive native setup. Each verified a personal access token against GitHub, created an Individual and confirmed the link with saving off. The terminal did not echo the token. The browser left it out of local and session storage. Neither setup file contained the token.
+
+After each restart, Account and `setup --status` showed the same login and numeric ID. **Saved credentials** showed no saved credential. After **Disconnect locally** and another restart, the Individual remained and the link was gone. The live check made no repository reads. It preceded the addition of the instance name to the final review.
+
+The [browser trials](../../../../tests/launch-browser/launch.spec.cjs) use synthetic replies for retry, cancellation and failed saving. The [terminal trials](../../../../tests/cli-acceptance/github_wbtest.mbt) cover declining a review and choosing a different namesake. The [store trials](../../../../pkgs/server/github_vault_wbtest.mbt) cover a locked store and reopening a temporary link. Provider tests cover a changed GitHub ID at confirmation. These checks cover personal linking. G2 device approval, R1–R3 and shared sign-in have separate acceptance trials.
+
+Product review found that correcting a selection required a second token entry and that losing both the confirmation and status replies exposed stale choices. The follow-up uses a new review handle for **Back** and requires a fresh report after confirmation. The [state trials](../../../../apps/web/state/github_wbtest.mbt) cover section changes during recovery. The store trials check rejection of an old confirmation and cancellation after a lost **Back** reply. These recovery changes postdate the live check.
+
+The follow-up Windows walkthrough used a disposable build with only GitHub's response simulated. Chromium and native setup each reviewed the wrong Individual, returned to selection, chose a different record without reentering the token and confirmed with saving off. Both showed the corrected link after restart and preserved the corrected Individual after disconnect. The temporary build was removed. The automated Account trial also exercises keyboard entry and review at 360 px in Chromium, WebKit and Firefox.
 
 ### Prototype review
 

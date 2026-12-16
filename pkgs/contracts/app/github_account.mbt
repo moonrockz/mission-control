@@ -12,6 +12,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
 }
@@ -36,6 +37,7 @@ pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
         "existing": ToJson::to_json(existing),
         "remember": ToJson::to_json(remember),
       }
+    Reselect => { "operation": "reselect" }
     Confirm(existing~, remember~) =>
       {
         "operation": "confirm",
@@ -44,6 +46,26 @@ pub fn GitHubIntent::body(self : GitHubIntent) -> Json {
       }
     Cancel => { "operation": "cancel" }
   }
+}
+
+///|
+/// Only the private transports retain a handle. Back replaces it without
+/// putting the handle into the view or the serializable Account answer.
+pub fn GitHubAnswer::reselection(
+  json : Json,
+  previous : String,
+) -> (String, GitHubAnswer) raise {
+  guard json is { "handle": String(handle), "selection": selection, .. } &&
+    handle != previous &&
+    handle.length() == 43 &&
+    handle
+    .iter()
+    .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_')) else {
+    fail("Invalid Account review.")
+  }
+  let answer = GitHubAnswer::parse(selection)
+  guard answer is Select(_) else { fail("Invalid Account selection.") }
+  (handle, answer)
 }
 
 ///|

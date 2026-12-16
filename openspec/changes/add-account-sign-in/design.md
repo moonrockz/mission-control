@@ -108,6 +108,10 @@ flowchart LR
 
 ### UI-1. Make the path back explicit
 
+For personal GitHub linking, **Back** in the browser and **B** in native setup return to the verified selection. The private `reselect` request replaces the review handle while keeping the original client, identity, setup snapshot and expiry. The new selection starts without consent to save. The old handle can only cancel the outstanding selection if the reply was lost. It cannot confirm the replacement. Disconnect has no selection to revisit.
+
+After a confirmation attempt the browser discards the previous Account report. If the new report is unavailable, show **Retry Account status**. Changing sections cannot restore the old link or submit a second confirmation. The CLI reads status before returning to the checklist.
+
 Lee sees the instance and permitted methods before protected work. Start device approval with a visible address, code, expiry and Cancel. Return focus on cancellation. Give password fields accessible labels and hidden input. Show the Account and Individual separately before enrollment. Offer sign-out in the existing Account item and a clear signed-out state. Scope saved display choices to the Account. On shared instances never enumerate host profiles. Keep instance directory edits subject to authorization.
 
 Expose equivalent CLI operations for new shared setup, method and registration policy, invite, withdraw, join, register, sign in, status and sign out. Give scripts a stable sign-in-required result. Keep the existing personal setup path. Invitations and passwords never use ordinary stdout, JSON or command arguments. Update the Home, CLI and server guides and screenshots using synthetic people.

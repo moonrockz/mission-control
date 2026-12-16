@@ -6147,6 +6147,80 @@ test("Account rejects redirected protected input and never echoes it", async ({ 
   expect(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).not.toContain(marker);
 });
 
+test("Account retries protected token entry and distinguishes a link from a failed credential save", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const marker = "synthetic-token-account-retry";
+  const identity = { id: "9007199254740993", login: "sample" };
+  const person = { kind: "Individual", name: "Sam Lee" };
+  const selection = { state: "select", account: null, directory: [], identity, can_remember: true };
+  const operations = [];
+  let tries = 0;
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    if (body.operation !== "verify") expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        return route.fulfill({ json: { handle: "b".repeat(43) } });
+      case "cancel":
+        return route.fulfill({ status: 204 });
+      case "verify":
+        expect(body.method).toBe("pat");
+        expect(body.token === marker).toBe(true);
+        if (++tries === 1) return route.fulfill({ status: 403 });
+        return route.fulfill({ json: selection });
+      case "reselect":
+        return route.fulfill({ json: { handle: "c".repeat(43), selection } });
+      case "select":
+        expect(body.person.name).toBe(operations.includes("reselect") ? person.name : "Wrong record");
+        expect(body.remember).toBe(true);
+        return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+          remember: true, disconnect: false, link: { identity, person: body.person } } });
+      case "confirm":
+        expect(route.request().headers()["x-mission-control-review"]).toBe("c".repeat(43));
+        expect(body.remember).toBe(true);
+        return route.fulfill({ json: { state: "saved", storage: "failed", cleanup_pending: false } });
+      default:
+        throw new Error("Unexpected Account operation");
+    }
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  const field = setup.getByLabel("GitHub personal access token");
+  for (const first of [true, false]) {
+    await press("Enter a personal access token");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAccessibleDescription(/Saving the token is optional/);
+    await field.fill(marker);
+    await press("Verify token");
+    if (first) await expect(setup.getByRole("alert")).toContainText("Could not verify the token");
+  }
+  await expect(setup).toContainText("@sample · ID 9007199254740993");
+  for (const name of ["Wrong record", person.name]) {
+    await setup.getByRole("button", { name: /Create my directory record/ }).press("Enter");
+    await setup.getByLabel("Name", { exact: true }).fill(name);
+    const choice = setup.getByLabel("Credential");
+    await expect(choice).toHaveValue("0");
+    await choice.selectOption("1");
+    await press("Review link");
+    await expect(setup).toContainText(name);
+    if (name !== person.name) await press("Back");
+  }
+  expect(operations.slice(operations.lastIndexOf("verify"))).toEqual(["verify", "select", "reselect", "select"]);
+  await expect(setup.getByText("review-42", { exact: true })).toBeVisible();
+  await expect(setup).toContainText("@sample · ID 9007199254740993");
+  await expect(setup).toContainText(person.name);
+  await expect(setup).toContainText("Save this credential");
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(operations).not.toContain("confirm");
+  await press("Create my Individual and link GitHub");
+  await expect(setup).toContainText("Identity linked. Credential save failed.");
+  expect(operations.filter(op => op === "confirm")).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
+});
+
 test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine }) => {
   const marker = "synthetic-input-only-125";
   const operations = [];
