@@ -30,6 +30,10 @@ local:finding-exception a skos:Concept ;
     skos:definition "An independently approved, scope-bound and optionally time-bounded exception recorded in the verification ledger that temporarily waives a finding while preserving full invalidation history."@en ;
     skos:prefLabel "Finding exception"@en .
 
+local:following a skos:Concept ;
+    skos:definition "A private choice by a person to see a tracked issue in Today for one workspace. It creates no assignment or Action item."@en ;
+    skos:prefLabel "Following"@en .
+
 local:intent-handoff a skos:Concept ;
     skos:definition "A workflow ledger decision offering a Ready intent revision for delivery, bound to the exact source digest, effective workflow digest, and required gate evidence, without replacing the intent document or authorizing a live run."@en ;
     skos:prefLabel "Intent handoff"@en ;
