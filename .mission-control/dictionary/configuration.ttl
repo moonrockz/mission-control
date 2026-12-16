@@ -57,6 +57,10 @@ local:team a skos:Concept ;
     skos:definition "A group of people working together on shared goals."@en ;
     skos:prefLabel "Team"@en .
 
+local:user a skos:Concept ;
+    skos:definition "A person using Mission Control, including before sign-in. Being a User grants no permissions."@en ;
+    skos:prefLabel "User"@en .
+
 local:verified-external-identity a skos:Concept ;
     skos:definition "A provider and stable user identifier that the provider verified at link time. A display name alone gives no proof."@en ;
     skos:prefLabel "Verified external identity"@en .

@@ -20,6 +20,8 @@ The server still listens only on loopback. The owner tracks access from other co
 
 ### ACC-1. Separate access from directory data
 
+A User is a person using Mission Control, including before sign-in. Opening an invitation makes Lee a User even before an Account exists. An Individual can appear in a directory without ever using the app. A service can be a Principal without being a User. Use this human role in the [journeys and roadmap](mockups/journeys.md). It creates no extra person record and grants no permissions.
+
 Keep the dictionary meanings of Account, Individual, Principal, verified external identity and default persona. An Account has a stable ID in one instance. Personal or shared describes that instance. Local or linked describes the presence of verified external identities. A linked user can also have a local password. A Principal identifies the actor when evaluating access.
 
 Use distinct parsed IDs for instance, Account, invitation and session. Use a provider and exact subject ID as the unique external key. Keep the last revision after unlink. Bind a directory association to an immutable record reference and revision. Preserve the existing visible party key and relationships. Never use a name, login or email to guess the association. A personal owner may confirm their existing record. A shared user can claim an existing Individual only through a reviewed invitation bound to that record. Ordinary shared registration creates an unassociated Account or a distinct new Individual.
