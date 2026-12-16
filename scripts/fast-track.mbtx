@@ -1,0 +1,448 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// Plan a manual build or stamp its source checkout. Only the workflow
+/// reserves tags and reads GitHub permissions and job results.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+enum Channel {
+  Dev
+  Insiders
+}
+
+///|
+fn Channel::name(self : Channel) -> String {
+  match self {
+    Dev => "dev"
+    Insiders => "insiders"
+  }
+}
+
+///|
+struct Build {
+  channel : Channel
+  number : Int64
+  commit : String
+}
+
+///|
+suberror PlanError {
+  Invalid(String)
+}
+
+///|
+fn Build::Build(
+  name : String,
+  number : String,
+  commit : String,
+) -> Build raise PlanError {
+  let channel = match name {
+    "dev" => Dev
+    "insiders" => Insiders
+    _ => raise Invalid("Use release.yml for version releases.")
+  }
+  guard (Some(@string.parse_int64(number)) catch { _ => None }) is Some(n) &&
+    n > 0L &&
+    n.to_string() == number else {
+    raise Invalid("Expected a positive decimal build number.")
+  }
+  guard commit.length() == 40 &&
+    commit.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+    raise Invalid("Expected a full Git commit.")
+  }
+  { channel, number: n, commit, }
+}
+
+///|
+fn Build::stamp(self : Build) -> String {
+  "///|\nlet build_stamp : FastBuild? = parse_stamp(\"\{self.channel.name()}\", \{self.number}L, \"\{self.commit}\")\n"
+}
+
+///|
+enum Target {
+  Linux
+  Musl
+  LinuxArm
+  Mac
+  IntelMac
+  Windows
+  WinArm
+}
+
+///|
+fn Target::name(self : Target) -> String {
+  match self {
+    Linux => "linux-x64"
+    Musl => "linux-x64-musl"
+    LinuxArm => "linux-arm64"
+    Mac => "darwin-arm64"
+    IntelMac => "darwin-x64"
+    Windows => "windows-x64"
+    WinArm => "windows-arm64"
+  }
+}
+
+///|
+let checks : ReadOnlyArray[String] = [
+  "Lint and validate", "Test task scripts", "Build (native)", "Build (portable)",
+  "Test (native)", "Test (portable)", "Test Rego policy modules", "Chromium", "WebKit",
+  "Firefox", "Smoke tests (Linux)", "Smoke tests (Windows)", "Smoke tests (macOS)",
+  "Site", "Release site asset", "Distribution verification", "Release versions",
+  "Linux archives", "Desktop installation", "Rego engine", "macOS arm64", "macOS x64",
+  "Windows x64", "Windows arm64",
+]
+
+///|
+fn Build::plan(
+  self : Build,
+  branch : String,
+  permission : String,
+  selected : String,
+  passed : Array[String],
+) -> Json raise PlanError {
+  guard permission == "admin" else {
+    raise Invalid("Administrator access is required.")
+  }
+  guard !branch.is_empty() && !(self.channel is Insiders && branch != "main") else {
+    raise Invalid("For a branch other than main, select dev.")
+  }
+  let targets : Array[Target] = [
+    Linux,
+    Musl,
+    LinuxArm,
+    Mac,
+    IntelMac,
+    Windows,
+    WinArm,
+  ]
+  let names = targets.map(t => t.name())
+  let requested = if selected == "all" {
+    names
+  } else {
+    selected.split(",").map(s => s.trim().to_owned()).to_array()
+  }
+  guard requested.iter().all(s => names.contains(s)) else {
+    raise Invalid("Unknown platform.")
+  }
+  let jobs : Array[Json] = []
+  for target in targets {
+    let name = target.name()
+    guard requested.contains(name) else { continue }
+    let windows = target is (Windows | WinArm)
+    let runner = if windows { "windows-latest" } else { "ubuntu-latest" }
+    jobs.push({
+      "kind": "cli",
+      "target": name,
+      "runner": runner,
+      "binary": if target is WinArm {
+        "windows-x64"
+      } else {
+        name
+      },
+      "start": Json::boolean(target is (Linux | Musl | Windows | WinArm)),
+    })
+    if target is (Linux | Mac | Windows) {
+      let desktop = match target {
+        Mac => "macos-latest"
+        Linux => "ubuntu-22.04"
+        _ => runner
+      }
+      jobs.push({
+        "kind": "desktop",
+        "target": name,
+        "runner": desktop,
+        "binary": name,
+        "start": true,
+      })
+    }
+  }
+  guard !jobs.is_empty() else { raise Invalid("Select at least one platform.") }
+  let missing = checks.iter().filter(c => !passed.contains(c)).to_array()
+  let absent = names.filter(n => !requested.contains(n))
+  {
+    "tag": "\{self.channel.name()}-\{self.number}",
+    "matrix": { "include": Json::array(jobs) },
+    "absent": ToJson::to_json(absent),
+    "missing": ToJson::to_json(missing),
+  }
+}
+
+///|
+async fn main {
+  try {
+    match @env.args()[1:] {
+      ["plan", name, branch, permission, selected, number, commit, passed] => {
+        let build = Build(name, number, commit)
+        let verified : Array[String] = @json.from_json(@json.parse(passed))
+        println(build.plan(branch, permission, selected, verified).stringify())
+      }
+      ["stamp", name, number, commit] => {
+        let build = Build(name, number, commit)
+        @fs.write_file("source/pkgs/contracts/build_stamp.mbt", build.stamp())
+      }
+      _ => {
+        println("Expected plan or stamp and build inputs.")
+        ExitCode::Usage.exit()
+      }
+    }
+  } catch {
+    Invalid(message) => {
+      println(message)
+      ExitCode::Failure.exit()
+    }
+    e => {
+      println("Cannot prepare build: \{e}")
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+test "only a valid commit and an administrator can plan a fast-track build" {
+  let sha = "a".repeat(40)
+  let build = Build("insiders", "42", sha)
+  let plan = build.plan("main", "admin", "linux-x64", ["Test (native)"])
+  guard plan
+    is {
+      "tag": "insiders-42",
+      "matrix": { "include": [_, _], .. },
+      "missing": Array(gaps),
+      ..
+    } else {
+    fail("wrong plan")
+  }
+  for check in checks {
+    assert_eq(gaps.contains(Json::string(check)), check != "Test (native)")
+  }
+  assert_false(plan.stringify().contains("macos-latest"))
+  assert_true(build.stamp().contains("42L"))
+  assert_true(
+    Build("dev", "1", sha)
+    .plan("fix/today", "admin", "all", [])
+    .stringify()
+    .contains("windows-arm64"),
+  )
+  for
+    (branch, role, platform) in [
+      ("fix/today", "admin", "all"),
+      ("main", "write", "all"),
+      ("main", "admin", "bad"),
+    ] {
+    let result = Some(build.plan(branch, role, platform, [])) catch {
+      _ => None
+    }
+    assert_true(result is None)
+  }
+  for
+    (channel, n, rev) in [
+      ("stable", "1", sha),
+      ("dev", "0", sha),
+      ("dev", "01", sha),
+      ("dev", "1", "bad"),
+    ] {
+    let result = Some(Build(channel, n, rev)) catch { _ => None }
+    assert_true(result is None)
+  }
+}
+
+///|
+/// Exercise the GitHub Script steps with a local API fixture and temporary files.
+async test "Each target checks its own files and the publisher checks its authority" {
+  let workflow = @fs.read_file("../.github/workflows/fast-track.yml").text()
+  let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
+  assert_true(workflow.contains("needs: plan"))
+  assert_true(workflow.contains("fail-fast: false"))
+  assert_true(worker.contains("needs: build"))
+  assert_false(worker.contains("needs: ["))
+  assert_true(worker.contains("persist-credentials: false"))
+  let script =
+    #|const fs = require('node:fs')
+    #|const assert = require('node:assert/strict')
+    #|const path = require('node:path')
+    #|const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fast-track-'))
+    #|const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor
+    #|function scripts(file) {
+    #|  const source = fs.readFileSync('../.github/workflows/' + file + '.yml','utf8')
+    #|  assert(!source.includes('release-production'))
+    #|  assert(!source.includes('MOONCAKES'))
+    #|  return source.split('          script: |\n').slice(1).map(block =>
+    #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,10}\S)/)[0]))
+    #|}
+    #|const [plan] = scripts('fast-track')
+    #|const [pack, publish] = scripts('fast-track-target')
+    #|const env = process.env
+    #|const sha = 'a'.repeat(40)
+    #|Object.assign(env, {CHANNEL:'insiders', SOURCE:'main', PLATFORMS:'linux-x64',
+    #|  GITHUB_TRIGGERING_ACTOR:'retry', RUNNER_TEMP:temp, KIND:'cli', TARGET:'linux-x64',
+    #|  BINARY:'linux-x64', REVISION:sha, START:'true'})
+    #|const context = {repo:{}, actor:'owner', ref:'refs/heads/main'}
+    #|env.GITHUB_REPOSITORY='example/mission-control'
+    #|const origin={full_name:env.GITHUB_REPOSITORY}
+    #|const direct={head_sha:sha,event:'workflow_dispatch',repository:origin,head_repository:origin}
+    #|const outputs = {}
+    #|const core = {setOutput:(k,v)=>outputs[k]=v, summary:{addRaw:()=>({write:async()=>{}})}}
+    #|const uploads = []
+    #|const tags = ['refs/tags/insiders-8','refs/tags/insiders-41']
+    #|let release, allow = false
+    #|const github = {
+    #|  paginate:async()=>[{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'failure'}],
+    #|  rest:{
+    #|    repos:{
+    #|      getCollaboratorPermissionLevel:async({username})=>({data:{permission:allow || username==='owner'?'admin':'write'}}),
+    #|      createRelease:async args=>({data:release={...args,id:123,assets:[]}}),
+    #|      getRelease:async()=>({data:release}),
+    #|      uploadReleaseAsset:async({name})=>uploads.push(name)
+    #|    },
+    #|    actions:{listWorkflowRuns:async()=>({data:{workflow_runs:[
+    #|      {...direct,id:1,conclusion:'failure',html_url:'run-1'},
+    #|      {...direct,id:2,status:'in_progress',html_url:'run-2'},
+    #|      {...direct,id:3,event:'pull_request',html_url:'merge-ref'},
+    #|      {...direct,id:4,head_repository:{full_name:'fork'},html_url:'fork-run'}
+    #|    ]}})},
+    #|    git:{
+    #|      getRef:async({ref})=>({data:{ref:'refs/'+ref,object:{sha}}}),
+    #|      listMatchingRefs:async()=>({data:tags.map(ref=>({ref}))}),
+    #|      createRef:async({ref})=>{tags.push(ref);if(tags.length===3)throw {status:422}}
+    #|    }
+    #|  }
+    #|}
+    #|async function test() {
+    #|  const args = [github,context,core,require]
+    #|  await assert.rejects(plan(...args), /Administrator/)
+    #|  assert.equal(tags.length,2)
+    #|  allow=true
+    #|  process.chdir('..')
+    #|  await plan(...args)
+    #|  assert.equal(outputs.tag,'insiders-43')
+    #|  assert.equal(release.prerelease,true)
+    #|  assert.equal(release.make_latest,'false')
+    #|  assert.equal(release.target_commitish,sha)
+    #|  assert(!release.body.includes('- Test (native)'))
+    #|  assert(release.body.includes('- Test (portable)'))
+    #|  for (const gap of ['Chromium','WebKit','Firefox','Release site asset','Release versions',
+    #|      'Distribution verification','Rego engine','Desktop installation','macOS arm64','Windows arm64']) {
+    #|    assert(release.body.includes('- '+gap))
+    #|  }
+    #|  assert.equal(JSON.parse(outputs.matrix).include.length,2)
+    #|  assert(release.body.includes('(run-1) failure'))
+    #|  assert(release.body.includes('(run-2) in_progress'))
+    #|  assert(!release.body.includes('merge-ref') && !release.body.includes('fork-run'))
+    #|  process.chdir(temp)
+    #|  env.RELEASE_ID=outputs.release
+    #|  env.BUILD_TAG=outputs.tag
+    #|  const dir='source/_build/binaries/linux-x64'
+    #|  fs.mkdirSync(dir,{recursive:true})
+    #|  const exe=dir+'/mission-control-cli.exe'
+    #|  fs.writeFileSync(exe,'test command')
+    #|  let starts = false
+    #|  const node = require('node:child_process')
+    #|  const mock = key => key!=='node:child_process' ? require(key) : {
+    #|    execFileSync:(file, argv, opts)=>{
+    #|      if (file==='tar') return node.execFileSync(file,argv,opts)
+    #|      if (env.KIND==='desktop' && process.platform==='linux') {
+    #|        assert(fs.existsSync(path.join(path.dirname(file),'engine/bin/library')))
+    #|      }
+    #|      if (!starts) throw Error('startup failed')
+    #|      return 'mission-control 0.19.0 '+env.BUILD_TAG+' '+sha
+    #|    }
+    #|  }
+    #|  await assert.rejects(pack(github,context,core,mock),/startup failed/)
+    #|  fs.rmSync('publish',{recursive:true})
+    #|  starts=true
+    #|  await pack(github,context,core,mock)
+    #|  fs.renameSync('publish','files')
+    #|  const archive='files/mission-control-linux-x64.tar.gz'
+    #|  const bytes=fs.readFileSync(archive)
+    #|  fs.appendFileSync(archive,'corrupt')
+    #|  await assert.rejects(publish(...args),/Checksum mismatch/)
+    #|  assert.equal(uploads.length,0)
+    #|  fs.writeFileSync(archive,bytes)
+    #|  allow=false
+    #|  await assert.rejects(publish(...args), /Administrator/)
+    #|  allow=true
+    #|  await publish(...args)
+    #|  assert.deepEqual(uploads,['mission-control-linux-x64.tar.gz','cli-linux-x64.sha256'])
+    #|  const hash = data=>require('node:crypto').createHash('sha256').update(data).digest('hex')
+    #|  release.assets.push({name:uploads[0],state:'uploaded',digest:'sha256:'+hash(bytes)})
+    #|  uploads.length=0
+    #|  await publish(...args)
+    #|  assert.deepEqual(uploads,['cli-linux-x64.sha256'])
+    #|  release.assets[0].digest='sha256:wrong'
+    #|  await assert.rejects(publish(...args),/Existing asset differs/)
+    #|  if (process.platform==='linux') {
+    #|    env.KIND='desktop'
+    #|    const root='source/desktop-files/'
+    #|    const parts={}
+    #|    fs.mkdirSync(root)
+    #|    for (const part of ['app','engine']) {
+    #|      fs.mkdirSync(part+'/bin',{recursive:true})
+    #|      fs.writeFileSync(part+(part==='app'?'/mission-control-desktop':'/bin/library'),part)
+    #|      const file='mission-control-desktop-'+(part==='app'?'':'engine-')+'linux-x64.tar.gz'
+    #|      node.execFileSync('tar',['-czf',root+file,'-C',part,'.'])
+    #|      parts[part]={file,sha256:hash(fs.readFileSync(root+file)),size:fs.statSync(root+file).size}
+    #|    }
+    #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({platforms:{'linux-x64':parts}}))
+    #|    await pack(github,context,core,mock)
+    #|    fs.rmSync('files',{recursive:true})
+    #|    fs.renameSync('publish','files')
+    #|    const meta='files/desktop-linux-x64.json'
+    #|    uploads.length=0
+    #|    await publish(...args)
+    #|    assert.equal(uploads.length,4)
+    #|    uploads.length=0
+    #|    parts.app.sha256='0'.repeat(64)
+    #|    fs.writeFileSync(meta,JSON.stringify({platforms:{'linux-x64':parts}}))
+    #|    const sums='files/desktop-linux-x64.sha256'
+    #|    const lines=fs.readFileSync(sums,'utf8').replace(/^[a-f0-9]{64}/,hash(fs.readFileSync(meta)))
+    #|    fs.writeFileSync(sums,lines)
+    #|    await assert.rejects(publish(...args),/Desktop manifest mismatch/)
+    #|    assert.equal(uploads.length,0)
+    #|  }
+    #|}
+    #|const cwd=process.cwd()
+    #|test().catch(e=>{console.error(e); process.exitCode=1}).finally(()=>{
+    #|  process.chdir(cwd)
+    #|  fs.rmSync(temp,{recursive:true,force:true})
+    #|})
+  assert_eq(
+    @process.run(
+      "node",
+      ["-e", script],
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    ),
+    0,
+  )
+}

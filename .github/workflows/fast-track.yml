@@ -1,0 +1,152 @@
+name: Fast track
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [insiders, dev]
+        required: true
+        description: Channel for this prerelease
+      source:
+        type: string
+        default: main
+        required: true
+        description: Source branch in this repository (use main for insiders)
+      platforms:
+        type: string
+        required: true
+        default: all
+        description: All platforms or comma-separated platform names such as linux-x64,windows-x64
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: release-insiders
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      matrix: ${{ steps.reserve.outputs.matrix }}
+      sha: ${{ steps.reserve.outputs.sha }}
+      tag: ${{ steps.reserve.outputs.tag }}
+      release: ${{ steps.reserve.outputs.release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Reserve a build number and show the gaps
+        id: reserve
+        uses: actions/github-script@v8
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE: ${{ inputs.source }}
+          PLATFORMS: ${{ inputs.platforms }}
+        with:
+          script: |
+            const {execFileSync} = require('node:child_process')
+            const repo = context.repo
+            const {CHANNEL: channel, SOURCE: branch, PLATFORMS: targets} = process.env
+            if (context.ref !== 'refs/heads/main') throw Error('Run this workflow on main.')
+            for (const username of new Set([context.actor, process.env.GITHUB_TRIGGERING_ACTOR])) {
+              const {data} = await github.rest.repos.getCollaboratorPermissionLevel({...repo, username})
+              if (data.permission !== 'admin') throw Error('Administrator access is required.')
+            }
+            if (channel === 'insiders' && branch !== 'main') throw Error('Select dev for a branch other than main.')
+            if (!['dev','insiders'].includes(channel)) throw Error('Use release.yml for version releases.')
+            const {data: ref} = await github.rest.git.getRef({...repo, ref: 'heads/' + branch})
+            if (ref.ref !== 'refs/heads/' + branch) throw Error('Unknown source branch')
+            const sha = ref.object.sha
+            const passed = []
+            const evidence = []
+            try {
+              const {data: runs} = await github.rest.actions.listWorkflowRuns({
+                ...repo, workflow_id: 'ci.yml', head_sha: sha, per_page: 100
+              })
+              for (const run of runs.workflow_runs) {
+                if (!['push','workflow_dispatch','merge_group'].includes(run.event)) continue
+                if (run.head_sha !== sha || run.repository?.full_name !== process.env.GITHUB_REPOSITORY ||
+                    run.head_repository?.full_name !== process.env.GITHUB_REPOSITORY) continue
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...repo, run_id: run.id, filter: 'latest', per_page: 100
+                })
+                const ok = []
+                for (const job of jobs) {
+                  if (job.conclusion !== 'success') continue
+                  if (job.name === 'Test browser (chromium, webkit, firefox)') {
+                    ok.push('Chromium','WebKit','Firefox')
+                  } else if (job.name !== 'ci-ok') {
+                    ok.push(job.name.split(' / ')[0])
+                  }
+                }
+                passed.push(...ok)
+                evidence.push('[CI](' + run.html_url + ') ' + (run.conclusion || run.status) +
+                  '. Passed: ' + (ok.join(', ') || 'none'))
+              }
+            } catch {
+              evidence.push('Could not read all CI results. Treat missing results as unchecked.')
+            }
+            const prefix = 'refs/tags/' + channel + '-'
+            const {data: refs} = await github.rest.git.listMatchingRefs({...repo, ref: 'tags/' + channel + '-'})
+            let number = 1n
+            for (const item of refs) {
+              const n = item.ref.slice(prefix.length)
+              if (/^[1-9][0-9]*$/.test(n) && BigInt(n) >= number) number = BigInt(n) + 1n
+            }
+            let plan
+            for (;;) {
+              plan = JSON.parse(execFileSync('moonx', ['scripts/fast-track.mbtx', 'plan', channel, branch,
+                'admin', targets, String(number), sha, JSON.stringify(passed)], {encoding: 'utf8'}))
+              try {
+                await github.rest.git.createRef({...repo, ref: 'refs/tags/' + plan.tag, sha})
+                break
+              } catch (err) {
+                if (![409,422].includes(err.status)) throw err
+                await github.rest.git.getRef({...repo, ref: 'tags/' + plan.tag})
+                number++
+              }
+            }
+            const skipped = plan.matrix.include.filter(j => !j.start).map(j => j.target)
+            const clean = branch.replace(/[^a-zA-Z0-9_./-]/gu, c => encodeURIComponent(c).replace(/`/g,'%60'))
+            const body = [
+              '## Experimental build ' + plan.tag, 'Source `' + clean + '` at `' + sha + '`.',
+              'This build can change shared workspace files. It cannot become stable.',
+              'Only these targets are selected: ' + plan.matrix.include.map(j => j.kind + ' ' + j.target).join(', '),
+              'Excluded platforms: ' + (plan.absent.join(', ') || 'none'),
+              'A target is not ready until all its files and checksum list appear below.',
+              'Commands without a native startup check: ' + (skipped.join(', ') || 'none'),
+              '## Not checked', plan.missing.map(c => '- ' + c).join('\n'),
+              evidence.length ? evidence.join('\n\n') : 'No CI run for this commit.'
+            ].join('\n\n')
+            await core.summary.addRaw(body).write()
+            const {data: release} = await github.rest.repos.createRelease({
+              ...repo, tag_name: plan.tag, target_commitish: sha, name: plan.tag, body,
+              prerelease: true, make_latest: 'false'
+            })
+            core.setOutput('tag', plan.tag)
+            core.setOutput('release', String(release.id))
+            core.setOutput('sha', sha)
+            core.setOutput('matrix', JSON.stringify(plan.matrix))
+
+  target:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/fast-track-target.yml
+    with:
+      kind: ${{ matrix.kind }}
+      target: ${{ matrix.target }}
+      binary: ${{ matrix.binary }}
+      runner: ${{ matrix.runner }}
+      start: ${{ matrix.start }}
+      sha: ${{ needs.plan.outputs.sha }}
+      tag: ${{ needs.plan.outputs.tag }}
+      release: ${{ needs.plan.outputs.release }}

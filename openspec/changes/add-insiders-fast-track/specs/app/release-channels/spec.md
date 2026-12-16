@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Channel grades and dynamic runtime channel resolution
-The release channel model SHALL classify `Dev`, `Nightly`, `Insiders`, and `Preview` as `NonProduction`, and `Stable` as `Production`. WHEN a binary has a fast-track identity, the release service SHALL use its embedded channel and NonProduction grade regardless of entries for its source version. For all other binaries, the release service SHALL look up `Version::current()` in verified `release/ledger` records before falling back to `Channel::current()`.
+The release channel model SHALL classify `Dev`, `Nightly`, `Insiders`, and `Preview` as `NonProduction`, and `Stable` as `Production`. WHEN a binary has a fast-track identity, the release service SHALL use its embedded channel and NonProduction grade regardless of entries for its source version. WHEN a binary has no fast-track identity, the release service SHALL look up `Version::current()` in verified `release/ledger` records before falling back to `Channel::current()`.
 
 #### Scenario: One binary changes effective channel upon promotion without rebuild
 - **WHEN** a `0.19.0` binary evaluates its effective channel after `ChannelReleasePublished(0.19.0, Preview)` and again after `ReleasePromoted(0.19.0, Preview -> Stable)`

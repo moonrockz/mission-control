@@ -505,3 +505,7 @@ run = "moonx scripts/test-tutorials.mbtx"
 [tasks."bench:server"]
 description = "Run the server analysis phase-timing benchmark (args: native|wasm, --json; default: native)"
 run = "moonx scripts/bench-server.mbtx"
+
+[tasks."release:fast-track"]
+description = "Plan or stamp a fast-track build"
+run = "moonx scripts/fast-track.mbtx"
