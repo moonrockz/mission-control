@@ -607,7 +607,7 @@ pub fn issue_view(
           ),
           @html.text(
             match p.page {
-              Intake | Proposal => "Intent · Plan"
+              Intake | Proposal => "\{@state.StripItem::Intent.label()} · Plan"
               IntentDraft | Compare => "Knowledge"
               Evidence => "Delivery"
             },

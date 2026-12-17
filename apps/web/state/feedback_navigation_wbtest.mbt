@@ -3,7 +3,7 @@ test "feedback follows the visible Process view and the inspected stage" {
   let (view, ws) = comments_view()
   view.send(WorkflowOpened(None))
   let context = () => view.model.feedback_draft().value("context")
-  let workflow = "research · main · Process · Workflow"
+  let workflow = "research · main · Processes · Workflow"
   assert_eq(context(), workflow)
   let reply : @app.WorkspaceSdlc = {
     workspace: ws,
@@ -29,7 +29,7 @@ test "feedback follows the visible Process view and the inspected stage" {
   view.send(WorkflowDiagramChosen(Bpmn))
   assert_eq(context(), loaded + " · Check the examples and links")
   view.send(ProcessViewChosen(Automation))
-  assert_eq(context(), "research · main · Process · Automation")
+  assert_eq(context(), "research · main · Processes · Automation")
   view.send(ProcessViewChosen(Workflow))
   view.send(StageDismissed)
   assert_eq(context(), loaded)

@@ -324,7 +324,7 @@ is not a Git repository, the command writes the reason and exits with 1.
 
 The `mission-control product` command family shares the same server operations,
 lossless OKF patcher, Archive semantics, and Recycle bin safety checks as the
-**Product catalog** in **Config DB**. Without a project argument, each subcommand targets the
+**Product catalog** in **Linked Data**. Without a project argument, each subcommand targets the
 project that contains the current folder (or accepts an ID, path, or name).
 
 When you create a product, Mission Control checks the indexes in the OKF

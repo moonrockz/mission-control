@@ -375,7 +375,10 @@ pub fn ActionId::key(self : ActionId) -> String {
     FeedbackId => "feedback"
     AddId => "add"
     RemoveId(project) => "remove-\{project.short_id()}"
+    // Keep command IDs independent of the display names.
     StripItemId(Products) => "strip-products"
+    StripItemId(Intent) => "strip-intent"
+    StripItemId(Process) => "strip-process"
     StripItemId(item) => "strip-\{lower_case(item.label())}"
     PerspectiveId(Plan) => "perspective-plan"
     PerspectiveId(Build) => "perspective-build"
@@ -933,7 +936,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
           [
             "strip", "directory", "teams", "organization", "roles", "responsibilities",
           ]
-        Products | Knowledge | Agents | Process => ["strip"]
+        Products => ["strip", "config db", "configdb", "product catalog"]
+        Knowledge | Agents | Process => ["strip"]
       }
     SetPerspective(Plan) =>
       ["zen", "board", "kanban", "workflow", "perspective"]

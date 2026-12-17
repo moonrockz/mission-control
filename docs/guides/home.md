@@ -35,7 +35,7 @@ Select any entry to revisit it. On a small screen, use **Setup step**.
 | My profile | [Connect your GitHub login](#connect-your-own-account) to your Individual | Account in this instance |
 | My teams | Review the teams you belong to | Config DB in this instance |
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
-| Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
+| Repository | Browse documents in Knowledge and changes in Intents | The project list on this computer |
 | Skills & factory | Install shared factory skills, agent wrappers, a language profile, an optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
 | Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
 | People & teams | [Find owners and team members](people.md) | Config DB in this instance |
@@ -178,12 +178,12 @@ removes the incomplete entry on restart. Other links remain independent.
    The selection applies to both tabs, including the pending review count.
 2. Select a row in **Action items** with a click, `Enter` or `Space`. The first
    row starts selected. On a narrow screen the detail panel follows the list.
-3. Follow a product, capability or component into **Config DB**, or open a
+3. Follow a product, capability or component into **Linked Data**, or open a
    linked document in **Knowledge**. Choose **< Back · ID in focus** to
    return to the same row.
 
 In the example, **NW-42** belongs to **Billing**. Choose **View capability**
-to follow **Policy Review** into **Config DB**, where the catalog shows its
+to follow **Policy Review** into **Linked Data**, where the catalog shows its
 full title, **Review risk policy**. To read the requirements instead, select
 **Policy PRD** in the same panel. The links come from the work item, so
 you can follow them before a run exists.

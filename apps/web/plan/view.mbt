@@ -1527,7 +1527,7 @@ pub fn live_view(
                     type_="button",
                     class="mc-lane-link",
                     attrs=@html.Attrs::build().aria_label(
-                      "\{label} — View stage in Process",
+                      "\{label} — View stage in Processes",
                     ),
                     on_click=emit(WorkflowOpened(Some(s.id))),
                     label,

@@ -13,14 +13,14 @@ The browser and the desktop window SHALL show the same UI from the same server. 
 - **THEN** both show the same projects in the same order
 
 ### Requirement: Primary sidebar
-WHILE a strip item other than Home is selected, the UI SHALL show in the primary sidebar on the left the list column of the selected strip item. WHILE `Intent` or `Knowledge` is selected, the list column SHALL show the projects with a control that adds a project, and the UI SHALL show the name and the path of the open project in the main area.
+WHILE a strip item other than Home is selected, the UI SHALL show in the primary sidebar on the left the list column of the selected strip item. WHILE `Intents` or `Knowledge` is selected, the list column SHALL show the projects with a control that adds a project, and the UI SHALL show the name and the path of the open project in the main area.
 
 #### Scenario: Open a project
-- **WHEN** `Intent` is selected and a user selects the project `research` in the primary sidebar
+- **WHEN** `Intents` is selected and a user selects the project `research` in the primary sidebar
 - **THEN** the primary sidebar marks `research`, and the main area shows its name and its path
 
 #### Scenario: Empty list
-- **WHEN** `Intent` is selected and the project list is empty
+- **WHEN** `Intents` is selected and the project list is empty
 - **THEN** the main area shows `Add a project to start`
 
 #### Scenario: List column of Home
@@ -59,7 +59,7 @@ WHERE a view has a list column and a wide window, the UI SHALL let the user togg
 - **THEN** the primary sidebar is hidden
 
 #### Scenario: Workspace preference survives Home
-- **WHEN** a user hides the list in Intent, visits Home, presses the sidebar shortcut and returns to Intent
+- **WHEN** a user hides the list in Intents, visits Home, presses the sidebar shortcut and returns to Intents
 - **THEN** the list stays hidden and its saved width is unchanged
 
 ### Requirement: Add by path

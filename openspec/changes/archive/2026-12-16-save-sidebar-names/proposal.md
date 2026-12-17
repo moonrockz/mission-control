@@ -8,7 +8,7 @@ When a person leaves Home, the names below the eight icons disappear and the wor
 
 - Keep the quiet icon above each name from the [approved design](mockups/sidebar-and-repository-setup.html).
 - Save one choice for the sidebar. Preview it at once in Settings.
-- Keep the current destinations, shortcuts, focus, themes and ways to hide the sidebar. Changes to the list column and new destinations are out of scope.
+- Group and rename the existing destinations as requested in NAV-3. Keep positional shortcuts, focus, themes and ways to hide the sidebar. Changes to the list column and new destinations are out of scope.
 
 ## Capabilities
 

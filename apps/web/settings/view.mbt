@@ -148,7 +148,7 @@ pub fn overlay(
             "Reading & Narration",
             model.voice_narration.label(),
           ),
-          rail_item(Perspectives, "Perspectives & Keys", "1 · 2 · 3 · 4"),
+          rail_item(Perspectives, "Perspectives & Keys", "1–8"),
           @html.span(
             class="mc-kicker",
             style=["margin-top:0.75rem"],
@@ -2219,6 +2219,11 @@ fn settings_summary_tab(
   project_name : String,
   ws : MockupWorkspace,
 ) -> @html.Html {
+  let shortcuts = @state.StripItem::all()
+    .iter()
+    .map(item => "\{item.key()} \{item.label()}")
+    .collect()
+    .join(" · ")
   let heading = match tab {
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
@@ -2247,7 +2252,7 @@ fn settings_summary_tab(
           @html.div("Active workflow preset: \{ws.preset().title()} (preview)"),
           @html.div("Verify Gate floor: Score >= \{ws.min_scorecard().value()}"),
           @html.div(
-            "Shortcuts: 1 Plan · 2 Build · 3 Review · 4 Knowledge · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
+            "Shortcuts: \{shortcuts} · Alt+Left/Right History · Ctrl/Cmd+K Palette · Ctrl/Cmd+B Sidebar · Esc Close overlay",
           ),
         ],
       ),

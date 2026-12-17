@@ -3,7 +3,7 @@ const { expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const names = ["Home", "Config DB", "Intent", "Delivery", "Knowledge", "Agents", "Process", "People"];
+const names = ["Home", "Intents", "Agents", "Delivery", "Knowledge", "Linked Data", "Processes", "People"];
 const preference = "mission-control-sidebar-presentation";
 const wide = { width: 1200, height: 900 };
 const narrow = { width: 360, height: 460 };
@@ -18,6 +18,8 @@ async function appearance(page) {
   await page.getByRole("navigation", { name: "Settings sections" })
     .getByRole("button", { name: /Appearance & Layout/ }).press("Enter");
   await expect(options(page)).toBeVisible();
+  await expect(options(page).getByRole("button", { name: "Icons and names" })
+    .locator(".mc-sidebar-mini")).toHaveText(names.slice(0, 3));
 }
 
 async function choose(page, compact) {
@@ -60,7 +62,7 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
     const switcher = page.getByRole("button", { name: /^Switch project or workspace / });
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const name of ["Intent", "Delivery"]) {
+      for (const name of ["Intents", "Delivery"]) {
         await stripItem(page, name).click();
         await expect(switcher).toBeVisible();
         await switcher.focus();
@@ -93,7 +95,7 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
       }, [scheme, appearanceName, contrast]);
       await page.reload();
       await connected(page);
-      await expect(current(page)).toHaveAccessibleName("Intent");
+      await expect(current(page)).toHaveAccessibleName("Intents");
       const root = page.locator(".mc-shell-root");
       const widths = [];
       for (const compact of [false, true]) {
@@ -103,6 +105,8 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
           await expect(root).toHaveAttribute("data-appearance", appearanceName);
           await expect(root).toHaveAttribute("data-contrast", contrast);
           await expect(root).toHaveCSS("--rui-sidebar-width", "340px");
+          await expect(strip(page).getByRole("separator")).toHaveCount(1);
+          await expect(strip(page).locator('[aria-label="Knowledge"] + hr + button')).toHaveAccessibleName("Linked Data");
           const expected = names.map((name, i) => ({
             name, key: String(i + 1), tooltip: `${name} (${i + 1})`, icon: true, label: compact ? "" : name, fits: true,
           }));
@@ -178,7 +182,7 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
     for (const compact of [false, true]) {
       await choose(page, compact);
       await page.keyboard.press("Escape");
-      await stripItem(page, "Config DB").focus();
+      await stripItem(page, names[1]).focus();
       for (const name of [...names, /Open Settings/, /Stop Mission Control/, /^Account/]) {
         await page.keyboard.press(name === "Home" ? "Shift+" + tab : tab);
         const focused = strip(page).locator("button:focus-visible");

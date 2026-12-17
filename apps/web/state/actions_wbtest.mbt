@@ -40,8 +40,8 @@ test "a view with no project can add one, open settings, and stop" {
   let view = TestView()
   view.send(ConnectionChanged(Connected))
   assert_eq(titles(view), [
-    "Add project…", "Go to Home", "Go to Config DB", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Go to People", "Home: Today",
+    "Add project…", "Go to Home", "Go to Intents", "Go to Agents", "Go to Delivery",
+    "Go to Knowledge", "Go to Linked Data", "Go to Processes", "Go to People", "Home: Today",
     "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
@@ -52,8 +52,8 @@ test "a view with no project can add one, open settings, and stop" {
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
-    "Add project…", "Go to Home", "Go to Config DB", "Go to Intent", "Go to Delivery",
-    "Go to Knowledge", "Go to Agents", "Go to Process", "Go to People", "Home: Today",
+    "Add project…", "Go to Home", "Go to Intents", "Go to Agents", "Go to Delivery",
+    "Go to Knowledge", "Go to Linked Data", "Go to Processes", "Go to People", "Home: Today",
     "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
@@ -68,12 +68,13 @@ test "a view with no project can add one, open settings, and stop" {
 test "the actions are the projects of the list and then the commands" {
   let view = connected_view()
   assert_eq(titles(view), [
-    "research", "docs", "Add project…", "Go to Home", "Go to Config DB", "Go to Intent",
-    "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process", "Go to People",
-    "Home: Today", "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
-    "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
-    "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
-    "Add feedback…", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
+    "research", "docs", "Add project…", "Go to Home", "Go to Intents", "Go to Agents",
+    "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
+    "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
+    "Today persona: Director of Engineering", "Today persona: Director of Product",
+    "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
+    "Today persona: Engineer", "-Navigate Back", "-Navigate Forward", "Add feedback…",
+    "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
     "Stop Mission Control",
@@ -84,8 +85,8 @@ test "the actions are the projects of the list and then the commands" {
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
-    "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Config DB",
-    "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process",
+    "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
+    "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
     "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
     "Today persona: Director of Engineering", "Today persona: Director of Product",
     "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
@@ -111,8 +112,8 @@ test "an action that needs the server is disabled with no connection" {
       "research", "docs", "-Add project…", "-Remove project from list", "Switch to Plan",
       "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
       "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
-      "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Config DB",
-      "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process",
+      "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
+      "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
       "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
       "Today persona: Director of Engineering", "Today persona: Director of Product",
       "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
@@ -130,8 +131,8 @@ test "an action that needs the server is disabled with no connection" {
     "research", "docs", "Add project…", "Remove project from list", "Switch to Plan",
     "Switch to Build", "Switch to Review", "Switch to Knowledge", "Open Data Dictionary",
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
-    "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Config DB",
-    "Go to Intent", "Go to Delivery", "Go to Knowledge", "Go to Agents", "Go to Process",
+    "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
+    "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
     "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
     "Today persona: Director of Engineering", "Today persona: Director of Product",
     "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
@@ -161,6 +162,9 @@ test "the search finds an action by its title, a similar word or the path" {
   let view = connected_view()
   view.send(HashChanged(ProjectRoute(id(1))))
   let found = query => view.model.results(query).map(Action::title)
+  for name in ["linked data", "config db", "configdb"] {
+    assert_eq(found(name), ["Go to Linked Data"])
+  }
   assert_eq(found("docs work"), ["docs"])
   // The entry that removes the open project also shows its name and its path.
   assert_eq(found("/code/"), ["research", "Remove project from list"])

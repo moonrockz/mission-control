@@ -3,7 +3,7 @@
 /// choice, so the example does not repeat the destinations to a screen reader.
 fn sidebar_example(choice : @state.SidebarPresentation) -> @html.Html {
   let items : Array[@html.Html] = []
-  for item in [@state.StripItem::Home, Products, Intent] {
+  for item in @state.StripItem::all().iter().take(3) {
     items.push(
       @html.span(class="mc-sidebar-mini", [
         @assets.decorative_icon(item.icon(), size=Lg),

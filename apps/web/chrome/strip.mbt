@@ -1,5 +1,5 @@
 // The left strip of icons (design UI-1, UI-5): the strip items with a divider
-// after `Delivery`, and at the bottom `Settings` and the account item (ACC-2).
+// after `Knowledge`, and at the bottom `Settings` and the account item (ACC-2).
 
 ///|
 /// Use the same spacing for Settings and the eight destinations.

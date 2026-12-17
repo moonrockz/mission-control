@@ -68,9 +68,9 @@ GitHub, start an agent or send a notification.
 | Open | What to check |
 | --- | --- |
 | **Home** (`1`) | On **Today**, find the review for **Calendar reminder #42**. Look for the related policy and example dates. |
-| **Config DB** (`2`) | Open **Orbit Calendar**. Find **Reminders** and the **Reliable reminders** milestone on the roadmap. |
+| **Linked Data** (`6`) | Open **Orbit Calendar**. Find **Reminders** and the **Reliable reminders** milestone on the roadmap. |
 | **People** (`8`) | Find **Calendar engineering**, the sample author and the reviewer. |
-| **Intent** (`3`) | Open `add-calendar-reminder`. Check the proposal and the requirement for one alert ten minutes before the event. |
+| **Intents** (`2`) | Open `add-calendar-reminder`. Check the proposal and the requirement for one alert ten minutes before the event. |
 
 ## Check the reminder
 
@@ -89,9 +89,9 @@ The meeting at 03:05 starts at 07:05 UTC. Subtract ten minutes and you get
 06:55 UTC, or **01:55 in New York**. The reminder is ten minutes early,
 even though the clock faces are an hour and ten minutes apart.
 
-1. In **Agents** (`6`), read **Draft reminder acceptance criteria**.
+1. In **Agents** (`3`), read **Draft reminder acceptance criteria**.
    Compare the sample suggestion with your result.
-2. In **Process** (`7`), find the **Deliver a reminder** workflow.
+2. In **Processes** (`7`), find the **Deliver a reminder** workflow.
    Inspect the stages and the evidence they call for.
 3. In **Delivery** (`4`), look for the change under **Build**. One of
    three tasks is complete. The review is for the proposal. Return to

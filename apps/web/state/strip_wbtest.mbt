@@ -26,7 +26,7 @@ test "each perspective has a strip item that shows it again" {
     assert_eq(StripItem::of_key(item.key()), Some(item))
   }
   assert_eq(StripItem::of_key("9"), None)
-  assert_eq(StripItem::all().filter(StripItem::divider_after), [Delivery])
+  assert_eq(StripItem::all().filter(StripItem::divider_after), [Knowledge])
 }
 
 ///|
@@ -199,11 +199,11 @@ test "scenario Perspective keyboard shortcuts: keys 1 to 8 select the strip item
   let shortcuts = keys.map(key => shortcut(key, mac=false))
   assert_eq(shortcuts, [
     Some(SelectStrip(Home)),
-    Some(SelectStrip(Products)),
     Some(SelectStrip(Intent)),
+    Some(SelectStrip(Agents)),
     Some(SelectStrip(Delivery)),
     Some(SelectStrip(Knowledge)),
-    Some(SelectStrip(Agents)),
+    Some(SelectStrip(Products)),
     Some(SelectStrip(Process)),
     Some(SelectStrip(People)),
   ])
@@ -235,7 +235,7 @@ test "scenario Perspective keyboard shortcuts: keys 1 to 8 select the strip item
 }
 
 ///|
-test "scenario No open project: the key 3 marks Intent" {
+test "scenario No open project: the key 2 marks Intents" {
   let view = connected_view()
   view.press(SelectStrip(Intent))
   assert_eq(view.model.strip, Intent)

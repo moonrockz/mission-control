@@ -106,7 +106,7 @@ pub fn RepositoryDraft::switch_warning(
     model.improvements.pending.iter().any(r => r.operation.writes()) ||
     model.dialog is FeedbackDialog(_) {
     return Some(
-      "Cancel setup and finish or discard your feedback in Process before switching workspaces.",
+      "Cancel setup and finish or discard your feedback in Processes before switching workspaces.",
     )
   }
   if model.products_authoring.draft is Some(_) {

@@ -7,10 +7,10 @@ Give users one calm adaptive workspace shell that moves cleanly across Plan, Bui
 ## Requirements
 
 ### Requirement: Activity perspectives
-WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intent` (`Plan`), `Delivery` (`Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `8` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the top bar SHALL show a switch between `Build` and `Review` that Left/Right arrow keys can move.
+WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intents` (`Plan`), `Delivery` (`Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `8` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the top bar SHALL show a switch between `Build` and `Review` that Left/Right arrow keys can move.
 
 #### Scenario: Switch from Plan to Review
-- **WHEN** a user opens a project in `Intent`, selects a workflow item, selects `Delivery` and then `Review` in its switch
+- **WHEN** a user opens a project in `Intents`, selects a workflow item, selects `Delivery` and then `Review` in its switch
 - **THEN** the UI shows the reading packet for that item and keeps the same open project
 
 #### Scenario: Switch from Review to Build
@@ -19,7 +19,7 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 
 #### Scenario: Perspective keyboard shortcuts
 - **WHEN** no dialog or text input has focus and a user presses a key from `1` to `8`
-- **THEN** the UI selects the strip item at that position from the top: `Home`, `Config DB`, `Intent`, `Delivery`, `Knowledge`, `Agents`, `Process` or `People`
+- **THEN** the UI selects the strip item at that position from the top: `Home`, `Intents`, `Agents`, `Delivery`, `Knowledge`, `Linked Data`, `Processes` or `People`
 
 #### Scenario: Arrow-key navigation inside the perspective tablist
 - **WHEN** focus is on the active tab of the `Delivery` switch and the user presses `ArrowRight` or `ArrowLeft`
@@ -30,18 +30,18 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 - **THEN** the UI activates `Build` and does not open `Plan` or `Knowledge`
 
 #### Scenario: No switch outside Delivery
-- **WHEN** a user selects `Intent`
+- **WHEN** a user selects `Intents`
 - **THEN** the top bar shows no perspective switch
 
 ### Requirement: Plan perspective workflow views
-WHILE the `Plan` perspective is active for an open project, the UI SHALL stretch stage board lanes to fill vertical canvas height, SHALL open the Process workflow from the board, and SHALL restore focus to the trigger when closing the gate inspector.
+WHILE the `Plan` perspective is active for an open project, the UI SHALL stretch stage board lanes to fill vertical canvas height, SHALL open the workflow in Processes from the board, and SHALL restore focus to the trigger when closing the gate inspector.
 
 #### Scenario: Open and dismiss the gate inspector
 - **WHEN** a user selects a workflow card on the `Plan` board and then presses `Escape` or clicks the inspector close button
 - **THEN** the gate inspector opens on selection, closes without changing the open project, and returns focus to the triggering control
 
 #### Scenario: Switch between board and diagram previews
-- **WHEN** a user selects `State Machine` or `BPMN 2.0` in `Process`
+- **WHEN** a user selects `State Machine` or `BPMN 2.0` in `Processes`
 - **THEN** the main canvas shows the corresponding diagram preview for the active workflow preset without inert clickable buttons
 
 #### Scenario: Board lanes fill the vertical canvas
@@ -192,7 +192,7 @@ WHILE a project is open at any viewport width from 320 px to 1440 px, the UI SHA
 The UI SHALL expose programmatic selection state (`aria-pressed`, `aria-current`, `aria-expanded`, or `aria-selected`) on all workspace shell view switches, reading packet items, companion tabs, settings navigation controls, and project tree disclosures so assistive technologies identify every active control.
 
 #### Scenario: Inspect selected state on shell mode switches
-- **WHEN** a user activates `BPMN 2.0` in `Process`, `Preview` in `Review`, or `Workflow Studio` in `Settings`
+- **WHEN** a user activates `BPMN 2.0` in `Processes`, `Preview` in `Review`, or `Workflow Studio` in `Settings`
 - **THEN** the active control exposes its selected ARIA state and inactive siblings expose the unselected state
 
 ### Requirement: Live workspace mounts inspection
@@ -349,11 +349,11 @@ WHEN a user opens the `Review` perspective for a live workspace without jumping 
 - **THEN** the UI returns to the Review landing page and collapses empty navigation and inspector dock slots
 
 ### Requirement: Left strip of icons
-The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Config DB`, `Intent`, `Delivery`, a divider, `Knowledge`, `Agents`, `Process` and `People`, and at its bottom `Settings`, which opens the Settings overlay, and the account item. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
+The UI SHALL show a narrow strip of icons at the left edge with the items `Home`, `Intents`, `Agents`, `Delivery`, `Knowledge`, a divider, `Linked Data`, `Processes` and `People`, and at its bottom `Settings`, which opens the Settings overlay, and the account item. Each item SHALL have an accessible name, SHALL show its name and key in a tooltip, and the selected item SHALL be marked as the current page.
 
 #### Scenario: Items and divider
 - **WHEN** a user opens Mission Control
-- **THEN** the strip shows eight items with a divider after `Delivery`, and `Settings` at the bottom
+- **THEN** the strip shows eight items with a divider after `Knowledge`, and `Settings` at the bottom
 
 #### Scenario: Settings at the bottom
 - **WHEN** a user selects `Settings` at the bottom of the strip
@@ -364,34 +364,38 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open Today for Home, the product catalog for Config DB, the shared directory for People, Plan for Intent, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Process, the UI SHALL open Automation.
+WHEN a user selects a strip item, the UI SHALL open Today for Home, the product catalog for Linked Data, the shared directory for People, Plan for Intents, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Processes, the UI SHALL open Workflow for a demo project and Automation otherwise.
 
-#### Scenario: Intent opens Plan
-- **WHEN** a project is open and a user selects `Intent`
+#### Scenario: Intents opens Plan
+- **WHEN** a project is open and a user selects `Intents`
 - **THEN** the main area shows the `Plan` perspective of that project
 
 #### Scenario: Products opens the Products view
-- **WHEN** a project is open and a user selects `Config DB` or presses `2`
-- **THEN** the strip marks `Config DB` and the main area opens the Products view instead of a placeholder
+- **WHEN** a project is open and a user selects `Linked Data` or presses `6`
+- **THEN** the strip marks `Linked Data` and the main area opens the Products view instead of a placeholder
 
 #### Scenario: Placeholder
-- **WHEN** the user selects `Agents` or `Process`
+- **WHEN** the user selects `Agents` or `Processes`
 - **THEN** the main area shows the selected view without a placeholder
 
-#### Scenario: Process opens Automation
-- **WHEN** a user selects Process or presses its shortcut
-- **THEN** the strip marks Process and the main area opens Automation
+#### Scenario: Processes opens Automation
+- **WHEN** a user selects Processes or presses `7` outside a demo project
+- **THEN** the strip marks Processes and the main area opens Automation
+
+#### Scenario: Processes opens the sample workflow
+- **WHEN** a demo project is open and a user presses `7`
+- **THEN** the strip marks Processes and the main area opens Workflow
 
 #### Scenario: No open project
-- **WHEN** no project is open and a user selects `Intent` or presses `3`
-- **THEN** the strip marks `Intent`, and the main area asks the user to select a project in the list column
+- **WHEN** no project is open and a user selects `Intents` or presses `2`
+- **THEN** the strip marks `Intents`, and the main area asks the user to select a project in the list column
 
 #### Scenario: Jump to Review keeps the strip correct
 - **WHEN** a user opens the reading packet of a change from the inspector of `Plan`
 - **THEN** the UI shows `Review`, and the strip marks `Delivery`
 
 #### Scenario: Open Agents from a rule
-- **WHEN** the user selects `Agents` or presses `6` outside an input or dialog while the drawer shows a draft
+- **WHEN** the user selects `Agents` or presses `3` outside an input or dialog while the drawer shows a draft
 - **THEN** the strip marks `Agents`, the list column shows Sessions, and the main area shows the same draft with its rule target
 - **AND** the drawer closes and the project and workspace stay selected
 
@@ -537,8 +541,8 @@ WHEN a user opens Delivery, the UI SHALL request tracked activity for the open p
 ### Requirement: Demand for visible data
 WHEN a user launches, switches workspace or navigates, the UI SHALL request only missing or invalidated data needed by the visible view, open panels and explicit actions. The UI SHALL keep usable same-workspace content visible during refresh, indicate stale data and offer retry on failure.
 
-#### Scenario: Cold Intent board
-- **WHEN** a user opens Intent with no optional panels
+#### Scenario: Cold Intents board
+- **WHEN** a user opens Intents with no optional panels
 - **THEN** the UI requests intent and required shell settings without requesting knowledge, dictionary, comments, products, full scores, sources or problems for hidden consumers
 
 #### Scenario: Review and return
@@ -566,7 +570,7 @@ WHEN a user opens run activity in Delivery, the UI SHALL show the authorized tim
 
 ### Requirement: One workflow in Process
 
-The UI SHALL offer Workflow, Automation and Improvements in Process and open Workflow from the existing Plan workflow name.
+The UI SHALL offer Workflow, Automation and Improvements in Processes and open Workflow from the existing Plan workflow name.
 
 #### Scenario: Inspect Review and return
 
@@ -584,7 +588,7 @@ The UI SHALL provide one keyboard-operable control per stage with an accessible 
 
 ### Requirement: Sidebar names
 
-WHILE the sidebar is visible, the UI SHALL show Home, Config DB, Intent, Delivery, Knowledge, Agents, Process and People with the icon above each name by default and keep its width when the perspective changes.
+WHILE the sidebar is visible, the UI SHALL show Home, Intents, Agents, Delivery, Knowledge, Linked Data, Processes and People in that order with a divider after Knowledge and the icon above each name by default and keep its width when the perspective changes.
 
 #### Scenario: Change perspective
 

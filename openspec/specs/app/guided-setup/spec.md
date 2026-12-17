@@ -45,7 +45,7 @@ The system SHALL allow creation and reuse of multiple Company, Organization, Fou
 #### Scenario: Return to a linked product
 
 - **WHEN** a team owns a product and a repository provides its component
-- **THEN** Home and Config DB expose the saved links after setup and existing catalog authoring remains available
+- **THEN** Home and Linked Data expose the saved links after setup and existing catalog authoring remains available
 
 #### Scenario: Unknown owner
 
@@ -111,7 +111,7 @@ WHEN a person confirms a demo or a demo copy, the system SHALL create a separate
 #### Scenario: Explore the example
 
 - **WHEN** the person follows the reminder from Today
-- **THEN** Home, Config DB, Intent, Delivery, Knowledge, Agents, Process and People expose related issue, product, team, roadmap, OpenSpec, review, evidence, knowledge, sample activity and workflow data through the application services
+- **THEN** Home, Intents, Agents, Delivery, Knowledge, Linked Data, Processes and People expose related issue, product, team, roadmap, OpenSpec, review, evidence, knowledge, sample activity and workflow data through the application services
 
 #### Scenario: Copy from an existing project
 

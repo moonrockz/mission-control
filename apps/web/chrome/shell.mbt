@@ -1366,8 +1366,8 @@ fn workflow_link(title : String, emit : @cmd.Emit[Msg]) -> @html.Html {
     class="mc-workflow-link",
     type_="button",
     attrs=@html.Attrs::build()
-      .title("View workflow in Process")
-      .aria_label("\{title} — View workflow in Process"),
+      .title("View workflow in Processes")
+      .aria_label("\{title} — View workflow in Processes"),
     on_click=emit(WorkflowOpened(None)),
     [
       @assets.decorative_icon(Workflow, size=Lg),

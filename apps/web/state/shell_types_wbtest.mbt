@@ -267,8 +267,8 @@ test "shortcuts handle perspective keys, Alt+Arrows, Escape, and Settings guard"
   )
   assert_eq(
     Shortcut::of_key(
-      key="3",
-      code="Digit3",
+      key="2",
+      code="Digit2",
       ctrl=false,
       alt=false,
       meta=false,

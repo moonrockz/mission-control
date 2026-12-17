@@ -5,7 +5,7 @@ status: proposed
 ---
 # Review a workflow trigger
 
-Press **7** or choose **Process** to open **Automation**. Choose a project
+Press **7** or choose **Processes**, then select **Automation**. Choose a project
 and workspace in the sidebar. The page lists the rules pinned to runs you
 can inspect.
 
@@ -13,7 +13,7 @@ This preview needs a server with a verified trigger session. If the server
 reports that access is unavailable, you can still draft a rule. Comparing,
 saving or changing a run needs server access.
 
-Choose **Workflow** to [inspect a stage](workflows-and-scoring.md#inspect-a-stage-in-process).
+Choose **Workflow** to [inspect a stage](workflows-and-scoring.md#inspect-a-stage-in-processes).
 Return to **Automation** to continue an unsaved rule. Choose **Improvements** to [review evidence or try a workflow
 change](improvement-workbench.md). To create a draft from a rule,
 choose **Draft an improvement plan** as the action.

@@ -39,12 +39,12 @@ pub fn SidebarPresentation::stored(self : SidebarPresentation) -> String {
 }
 
 ///|
-/// An item of the left strip, in its order from the top.
+/// An item of the left strip. StripItem::all defines its position.
 #derive(Eq, Debug)
 pub(all) enum StripItem {
   /// The Today view and the persona views.
   Home
-  /// The Config DB product catalog.
+  /// The product catalog in Linked Data.
   Products
   /// The `Plan` perspective of the open project.
   Intent
@@ -69,7 +69,7 @@ pub extend StripItem with @debug.Debug::{to_repr}
 ///|
 /// The items in their order from the top. The key of an item is its position.
 pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
-  [Home, Products, Intent, Delivery, Knowledge, Agents, Process, People]
+  [Home, Intent, Agents, Delivery, Knowledge, Products, Process, People]
 }
 
 ///|
@@ -92,12 +92,12 @@ pub fn StripItem::icon(self : StripItem) -> @assets.Icon {
 pub fn StripItem::label(self : StripItem) -> String {
   match self {
     Home => "Home"
-    Products => "Config DB"
-    Intent => "Intent"
+    Products => "Linked Data"
+    Intent => "Intents"
     Delivery => "Delivery"
     Knowledge => "Knowledge"
     Agents => "Agents"
-    Process => "Process"
+    Process => "Processes"
     People => "People"
   }
 }
@@ -107,11 +107,11 @@ pub fn StripItem::label(self : StripItem) -> String {
 pub fn StripItem::key(self : StripItem) -> String {
   match self {
     Home => "1"
-    Products => "2"
-    Intent => "3"
+    Products => "6"
+    Intent => "2"
     Delivery => "4"
     Knowledge => "5"
-    Agents => "6"
+    Agents => "3"
     Process => "7"
     People => "8"
   }
@@ -141,7 +141,7 @@ pub fn StripItem::button_id(self : StripItem) -> String {
 ///|
 /// The item is the last of the group above the divider of the strip.
 pub fn StripItem::divider_after(self : StripItem) -> Bool {
-  self is Delivery
+  self is Knowledge
 }
 
 ///|

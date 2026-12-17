@@ -59,19 +59,19 @@ You can [add a project](#add-a-project) whenever you are ready.
 
 ## Find your way with the strip
 
-The left strip shows names below icons and keeps its width across views.
+The strip keeps its width across views. A divider follows **Knowledge**.
 Point at an icon for its name and number. Press the number to switch views
 unless you're typing or using a dialog.
 
 | Key | Area | What you can do |
 | --- | --- | --- |
 | `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
-| `2` | **Config DB** | Browse the Product catalog, the capabilities and the roadmap. |
-| `3` | **Intent** | Select a project and open its **Plan** board. |
+| `2` | **Intents** | Select a project and open its **Plan** board. |
+| `3` | **Agents** | Find a session in the current workspace or start a conversation. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
-| `6` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `7` | **Process** | Open [Automation](automation.md) to edit triggers, or choose **Workflow** or **Improvements**. |
+| `6` | **Linked Data** | Browse the Product catalog, the capabilities and the roadmap. |
+| `7` | **Processes** | Open [Automation](automation.md), **Workflow** or **Improvements**. Demos start on **Workflow**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
 At the bottom, **Account** shows initials from your `gh` login, Git name or
@@ -83,7 +83,7 @@ to change your Home view. Home also has **Stop Mission Control** above Account.
 **Delivery** remembers your last view. Focus the switch in the top bar
 and press Left or Right to move between **Build** and **Review**.
 
-Press `6` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
+Press `3` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
 opens the drawer while you work elsewhere. In Agents it focuses the session search.
 
 ### Show or hide names in the sidebar
@@ -151,7 +151,7 @@ Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS).
 If you're in Reading, exit it first. Type part of a project name or command,
 then press `Enter`.
 
-![Mission Control command palette open over the Intent board showing the Add project command](/assets/screenshots/command-palette.png)
+![Mission Control command palette open over the Plan board showing the Add project command](/assets/screenshots/command-palette.png)
 
 In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
 or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
@@ -160,7 +160,7 @@ sidebar keeps its width and visibility.
 ## Open a workflow from Plan
 
 **Plan** has three views, **Board**, **Intents** and **Specifications**.
-Select the workflow name above them to [inspect a stage in Process](workflows-and-scoring.md#inspect-a-stage-in-process).
+Select the workflow name above them to [inspect a stage in Processes](workflows-and-scoring.md#inspect-a-stage-in-processes).
 Switch diagrams without changing the selected work. **Navigate Back** returns
 to the view you left.
 
@@ -233,7 +233,7 @@ Registrations made since the upgrade are only in the new file.
 
 ### When data refreshes
 
-Intent opens the board first. Open Build for workflow scores, Review for
+Intents opens the board first. Open Build for workflow scores, Review for
 comments, and Knowledge for its selected collection. A blank count can mean
 the view has yet to load. Returning to a recent checkout can show the previous
 board while Mission Control checks for edits. Return to the browser tab or
@@ -394,13 +394,13 @@ commit- and release-bound attestations against
 `origin/main:.config/mission-control-signers` (keys stay on your host via
 `ssh-keygen -Y sign`, never in browser memory):
 
-![Settings Attestations with signed records and host-signing form](/assets/screenshots/settings-attestations.png)
+![Settings with an empty attestation list and a form to record a host signature](/assets/screenshots/settings-attestations.png)
 
 Open **Settings → Feature Flags** to inspect the resolved runtime channel,
 evaluate flags, enable attestation-backed rollouts, or trigger a **Kill
 Switch** without rebuilding:
 
-![Settings Feature Flags with runtime channel and kill-switch controls](/assets/screenshots/settings-feature-flags.png)
+![Settings with a target channel, a minimum version and an option to require a verified attestation](/assets/screenshots/settings-feature-flags.png)
 
 ## Next steps
 

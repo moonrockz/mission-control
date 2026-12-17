@@ -371,7 +371,7 @@ test "law: a report keeps the source separate and cannot be submitted twice or r
         fail("Expected an editable feedback draft")
       }
       @expect.expect(draft.value("context")).to_equal(
-        "checks · Process · Improvements",
+        "checks · Processes · Improvements",
       )
       let (back, _) = @state.step(moved, CloseDialog)
       @expect.expect(back.strip).to_equal(opened.strip)

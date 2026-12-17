@@ -2,7 +2,7 @@
 
 ### Requirement: Sidebar names
 
-WHILE the sidebar is visible, the UI SHALL show Home, Config DB, Intent, Delivery, Knowledge, Agents, Process and People with the icon above each name by default and keep its width when the perspective changes.
+WHILE the sidebar is visible, the UI SHALL show Home, Intents, Agents, Delivery, Knowledge, Linked Data, Processes and People in that order with a divider after Knowledge and the icon above each name by default and keep its width when the perspective changes.
 
 #### Scenario: Change perspective
 

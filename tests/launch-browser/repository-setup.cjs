@@ -124,9 +124,9 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await press(page, "Review setup");
       await press(page, "Apply setup");
       await expect(form(page)).toHaveCount(0);
-      await stripItem(page, "Intent").click();
+      await stripItem(page, "Intents").click();
       const contextSetup = button(page, "Set up project");
-      // Both Home and Intent offer this action. Wait for the project header.
+      // Both Home and Intents offer this action. Wait for the project header.
       await expect(contextSetup).toHaveAttribute("id", "mc-project-setup");
       await expect(contextSetup).toHaveAccessibleDescription("planner");
       await contextSetup.press("Enter");
@@ -250,9 +250,9 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await expect(example).toBeFocused();
       await button(focused, "Open sample review").click();
       await expect(today.locator(".mc-review-card")).toContainText("Calendar reminder #42");
-      await stripItem(page, "Config DB").click();
+      await stripItem(page, "Linked Data").click();
       await expect(page.getByRole("main")).toContainText("Orbit Calendar");
-      await stripItem(page, "Intent").click();
+      await stripItem(page, "Intents").click();
       await expect(page.getByRole("main")).toContainText("Calendar reminder #42");
       await stripItem(page, "Delivery").click();
       await expect(page.getByRole("button", { name: /Calendar reminder #42.*1\/3 tasks.*Sample/ })).toBeVisible();
@@ -260,7 +260,8 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await expect(page.getByRole("main")).toContainText("Reminder policy");
       await stripItem(page, "People").click();
       await expect(page.getByRole("main")).toContainText("Calendar engineering");
-      await stripItem(page, "Process").click();
+      await page.keyboard.press("7");
+      await expect(stripItem(page, "Processes")).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("main")).toContainText("Deliver a reminder");
       await stripItem(page, "Agents").click();
       const sessions = page.getByRole("list", { name: "Agent sessions" });
