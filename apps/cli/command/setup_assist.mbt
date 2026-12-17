@@ -233,7 +233,12 @@ async fn SetupSession::edit_advice(
   let options = ["Dismiss", "Decide later"]
   match item.choice {
     Owner(_, _) => options.append(["Team", "Organization"])
-    Link(_, _) => options.append(["Whole product", "Component"])
+    Link(p, _) =>
+      if self.report.associations.node(p) is Some(_) {
+        options.push("Include")
+      } else {
+        options.append(["Whole product", "Component"])
+      }
     DraftProduct(_, _) =>
       options.append(["Whole product", "Component", "Edit product name"])
     DefaultPersona(_) => options.append(["Include", "Change persona"])

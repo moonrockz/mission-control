@@ -137,18 +137,29 @@ fn setup_status(report : @app.SetupReport) -> String {
       }
     }
   }
-  for p in report.catalog {
-    lines.push("Workspace product · " + p.name)
+  for item in report.catalog {
+    if item.source is Some(source) &&
+      Some(source.target.project) == report.project.map(p => p.id) &&
+      Some(source.target.workspace) == report.workspace.map(w => w.id) {
+      let kind = report.associations
+        .node(item)
+        .map(n => n.kind.label())
+        .unwrap_or("Product")
+      lines.push("Workspace " + kind.to_lower() + " · " + item.label())
+    }
   }
-  for link in report.links() {
-    lines.push(
-      link.product.name +
-      link.component.map(c => " includes " + c).unwrap_or(""),
-    )
-  }
+  lines.push(
+    if report.project_complete() {
+      "Project setup · Complete"
+    } else {
+      "Project setup · Incomplete · Register a repository and link at least one active Product."
+    },
+  )
+  lines.push(association_summary(report, saved_selection(report)))
   if report.links().is_empty() {
     lines.push("No product linked yet.")
   }
+  lines.push("Optional · Personal preferences, people and factory tooling")
   lines.push("People · Directory")
   for record in report.data.records {
     lines.push(record.summary())
@@ -158,7 +169,9 @@ fn setup_status(report : @app.SetupReport) -> String {
   }
   for skip in report.data.skipped {
     if skip.project == report.project.map(p => p.id) || skip.project is None {
-      if skip.step != "later" && skip.step != "finished" {
+      if skip.step != "later" &&
+        skip.step != "finished" &&
+        skip.step != "product" {
         lines.push("Skipped for now · " + skip.step)
       }
     }
@@ -345,152 +358,6 @@ fn setup_optional(value : String) -> String? {
     None
   } else {
     Some(value)
-  }
-}
-
-///|
-async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure {
-  let products = self.report.choices()
-  let labels = products.map(p => p.label())
-  let choice = self.choose(
-    "Product catalog · Trace code",
-    ["Create a product", ..labels, "Search products"],
-  )
-  guard choice is Some(index) else {
-    return self.save(
-      Skip({ step: "product", project: self.report.project.map(p => p.id), }),
-    )
-  }
-  if index == 0 {
-    let title = self.ask("Product name")
-    let component = setup_optional(
-      self.ask("Component name (Enter for the whole product)"),
-    )
-    self.create_product(title, component)
-    return
-  }
-  let product = if index > products.length() {
-    let query = self.ask("Product name or source").to_lower()
-    let matches = products.filter(p => p.label().to_lower().contains(query))
-    if matches.is_empty() {
-      (self.host.write)(Stdout("No matching products."))
-      return
-    }
-    guard self.choose("Inspect a product", matches.map(p => p.label()))
-      is Some(i) else {
-      return
-    }
-    matches[i]
-  } else {
-    products[index - 1]
-  }
-  for link in self.report.data.records {
-    if link.relation is Some(Owns(p)) && p.same_product(product) {
-      (self.host.write)(Stdout(link.summary()))
-    }
-  }
-  (self.host.write)(Stdout(product.label()))
-  if self.report.overview(product) is Some(o) {
-    (self.host.write)(
-      Stdout(
-        o.description +
-        "\nOwner · " +
-        o.owner.unwrap_or("Unassigned") +
-        "\nComponents · " +
-        o.components.iter().to_array().join(", "),
-      ),
-    )
-  }
-  let component = setup_optional(self.ask("Component (optional)"))
-  self.link_product(product, component)
-}
-
-///|
-async fn SetupSession::create_product(
-  self : SetupSession,
-  title : String,
-  component : String?,
-) -> Unit raise LaunchFailure {
-  guard self.report.workspace is Some(_) else {
-    raise Refused("Choose a repository first.")
-  }
-  let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
-    "kb",
-  )
-  let document = setup_optional(self.ask("Document path (default /product.md)")).unwrap_or(
-    "/product.md",
-  )
-  let description = setup_optional(self.ask("Description (optional)"))
-  let version = setup_optional(self.ask("Version (optional)"))
-  if self.ended {
-    return
-  }
-  self.save(
-    PreviewCreation({
-      component,
-      draft: @app.setup_product_draft(
-        title, description, bundle, document, version,
-      ),
-    }),
-  )
-  guard self.report.creation is Some(review) &&
-    review.preview
-    is Available(
-      markdown~,
-      target_bundle~,
-      target_path~,
-      additional_files~,
-      findings~,
-    ) else {
-    raise Refused("Review the product in Studio.")
-  }
-  if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
-    (self.host.write)(Stdout(file + "\n" + text))
-  }
-  (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
-  if review.document is Some(child) {
-    (self.host.write)(
-      Stdout(target_bundle + child.path + "\n" + child.markdown),
-    )
-  }
-  for finding in findings {
-    (self.host.write)(Stdout(finding.message))
-  }
-  let summary = self.report.project.map(p => p.name).unwrap_or("") +
-    " provides " +
-    component.unwrap_or("the whole product") +
-    " · " +
-    title
-  if self
-    .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
-    .to_lower() ==
-    "y" {
-    self.save(CreateReviewed(review))
-  }
-}
-
-///|
-async fn SetupSession::link_product(
-  self : SetupSession,
-  product : @app.SetupProduct,
-  component : String?,
-) -> Unit raise LaunchFailure {
-  let target = self.report.project.map(p => p.name + " provides ").unwrap_or("")
-  let summary = target +
-    product.name +
-    component.map(c => " includes " + c).unwrap_or("") +
-    product.source
-    .map(s => "\nStudio · " + s.bundle + s.document)
-    .unwrap_or("")
-  if self.ask(summary + "\nSave product in this instance? [y/N]").to_lower() ==
-    "y" {
-    self.save(
-      Product({
-        product,
-        component,
-        project: self.report.project.map(p => p.id),
-      }),
-    )
   }
 }
 
@@ -1045,8 +912,10 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
           "Setup checklist · Unsaved draft in Assist setup"
         },
         [
-          "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
-          "My profile", "My teams", "Skills & factory", "Assist setup",
+          "Default persona · Personal · Optional", "Repository · Project", "Product association · Project · Required",
+          "People & teams · Personal · Optional", "Review setup", "My profile · Personal · Optional",
+          "My teams · Personal · Optional", "Skills & factory · Project · Optional",
+          "Assist setup",
         ],
         enter="finish later",
       )
@@ -1122,7 +991,11 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
         self.save(
           Skip({
             project: self.report.project.map(p => p.id),
-            step: "finished",
+            step: if self.report.project_complete() {
+              "finished"
+            } else {
+              "later"
+            },
           }),
         )
         break

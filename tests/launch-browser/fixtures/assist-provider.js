@@ -65,6 +65,8 @@ console.log(JSON.stringify({
   result: "Discard this reply",
   structured_output: issue
     ? { suggestions: [{ field: "why", text: "People miss reminders.", evidence: marker(".foreign") ? "s999" : "s1" }] }
-    : { picks: ["product-0", "owner-0", "owner-0", "foreign", "repository"] },
+    : marker(".associations")
+      ? { picks: ["product-0", "product-1", "product-2", "foreign"] }
+      : { picks: ["product-0", "owner-0", "owner-0", "foreign", "repository"] },
 }));
 if (marker(".exit")) process.exit(1);

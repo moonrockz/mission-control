@@ -5,39 +5,32 @@ order: 2
 ---
 # Project commands
 
-Run these commands from a terminal with [Mission Control installed](getting-started.md).
-The CLI and the [web UI](web-ui.md) share a project list. Use the same
-[instance and base folder](web-ui.md#separate-copies) in both.
+[Install Mission Control](getting-started.md). The CLI and [web UI](web-ui.md)
+share projects when they use the same [instance and base folder](web-ui.md#separate-copies).
 
 ## Register a checkout without guided setup
 
 If `mission-control setup --help` reports an unknown command, run these
-commands from the root of a checkout that already contains a product.
+from the root of a checkout containing a product.
 
 ```shell
 mission-control project add . --instance example
 mission-control product list . --instance example
 ```
 
-Use the same instance name in both commands. The first registers the folder
-on your computer. The second lists the products in that folder. For example,
-in a Moonbase checkout, look for `Moonbase` in the `kb` bundle. You can use
-that product without creating another one. If you started with a clean
-checkout, `git status --short` should still print nothing.
+These commands register the folder locally and list existing products.
+For example, reuse `Moonbase` from the `kb` bundle. A clean checkout
+should stay clean (`git status --short`).
 
-To see the same project list in the browser, run
-`mission-control web . --instance example`. When you finish, run
-`mission-control stop --instance example`.
+Open the same instance with `mission-control web . --instance example`.
+Stop it with `mission-control stop --instance example`.
 
 ## Review a repository before setup
 
-Run `mission-control setup --existing .` at your Git root to preview
-changes without registration.
-**`mission-control setup .` registers the folder immediately** and opens the
-[checklist](#resume-setup).
-
-Choose one target. Give each new repository an unused folder name.
-The review shows its full path.
+At the Git root, `mission-control setup --existing .` previews without
+registration. **`mission-control setup .` registers immediately** and opens
+the [checklist](#resume-setup). For new repositories, choose an unused
+folder and check its full path in the review.
 
 | Goal | Command |
 | --- | --- |
@@ -83,12 +76,8 @@ argument. If a choice or the checkout changes, get a fresh review.
 
 ## Resume setup
 
-Guided setup starts with 0.17.0. Run `mission-control setup --help` in your
-checkout to check the active CLI. For 0.16.0, use the
-[registration commands](#register-a-checkout-without-guided-setup).
-
-Use the same instance in the terminal and [Home](home.md#set-up-from-home).
-Each saved answer is available when you reopen the checklist.
+Guided setup requires 0.17.0 or later. Check `mission-control setup --help`.
+For 0.16.0, use [registration commands](#register-a-checkout-without-guided-setup).
 
 ```shell
 mission-control setup
@@ -96,64 +85,75 @@ mission-control setup .
 mission-control setup --status
 ```
 
-The first command offers a persona and a numbered checklist. Enter a number
-to add a repository, link a product, add a team or review your choices.
-Press Enter at the checklist to finish later. Resume here or in [Home](home.md#set-up-from-home)
-on the same instance. Both clients show your saved choices.
+- `setup` offers a persona and numbered checklist. Choose a number to edit
+  an answer or press Enter to finish later.
+- `setup .` registers the current folder.
+- `setup --status` reads saved choices without registering anything.
+  Use `setup . --status` inside a registered Project to check that Project.
+
+Resume in [Home](home.md#set-up-from-home) or the terminal on the same
+instance. Add `--instance NAME` to each command for a separate instance.
+
+### Link the Products a Project contributes to
+
+1. Choose **Product association**. Use **Search** or **Filter by kind**
+   and toggle each Product, Product Suite or Component by number.
+   Each selected source keeps its `[x]` mark across searches.
+2. Choose **Review links**. Check the Project, direct links and each path.
+   A Component leads to its Product or Suite. A Suite leads to its active
+   member Products. Each Product counts once, however many paths reach it.
+3. Type `y` to save the reviewed links in Config DB. Press Enter instead
+   to revise them. To remove a link, toggle it off and review again.
+4. Check `mission-control setup . --status`. Setup is complete when a
+   registered Project has at least one resolved Product. Optional choices
+   can wait. An empty Suite or missing document can reopen this step.
+
+To create a document, choose **Create Product**, **Create Product Suite**
+or **Create Component**. Select members or an owner in the current
+checkout. Check the file preview and type `y` to create only those files.
+Review the links separately. If linking fails, choose **Refresh catalog**
+and review again. The files remain available even if you cancel.
 
 ### Assist setup
 
-For optional help, choose **Assist setup** at the first persona prompt or
-from the checklist. Review the sources and [saved Claude Code connection](assist-setup.md#choose-your-claude-code-connection).
-Describe your responsibilities before choosing **Suggest answers** or
-reviewing a guided handoff.
-[See what the provider receives](assist-setup.md#request-and-review-suggestions). In an interactive
-native terminal, press Enter while waiting to cancel the request.
+Choose **Assist setup** at the persona prompt or on the checklist.
+Review the [Claude Code connection](assist-setup.md#choose-your-claude-code-connection)
+and [sources sent to the provider](assist-setup.md#request-and-review-suggestions).
+Describe your responsibilities, then choose **Suggest answers** or review
+a guided handoff. Press Enter in an interactive native terminal to cancel
+a pending request.
 
-Choose a suggestion to inspect its evidence, change it or leave it for
-later. Choose **Review draft**, then **Apply to draft**. Open each item to
-confirm it separately. A product link stays in the Config DB. Creating a
-Studio product or installing factory files requires another review of the
-checkout changes. Leaving setup discards unsaved drafts. The command
-`mission-control setup --status` never requests suggestions.
+Inspect each suggestion’s evidence. Edit or defer answers, then choose
+**Review draft** and **Apply to draft**. Open one link to review all links.
+Confirm other steps separately, including Studio and factory file changes.
+Leaving discards unsaved drafts. `setup --status` never requests suggestions.
 
 ### Checklist choices
 
-- Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
-  and, if you want, choose your own Individual. For device approval, keep the terminal
-  open. Press `C` to copy the code or `O` to copy it and open GitHub.
-  Clipboard history may retain the code. You can always type it at
-  [github.com/login/device](https://github.com/login/device).
-  Check your login and **Moonrockz Mission Control** before approving.
-  Return to the same terminal to review the link. Press `Q` while waiting to cancel.
-- Alternatively, choose **Enter a personal access token (hidden)**.
-  Paste your own token only at the hidden prompt. Never pass it as an argument.
-  Both options need the native CLI in an interactive terminal. You can also
-  use your active GitHub CLI login or continue locally.
-- Check the instance, login, numeric ID and Individual before confirming.
-  At the final link review, type **B** to choose again or press Enter to cancel.
-  Saving a credential requires a separate **y** each time you choose.
-  After linking, `mission-control setup --status` shows the login and ID even
-  when you used the token once. In **My profile**, choose
-  **Check saved credentials and retry cleanup** to reuse a saved credential.
-  You can disconnect a login directly from **My profile**. Use **My teams**
-  to change memberships.
-- Choose **People & teams** to add directory records. Toggle relationships
-  by number, review the changes and confirm the save. For an Individual,
-  choose a title and group to [record a leadership role](people.md#assign-a-role).
-  Selecting a persona separately changes the order of work on Today.
-- Choose **Skills & factory** after selecting a repository to choose agents,
-  a language profile, an optional OpenSpec schema and `.gitattributes` LF
-  rules. Setup shows the exact files it will add, update or remove before
-  writing anything.
-- In **Product catalog**, search for an existing product or create one.
-  Check the repository and component before you confirm. Creation shows
-  the files it will write. Press Enter at confirmation to leave them unchanged.
+Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
+and, if you want, [choose your Individual](home.md#choose-your-individual).
+Device and token verification require an interactive native terminal.
+You can also use your active GitHub CLI login or continue locally.
 
-The second command registers the current folder on this computer. Use
-`--status` to inspect saved choices without registering a folder. To check
-one registered project, run `mission-control setup . --status` in its folder.
-If you use a separate instance, add `--instance NAME` to each command.
+- **Device approval**. Keep the terminal open. Press `C` to copy the code,
+  `O` to copy and open GitHub or `Q` to cancel. Clipboard history may retain
+  the code. Alternatively, type it at [github.com/login/device](https://github.com/login/device).
+  Check your login and **Moonrockz Mission Control** before approving.
+  Return to the terminal.
+- **Enter a personal access token (hidden)**. Paste your token only at the
+  hidden prompt. Never pass it as an argument.
+- **Link review**. Check the instance, login, numeric ID and any Individual.
+  Type **B** to revise or press Enter to cancel. Saving credentials requires
+  a separate **y**. Even after one-time use, `setup --status` shows login
+  and ID. In **My profile**, disconnect a login or choose **Check saved
+  credentials and retry cleanup** to reuse a credential.
+- **My teams** changes memberships. **People & teams** adds directory
+  records. Toggle relationships by number, review and confirm. Select a
+  title and group to [record a leadership role](people.md#assign-a-role).
+  Persona separately sets Today’s priorities.
+- **Skills & factory** lets you choose agents, a language profile, optional
+  OpenSpec schema and `.gitattributes` LF rules after selecting a repository.
+  Review every addition, update and removal before writing.
 
 ## Check and repair repository setup
 

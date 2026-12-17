@@ -127,7 +127,7 @@ async function check() {
     const focused = page.getByRole("region", { name: "Focused work" });
     const warning = actions.getByRole("listitem").filter({ hasText: "Off plan" });
     if (phase === "restricted") {
-      await warning.getByRole("button").press("Enter");
+      await warning.locator(":scope > button").press("Enter");
       await focused.getByRole("button", { name: /^Show/ }).press("Enter");
       const sidebar = page.getByRole("complementary", { name: "Primary sidebar" });
       await expect(sidebar.getByText(/trigger history is restricted/)).toBeVisible();
@@ -147,7 +147,7 @@ async function check() {
     const count = actions.getByRole("group", { name: "Action items" });
     await expect(count).toHaveText(question ? "2" : "1");
     await expect(warning).toHaveCount(1);
-    await (question ? item : warning).getByRole("button").press("Enter");
+    await (question ? item : warning).locator(":scope > button").press("Enter");
     if (question) await expect(focused.getByRole("heading", { name: "Split the work?" })).toBeVisible();
     if (phase === "respond") {
       await focused.getByRole("button", { name: "Review", exact: true }).press("Enter");

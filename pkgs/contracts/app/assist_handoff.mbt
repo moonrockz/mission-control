@@ -88,7 +88,7 @@ fn setup_request(
   guard disclosure.problem is None else { raise InvalidSelection }
   HandoffRequest(ToJson::to_json(selection), draft, {
     "instructions": Json::string(
-      "Suggest setup choices from these anonymous facts only. Do not use tools or infer membership. Return only a one-line JSON object with the same stamp and picks, an array of supported candidate IDs. Choose at most one ID per setup step. Omit unsupported choices.",
+      "Suggest setup choices from these anonymous facts only. Do not use tools or infer membership. Return only a one-line JSON object with the same stamp and picks, an array of supported candidate IDs. You can suggest several distinct Studio links and one choice per other step. Omit unsupported choices.",
     ),
     "work": Json::string(selection.work),
     "candidates": ToJson::to_json(disclosure.candidates),
@@ -134,10 +134,8 @@ pub fn setup_return(
   }
   let rows = result.manual_review(selection)
   guard rows.length() == picks.length() else { raise UnknownReference }
-  let steps : Map[String, Bool] = Map([])
-  for row in rows {
-    guard !steps.contains(row.step()) else { raise ConflictingSuggestions }
-    steps[row.step()] = true
+  if conflicting_setup_choices(ReadOnlyArray::from_array(rows)) {
+    raise ConflictingSuggestions
   }
   result
 }

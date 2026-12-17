@@ -217,10 +217,13 @@ test "scenario Unavailable project: the other runs and a note with the reason" {
 
 ///|
 test "scenario Open Home: the time of the reply and the age of the base" {
-  let html = render(
-    home_with([(mission_control(), available([]))], at=minute(12L * 60L + 10L)),
+  let model = home_with(
+    [(mission_control(), available([]))],
+    at=minute(12L * 60L + 10L),
   )
-  let text = text_of(html)
+  let panel = activity_panel(model, @cmd.Emit(_ => @cmd.none))
+  let text = text_of(panel.content[0].render_to_string())
+  assert_false(render(model).contains("As of 12:10"))
   assert_true(text.contains("As of 12:10"))
   assert_true(text.contains("origin/main updated 12h ago"))
 }

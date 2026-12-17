@@ -601,6 +601,8 @@ pub struct Model {
   dialog : Dialog
   /// The choice of the user for a wide window. It stays while the window is small.
   primary_sidebar : PrimarySidebar
+  /// Transient panel in a narrow Home window.
+  home_panel : HomePanel?
   /// The presentation of the navigation strip in every view.
   sidebar_presentation : SidebarPresentation
   /// Resized width of the desktop primary sidebar in pixels.
@@ -959,6 +961,7 @@ pub fn Model::Model(
     secondary_sidebar_width,
     companion_panel,
     inspector_width,
+    home_panel: None,
     nav_slot_active: None,
     inspector_slot_active: None,
     secondary_slot_active: None,
@@ -4329,6 +4332,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         {
           ..self,
           home_view,
+          main_surface: PerspectiveSurface,
           approval_view_open: if home_view is Today {
             false
           } else {
@@ -4342,18 +4346,59 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           ..self,
           strip: Home,
           home_view,
+          main_surface: PerspectiveSurface,
           settings: Closed,
           sidebar_hover: None,
           live_inspector: LiveInspectorClosed,
         }
         { ..with_strip, history: self.history.push(with_strip.nav_target()), }
       }
+      // An explicit tab selection outranks a delayed first-use reply.
+      let setup = moved.setup
+      let moved = {
+        ..moved,
+        setup: {
+          ..setup,
+          return_view: if home_view is Setup && !(self.home_view is Setup) {
+            self.home_view
+          } else {
+            setup.return_view
+          },
+          destination: if setup.destination is Outside {
+            Overview
+          } else {
+            setup.destination
+          },
+        },
+      }
+      let moved = moved.repository_tab(self.home_view)
       let (loaded, rev_fx) = if home_view is MyReviews {
         moved.ask_home_reviews(moved.project_ids(), force=false)
       } else {
         (moved, [])
       }
-      (loaded, rev_fx)
+      // Re-read current membership when reopening the checklist. Keep a
+      // parked editor intact and never restart a provider or Account session.
+      let (loaded, refresh) = if home_view is Setup &&
+        !(self.home_view is Setup) &&
+        self.strip is Home &&
+        loaded.connection is Connected &&
+        loaded.repository is None &&
+        !setup.pending &&
+        !setup.panel.visible() &&
+        (
+          setup.screen is (None | Some(ReviewSetup)) ||
+          (
+            setup.screen is Some(Catalog) &&
+            setup.draft.association.page is SavedLinks
+          )
+        ) &&
+        setup.report is Some({ project: Some(_), .. }) {
+        loaded.request_setup(Status, setup.screen)
+      } else {
+        (loaded, [])
+      }
+      (loaded, [..rev_fx, ..refresh, Focus(HomeSubTab(home_view))])
     }
     SetProductsMode(mode) => {
       let mut moved = if self.strip is Products {
@@ -4403,6 +4448,12 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       }
       (moved, prod_fx)
     }
+    NavigateBack if self.strip is Home && self.home_view is Setup =>
+      if self.repository is Some(_) {
+        self.repository_step(Cancel)
+      } else {
+        self.setup_event(Close)
+      }
     NavigateBack =>
       match self.history.go_back() {
         Some((history, target)) => self.apply_history(history, target)
@@ -4458,18 +4509,42 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     ToggleInspectorPane(state) => {
       let effects : Array[Effect] = []
+      if self.strip is Home {
+        let open = state is CompanionShown
+        let panel = HomePanel::Activity
+        effects.push(panel.focus_control(open))
+        if self.window is Small {
+          return (
+            { ..self, home_panel: if open { Some(panel) } else { None }, },
+            effects,
+          )
+        }
+      } else {
+        effects.push(FocusInspectorPaneControl)
+      }
       if state != self.companion_panel {
         effects.push(StoreCompanionPanel(state))
       }
-      effects.push(FocusInspectorPaneControl)
       ({ ..self, companion_panel: state, sidebar_hover: None, }, effects)
     }
     ToggleSecondarySidebar(state) => {
       let effects : Array[Effect] = []
+      if self.strip is Home {
+        let open = state is SecondaryShown
+        let panel = HomePanel::YourSetup
+        effects.push(panel.focus_control(open))
+        if self.window is Small {
+          return (
+            { ..self, home_panel: if open { Some(panel) } else { None }, },
+            effects,
+          )
+        }
+      } else {
+        effects.push(FocusSecondarySidebarControl)
+      }
       if state != self.secondary_sidebar {
         effects.push(StoreSecondarySidebar(state))
       }
-      effects.push(FocusSecondarySidebarControl)
       ({ ..self, secondary_sidebar: state, sidebar_hover: None, }, effects)
     }
     // The control shows the diagnostics tab that the user selected last, also
@@ -5789,6 +5864,18 @@ pub fn step(
     return (next, ReadOnlyArray::from_array(effects))
   }
   let (next, effects) = step_alone(model, msg, now~)
+  let next = if next.home_panel is Some(panel) &&
+    (
+      next.window is Wide ||
+      !panel.available(next) ||
+      next.home_view != model.home_view ||
+      next.discovery != model.discovery ||
+      (model.repository is None && next.repository is Some(_))
+    ) {
+    { ..next, home_panel: None, }
+  } else {
+    next
+  }
   // Repository review is read-only. Entering it from a perspective must
   // not trigger the usual Home reads, which can reconcile registrations.
   if msg is RepositoryChanged(Cancel) ||
@@ -5818,7 +5905,7 @@ pub fn step(
   }
   let next = if model.setup.panel.visible() &&
     (
-      !(next.strip is Home && next.home_view is Today) ||
+      !(next.strip is Home && next.home_view is Setup) ||
       !(next.connection is Connected) ||
       next.open_id() != model.open_id() ||
       next.active_workspace_id() != model.active_workspace_id()
@@ -5830,7 +5917,7 @@ pub fn step(
   let (next, effects) = if model.setup.draft.github.active() &&
     (
       !(next.strip is Home &&
-      next.home_view is Today &&
+      next.home_view is Setup &&
       next.setup.screen is Some(Profile)) ||
       msg
       is SetupChanged(
@@ -5839,6 +5926,7 @@ pub fn step(
         | Account(_)
         | Resume
         | Close
+        | Checklist
         | Save(_, _),
       ) ||
       next.is_over()
@@ -5953,7 +6041,16 @@ pub fn step(
     ..effects, ..scorecard_effects, ..speech_effects, ..focus_effects, ..text_effects,
     ..review_effects, ..rule_plan_effects, ..automation_effects, ..workbench_effects,
   ]
-  let (next, extra) = if (
+  let (next, extra) = if msg is ConnectionChanged(Connected) &&
+    next.strip is Home &&
+    model.setup.epoch > 0 {
+    // A reconnect refreshes the exact checklist context, independent of
+    // the Today filter. Never restart a private Account operation.
+    next.read_setup(
+      model.setup.place,
+      page=if model.setup.account_view { None } else { model.setup.screen },
+    )
+  } else if (
       msg is ConnectionChanged(Connected) ||
       next.open_id() != model.open_id() ||
       (
@@ -5962,24 +6059,39 @@ pub fn step(
         !(msg is WorkspacesChanged(_))
       ) ||
       (next.strip is Home && !(model.strip is Home)) ||
-      (next.strip is People && !(model.strip is People))
+      (next.strip is People && !(model.strip is People)) ||
+      (next.strip is Products && !(model.strip is Products)) ||
+      (
+        next.strip is Products &&
+        msg
+        is (ProductsRefreshRequested | ProductMutationReplied(_, Applied(..)))
+      )
     ) &&
     next.connection is Connected &&
     !(msg is SetupChanged(_)) &&
     !(msg is ActionChosen(SetHomePersona(_))) {
-    let setup = if next.strip is People {
-      {
-        ..next.setup,
-        screen: None,
-        report: None,
-        account_view: false,
-        draft: Setup::initial().draft,
-      }
-    } else {
-      { ..next.setup, screen: None, report: None, }
-    }
-    let next = { ..next, setup: setup.end_assist(), }
-    next.request_setup(Status, None)
+    next.read_setup(
+      if next.strip is Home {
+        next.setup_place(next.today_project)
+      } else {
+        next.open_place
+      },
+    )
+  } else if next.strip is Home &&
+    next.connection is Connected &&
+    (
+      (
+        next.today_project != model.today_project &&
+        msg is (TodayProjectChosen(_) | ProjectsListed(_))
+      ) ||
+      (
+        msg is ProjectsListed(_) &&
+        model.setup.place.project() is Some(id) &&
+        model.find(id) is Some(_) &&
+        next.find(id) is None
+      )
+    ) {
+    next.read_setup(next.setup_place(next.today_project))
   } else {
     (next, [])
   }
@@ -6070,9 +6182,25 @@ fn step_alone(
     | ActivityReply(_, _)
     | ProcessesRead(_, _)
     | ProcessRefresh(_) => (model, [])
-    DiscoverActivity(id) =>
+    DiscoverActivity(id) if !(model.strip is Home) =>
       ({ ..model, discovery: Some(id), selected_run: None, }, [])
-    ReturnToTracked => ({ ..model, discovery: None, selected_run: None, }, [])
+    ReturnToTracked if !(model.strip is Home) =>
+      ({ ..model, discovery: None, selected_run: None, }, [])
+    DiscoverActivity(id) => {
+      guard !model.home_scope_locked() &&
+        !(model.home_view is Setup && model.setup_project_locked()) else {
+        return (model, [])
+      }
+      (
+        { ..model, home_view: Today, discovery: Some(id), selected_run: None, },
+        [Focus(HomeSubTab(Today))],
+      )
+    }
+    ReturnToTracked =>
+      (
+        { ..model, discovery: None, selected_run: None, },
+        [Focus(HomeSubTab(Today))],
+      )
     TrackedListed(id, runs) =>
       (
         model.with_runs_load(
@@ -8235,7 +8363,8 @@ fn step_alone(
       let fx : Array[Effect] = if model.window is Small {
         [Focus(TodayDetail), ShowElement(FocusTarget::TodayDetail.id())]
       } else {
-        []
+        // Closing the previous detail can move the selected row above the viewport.
+        [ShowElement(FocusTarget::TodaySelection.id())]
       }
       ({ ..model, today_selection: Some(key), }, fx)
     }
@@ -8514,10 +8643,7 @@ fn step_alone(
             }
           }
       }
-    HomeSubTabMoved(view) => {
-      let (next, fx) = model.do_action(SetHomeView(view))
-      (next, [..fx, Focus(HomeSubTab(view))])
-    }
+    HomeSubTabMoved(view) => model.do_action(SetHomeView(view))
     ReviewsListed(project_id, seq, report) =>
       if model.reviews_epoch(project_id) != seq {
         (model, [])

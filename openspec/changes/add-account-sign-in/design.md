@@ -39,7 +39,7 @@ A personal instance has one `Account` with a stable `AccountId`. The Account has
 
 ### ACC-2. Setup file version 4
 
-Version 4 has the same parts as version 3, and its Account can have no Individual:
+Version 4 has the same parts as version 3. Its Account can have no Individual, and a Project can link a Component or a Suite directly:
 
 | Part | Content |
 | --- | --- |
@@ -52,7 +52,8 @@ An earlier plan had three sections with an instance ID, a list of Accounts, a ge
 
 - A status read never writes the file. The first save writes version 4. The server can save without a user, when it completes a pending cleanup of a credential at its start.
 - Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
-- The reader refuses a field of version 4 that it does not know. Versions 1 to 3 open as they do in the releases: a field that the reader does not know stays only in the copy.
+- The reader refuses a field that it does not know, in each version of the file, and does not change the file. [#288](https://github.com/moonrockz/mission-control/pull/288) added this rule.
+- #288 also writes version 4, because a version 3 reader misreads a direct link to a Component or a Suite. No release has written version 4, so both changes are one version 4. A version 4 file from a build of `main` before this change has an Individual in its Account, and it opens.
 - The reader also refuses a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
 - The history has the changes of links only. The choice of an Individual and the setup choices have no history.
 - An email address needs a new field. It can still go into version 4 before a release writes that version. After such a release it needs version 5, because the reader refuses a field that it does not know.

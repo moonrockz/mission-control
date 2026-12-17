@@ -35,14 +35,7 @@ fn step_info(
         "Review files",
       )
     Catalog =>
-      (
-        "Product catalog",
-        "Products · Trace code",
-        "\{@state.StripItem::Products.label()} › Product catalog",
-        "What does this repo build?",
-        "Link an existing product or create one. A component can show which part this repo provides.",
-        "Save product",
-      )
+      ("Product association", "Required", "", "Product association", "", "")
     People =>
       (
         "People & teams", "Home · Find owners", "People › Directory", "Connect people and teams",
@@ -50,8 +43,8 @@ fn step_info(
       )
     ReviewSetup =>
       (
-        "Review setup", "See what’s available", "Home", "Ready to explore", "Here’s what your setup makes available. You can return to any skipped step from Home.",
-        "Go to Home",
+        "Setup checklist", "Check required and optional steps", "Home", "Setup",
+        "", "",
       )
   }
 }
@@ -116,14 +109,40 @@ fn setup_review(
       NotInstalled => ()
     }
   }
+  if r.project is Some(_) {
+    lines.push(
+      setup_line(
+        Link,
+        "Product association",
+        if r.project_complete() {
+          "Complete"
+        } else {
+          "Product required"
+        },
+      ),
+    )
+  }
+  for path in r.resolve_products(r.links().map(l => l.product)).paths {
+    lines.push(
+      setup_line(
+        Branch,
+        if path.problem is Some(_) {
+          "Check link"
+        } else {
+          "Product path"
+        },
+        path.label(),
+      ),
+    )
+  }
   for l in r.links() {
     lines.push(
       setup_line(
         Package,
         l.product.name,
         l.component
-        .map(c => "Includes " + c)
-        .unwrap_or("Available in the product catalog"),
+        .map(c => "Legacy Component label · " + c)
+        .unwrap_or("Direct link"),
       ),
     )
   }
@@ -264,7 +283,7 @@ fn setup_form(
       fields
     }
     Factory => factory_fields(d, r, send)
-    Catalog => product_fields(d, r, send)
+    Catalog => fields
     People | Teams => directory_fields(step, d, r, send)
     Profile => profile_fields(model, d, r, send)
     ReviewSetup => fields
@@ -272,16 +291,186 @@ fn setup_form(
 }
 
 ///|
+/// Only the registered repository and linked Product contribute to required progress.
+fn setup_progress(s : @state.Setup) -> (Int32, Int32) {
+  let required : ReadOnlyArray[SetupStep] = [Repository, Catalog]
+  (
+    required.iter().filter(v => s.saved(v) is Some(_)).count(),
+    required.length(),
+  )
+}
+
+///|
+fn setup_step_row(
+  s : @state.Setup,
+  step : SetupStep,
+  send : (SetupEvent) -> @cmd.Cmd,
+) -> @html.Html {
+  let info = step_info(step)
+  let saved = s.saved(step)
+  let draft = s.edits.iter().any(e => e.0 == step) ||
+    s.staged.iter().any(row => @state.advice_step(row) == step)
+  let required = (step is Repository || step is Catalog) && saved is None
+  let detail = if draft {
+    "Draft · Review before saving"
+  } else if saved is Some(value) {
+    value
+  } else if s.skipped(step) {
+    "Skipped for now"
+  } else if s.account_view {
+    info.1
+  } else if required {
+    "Required"
+  } else {
+    "Optional"
+  }
+  let attrs = @html.Attrs::build()
+  @html.button(
+    type_="button",
+    class=if required { "step mc-required-step" } else { "step" },
+    disabled=s.pending,
+    attrs=if s.screen == Some(step) {
+      attrs.aria_current("step")
+    } else {
+      attrs
+    },
+    on_click=send(Go(step)),
+    [
+      if saved is Some(_) && !draft {
+        @html.span(class="circle done", @assets.decorative_icon(Check, size=Sm))
+      } else {
+        @html.span(class="circle", "")
+      },
+      @html.span(class="mc-step-info", [
+        @html.b(info.0),
+        if required && (draft || s.skipped(step)) {
+          @html.span(class="mc-required", "Required")
+        } else {
+          @html.nothing
+        },
+        @html.small(detail),
+      ]),
+      if s.screen is Some(_) {
+        @html.nothing
+      } else {
+        @assets.decorative_icon(ChevronRight, size=Lg)
+      },
+    ],
+  )
+}
+
+///|
+fn setup_head(s : @state.Setup, send : (SetupEvent) -> @cmd.Cmd) -> @html.Html {
+  let project = s.report.bind(r => r.project.map(p => p.id))
+  @html.div(class="head", [
+    if s.account_view {
+      @html.span(class="crumb", "Account")
+    } else if s.screen is Some(_) {
+      @html.button(
+        class="link",
+        type_="button",
+        disabled=s.pending,
+        on_click=send(Checklist),
+        [
+          @assets.decorative_icon(ChevronLeft, size=Sm),
+          @html.text("Setup checklist"),
+        ],
+      )
+    } else {
+      @html.nothing
+    },
+    if !s.account_view && s.report is Some(_) && !s.draft.github.active() {
+      @html.button(
+        type_="button",
+        class="link push",
+        disabled=s.pending,
+        on_click=send(Assist(Open)),
+        [@assets.decorative_icon(Bot, size=Sm), @html.text("Assist setup")],
+      )
+    } else {
+      @html.nothing
+    },
+    if s.panel is Manual(_) {
+      setup_button("Back to suggestions", send(Assist(Back)))
+    } else {
+      @html.nothing
+    },
+    @html.button(
+      class="link",
+      type_="button",
+      disabled=s.pending,
+      on_click=send(
+        if s.account_view || (s.problem is Some(_) && s.report is None) {
+          Close
+        } else {
+          Save(Skip({ project, step: "later", }), None)
+        },
+      ),
+      if s.draft.source_read is Some(_) {
+        "Return to work"
+      } else if s.account_view {
+        "Close Account"
+      } else {
+        "Finish later"
+      },
+    ),
+  ])
+}
+
+///|
+fn setup_help() -> @html.Html {
+  @html.div(class="foot", [
+    @html.details([
+      @html.summary("Set up in the CLI"),
+      @html.p(
+        "Run mission-control setup to resume, mission-control setup . to register this folder, or mission-control setup --status to review saved choices.",
+      ),
+    ]),
+    @html.details([
+      @html.summary("What is a perspective?"),
+      @html.p(@app.perspective_guide),
+    ]),
+  ])
+}
+
+///|
+fn setup_overview(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let s = model.setup
+  guard s.report is Some(r) else {
+    return @html.div(class="mc-setup mc-setup-overview", [
+      if s.problem is Some(text) {
+        @html.p(attrs=@html.Attrs::build().role("alert"), text)
+      } else {
+        @html.p(attrs=@html.Attrs::build().role("status"), "Reading setup…")
+      },
+    ])
+  }
+  project_setup(model, r, ReviewSetup, emit)
+}
+
+///|
 fn setup_checklist(
   model : Model,
   emit : @cmd.Emit[Msg],
-  step : SetupStep,
+  screen : SetupStep?,
 ) -> @html.Html {
   let s = model.setup
   let send = event => emit(SetupChanged(event))
+  if model.demo_project() is Some(demo) {
+    return @html.div(class="mc-setup mc-setup-overview", [
+      @html.h2("Project"),
+      repository_actions(model, emit),
+      if s.report is Some(r) && r.project.map(p => p.id) == Some(demo.id) {
+        setup_review(r, s.persona())
+      } else {
+        @html.nothing
+      },
+    ])
+  }
   if s.panel.visible() {
     return setup_assist_view(s, event => send(Assist(event)))
   }
+  guard screen is Some(step) else { return setup_overview(model, emit) }
   let r : @app.SetupReport = s.report.unwrap_or({
     data: @app.SetupData::empty(),
     first_use: false,
@@ -294,67 +483,36 @@ fn setup_checklist(
     catalog: [],
     repo_setup: None,
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     notice: None,
   })
+  if !s.account_view && step is (ReviewSetup | Catalog) {
+    return project_setup(model, r, step, emit)
+  }
   let project = r.project.map(p => p.id)
   let steps : ReadOnlyArray[SetupStep] = if s.account_view {
     [Profile, Teams, Role, People]
   } else {
     SetupStep::steps()
   }
-  let count = steps.iter().filter(v => s.saved(v) is Some(_)).count()
-  let total = steps.iter().filter(v => v != ReviewSetup).count()
-  let nav = [
-    @html.h3(if s.account_view { "Account" } else { "Setup checklist" }),
-    if s.account_view {
-      @html.p("Personal settings")
-    } else {
-      @html.p("\{count} of \{total} saved · Resume anytime")
-    },
-  ]
-  if !s.account_view {
-    nav.push(
-      @html.div(
-        class="mc-setup-progress",
-        steps
-        .iter()
-        .filter(v => v != ReviewSetup)
-        .map(v => {
-          @html.span(
-            class=if s.saved(v) is Some(_) {
-              "complete"
-            } else if v == step {
-              "current"
-            } else {
-              ""
-            },
-            "",
-          )
-        })
-        .to_array(),
-      ),
-    )
-  }
-  nav.push(
-    @html.div(
-      class="mc-setup-compact",
-      setup_choice(
-        if s.account_view {
-          "Account section"
+  let picker = @html.div(
+    class="mc-setup-compact",
+    setup_choice(
+      if s.account_view {
+        "Account section"
+      } else {
+        "Setup step"
+      },
+      steps.iter().to_array(),
+      step,
+      v => {
+        if s.staged.iter().any(row => @state.advice_step(row) == v) {
+          step_info(v).0 + " · Draft"
         } else {
-          "Setup step"
-        },
-        steps.iter().to_array(),
-        step,
-        v => {
-          if s.staged.iter().any(row => @state.advice_step(row) == v) {
-            step_info(v).0 + " · Draft"
-          } else {
-            step_info(v).0
-          }
-        },
-        v => send(Go(v)),
-      ),
+          step_info(v).0
+        }
+      },
+      v => send(Go(v)),
     ),
   )
   let mut index = 0
@@ -362,39 +520,23 @@ fn setup_checklist(
     if v == step {
       index = i
     }
-    let info = step_info(v)
-    let saved = s.saved(v)
-    let detail = if s.edits.iter().any(e => e.0 == v) ||
-      s.staged.iter().any(row => @state.advice_step(row) == v) {
-      "Draft · Review before saving"
-    } else {
-      saved.unwrap_or(if s.skipped(v) { "Skipped for now" } else { info.1 })
-    }
-    let attrs = @html.Attrs::build()
-    nav.push(
-      @html.button(
-        type_="button",
-        class="step",
-        disabled=s.pending,
-        attrs=if v == step { attrs.aria_current("step") } else { attrs },
-        on_click=send(Go(v)),
-        [
-          if saved is Some(_) {
-            @html.span(
-              class="circle done",
-              @assets.decorative_icon(Check, size=Sm),
-            )
-          } else {
-            @html.span(class="circle", "")
-          },
-          @html.span([@html.b(info.0), @html.small(detail)]),
-        ],
-      ),
-    )
   }
-  if s.account_view {
-    nav.push(setup_button("Setup checklist", send(Resume)))
-  }
+  let navigation = @html.aside(
+    [
+      if s.account_view {
+        @html.fragment([@html.h3("Account"), @html.p("Personal settings")])
+      } else {
+        @html.h3("Setup steps")
+      },
+      picker,
+      ..steps.iter().map(v => setup_step_row(s, v, send)).to_array(),
+      if s.account_view {
+        setup_button("Setup checklist", send(Checklist))
+      } else {
+        @html.nothing
+      },
+    ],
+  )
   let next = steps.get(index + 1)
   let fields = setup_form(model, step, s.draft, r, send)
   let (_, _, scope, heading, hint, label) = step_info(step)
@@ -423,7 +565,6 @@ fn setup_checklist(
     d.phase is Start &&
     r.data.account is None &&
     !s.account_view
-  let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
   if step is Profile && d.github is ReviewLink({ disconnect: false, .. }) {
     actions.push(setup_button("Back", send(GitHub(Reselect))))
@@ -502,7 +643,7 @@ fn setup_checklist(
   if button != "" {
     actions.push(
       @rui.button(type_="submit", class="primary", disabled=s.pending, [
-        @html.text(button),
+        @html.span(button),
         @assets.decorative_icon(ChevronRight, size=Sm),
       ]),
     )
@@ -522,60 +663,21 @@ fn setup_checklist(
         ),
       ])
   }
-  @html.div(class="mc-today mc-setup-scroll", [
-    @html.div(class="mc-setup", [
-      @html.div(class="head", [
-        @html.span(
-          class="crumb",
-          if s.account_view {
-            "Account"
-          } else {
-            "Home › Setup"
-          },
-        ),
-        if !s.account_view && s.report is Some(_) && !d.github.active() {
-          @html.button(
-            type_="button",
-            class="link push",
-            disabled=s.pending,
-            on_click=send(Assist(Open)),
-            [@assets.decorative_icon(Bot, size=Sm), @html.text("Assist setup")],
-          )
-        } else {
-          @html.nothing
-        },
-        if s.panel is Manual(_) {
-          setup_button("Back to suggestions", send(Assist(Back)))
-        } else {
-          @html.nothing
-        },
-        @html.button(
-          class="link",
-          type_="button",
-          disabled=s.pending,
-          on_click=send(
-            if s.account_view || (s.problem is Some(_) && s.report is None) {
-              Close
-            } else {
-              Save(Skip({ project, step: "later", }), None)
-            },
-          ),
-          if d.source_read is Some(_) {
-            "Return to work"
-          } else if s.account_view {
-            "Close Account"
-          } else {
-            "Finish later"
-          },
-        ),
-      ]),
+  let layout = if s.account_view {
+    "mc-setup"
+  } else {
+    "mc-setup mc-setup-editor"
+  }
+  @html.div(class="mc-setup-scroll", [
+    @html.div(class=layout, [
+      setup_head(s, send),
       if s.account_view {
         @html.div(class="intro", @html.h1("Account"))
       } else {
         intro
       },
       @html.div(class="split", [
-        @html.aside(nav),
+        navigation,
         @html.form(
           class=if step is Profile &&
             d.phase is Start &&
@@ -590,11 +692,7 @@ fn setup_checklist(
             send(Submit(step, next))
           },
           [
-            if step is Catalog && r.project is Some(p) {
-              setup_line(Branch, "Repository", p.name + " · " + r.discovery)
-            } else if step is People && r.links().get(0) is Some(link) {
-              setup_line(Package, "Product", link.product.name)
-            } else if step is Profile &&
+            if step is Profile &&
               d.phase is Start &&
               r.data.person() is Some(person) {
               @html.div(class="mc-setup-person", [
@@ -620,17 +718,13 @@ fn setup_checklist(
               attrs=@html.Attrs::build().tabindex(-1),
               if welcome {
                 "Welcome to Mission Control"
-              } else if standalone {
-                "Set up a product"
               } else {
                 title
               },
             ),
             @html.p(
               if welcome {
-                "Connect your GitHub identity to your Account. You can skip any step and return from Home."
-              } else if standalone {
-                "Choose a checkout to create or link a Studio product."
+                "Connect your GitHub identity to your Account. You can return from Home. A Product association is required for Project setup."
               } else {
                 desc
               },
@@ -651,44 +745,6 @@ fn setup_checklist(
               @html.nothing
             },
             ..fields,
-            if step is ReviewSetup {
-              @html.div([
-                setup_review(r, s.persona()),
-                if !s.staged.is_empty() || !s.edits.is_empty() {
-                  @html.div(
-                    class="sample",
-                    [
-                      @html.b("Unsaved drafts"),
-                      @html.p(
-                        "Review these steps before leaving setup to keep your changes.",
-                      ),
-                      ..@state.SetupStep::steps()
-                      .iter()
-                      .filter(editor => {
-                        s.edits.iter().any(e => e.0 == editor) ||
-                        s.staged
-                        .iter()
-                        .any(row => @state.advice_step(row) == editor)
-                      })
-                      .map(editor => {
-                        @html.div(
-                          class="flow",
-                          setup_button(
-                            "Review " + step_info(editor).0,
-                            send(Go(editor)),
-                          ),
-                        )
-                      })
-                      .to_array(),
-                    ],
-                  )
-                } else {
-                  @html.nothing
-                },
-              ])
-            } else {
-              @html.nothing
-            },
             if step is People {
               @html.p(
                 class="note",
@@ -702,7 +758,7 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
-            if r.notice is Some(text) && (step is Catalog || step is Factory) {
+            if r.notice is Some(text) && step is Factory {
               @html.p(text)
             } else {
               @html.nothing
@@ -711,59 +767,15 @@ fn setup_checklist(
           ],
         ),
       ]),
-      @html.div(class="foot", [
-        @html.details([
-          @html.summary("Set up in the CLI"),
-          @html.p(
-            "Run mission-control setup to resume, mission-control setup . to register this folder, or mission-control setup --status to review saved choices.",
-          ),
-        ]),
-        @html.details([
-          @html.summary("What is a perspective?"),
-          @html.p(@app.perspective_guide),
-        ]),
-      ]),
+      setup_help(),
     ]),
   ])
 }
 
 ///|
-/// True when no setup step has an answer yet, so Home starts with a welcome.
-fn first_setup(s : @state.Setup) -> Bool {
-  s.report.map(r => r.first_use).unwrap_or(true) &&
-  s.saved(Role) is None &&
-  !s.skipped(Role) &&
-  !s.skipped(ReviewSetup)
-}
-
-///|
-/// True when Home tells that the open project has no product yet.
-fn welcomes_project(s : @state.Setup) -> Bool {
-  s.report is Some({ project: Some(_), .. }) &&
-  s.saved(Catalog) is None &&
-  !s.skipped(Catalog) &&
-  !s.skipped(ReviewSetup)
-}
-
-///|
-/// True when the setup records on Home have more than controls: a welcome, a
-/// project without a product, or a problem. They then get their own row.
-fn setup_needs_space(s : @state.Setup) -> Bool {
-  first_setup(s) || welcomes_project(s) || s.problem is Some(_)
-}
-
-///|
-/// The same records remain available on Home and in Linked Data.
-pub fn config_records(
-  model : Model,
-  emit : @cmd.Emit[Msg],
-  catalog~ : Bool = false,
-) -> @html.Html {
+/// The shared catalog and saved setup records in Linked Data.
+pub fn config_records(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   if model.demo_project() is Some(_) {
-    // Today already identifies the demo beside its reset and exit controls.
-    if !catalog {
-      return @html.nothing
-    }
     return @html.div(class="mc-setup-entry", [
       @html.h2("Orbit Calendar · Local demo"),
       @html.p("Sample product and roadmap"),
@@ -771,42 +783,21 @@ pub fn config_records(
   }
   let s = model.setup
   let body : Array[@html.Html] = []
-  let first = first_setup(s)
-  if catalog {
-    body.push(@html.h2(@state.StripItem::Products.label()))
-    body.push(
-      @html.p("Product catalog · Shared across projects in this instance"),
-    )
-  } else if first {
-    body.push(@html.h2("Welcome to Mission Control"))
-    body.push(
-      @html.p("Start with what you know. Skip any step and resume from Home."),
-    )
-  }
+  body.push(@html.h2(@state.StripItem::Products.label()))
+  body.push(
+    @html.p("Product catalog · Shared across projects in this instance"),
+  )
   if s.problem is Some(text) {
     body.push(@html.p(attrs=@html.Attrs::build().role("alert"), text))
   }
   if s.report is Some(r) {
-    if !catalog && welcomes_project(s) && r.project is Some(p) {
-      body.push(
-        @html.p(
-          "Welcome to " +
-          p.name +
-          ". " +
-          r.discovery +
-          ". No product is linked yet.",
-        ),
-      )
-    }
-    if catalog || !r.data.products.is_empty() || !r.data.records.is_empty() {
-      body.push(
-        @html.details(open=catalog, [
-          @html.summary("Your setup"),
-          setup_review(r, s.persona()),
-        ]),
-      )
-    }
-    if catalog {
+    body.push(
+      @html.details(open=true, [
+        @html.summary("Your setup"),
+        setup_review(r, s.persona()),
+      ]),
+    )
+    if model.products_selection is LandscapeGraph {
       for link in r.data.products {
         let location = model.projects
           .unwrap_or([])
@@ -819,7 +810,8 @@ pub fn config_records(
               product_label(link.product),
               link.component.unwrap_or(""),
             ),
-            if link.product.source is Some(source) {
+            if link.product.source is Some(source) &&
+              r.associations.node(link.product) is Some(_) {
               setup_button("Open in Studio", emit(SetupChanged(Studio(source))))
             } else {
               @html.nothing
@@ -845,26 +837,18 @@ pub fn config_records(
       disabled=s.pending,
       size=Sm,
       variant=Outline,
-      on_click=emit(SetupChanged(if catalog { Begin(Catalog) } else { Resume })),
-      if catalog {
-        "Set up a product"
-      } else if first {
-        "Open setup checklist"
-      } else {
-        "Resume setup"
-      },
+      on_click=emit(SetupChanged(Begin(Catalog))),
+      "Product association",
     ),
   ]
-  if catalog {
-    buttons.push(
-      @rui.button(
-        size=Sm,
-        variant=Outline,
-        on_click=emit(ActionChosen(SelectStripItem(People))),
-        "Open People",
-      ),
-    )
-  }
+  buttons.push(
+    @rui.button(
+      size=Sm,
+      variant=Outline,
+      on_click=emit(ActionChosen(SelectStripItem(People))),
+      "Open People",
+    ),
+  )
   body.push(@html.div(class="setup-links", buttons))
   @html.div(class="mc-setup-entry", body)
 }

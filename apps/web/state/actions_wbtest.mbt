@@ -42,7 +42,7 @@ test "a view with no project can add one, open settings, and stop" {
   assert_eq(titles(view), [
     "Add project…", "Go to Home", "Go to Intents", "Go to Agents", "Go to Delivery",
     "Go to Knowledge", "Go to Linked Data", "Go to Processes", "Go to People", "Home: Today",
-    "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
+    "Home: My reviews", "Home: Setup", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
@@ -54,7 +54,7 @@ test "a view with no project can add one, open settings, and stop" {
   assert_eq(titles(view), [
     "Add project…", "Go to Home", "Go to Intents", "Go to Agents", "Go to Delivery",
     "Go to Knowledge", "Go to Linked Data", "Go to Processes", "Go to People", "Home: Today",
-    "Home: My reviews", "Today persona: Product owner", "Today persona: Director of Engineering",
+    "Home: My reviews", "Home: Setup", "Today persona: Product owner", "Today persona: Director of Engineering",
     "Today persona: Director of Product", "Today persona: Architect", "Today persona: Engineering Lead",
     "Today persona: Team Lead", "Today persona: Engineer", "-Navigate Back", "-Navigate Forward",
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
@@ -70,7 +70,7 @@ test "the actions are the projects of the list and then the commands" {
   assert_eq(titles(view), [
     "research", "docs", "Add project…", "Go to Home", "Go to Intents", "Go to Agents",
     "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
-    "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
+    "Go to People", "Home: Today", "Home: My reviews", "Home: Setup", "Today persona: Product owner",
     "Today persona: Director of Engineering", "Today persona: Director of Product",
     "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
     "Today persona: Engineer", "-Navigate Back", "-Navigate Forward", "Add feedback…",
@@ -87,7 +87,7 @@ test "the actions are the projects of the list and then the commands" {
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
     "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
     "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
-    "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
+    "Go to People", "Home: Today", "Home: My reviews", "Home: Setup", "Today persona: Product owner",
     "Today persona: Director of Engineering", "Today persona: Director of Product",
     "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
     "Today persona: Engineer", "-Navigate Back", "-Navigate Forward", "Add feedback…",
@@ -99,7 +99,7 @@ test "the actions are the projects of the list and then the commands" {
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 35)
+  assert_eq(titles(view).length(), 36)
 }
 
 ///|
@@ -114,7 +114,7 @@ test "an action that needs the server is disabled with no connection" {
       "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
       "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
       "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
-      "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
+      "Go to People", "Home: Today", "Home: My reviews", "Home: Setup", "Today persona: Product owner",
       "Today persona: Director of Engineering", "Today persona: Director of Product",
       "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
       "Today persona: Engineer", "-Navigate Back", "-Navigate Forward", "Open Settings (UI)",
@@ -133,7 +133,7 @@ test "an action that needs the server is disabled with no connection" {
     "Open Knowledge Base", "Open Rules", "Products: Catalog", "Products: Capabilities",
     "Products: Roadmap", "Collapse project header", "Go to Home", "Go to Intents",
     "Go to Agents", "Go to Delivery", "Go to Knowledge", "Go to Linked Data", "Go to Processes",
-    "Go to People", "Home: Today", "Home: My reviews", "Today persona: Product owner",
+    "Go to People", "Home: Today", "Home: My reviews", "Home: Setup", "Today persona: Product owner",
     "Today persona: Director of Engineering", "Today persona: Director of Product",
     "Today persona: Architect", "Today persona: Engineering Lead", "Today persona: Team Lead",
     "Today persona: Engineer", "-Navigate Back", "-Navigate Forward", "Add feedback…",

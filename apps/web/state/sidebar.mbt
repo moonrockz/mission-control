@@ -844,3 +844,72 @@ pub fn secondary_splitter_key(
     _ => None
   }
 }
+
+///|
+/// The two Home panels have fixed slots. A narrow window can reveal one
+/// at a time without changing either desktop preference.
+#derive(Eq, Debug)
+pub(all) enum HomePanel {
+  Activity
+  YourSetup
+}
+
+///|
+pub extend HomePanel with Eq::{equal, not_equal}
+
+///|
+pub extend HomePanel with @debug.Debug::{to_repr}
+
+///|
+/// The summary has no place beside the checklist or in a local demo.
+pub fn HomePanel::available(self : HomePanel, model : Model) -> Bool {
+  guard model.strip is Home && model.main_surface is PerspectiveSurface else {
+    return false
+  }
+  match self {
+    Activity => true
+    YourSetup => !(model.home_view is Setup) && model.demo_project() is None
+  }
+}
+
+///|
+/// Whether the current layout shows the panel.
+pub fn HomePanel::shown(self : HomePanel, model : Model) -> Bool {
+  guard self.available(model) else { return false }
+  if model.window is Small {
+    model.home_panel == Some(self)
+  } else {
+    match self {
+      Activity => model.companion_panel is CompanionShown
+      YourSetup => !(model.secondary_sidebar is SecondaryHidden)
+    }
+  }
+}
+
+///|
+/// The same slot actions drive the toolbar, panel headers and palette.
+pub fn HomePanel::toggle(self : HomePanel, model : Model) -> Action {
+  let open = self.shown(model)
+  match self {
+    Activity =>
+      ToggleInspectorPane(if open { CompanionHidden } else { CompanionShown })
+    YourSetup =>
+      ToggleSecondarySidebar(
+        if open {
+          SecondaryHidden
+        } else {
+          SecondaryShown
+        },
+      )
+  }
+}
+
+///|
+/// Focus the revealed panel or its opener when it closes.
+fn HomePanel::focus_control(self : HomePanel, open : Bool) -> Effect {
+  let control = match self {
+    Activity => inspector_pane_control_id
+    YourSetup => secondary_sidebar_control_id
+  }
+  FocusElementId(if open { control + "-close" } else { control })
+}

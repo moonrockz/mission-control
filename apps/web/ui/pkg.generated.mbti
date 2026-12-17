@@ -124,6 +124,8 @@ pub fn landing_section_header(String, expanded~ : Bool, on_toggle~ : @cmd.Cmd, t
 
 pub fn linkable_scoring_line(ScoringPanelData, Int32?) -> SourceLine?
 
+pub fn linked_projects(@app.SetupReport, @app.SetupProduct, ReadOnlyArray[@app.Project]) -> @html.Html
+
 pub fn loading_inline(String) -> @html.Html
 
 pub fn loading_progress_card(String, String, stages? : ReadOnlyArray[LoadingStage], interrupted? : Bool) -> @html.Html

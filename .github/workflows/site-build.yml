@@ -4,7 +4,7 @@ name: Site build
 # The Site workflow calls it on main with `pages: true` and deploys the result.
 # The build is the `next` tree for `main` at /mission-control/next/.
 # With `pages: true` it adds the site asset of the newest release of each minor line, the root
-# and /latest/ copies, the banners and versions.json, and checks the assembled site tree by tree.
+# and /latest/ copies, the homepage from main, the banners and versions.json.
 on:
   workflow_call:
     inputs:
@@ -53,6 +53,11 @@ jobs:
       - name: Check the assembled site
         if: inputs.pages
         run: mise run check:site
+      - name: Test the public homepage and version navigation
+        if: inputs.pages
+        env:
+          SITE_ASSEMBLED: 'true'
+        run: mise run test:site
       - name: Upload Pages artifact
         if: inputs.pages
         uses: actions/upload-pages-artifact@v5

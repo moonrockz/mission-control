@@ -31,6 +31,7 @@ fn moonbase_offer() -> @app.SetupAssistOffer raise {
     picks: ["product-0", "owner-0", "product-0", "invented"],
     notice: None,
     report: {
+      associations: { ..@app.AssociationCatalog::empty(), writable: true, },
       first_use: false,
       verified: None,
       creation: None,
@@ -298,5 +299,115 @@ test "setup manual disclosure never qualifies the API or accepts stale or unsele
       .to_be_true()
       s.expect(offer.manual_review(rejected).is_empty()).to_be_true()
     }
+  })
+}
+
+///|
+test "Assist offers distinct Suite and Component links even with an existing Product and an Organization of the same name" {
+  let base = moonbase_offer()
+  let report = base.report
+  let source = report.overviews[0].source
+  let product = report.catalog[0]
+  let suite_source = { ..source, document: "/suite.md", }
+  let component_source = { ..source, document: "/reader.md", }
+  let suite : @app.SetupProduct = {
+    name: "Moonbase",
+    source: Some(suite_source),
+  }
+  let component : @app.SetupProduct = {
+    name: "Reader",
+    source: Some(component_source),
+  }
+  let org : @app.Party = {
+    kind: Organization,
+    name: "Moonbase",
+    identifier: None,
+  }
+  let node : @app.AssociationNode = {
+    item: product,
+    kind: Product,
+    targets: [],
+    problems: [],
+    revision: "private",
+  }
+  let data = {
+    ..report.data,
+    records: [{ party: org, relation: None, }],
+    products: [
+      { product, project: Some(source.target.project), component: None, },
+    ],
+  }
+  let live = {
+    ..report,
+    data,
+    catalog: [product, suite, component],
+    overviews: [
+      report.overviews[0],
+      { ..report.overviews[0], source: suite_source, owner: None, },
+      { ..report.overviews[0], source: component_source, owner: None, },
+    ],
+    associations: {
+      writable: false,
+      unavailable: [],
+      nodes: [
+        node,
+        { ..node, item: suite, kind: Suite, targets: [product], },
+        { ..node, item: component, kind: Component, targets: [suite], },
+      ],
+    },
+  }
+  let offer = {
+    ..base,
+    report: live,
+    readme: [1],
+    picks: ["product-0", "product-1", "product-2"],
+  }
+  let input = offer.initial_selection()
+  let rows = offer.review(input)
+  guard rows is [a, b] else { fail("Expected two unsaved links") }
+  let selected : ReadOnlyArray[@app.SetupAdvice] = [
+    { ..a, selected: true, },
+    { ..b, selected: true, },
+  ]
+  let guided = {
+    ..offer,
+    guided: true,
+    usage: Some(Subscription),
+    providers: [],
+  }
+  let packet = @app.setup_handoff(guided, input, "draft")
+  let reply : Json = {
+    "stamp": Json::string(handoff_stamp(packet)),
+    "picks": ["product-1", "product-2"],
+  }
+  let answer = @app.setup_return(guided, input, "draft", reply.stringify())
+  @expect.expect_all(s => {
+    s.expect(offer.can_create()).to_be_false()
+    s.expect(rows.iter().any(row => row.selected)).to_be_false()
+    s.expect(a.choice).to_equal(Link(suite, None))
+    s.expect(a.evidence).to_equal("kb/suite.md")
+    s.expect(a.detail.contains("Product Suite")).to_be_true()
+    s.expect(a.detail.contains("README.md")).to_be_true()
+    s.expect(b.choice).to_equal(Link(component, None))
+    s.expect(b.preview(live).contains("kb/suite.md")).to_be_true()
+    s.expect(offer.review(input.toggle("product-1"))).to_equal([b])
+    s.expect(answer.manual_review(input)).to_equal(rows)
+    s.expect(@app.review_setup_advice(live, selected)).to_equal(Ok(selected))
+    s
+    .expect(
+      @app.review_setup_advice(live, [selected[0], selected[0]]) is Err(_),
+    )
+    .to_be_true()
+    s
+    .expect(b.edit(Link(component, Some("Reader"))).problem(live) is Some(_))
+    .to_be_true()
+    for
+      hidden in [
+        "Moonbase", "Reader", "private", "suite.md", "reader.md", "moonrockz",
+      ] {
+      s.expect(packet.contains(hidden)).to_be_false()
+    }
+    s.expect(report.data).to_equal(@app.SetupData::empty())
+    s.expect(offer.report.data).to_equal(data)
   })
 }

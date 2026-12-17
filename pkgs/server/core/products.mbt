@@ -1474,6 +1474,7 @@ pub fn load_local_writable_product_bundles(
 pub fn project_loaded_workspace_products(
   workspace_id : @app.WorkspaceId,
   loaded : LoadedWorkspaceProducts,
+  associations~ : Bool = false,
   raw_fingerprints~ : Map[(@okf.BundleLabel, String), String] = Map([]),
   trashed_items~ : ReadOnlyArray[@app.TrashedProductEntry] = [],
   extra_problems~ : ReadOnlyArray[String] = [],
@@ -1492,7 +1493,16 @@ pub fn project_loaded_workspace_products(
     loaded.knowledge,
     lbl => loaded.label_map.get(lbl).unwrap_or(lbl.to_string()),
     lbl => loaded.access_map.get(lbl).unwrap_or(ReadOnly),
-    disabled_rules=loaded.disabled_rules,
+    // Setup needs every dropped edge even if Studio hides the corresponding
+    // lint rule. Keep ordinary Studio and policy reports unchanged.
+    disabled_rules=if associations {
+      loaded.disabled_rules.filter(rule => {
+        !(rule.to_string()
+        is ("product-invalid-suite" | "component-missing-product"))
+      })
+    } else {
+      loaded.disabled_rules
+    },
     severity_overrides=loaded.severity_overrides,
     problems=ReadOnlyArray::from_array(all_problems),
     fingerprint_of=(lbl, doc_path) => {

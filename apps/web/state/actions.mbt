@@ -647,6 +647,11 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
     }
     commands.push(ToggleSecondarySidebar(next_sec))
   }
+  for panel in [HomePanel::Activity, YourSetup] {
+    if panel.available(model) {
+      commands.push(panel.toggle(model))
+    }
+  }
   commands.push(ToggleSectionReadingTime(model.section_reading_time.other()))
   commands.push(ToggleVoiceNarration(model.voice_narration.other()))
   commands.push(SignOut)
@@ -975,6 +980,7 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         persona.key(),
       ]
     SetHomeView(Today) => ["home", "today", "runs", "work", "action"]
+    SetHomeView(Setup) => ["home", "setup", "checklist", "repository"]
     SetHomeView(MyReviews) =>
       ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
     SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
@@ -1090,7 +1096,12 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     SetHomeView(_) => true
     SetProductsMode(_) => model.open_project() is Some(_)
     SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
-    NavigateBack => model.history.can_go_back()
+    NavigateBack =>
+      if model.strip is Home && model.home_view is Setup {
+        !(model.repository is Some({ phase: Applying, .. }))
+      } else {
+        model.history.can_go_back()
+      }
     NavigateForward => model.history.can_go_forward()
     CaptureFeedback =>
       model.connection is Connected &&
@@ -1129,9 +1140,11 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
       model.active_workspace_ref() is Some(_) &&
       dictionary_graph_is_writable(model.active_live_dictionary(), graph_id)
     SetPrimarySidebar(_) => model.window is Wide && !(model.strip is Home)
-    ToggleNavigationPane(_)
-    | ToggleInspectorPane(_)
-    | ToggleSecondarySidebar(_) => model.shows_perspective()
+    ToggleNavigationPane(_) => model.shows_perspective()
+    ToggleInspectorPane(_) =>
+      model.shows_perspective() || HomePanel::Activity.available(model)
+    ToggleSecondarySidebar(_) =>
+      model.shows_perspective() || HomePanel::YourSetup.available(model)
     SetProjectHeader(_) => model.can_change_project_header()
     AddWorkspaceAction(project)
     | ForgetWorkspaceAction(project, _)

@@ -163,8 +163,12 @@ pub fn apply_setup(
           !(s.step == "factory" && s.project == Some(apply.target.project))
         }),
       }
-    LinkNew(_) | ConfirmExisting(_) | LinkAccount(_) | CreateReviewed(_) =>
-      raise InvalidSetup("Review this operation first.")
+    LinkNew(_)
+    | ConfirmExisting(_)
+    | LinkAccount(_)
+    | CreateReviewed(_)
+    | CreateFiles(_)
+    | ConfirmLinks(_) => raise InvalidSetup("Review this operation first.")
     Unlink(identity) => {
       guard data.account is Some(account) &&
         account.identities.contains(identity) else {

@@ -545,6 +545,7 @@ async fn exec_list_products(
   rt : AnalysisRuntime,
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
+  associations~ : Bool,
 ) -> @app.WorkspaceProducts noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(workspace), Some(ws_root), rt.host_env),
@@ -567,6 +568,7 @@ async fn exec_list_products(
     workspace,
     loaded,
     raw_fingerprints~,
+    associations~,
     trashed_items~,
     extra_problems=trash_problems,
   )
@@ -1572,7 +1574,12 @@ impl AnalysisExecutor for InProcessAnalysisExecutor with fn list_products(
 ) {
   let ws_root = self.app.resolve_workspace_root(target)
   let rt = self.app.in_process_analysis_runtime(target.workspace, read~)
-  exec_list_products(rt, target.workspace, ws_root)
+  exec_list_products(
+    rt,
+    target.workspace,
+    ws_root,
+    associations=read is FreshSnapshot,
+  )
 }
 
 ///|
@@ -1819,7 +1826,10 @@ impl AnalysisExecutor for PooledWorkerExecutor with fn list_products(
     target,
     ListProducts,
     @core.priority_for_op(ListProducts),
-    target.to_json(),
+    match read {
+      Normal => target.to_json()
+      FreshSnapshot => Json::object({ "associations": target.to_json() })
+    },
     read~,
   )
   decode_worker_ok(json)
@@ -1949,8 +1959,17 @@ async fn dispatch_worker_call(
         Ok(res.to_json())
       }
       ListProducts => {
-        let target : @app.WorkspaceRef = @json.from_json(req.payload)
-        let res = exec_list_products(rt, target.workspace, ws_root)
+        let (input, associations) = match req.payload {
+          { "associations": target, .. } => (target, true)
+          _ => (req.payload, false)
+        }
+        let target : @app.WorkspaceRef = @json.from_json(input)
+        let res = exec_list_products(
+          rt,
+          target.workspace,
+          ws_root,
+          associations~,
+        )
         Ok(res.to_json())
       }
       PreviewProductDraft => {

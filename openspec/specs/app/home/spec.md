@@ -2,31 +2,44 @@
 
 ## Purpose
 
-Give the person one place that shows the work that needs them and the health of the runs in flight, over each project in the list. Home is the first item of the left strip, and it opens on the Today view.
+Give the person one place that shows the work that needs them and the health of the runs in flight, over each project in the list. Home is the first item of the left strip. It opens Setup on first use and Today on return.
 
 ```text
-Home     Today   My reviews (3)                 [Entire suite]
-         Engineer
-         What should I work on, and what can I reuse?
-         Runs in flight   Off plan   Open pull requests
-         ----------------------------------------------------
-         Action items (2)           | Selected work
-         Source, status and title   | Resources and next step
-         ----------------------------------------------------
-         Work in flight, Parked     | Recent
-Account  Tracked activity and discovery
+Home   Today   My reviews (3)   Setup   [Entire suite] | Tracked activity | Your setup
+       Engineer                                       | Scope and age    | Project
+       What should I work on, and what can I reuse?    | Projects         | Progress
+       Action items                                   | Discovery        | Resume setup
+         Selected work and resources                  |                  |
+       Work in flight, Parked and Recent              |                  |
 ```
 
 ## Requirements
 
 ### Requirement: Home opens on Today
 
-WHEN the page opens with no route or with the route `#/home`, the UI SHALL select Home and show Today with the setup checklist on first use and the saved persona question on return. The UI SHALL offer a way to resume setup even when no project exists.
+WHEN a person opens Home without a deliberate destination, the UI SHALL open Setup automatically on first use and show Today with the saved persona question on return.
 
 #### Scenario: First page
 
 - **WHEN** a returning user opens Mission Control with no route
-- **THEN** the strip marks Home and the main area shows Today and My reviews tabs, the Today breadcrumb with the current persona and the current question as the main heading
+- **THEN** Home shows Today, My reviews and Setup, the current persona and the question, with setup available even without a project
+
+#### Scenario: Setup stays within reach
+
+- **WHEN** a returning user opens Home after each setup step has an answer or was skipped
+- **THEN** Your setup offers Resume setup until required work is complete and Manage setup afterwards, even with optional steps open
+- **AND** each button stays complete from 320 px to 1440 px, and goes to the next line when the line has no room for it
+
+#### Scenario: Action items without a sentence about the persona
+
+- **WHEN** Today shows action items that do not come from a source of assigned work
+- **THEN** the list has its title and its number, and no sentence that describes the persona
+- **AND** the list of an engineer with a source of assigned work still says `Assigned to you`
+
+#### Scenario: First use
+
+- **WHEN** a person starts with an empty instance
+- **THEN** the checklist opens with the known repository context, and Finish later allows work without another automatic interruption
 
 ### Requirement: Runs of each project
 WHILE Home is visible, the UI SHALL show tracked activity for each available project by default, and SHALL name the project of each run WHERE the list has more than one project.
@@ -136,11 +149,13 @@ The Today view SHALL show the panel `Recent` with the 10 newest events in the se
 - **THEN** the commit is above the merge in `Recent`
 
 ### Requirement: Home list column
-WHILE Home is selected, the UI SHALL provide Today and My reviews with its pending count in one tab row on the canvas and omit the duplicate list column, splitter and mobile sheet.
+
+WHILE Home is selected, the UI SHALL show Today, My reviews with the pending count and Setup in one keyboard accessible tab row without a duplicate list column.
 
 #### Scenario: Persona view
+
 - **WHEN** a user opens Home and uses the arrow keys on the tabs
-- **THEN** Today and My reviews switch with a single focus target per view, and Account still offers all seven personas
+- **THEN** focus follows the selected tab, and Account still offers all seven personas
 
 ### Requirement: Discover repository activity
 WHEN a user selects Discover repository activity for a Git project, the UI SHALL show a labelled repository-wide result for that project on request only, keep it separate from tracked data and offer a return to tracked activity. WHEN the user leaves discovery or reloads the page, the UI SHALL return to tracked scope without changing membership.
@@ -245,7 +260,7 @@ WHEN a user selects a project, the UI SHALL scope all Today facts and controls, 
 - **THEN** the comparison closes, the controls unlock, focus returns to the visible reviews tab and neither its draft nor feedback from a late reply appears on another request with the same ID
 
 ### Requirement: Focused action
-WHILE Today has actions, the UI SHALL show one selected row with its source, identifier, status, title and component or project, and SHALL show its details beside the list above the activity sections. WHEN no selected action is available, the UI SHALL select the first available row.
+WHILE Today has actions, the UI SHALL show one selected row with its source, identifier, status, title and component or project, and SHALL show its details directly below the selected row before the next action. WHEN no selected action is available, the UI SHALL select the first available row.
 
 #### Scenario: Select another row
 - **WHEN** the user selects a second action with Enter and changes persona
@@ -260,7 +275,7 @@ WHERE a work item supplies links, the UI SHALL show the linked product, capabili
 
 #### Scenario: Narrow screen
 - **WHEN** the user selects an action at a width of 390 pixels
-- **THEN** the details appear below the list without horizontal page scrolling and the user can reach the primary action with the keyboard
+- **THEN** the details appear directly below that action without horizontal page scrolling and the user can reach the primary action with the keyboard
 
 #### Scenario: No actions
 - **WHEN** the scope has no action items
@@ -342,3 +357,36 @@ The UI SHALL surface only the current person’s accessible pending feedback dec
 
 - **WHEN** a delivered outcome needs a check
 - **THEN** the person can return to the journey and record success or a linked follow-up. Waiting work and another person’s checks do not appear as personal actions.
+
+### Requirement: Separate Home panels
+
+WHILE Home is open, the UI SHALL place Your setup with context, progress and a Resume setup or Manage setup action in the secondary sidebar and Tracked activity with scope, freshness, project setup and discovery in the companion sidebar. The UI SHALL keep independent controls, saved layout choices and native panel behavior.
+
+#### Scenario: Today stays about work
+
+- **WHEN** a person hides one panel
+- **THEN** the other stays available and the canvas retains actions, selected work, runs and recent items without either summary
+
+#### Scenario: Both sidebars are hidden
+
+- **WHEN** a person changes scope beside the Home tabs with both sidebars hidden
+- **THEN** the activity panel reflects the same scope when reopened and Setup retains the intended Project
+
+#### Scenario: Space is limited
+
+- **WHEN** a person uses a narrow or scaled window or leaves Zen or Reading
+- **THEN** each applicable panel is reachable by keyboard and can close with focus returned, without losing the saved layout or mixing discovery with tracked activity
+
+### Requirement: Setup in context
+
+WHEN a person selects Setup or resumes from a project or repository, the UI SHALL use the same checklist for that context, hide the duplicate summary and preserve drafts and the prior work selection on return.
+
+#### Scenario: Return to a review
+
+- **WHEN** a person opens Setup from My reviews and goes back
+- **THEN** the selected review, revision and draft remain available
+
+#### Scenario: Repository choices
+
+- **WHEN** a person opens setup for a project or starts New repository
+- **THEN** the intended checkout, guided setup, existing repository, starter, demo, optional steps, Assist, permissions, preview, cancel and back remain available where applicable

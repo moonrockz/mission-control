@@ -19,7 +19,13 @@ fn repository_action(
       Some(label) => attrs.aria_describedby(label)
       None => attrs
     },
-    disabled=!(model.connection is Connected) || model.home_scope_locked(),
+    disabled=!(model.connection is Connected) ||
+      model.home_scope_locked() ||
+      (
+        model.home_view is Setup &&
+        model.setup_project_locked() &&
+        model.demo_project() is None
+      ),
     on_click=emit(RepositoryChanged(Begin(target, id))),
     [@assets.decorative_icon(icon), @html.text(label)],
   )
@@ -64,7 +70,12 @@ fn repository_actions(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       ),
     ])
   }
-  let selected = match model.today_project {
+  let selected = match
+    (if model.home_view is Setup {
+      model.setup_project_id()
+    } else {
+      model.today_project
+    }) {
     Some(id) => model.activity_projects().iter().find_first(p => p.id == id)
     None => model.open_project()
   }
@@ -88,27 +99,6 @@ fn repository_actions(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       "Set up existing repository",
       Folder,
       target,
-    ),
-  ])
-}
-
-///|
-fn project_action(
-  model : Model,
-  project : @app.Project,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let label = "mc-setup-label-" + project.id.to_string()
-  @html.div(class="mc-repository-actions", [
-    @html.strong(id=label, project.title.to_string()),
-    repository_action(
-      model,
-      emit,
-      "mc-setup-" + project.id.to_string(),
-      "Set up project",
-      Settings,
-      current_target(model, project),
-      description=Some(label),
     ),
   ])
 }
@@ -606,7 +596,7 @@ fn repository_setup(
     }
   }
   fields.push(@html.div(class="actions", actions))
-  @html.div(class="mc-today mc-setup-scroll", [
+  @html.div(class="mc-setup-scroll", [
     @html.div(class="mc-setup mc-repository", fields),
   ])
 }

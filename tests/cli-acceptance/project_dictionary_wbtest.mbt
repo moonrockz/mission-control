@@ -376,7 +376,7 @@ async test "the command shows the terms of all dictionary files with no problem"
 }
 
 ///|
-async test "the delivery model has the twelve classes with their definitions" {
+async test "the delivery model has the delivery and Project classes with their definitions" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("delivery-model.ttl").unwrap_or(""))
   let classes : Map[String, String] = Map([])
@@ -401,7 +401,23 @@ async test "the delivery model has the twelve classes with their definitions" {
     ("Work item", "WorkItem"),
     ("Layer", "Layer"),
   ]
-  @expect.expect(classes.length()).to_equal(expected.length())
+  let vocabulary = [
+    ("Project", "Project"),
+    ("Product", "Product"),
+    ("Product Suite", "ProductSuite"),
+    ("Component", "Component"),
+  ]
+  @expect.expect(classes.length()).to_equal(
+    expected.length() + vocabulary.length(),
+  )
+  for entry in vocabulary {
+    @expect.expect(classes.get(entry.0), label=entry.0).to_equal(
+      Some("urn:mc:vocab#" + entry.1),
+    )
+  }
+  @expect.expect(
+    iris_of(triples, "urn:mc:vocab#ProductSuite", rdfs_ns + "subClassOf"),
+  ).to_equal(["urn:mc:vocab#Product"])
   for entry in expected {
     @expect.expect(classes.get(entry.0), label=entry.0).to_equal(
       Some(delivery_ns + entry.1),
@@ -443,7 +459,7 @@ async test "the delivery model has the twelve classes with their definitions" {
 }
 
 ///|
-async test "the delivery model has the sixteen properties with their domains and ranges" {
+async test "the delivery model has the delivery and Project properties with their domains and ranges" {
   let files = project_dictionary_files()
   let triples = project_triples(files.get("delivery-model.ttl").unwrap_or(""))
   let classes = subjects_of_type(triples, rdfs_ns + "Class")
@@ -466,9 +482,26 @@ async test "the delivery model has the sixteen properties with their domains and
     ("followsWorkflow", Some("WorkItem"), "Workflow"),
   ]
   let properties = subjects_of_type(triples, @rdf.Iri::rdf_property().as_str())
+  let association = "urn:mc:vocab#productAssociation"
   @expect.expect(sorted_distinct(properties)).to_equal(
-    sorted_distinct(expected.map(entry => delivery_ns + entry.0)),
+    sorted_distinct(
+      [..expected.map(entry => delivery_ns + entry.0), association],
+    ),
   )
+  @expect.expect_all(s => {
+    s
+    .expect(texts_of(triples, association, rdfs_ns + "label"))
+    .to_equal(["Product association"])
+    s
+    .expect(texts_of(triples, association, rdfs_ns + "comment").length())
+    .to_equal(1)
+    s
+    .expect(iris_of(triples, association, rdfs_ns + "domain"))
+    .to_equal(["urn:mc:vocab#Project"])
+    s
+    .expect(iris_of(triples, association, rdfs_ns + "range"))
+    .to_equal(["urn:mc:vocab#Resource"])
+  })
   for entry in expected {
     let property = delivery_ns + entry.0
     @expect.expect(

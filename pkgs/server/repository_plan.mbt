@@ -166,6 +166,12 @@ async fn App::repository_plan(
         for link in data.products {
           if link.project == Some(ws.project) {
             product = true
+            if link.product.source is Some(source) &&
+              !(self.resolve_sync_workspace(source.target) is Ok(peer) &&
+              self.authorize_sync_workspace(peer, Read) is Allowed) {
+              keep.push("Unavailable source · Review access in Project setup")
+              continue
+            }
             keep.push("Product · " + link.product.label())
             for record in data.records {
               if record.party.kind is Team &&

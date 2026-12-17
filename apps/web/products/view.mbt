@@ -906,6 +906,12 @@ fn product_detail_view(
               ],
               "\{comp.bundle_label}:\{comp.document_path} · \{comp.requirements.length()} reqs · \{comp.connections.length()} connections",
             ),
+            product_projects(
+              model,
+              comp.title,
+              comp.bundle_label,
+              comp.document_path,
+            ),
             source_paths_strip(comp.source_paths),
             attributes_strip(comp.attributes),
             policy_applicability_card(
@@ -976,6 +982,12 @@ fn product_detail_view(
           on_write_charter=write_charter_cmd,
         ),
         member_card,
+        product_projects(
+          model,
+          prod.title,
+          prod.bundle_label,
+          prod.document_path,
+        ),
         requirements_card(prod.requirements, emit),
         components_card,
         shared_components_card(report, prod.shared_components, emit),
@@ -1243,6 +1255,12 @@ fn standalone_component_detail_view(
     Overview =>
       @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
         policy_applicability_card(comp.policy),
+        product_projects(
+          model,
+          comp.title,
+          comp.bundle_label,
+          comp.document_path,
+        ),
         charter_card(
           comp.charter,
           comp.bundle_label,
@@ -1695,4 +1713,22 @@ pub fn view(
           }
       }
   }
+}
+
+///|
+fn product_projects(
+  model : @state.Model,
+  title : String,
+  bundle : String,
+  document : String,
+) -> @html.Html {
+  guard model.active_workspace_ref() is Some(target) &&
+    model.setup.report is Some(report) else {
+    return @html.nothing
+  }
+  @ui.linked_projects(
+    report,
+    { name: title, source: Some({ target, bundle, document, }), },
+    model.projects.unwrap_or([]),
+  )
 }

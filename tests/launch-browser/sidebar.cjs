@@ -183,8 +183,11 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
       await choose(page, compact);
       await page.keyboard.press("Escape");
       await stripItem(page, names[1]).focus();
-      for (const name of [...names, /Open Settings/, /Stop Mission Control/, /^Account/]) {
-        await page.keyboard.press(name === "Home" ? "Shift+" + tab : tab);
+      const buttons = [...names, /Open Settings/, /Stop Mission Control/, /^Account/];
+      const forward = buttons.map((name, i) => [name, i === 0 ? "Shift+" + tab : tab]);
+      const backward = buttons.slice(0, -1).reverse().map(name => [name, "Shift+" + tab]);
+      for (const [name, key] of [...forward, ...backward, ...forward.slice(1)]) {
+        await page.keyboard.press(key);
         const focused = strip(page).locator("button:focus-visible");
         await expect(focused).toHaveAccessibleName(name);
         await expect(focused).toBeInViewport({ ratio: 1 });

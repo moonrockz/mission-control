@@ -5,15 +5,39 @@ test "law: advice is independent of repeated or foreign picks and cannot change 
       let personas = @app.setup_personas()
       let key = personas[(n % personas.length().reinterpret_as_uint()).reinterpret_as_int()].0
       let id = "persona-" + key
+      let source : @app.CatalogSource = {
+        target: {
+          project: @app.ProjectId("urn:mc:proj:fixture-\{n}"),
+          workspace: @app.WorkspaceId("urn:mc:ws:fixture-\{n}"),
+        },
+        bundle: "kb",
+        document: "/hidden-\{n}.md",
+      }
+      let hidden : @app.SetupProduct = {
+        name: "private-\{n}",
+        source: Some(source),
+      }
       let report : @app.SetupReport = {
+        associations: {
+          ..@app.AssociationCatalog::empty(),
+          unavailable: [source],
+        },
         project: None,
         workspace: None,
         first_use: true,
         verified: None,
         data: @app.SetupData::empty(),
         discovery: "",
-        catalog: [],
-        overviews: [],
+        catalog: [hidden],
+        overviews: [
+          {
+            source,
+            description: hidden.name,
+            components: [],
+            owner: None,
+            github_repositories: [],
+          },
+        ],
         creation: None,
         repo_setup: None,
         factory_preview: None,
@@ -31,7 +55,10 @@ test "law: advice is independent of repeated or foreign picks and cannot change 
         notice: None,
       }
       let request = { ..offer.initial_selection(), work: "I work as a " + key, }
-      let repeated = { ..offer, picks: [id, "foreign-" + n.to_string(), id], }
+      let repeated = {
+        ..offer,
+        picks: [id, "foreign-" + n.to_string(), id, "product-0"],
+      }
       let rows = offer.review(request)
       let action : @app.SetupAssistAction = Suggest(request)
       let decoded : @app.SetupAssistAction = @json.from_json(
@@ -47,6 +74,10 @@ test "law: advice is independent of repeated or foreign picks and cannot change 
         s.expect(reply).to_equal(repeated)
         s.expect(rows.length()).to_equal(1)
         s.expect(reply.review(request)).to_equal(rows)
+        s.expect(request.sources.is_empty()).to_be_true()
+        s
+        .expect(request.toggle("product-0").problem(offer) is Some(_))
+        .to_be_true()
         s.expect(changed.review(request).is_empty()).to_equal(true)
         s
         .expect(offer.review({ ..request, work: "", }).is_empty())

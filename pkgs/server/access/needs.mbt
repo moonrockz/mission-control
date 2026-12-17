@@ -138,6 +138,8 @@ fn setup_action_access(action : @app.SetupAction) -> CommandAccess {
     | Directory(_)
     | PreviewCreation(_)
     | CreateReviewed(_)
+    | CreateFiles(_)
+    | ConfirmLinks(_)
     | PreviewFactorySetup(_)
     | ApplyFactorySetup(_)
     | Register(_)

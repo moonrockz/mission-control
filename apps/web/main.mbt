@@ -52,6 +52,7 @@ fn main {
   let origin = @browser.page_origin()
   let connection = page_connection(origin, key)
   @browser.on_page_discard(connection.dispose)
+  @browser.reveal_strip_focus()
   let surface = surface_of_mark(@browser.surface_mark())
   @browser.leave_after_sign_out(surface_mark(surface), connection.dispose)
   let instance = instance_of_mark(@browser.instance_mark())

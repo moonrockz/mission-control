@@ -962,6 +962,10 @@ fn intrinsic_guide() -> @html.Html {
       @html.p(@app.perspective_guide),
       @html.h3("Account and Individual"),
       @html.p(@app.account_guide),
+      @html.h3("Project and Product association"),
+      @html.p(
+        "A Project is a registered repository or folder. In Setup, link a Product, a Product Suite or a Component. A Component leads to its owner. A Suite leads to its current members. Each active Product counts once, even if several paths lead to it. Open Linked Data to see the paths. A link assigns no ownership.",
+      ),
       @html.h3("Continuous improvement"),
       @html.p(
         "Choose Add feedback where you notice a problem. Check the context, choose what needs to change and include only evidence you can share. Save to return to your work.",

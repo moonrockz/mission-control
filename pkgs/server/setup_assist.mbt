@@ -90,37 +90,6 @@ async fn App::setup_readme(
 let setup_changed = "Setup changed. Check the sources again."
 
 ///|
-/// The setup report projects only the fields used by the editor. Include
-/// each document revision and access level in the private consent digest.
-async fn App::setup_product_revisions(
-  self : App,
-  target : @app.WorkspaceRef,
-  catalog : ReadOnlyArray[@app.SetupProduct],
-) -> Json raise Refusal {
-  if catalog.is_empty() {
-    return Json::array([])
-  }
-  guard self.analysis_executor().list_products(target, FreshSnapshot)
-    is Available(products) else {
-    raise Refusal(setup_changed)
-  }
-  let revisions = []
-  for item in products.products {
-    guard item.kind is Product else { continue }
-    guard catalog.get(revisions.length()) is Some({ source: Some(source), .. }) &&
-      source.bundle == item.bundle_label &&
-      source.document == item.document_path else {
-      raise Refusal(setup_changed)
-    }
-    revisions.push(ToJson::to_json((item.document_fingerprint, item.access)))
-  }
-  guard revisions.length() == catalog.length() else {
-    raise Refusal(setup_changed)
-  }
-  Json::array(revisions)
-}
-
-///|
 /// Read the saved method without probing a provider. A private storage
 /// failure must leave the local setup report available for manual editing.
 async fn App::setup_preferences(self : App) -> @app.ClaudePreferences noraise {
@@ -225,13 +194,9 @@ async fn App::read_setup_offer(
       Some(self.setup_workspace({ project: p.id, workspace: w.id, }))
     _ => None
   }
-  let ((readme, readme_revision), products) = match workspace {
-    Some(ws) =>
-      (
-        self.setup_readme(ws.root, report.catalog),
-        self.setup_product_revisions(ws.ws_ref, report.catalog),
-      )
-    None => (([], None), Json::array([]))
+  let (readme, readme_revision) = match workspace {
+    Some(ws) => self.setup_readme(ws.root, report.catalog)
+    None => ([], None)
   }
   let config = load_agents_config_from_disk(None, self.host_env)
   let preference = self.setup_preferences()
@@ -255,7 +220,9 @@ async fn App::read_setup_offer(
     None
   }
   let binding : Json = {
-    "sources": ToJson::to_json((report, readme, readme_revision, products)),
+    // The fresh report includes the exact source, revision, access and
+    // outgoing edges for each document. Do not mix two Studio snapshots.
+    "sources": ToJson::to_json((report, readme, readme_revision)),
     "preference": ToJson::to_json(
       (
         preference.revision,
@@ -354,6 +321,7 @@ async fn App::setup_assist(
         usage: None,
         guided: false,
         report: {
+          associations: @app.AssociationCatalog::empty(),
           first_use: false,
           verified: None,
           creation: None,

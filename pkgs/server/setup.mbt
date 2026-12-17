@@ -1,6 +1,8 @@
 ///|
-/// The private file. Version 4 has the same parts as version 3, and its Account
-/// can have no Individual. The public setup contract does not depend on it.
+/// The private file. Version 4 has the same parts as version 3. Its Account can
+/// have no Individual, and a Project can link a Component or a Suite directly.
+/// A version 3 reader misreads both. The public setup contract does not depend
+/// on this file.
 ///
 /// The server reads versions 1 to 4 and writes version 4 at a save, never at a
 /// read. An older server refuses version 4 and does not change the file.
@@ -28,19 +30,38 @@ fn StoredSetup::empty() -> StoredSetup {
 }
 
 ///|
+/// Check before any migration. A reader that ignores an unknown relationship
+/// cannot safely replace this file. Missing optional fields remain compatible.
+fn check_setup_fields(raw : Json, encoded : Json) -> Unit raise Refusal {
+  match (raw, encoded) {
+    (Object(input), Object(known)) =>
+      for key, value in input {
+        guard known.get(key) is Some(field) else {
+          raise Refusal(
+            "Unsupported setup.json fields. Update Mission Control before saving.",
+          )
+        }
+        check_setup_fields(value, field)
+      }
+    (Array(input), Array(known)) =>
+      for i, value in input {
+        guard known.get(i) is Some(field) else {
+          raise Refusal("Unsupported records in setup.json.")
+        }
+        check_setup_fields(value, field)
+      }
+    _ => ()
+  }
+}
+
+///|
 fn decode_setup(text : String) -> StoredSetup raise {
   let json = @json.parse(text, reject_duplicate_keys=true)
   if json is { "version": 3 | 4, .. } {
     let stored : SetupFile = @json.from_json(json)
+    check_setup_fields(json, ToJson::to_json(stored))
     guard stored.setup.version == 2 else {
       raise Refusal("Unsupported nested setup version.")
-    }
-    // The next save would lose a setting that this reader does not know. For an
-    // older file, `keep_older_setup` keeps the exact text.
-    guard stored.version == 3 || is_kept(json, ToJson::to_json(stored)) else {
-      raise Refusal(
-        "setup.json has settings that this version of Mission Control does not know. Update Mission Control.",
-      )
     }
     let account = @app.AccountId(stored.account_id)
     let data = if stored.version == 3 {
@@ -60,30 +81,11 @@ fn decode_setup(text : String) -> StoredSetup raise {
     }
   }
   let data : @app.SetupData = @json.from_json(json)
+  check_setup_fields(json, ToJson::to_json(data))
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
   { ..StoredSetup::empty(), data: parse_older_setup(data), }
-}
-
-///|
-/// True when `saved` has each value of `read`. `saved` can have more keys.
-fn is_kept(read : Json, saved : Json) -> Bool {
-  match (read, saved) {
-    (Object(read), Object(saved)) =>
-      read
-      .iter()
-      .all(field => {
-        match saved.get(field.0) {
-          Some(value) => is_kept(field.1, value)
-          None => field.1 is Null
-        }
-      })
-    (Array(read), Array(saved)) =>
-      read.length() == saved.length() &&
-      read.iter().zip(saved.iter()).all(pair => is_kept(pair.0, pair.1))
-    _ => read == saved
-  }
 }
 
 ///|
@@ -146,6 +148,9 @@ async fn App::guided_setup(
   request : @app.SetupRequest,
   fresh_catalog~ : Bool = false,
 ) -> @app.SetupReport raise Refusal {
+  if request.action is (Product(_) | CreateReviewed(_)) {
+    raise Refusal("Reopen setup and review the Project links before saving.")
+  }
   if request.action is Register(path) {
     let root = self.states.find_folder(path)
     guard !self.demo_area.contains(root) else {
@@ -191,9 +196,7 @@ async fn App::guided_setup(
   if request.project is Some(pid) && added is None {
     ignore(self.entry_of(pid))
   }
-  let catalog : Array[@app.SetupProduct] = []
-  let overviews : Array[@app.ProductOverview] = []
-  let mut notice = None
+  let mut selected_target : @app.WorkspaceRef? = None
   let mut selected = None
   let mut repo_setup : @app.RepoFactoryStatus? = None
   let mut factory_preview : @app.RepoFactoryPreview? = None
@@ -217,91 +220,88 @@ async fn App::guided_setup(
     if workspace is Some(ws) {
       let workspace = ws.id
       let target : @app.WorkspaceRef = { project: p.id, workspace, }
-      match ws.position {
-        OnLine(line~, ..) | Unborn(line~) =>
-          found.push("Git checkout on " + line.to_string())
-        Detached(_) => found.push("Git checkout at a detached revision")
-        Unversioned => found.push("Local folder")
-      }
-      let root = Some(self.resolve_workspace_root(target)) catch { _ => None }
-      if root is Some(folder) {
-        for
-          name in [
-            "README.md", "mission-control.toml", "mission-control.local.toml",
-          ] {
-          if (@fs.exists(folder.child(name).to_string()) catch { _ => false }) {
-            found.push(name)
-          }
+      selected_target = Some(target)
+      if self.resolve_sync_workspace(target) is Ok(access) &&
+        self.authorize_sync_workspace(access, Read) is Allowed {
+        match ws.position {
+          OnLine(line~, ..) | Unborn(line~) =>
+            found.push("Git checkout on " + line.to_string())
+          Detached(_) => found.push("Git checkout at a detached revision")
+          Unversioned => found.push("Local folder")
         }
-      }
-      repo_setup = self.inspect_workspace_factory(target)
-      let read : AnalysisRead = if fresh_catalog {
-        FreshSnapshot
-      } else {
-        Normal
-      }
-      let products = self.analysis_executor().list_products(target, read) catch {
-          Refusal(reason) => @app.WorkspaceProducts::Unavailable(reason)
-        }
-      match products {
-        Available(report) => {
-          if fresh_catalog &&
-            (
-              !report.problems.is_empty() ||
-              !report.archived_products.is_empty() ||
-              !report.trashed_items.is_empty()
-            ) {
-            notice = Some("Check the Studio catalog before creating a product.")
-          }
-          for item in report.products {
-            if item.kind is Product {
-              overviews.push({
-                source: {
-                  target,
-                  bundle: item.bundle_label,
-                  document: item.document_path,
-                },
-                description: item.description,
-                owner: item.owner,
-                components: item.components.map(c => c.title),
-                github_repositories: @app.github_catalog_repositories(
-                  item.repositories,
-                ),
-              })
-              catalog.push({
-                name: item.title,
-                source: Some({
-                  target,
-                  bundle: item.bundle_label,
-                  document: item.document_path,
-                }),
-              })
+        let root = Some(self.resolve_workspace_root(target)) catch { _ => None }
+        if root is Some(folder) {
+          for
+            name in [
+              "README.md", "mission-control.toml", "mission-control.local.toml",
+            ] {
+            if (@fs.exists(folder.child(name).to_string()) catch { _ => false }) {
+              found.push(name)
             }
           }
         }
-        Unavailable(reason) => notice = Some(reason)
+        repo_setup = self.inspect_workspace_factory(target)
+      } else {
+        selected = None
       }
     }
   }
+  // Confirm against one fresh projection after acquiring the Config DB lock.
+  let inspected = if request.action is ConfirmLinks(_) {
+    None
+  } else {
+    Some(self.association_sources(prior, selected_target, fresh_catalog))
+  }
+  let mut notice = inspected.bind(s => s.notice)
   let mut creation = None
   let action = match request.action {
     PreviewCreation({ draft, component, })
-    | CreateReviewed({ draft, component, .. }) => {
-      guard project is Some(p) &&
+    | CreateFiles({ draft, component, .. }) => {
+      guard inspected is Some(sources) &&
+        project is Some(p) &&
         selected is Some(ws) &&
         request.workspace == Some(ws.id) &&
         request.project == Some(p.id) else {
         raise Refusal("Choose a checkout before creating a product.")
       }
       let target : @app.WorkspaceRef = { project: p.id, workspace: ws.id, }
+      let associations = sources.catalog
+      guard associations.writable else {
+        raise Refusal(
+          "You need write permission in this checkout to create files.",
+        )
+      }
+      @core.check_creation_refs(associations, target, draft) catch {
+        err => raise Refusal(err.message())
+      }
       match request.action {
-        CreateReviewed(review) => {
+        CreateFiles(review) => {
+          guard review.catalog == associations else {
+            raise Refusal("The catalog changed. Review the files again.")
+          }
           let link = self.create_reviewed_product(target, review)
-          catalog.push(link.product)
-          @app.SetupAction::Product(link)
+          let saved = self.guided_setup({ ..request, action: Status, }) catch {
+            Refusal(_) =>
+              raise Refusal(
+                "Saved files for " +
+                link.product.label() +
+                ". Refresh the catalog and link the document.",
+              )
+          }
+          return {
+            ..saved,
+            creation: Some(review),
+            notice: Some(
+              "Saved files for " +
+              link.product.label() +
+              ". Review and save the Project links separately.",
+            ),
+          }
         }
         _ => {
-          creation = Some(self.review_product(target, draft, component))
+          creation = Some(
+            self.review_product(target, draft, component, associations),
+          )
           @app.SetupAction::Status
         }
       }
@@ -341,42 +341,50 @@ async fn App::guided_setup(
       ) => raise Refusal("Create the group first.")
     _ => request.action
   }
-  if action is Product(link) {
-    if link.product.source is None &&
-      !prior.products.iter().any(l => l.product == link.product) {
-      raise Refusal("Create the product in Studio first.")
-    }
-    guard link.project == project.map(p => p.id) else {
-      raise Refusal("The repository changed. Reopen setup.")
-    }
-    if link.product.source is Some(_) &&
-      !catalog.contains(link.product) &&
-      !prior.products.iter().any(l => l.product == link.product) {
-      raise Refusal("The product changed. Refresh the catalog.")
-    }
-  }
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let stored = read_stored_setup(path)
-  let current = @core.refresh_catalog(stored.data, catalog)
-  let updated = try {
-    match review {
-      Some(review) => {
-        let evidence : @core.GitHubLinkEvidence = match verified {
-          Some(identity) => Verified(GitHubCli, identity)
-          None => Disconnect
+  guard stored.data.products == prior.products || !(action is ConfirmLinks(_)) else {
+    raise Refusal("The links changed. Review the links again.")
+  }
+  let sources = if inspected is Some(sources) &&
+    stored.data.products == prior.products {
+    sources
+  } else {
+    let current = self.association_sources(
+      stored.data,
+      selected_target,
+      fresh_catalog,
+    )
+    notice = current.notice
+    current
+  }
+  let current = @core.refresh_catalog(
+    stored.data,
+    sources.catalog.nodes.iter().map(n => n.item).to_array(),
+  )
+  let updated = if action is ConfirmLinks(links) {
+    self.confirm_links(request, links, current, sources)
+  } else {
+    try {
+      match review {
+        Some(review) => {
+          let evidence : @core.GitHubLinkEvidence = match verified {
+            Some(identity) => Verified(GitHubCli, identity)
+            None => Disconnect
+          }
+          review.confirm(
+            current,
+            stored.account_id,
+            stored.revision(review.subject()),
+            evidence,
+          )
         }
-        review.confirm(
-          current,
-          stored.account_id,
-          stored.revision(review.subject()),
-          evidence,
-        )
+        _ => @core.apply_visible_setup(current, action, sources.hidden)
       }
-      _ => @core.apply_setup(current, action)
+    } catch {
+      err => raise Refusal(err.message())
     }
-  } catch {
-    err => raise Refusal(err.message())
   }
   let data = match added {
     Some(result) =>
@@ -397,7 +405,8 @@ async fn App::guided_setup(
     ignore(self.save_setup(stored, data, review))
   }
   {
-    data,
+    data: @core.visible_setup(data, sources.hidden),
+    associations: sources.catalog,
     verified,
     creation,
     first_use: self.fresh_instance &&
@@ -406,8 +415,13 @@ async fn App::guided_setup(
     discovery: found.join(" · "),
     workspace: selected,
     project,
-    overviews: ReadOnlyArray::from_array(overviews),
-    catalog: ReadOnlyArray::from_array(catalog),
+    overviews: sources.overviews,
+    catalog: sources.catalog.nodes
+    .filter(n => {
+      n.item.source.map(s => s.target) == selected_target &&
+      n.item.source is Some(_)
+    })
+    .map(n => n.item),
     repo_setup,
     factory_preview,
     notice,
@@ -447,14 +461,13 @@ fn setup_creation(
   component : String?,
   preview : @app.ProductDraftPreview,
   index_text : String?,
+  catalog : @app.AssociationCatalog,
 ) -> @app.ReviewedCreation raise Refusal {
-  guard draft.kind is Product &&
+  guard (component is None || draft.kind is Product) &&
     draft.charter is None &&
     draft.requirements.is_empty() &&
-    draft.suite is None &&
-    draft.member_products.is_empty() &&
-    draft.parent_product is None else {
-    raise Refusal("Open Studio for linked documents or suites.")
+    draft.suite is None else {
+    raise Refusal("Open Studio to edit additional documents.")
   }
   if preview is Unavailable(reason) {
     raise Refusal(reason)
@@ -485,7 +498,7 @@ fn setup_creation(
   } else {
     None
   }
-  { target, draft, preview, index_text, component, document, }
+  { target, draft, preview, index_text, component, document, catalog, }
 }
 
 ///|
@@ -494,6 +507,7 @@ async fn App::review_product(
   target : @app.WorkspaceRef,
   draft : @app.CreateProductDraft,
   component : String?,
+  catalog : @app.AssociationCatalog,
 ) -> @app.ReviewedCreation raise Refusal {
   let (preview, index_text) = self
     .analysis_executor()
@@ -502,7 +516,7 @@ async fn App::review_product(
       mode: Create(draft),
       precondition: None,
     })
-  setup_creation(target, draft, component, preview, index_text)
+  setup_creation(target, draft, component, preview, index_text, catalog)
 }
 
 ///|
@@ -521,6 +535,7 @@ async fn App::create_reviewed_product(
     review.component,
     review.preview,
     review.index_text,
+    review.catalog,
   )
   guard expected == review else {
     raise Refusal("Review the generated files again.")
@@ -544,25 +559,19 @@ async fn App::create_reviewed_product(
       report~,
       ..
     ) => {
-      guard report.products
+      let source : @app.CatalogSource = { target, bundle, document, }
+      guard @core.studio_associations(target, report).nodes
         .iter()
-        .find_first(p => {
-          p.kind is Product &&
-          p.bundle_label == bundle &&
-          p.document_path == document
-        })
-        is Some(product) else {
+        .find_first(n => n.item.source == Some(source) && n.kind == draft.kind)
+        is Some(node) else {
         raise Refusal(
-          "The files were saved. Refresh the catalog and link the product.",
+          "Saved " +
+          bundle +
+          document +
+          ". Refresh the catalog and link the document.",
         )
       }
-      {
-        ..pending,
-        product: {
-          name: product.title,
-          source: Some({ target, bundle, document, }),
-        },
-      }
+      { ..pending, product: node.item, }
     }
     Refused(message~, ..) => raise Refusal(message)
     _ => raise Refusal("Refresh the catalog before continuing.")

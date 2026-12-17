@@ -27,6 +27,7 @@ fn assist_fixture() -> @app.SetupAssistOffer raise {
       repo_setup: None,
       notice: None,
       factory_preview: None,
+      associations: { ..@app.AssociationCatalog::empty(), writable: true, },
       creation: None,
       verified: None,
     },
@@ -134,7 +135,7 @@ test "Assist setup checks the selected inputs and returns to the normal save gat
   view.assist(Change(0, Link(product, Some(""))))
   view.assist(ReviewDraft)
   assert_true(view.model.setup.panel is Suggestions(_))
-  view.assist(Change(0, Link(product, Some("Lens"))))
+  view.assist(Change(0, Link(product, None)))
   view.assist(Change(1, Owner(Some(Team), "Research")))
   view.assist(Continue)
   assert_true(view.model.setup.panel is Manual(_))
@@ -159,16 +160,17 @@ test "Assist setup checks the selected inputs and returns to the normal save gat
     s.expect(view.model.setup.draft.toggled.length()).to_equal(0)
   })
   view.send(SetupChanged(Go(Catalog)))
-  view.send(SetupChanged(Submit(Catalog, Some(People))))
-  assert_eq(view.model.setup.draft.phase, Confirm)
+  view.send(SetupChanged(Association(ReviewSelection)))
+  assert_true(view.model.setup.draft.association.page is ReviewLinks(_))
   assert_false(view.waiting().contains(@app.wire_name("guided_setup")))
-  view.send(SetupChanged(Submit(Catalog, Some(People))))
+  view.send(SetupChanged(Association(SaveLinks)))
   let save = view.take("guided_setup")
   let saved : @app.SetupRequest = @json.from_json(@json.parse(save.request))
-  assert_eq(
-    saved.action,
-    Product({ product, component: Some("Lens"), project: Some(id(1)), }),
-  )
+  guard saved.action is ConfirmLinks(review) else {
+    fail("Expected reviewed associations")
+  }
+  assert_eq(review.selected, [product])
+  assert_eq(review.catalog, offer.report.associations)
   (save.success)(ToJson::to_json(offer.report).stringify())
   view.send(SetupChanged(Go(People)))
   assert_eq(view.model.setup.draft.name, "Research")
@@ -178,7 +180,7 @@ test "Assist setup checks the selected inputs and returns to the normal save gat
 test "Manual clears survive Assist setup and owner-only application" {
   let offer = assist_fixture()
   let view = assist_view(offer)
-  view.send(SetupChanged(PickProduct(None, Create)))
+  view.send(SetupChanged(Association(StartCreation)))
   view.send(SetupChanged(Edit(Product("First answer"))))
   view.send(SetupChanged(Edit(Product(""))))
   view.send(SetupChanged(Edit(Description("Preserve this answer"))))
@@ -203,12 +205,12 @@ test "Manual clears survive Assist setup and owner-only application" {
   assert_eq(view.model.setup.draft.kind, Organization)
   view.send(SetupChanged(Go(Catalog)))
   @expect.expect_all(s => {
-    s.expect(view.model.setup.draft.phase).to_equal(Create)
+    s.expect(view.model.setup.draft.association.page).to_equal(CreateDocument)
     s.expect(view.model.setup.draft.product).to_equal("")
     s
     .expect(view.model.setup.draft.description)
     .to_equal("Preserve this answer")
-    s.expect(view.model.setup.draft.existing).to_equal(None)
+    s.expect(view.model.setup.draft.association.links.is_empty()).to_equal(true)
   })
 }
 
@@ -327,7 +329,7 @@ test "Assist setup routes optional advice to its editor without changing the acc
   assert_eq(view.model.setup.draft.factory_agents, [Codex])
   view.send(SetupChanged(Go(Catalog)))
   assert_eq(view.model.setup.draft.product, "Observatory")
-  assert_eq(view.model.setup.draft.phase, Create)
+  assert_eq(view.model.setup.draft.association.page, CreateDocument)
   view.send(SetupChanged(Go(ReviewSetup)))
   assert_eq(view.model.setup.report, Some(report))
   assert_false(view.waiting().contains(@app.wire_name("guided_setup")))

@@ -1,5 +1,6 @@
 import {
   "moonrockz/telescope/model",
+  "moonrockz/telescope/content",
   "moonrockz/telescope/host",
   "moonbitlang/async",
   "moonbitlang/async/fs",
@@ -19,3 +20,7 @@ warnings = "-unused_package"
 supported_targets = "native"
 
 pkgtype(kind: "executable")
+
+import {
+  "moonrockz/expect",
+} for "wbtest"

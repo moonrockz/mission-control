@@ -902,6 +902,48 @@ fn Place::legacy_registration(self : Place, path : String) -> String {
 }
 
 ///|
+/// Git must not write into the MoonBit test driver's result stream while
+/// another launch scenario finishes. Keep its output in this scenario's log.
+async fn Place::fixture_git(
+  self : Place,
+  cwd : String,
+  args : Array[String],
+) -> Unit {
+  let env = @env.get_env_vars()
+  for key in env.keys().collect() {
+    if key.to_upper().has_prefix("GIT_") {
+      env.remove(key)
+    }
+  }
+  for name, value in self.variables {
+    env[name] = value
+  }
+  env["GIT_CONFIG_NOSYSTEM"] = "1"
+  env["GIT_ATTR_NOSYSTEM"] = "1"
+  env["GIT_CONFIG_GLOBAL"] = self.path("/home/.gitconfig")
+  let (code, output) = @process.collect_output_merged(
+    "git",
+    args,
+    cwd~,
+    inherit_env=false,
+    extra_env=env,
+  )
+  self.transcript.push(hide_secrets(output.text()))
+  @expect.expect(code, label=args.join(" ")).to_equal(0)
+}
+
+///|
+async test "Git fixture output stays in the launch scenario transcript" {
+  let transcript = []
+  with_place(Programs::of_env(), transcript, place => {
+    place.fixture_git(place.root, [
+      "-c", "fixture.message=scenario output", "config", "--get", "fixture.message",
+    ])
+    @expect.expect(lines(transcript.join("\n"))).to_equal(["scenario output"])
+  })
+}
+
+///|
 /// The projects and the views.
 fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
   setup.given1("a format one registration for {string}", (path : String) => {
@@ -990,23 +1032,14 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
     world.step(place => {
       let real = place.path(path)
       @fs.mkdir(real, recursive=true, allow_exist=true)
-      let git = async fn(args : Array[String]) -> Unit {
-        let code = @process.run(
-          "git",
-          args,
-          cwd=real,
-          extra_env=place.variables,
-        )
-        @expect.expect(code, label=args.join(" ")).to_equal(0)
-      }
-      git(["init", "-b", "main"])
+      place.fixture_git(real, ["init", "-b", "main"])
       // The settings of the machine do not change the scenario.
       for setting in @core.isolated_git_settings() {
-        git(["config", setting.name, setting.value])
+        place.fixture_git(real, ["config", setting.name, setting.value])
       }
       @fs.write_file("\{real}\{separator}README.md", "# Test\n")
-      git(["add", "README.md"])
-      git(["commit", "-m", "initial"])
+      place.fixture_git(real, ["add", "README.md"])
+      place.fixture_git(real, ["commit", "-m", "initial"])
     })
   })
   setup.given3("the git worktree {string} for {string} on branch {string}", (
@@ -1017,20 +1050,14 @@ fn project_steps(world : LaunchWorld, setup : @moonspec.Setup) -> Unit {
     world.step(place => {
       let repo_real = place.path(repo)
       let wt_real = place.path(worktree)
-      let code = @process.run(
-        "git",
-        ["worktree", "add", "-b", branch, wt_real],
-        cwd=repo_real,
-      )
-      @expect.expect(code, label="git worktree add").to_equal(0)
+      place.fixture_git(repo_real, ["worktree", "add", "-b", branch, wt_real])
     })
   })
   setup.given1("the bare git repository {string}", (path : String) => {
     world.step(place => {
       let real = place.path(path)
       @fs.mkdir(real, recursive=true, allow_exist=true)
-      let code = @process.run("git", ["init", "--bare"], cwd=real)
-      @expect.expect(code, label="git init --bare").to_equal(0)
+      place.fixture_git(real, ["init", "--bare"])
     })
   })
   setup.when1("a user removes project {string} by its URN", (path : String) => {

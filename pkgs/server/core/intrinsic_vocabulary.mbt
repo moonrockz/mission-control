@@ -152,6 +152,18 @@ pub let intrinsic_vocabulary_turtle : String =
   #|  rdfs:label "Knowledge Bundle" ;
   #|  rdfs:comment "An OKF knowledge bundle containing Markdown concepts, indices, and optional RDF vocabularies." .
   #|
+  #|mc:Project a rdfs:Class ;
+  #|  rdfs:subClassOf mc:Resource ;
+  #|  rdfs:label "Project" ;
+  #|  rdfs:comment "A repository or folder registered in an instance and identified by its ProjectId URN." .
+  #|
+  #|mc:productAssociation a rdf:Property ;
+  #|  rdfs:subPropertyOf dcterms:relation ;
+  #|  rdfs:domain mc:Project ;
+  #|  rdfs:range mc:Resource ;
+  #|  rdfs:label "Product association" ;
+  #|  rdfs:comment "A confirmed direct link from a Project to a Product, Product Suite or Component. It does not assign ownership." .
+  #|
   #|mc:Product a rdfs:Class ;
   #|  rdfs:subClassOf mc:Resource ;
   #|  rdfs:label "Product" ;
@@ -160,12 +172,12 @@ pub let intrinsic_vocabulary_turtle : String =
   #|mc:ProductSuite a rdfs:Class ;
   #|  rdfs:subClassOf mc:Product ;
   #|  rdfs:label "Product Suite" ;
-  #|  rdfs:comment "A declared product suite grouping one or more member products under a shared charter." .
+  #|  rdfs:comment "A group of Products. Only its current active member Products count toward Project setup." .
   #|
   #|mc:Component a rdfs:Class ;
   #|  rdfs:subClassOf mc:Resource ;
   #|  rdfs:label "Component" ;
-  #|  rdfs:comment "A buildable or deployable part of a product such as a service, library, CLI, or UI." .
+  #|  rdfs:comment "A named part of a Product or Product Suite, such as a service or library." .
   #|
   #|mc:Charter a rdfs:Class ;
   #|  rdfs:subClassOf mc:Resource ;
@@ -271,7 +283,7 @@ pub let intrinsic_vocabulary_turtle : String =
   #|mc:partOfProduct a rdf:Property ;
   #|  rdfs:subPropertyOf dcterms:isPartOf ;
   #|  rdfs:label "Part Of Product" ;
-  #|  rdfs:comment "Relates a component or requirements document to its owning product." .
+  #|  rdfs:comment "Relates a Component or requirements document to its owning Product or Product Suite." .
   #|
   #|mc:partOfSuite a rdf:Property ;
   #|  rdfs:subPropertyOf dcterms:isPartOf ;

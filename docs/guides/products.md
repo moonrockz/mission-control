@@ -14,29 +14,51 @@ If no workspace is open, choose a project first.
 
 ## Connect products and people
 
-**Linked Data** opens the catalog. Config DB stores records and links shared across projects in this instance.
-Choose **Set up a product** and check the repository name.
+Open **Home → Setup → Product association** for the registered Project.
+You can finish later and keep browsing. Setup is complete when at least one
+active Product is reachable through the links you saved.
 
-![The product step showing the current repository and the choices to create or link a product](/assets/screenshots/setup-product.png)
+![Product association with a Project, a choice of Product Suite, Product or Component, and the selection for review](/assets/screenshots/setup-product.png)
 
-[Assist setup](assist-setup.md) can suggest an existing product
-from its Studio catalog document. A relative link in the root `README.md`
-can help identify the right document. Expand the source before choosing
-the scope. The owner name opens a separate directory lookup.
+1. Choose **Product Suite**, **Product** or **Component**. Search by name or
+   source. Check the workspace, bundle and document path before selecting a
+   match. You can switch kinds and keep the current selection.
+2. Choose **Review links**. **Direct links** shows what you picked.
+   **Associated Products** shows each Product once, with all its paths.
+   Expand a path to check the source documents.
+   For example, a Component owned by a Suite leads to every active member
+   Product. Selecting one of those Products directly adds another path.
+3. Choose **Save links** to update Config DB for this Project. To revise
+   a saved selection, choose **Edit links**. In **Linked Data**, open a
+   catalog entry and check **Linked Projects** to trace the paths back.
 
-- **Link an existing product** opens the catalog. Search by name and open
-  a result to check its source and owners. Choose **Select product**, then
-  choose the whole product or name the component this repository provides.
-  Review the link. **Link product** changes only the local instance.
-- **Create a product** starts a Studio document. Check the bundle and path
-  under **Studio placement**. Choose **Review product** to see the exact
-  files, including the index for a new bundle and a component document if
-  you chose a component. Use **Edit** to revise them.
-  Only **Create product and link** writes those files to the checkout.
+![Two direct links reach the same two Products through a Suite and its Component](/assets/screenshots/setup-product-review.png)
 
-Choose **Open in Studio** to keep editing the saved document. If the files
-were saved but the link failed, find the document under **Link an existing
-product**. Older local records remain available without a Studio document.
+A Suite with no active members still has a direct link. If the last
+Product drops out, the next visit shows setup as incomplete. Restore the
+member in Studio or choose another link. If a Product still appears, check
+its own Suite link and whether its folder sits inside the Suite folder.
+An older local Product still counts.
+An old Component label cannot identify a Studio document.
+
+### Create a missing document
+
+Choose the kind, then **Create product**, **Create suite** or **Create
+component**. Select member Products for a Suite or choose a Product or
+Suite to own a Component. These choices come from the current workspace.
+
+Check **Studio placement** and choose **Preview files**. Use **Edit**
+to revise the draft. **Create files** requires checkout write access.
+It saves the files before you review any Project links.
+
+> [!TIP]
+> If a save fails after Studio wrote files, keep the files and select
+> the existing document. Review the links again. You need read access
+> to the source and permission to save links in Config DB.
+
+[Assist setup](assist-setup.md) can suggest Studio documents with evidence.
+Check each source before adding it to the draft. The owner name opens a
+separate directory lookup.
 
 ### Add people and teams
 

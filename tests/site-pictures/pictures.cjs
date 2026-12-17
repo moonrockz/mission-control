@@ -54,20 +54,10 @@ const addProject = (name, branch, files) => {
   run(root, cli, "project", "add", folder);
 };
 
-// Home offers a guided setup until each step has an answer. The example answers none of them.
-async function skipSetup(page, main) {
-  await page.locator("#mc-open-setup").click();
-  const steps = 6;
-  for (let skipped = 1; skipped <= steps; skipped++) {
-    await main.getByRole("button", { name: "Skip for now" }).click();
-    await expect(main.getByText("Skipped for now", { exact: true })).toHaveCount(skipped);
-  }
-  await main.getByRole("button", { name: "Go to Home" }).click();
-}
-
 async function takePictures(browser, link, projectId) {
   const page = await browser.newPage({
-    viewport: { width: 1080, height: 900 },
+    // Match the two Home picture sizes declared in site/pages/index.html at 2x.
+    viewport: { width: 1080, height: 691 },
     deviceScaleFactor: 2,
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -89,20 +79,15 @@ async function takePictures(browser, link, projectId) {
 
   await page.goto(link);
   await expect(page.getByRole("status").getByText("Connected", { exact: true })).toBeVisible();
-  await skipSetup(page, main);
+  await main.getByRole("tab", { name: "Today", exact: true }).click();
   await main.getByRole("button", { name: /Search without a signal/ }).first().click();
   await expect(main.getByRole("heading", { name: "Search without a signal" })).toBeVisible();
   await main.locator(".mc-today").evaluate(view => {
     for (let part = view; part; part = part.parentElement) part.scrollTop = 0;
   });
-  // The repository actions can wrap above the list on a phone.
-  const shootHome = async name => {
-    const list = await main.locator(".mc-today-actions").boundingBox();
-    await shoot(name, { x: 0, y: 0, width: page.viewportSize().width, height: Math.ceil(list.y + list.height) + 10 });
-  };
-  await shootHome("home");
-  await page.setViewportSize({ width: 390, height: 900 });
-  await shootHome("home-phone");
+  await shoot("home");
+  await page.setViewportSize({ width: 390, height: 815 });
+  await shoot("home-phone");
 
   // A review: one requirement, and beside it the score and the gates of the change.
   await page.setViewportSize({ width: 1218, height: 960 });

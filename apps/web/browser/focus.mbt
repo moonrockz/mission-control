@@ -1,4 +1,20 @@
 ///|
+/// Firefox can leave a partly visible button clipped after Tab. Scroll
+/// only the navigation strip, even if the workspace has its own scroll.
+pub extern "js" fn reveal_strip_focus() -> Unit =
+  #| () => {
+  #|   document.addEventListener("focusin", ({target}) => {
+  #|     if (!target.matches?.(".mc-strip-item:focus-visible")) return;
+  #|     const strip = target.closest(".mc-strip");
+  #|     if (!strip) return;
+  #|     const frame = strip.getBoundingClientRect();
+  #|     const item = target.getBoundingClientRect();
+  #|     if (item.top < frame.top) strip.scrollTop -= Math.ceil(frame.top - item.top);
+  #|     else if (item.bottom > frame.bottom) strip.scrollTop += Math.ceil(item.bottom - frame.bottom);
+  #|   });
+  #| }
+
+///|
 extern "js" fn visible_chunk() -> Int32 =
   #| () => {
   #|   const frame = document.getElementById("mc-reading-scroll");

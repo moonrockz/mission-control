@@ -63,7 +63,7 @@ async test "Assist setup binds guided review to the saved preference even across
 }
 
 ///|
-async test "Assist setup rechecks trusted access and source revisions even when the setup report stays the same" {
+async test "Assist setup rechecks trusted access and source revisions even when the visible catalog stays the same" {
   with_workspace_app(
     "setup-access",
     setup_assist_workspace,
@@ -107,7 +107,12 @@ async test "Assist setup rechecks trusted access and source revisions even when 
       @expect.expect_all(s => {
         s.expect(first.notice).to_equal(None)
         s.expect(first.readme).to_equal(second.readme)
-        s.expect(first.report).to_equal(third.report)
+        s
+        .expect(first.report.associations == third.report.associations)
+        .to_be_false()
+        s
+        .expect({ ..first.report, associations: third.report.associations, })
+        .to_equal(third.report)
         s.expect(readme).to_be_true()
         s.expect(product).to_be_true()
         s.expect(revoked).to_be_true()

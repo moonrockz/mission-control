@@ -45,23 +45,18 @@ test "setup submits all edits even if the next render has not run" {
     catalog: [],
     repo_setup: None,
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     discovery: "",
   }
-  let catalog = draft
-    .edit(Product("Observatory"))
-    .edit(ComponentMode(true))
-    .edit(Component("Lens"))
-  guard catalog.submission(Catalog, report) is PreviewCreation(preview) else {
-    fail("expected Studio preview")
-  }
+  let catalog = draft.edit(Product("Observatory"))
+  let preview = catalog.creation()
   assert_eq(preview.draft.title, "Observatory")
   let selected : @app.SetupProduct = { name: "Observatory", source: None, }
-  guard catalog.edit(Existing(Some(selected))).submission(Catalog, report)
-    is Product(product) else {
-    fail("expected a product")
+  let product : @app.ProductLink = {
+    product: selected,
+    component: Some("Lens"),
+    project: None,
   }
-  assert_eq(product.product.name, "Observatory")
-  assert_eq(product.component, Some("Lens"))
   let linked = { ..report, data: { ..report.data, products: [product], }, }
   let owner = draft.edit(Name("Research"))
   let options = linked.data.relationships(owner.person())
@@ -100,6 +95,7 @@ test "deferring setup without a repository keeps guidance for a later checkout" 
     catalog: [],
     repo_setup: None,
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     notice: None,
     discovery: "",
   }
@@ -216,6 +212,7 @@ test "factory setup draft toggles agents in canonical order and binds apply to r
     catalog: [],
     repo_setup: None,
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     discovery: "",
   }
   guard draft.submission(Factory, report) is PreviewFactorySetup(sel) else {
@@ -274,6 +271,7 @@ test "Go(Factory) preserves repo-seeded selections and Persona advances to Facto
     catalog: [],
     repo_setup: Some(repo_setup),
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     discovery: "Git repository",
   }
   let view = connected_view()
@@ -337,4 +335,99 @@ test "Go(Factory) preserves repo-seeded selections and Persona advances to Facto
   assert_eq(agent_rt, Cursor)
   assert_eq(prof_rt, Scala3SbtKyo)
   assert_eq(schema_rt, HtmlDesign)
+}
+
+///|
+test "an unavailable saved source can be removed without binding to another workspace" {
+  let fixture = assist_fixture()
+  let r = fixture.report
+  let original = r.catalog[0]
+  let source = original.source.unwrap()
+  let hidden = {
+    ..source,
+    target: {
+      ..source.target,
+      workspace: test_ws(2, "/code/other", "main").id,
+    },
+  }
+  let stale : @app.SetupProduct = {
+    name: "Unavailable source",
+    source: Some(hidden),
+  }
+  let report = {
+    ..r,
+    data: {
+      ..r.data,
+      products: [
+        { project: r.project.map(p => p.id), product: stale, component: None, },
+      ],
+    },
+    associations: {
+      nodes: [
+        {
+          item: original,
+          kind: Product,
+          targets: [],
+          problems: [],
+          revision: "1",
+        },
+      ],
+      writable: false,
+      unavailable: [hidden],
+    },
+  }
+  let view = assist_view({ ..fixture, report, })
+  view.send(SetupChanged(Go(Catalog)))
+  let state = view.model.setup
+  @expect.expect_all(s => {
+    s.expect(state.saved(Catalog)).to_equal(None)
+    s.expect(state.next_step()).to_equal(Catalog)
+    s.expect(state.draft.association.page).to_equal(SavedLinks)
+    s.expect(state.draft.association.contains(original)).to_be_false()
+  })
+  view.send(SetupChanged(Association(EditLinks)))
+  view.send(SetupChanged(Association(Toggle(stale))))
+  view.send(SetupChanged(Association(ReviewSelection)))
+  guard view.model.setup.draft.association.page is ReviewLinks(review) else {
+    fail("Expected removal review")
+  }
+  @expect.expect_all(s => {
+    s.expect(review.before).to_equal(report.links())
+    s.expect(review.selected.is_empty()).to_be_true()
+    s
+    .expect(view.waiting().contains(@app.wire_name("guided_setup")))
+    .to_be_false()
+  })
+  view.send(SetupChanged(Association(Discard)))
+  view.send(SetupChanged(Go(Catalog)))
+  assert_eq(view.model.setup.draft.association.links, [stale])
+}
+
+///|
+test "Assist setup refuses a changed relationship with the same source and count" {
+  let fixture = assist_fixture()
+  let item = fixture.report.catalog[0]
+  let source = item.source.unwrap()
+  let alpha = { ..item, source: Some({ ..source, document: "/a.md", }), }
+  let beta = { ..item, source: Some({ ..source, document: "/b.md", }), }
+  let make = fn(parent : @app.SetupProduct) {
+    let nodes : ReadOnlyArray[@app.AssociationNode] = [
+      { item, kind: Component, targets: [parent], problems: [], revision: "1", },
+      { item: alpha, kind: Product, targets: [], problems: [], revision: "1", },
+      { item: beta, kind: Product, targets: [], problems: [], revision: "1", },
+    ]
+    {
+      ..fixture,
+      report: {
+        ..fixture.report,
+        associations: { nodes, writable: true, unavailable: [], },
+      },
+    }
+  }
+  let view = assist_view(make(alpha))
+  view.assist(Open)
+  view.reply("setup_assist", make(beta))
+  assert_true(view.model.setup.panel is Unavailable(_))
+  assert_true(view.model.setup.staged.is_empty())
+  assert_false(view.waiting().contains(@app.wire_name("setup_assist")))
 }

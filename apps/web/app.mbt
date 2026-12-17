@@ -676,7 +676,21 @@ pub fn app(
           @html.nothing
         },
         home_view=if model.strip is Home {
-          @home.home_view(model, emit)
+          @chrome.home_workbench(
+            model,
+            emit,
+            @home.home_view(model, emit),
+            activity=if @state.HomePanel::Activity.shown(model) {
+              Some(@home.activity_panel(model, emit))
+            } else {
+              None
+            },
+            setup=if @state.HomePanel::YourSetup.shown(model) {
+              Some(@home.setup_panel(model, emit))
+            } else {
+              None
+            },
+          )
         } else {
           @html.nothing
         },
@@ -686,7 +700,7 @@ pub fn app(
             if model.products_mode is Roadmap && model.open_project() is Some(_) {
               @html.nothing
             } else {
-              @home.config_records(model, emit, catalog=true)
+              @home.config_records(model, emit)
             },
             if model.open_project() is Some(_) {
               @products.view(model, emit, host~)

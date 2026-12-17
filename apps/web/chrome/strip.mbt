@@ -165,12 +165,14 @@ fn account_menu_rows(
   active : @app.Profile?,
   emit : @cmd.Emit[Msg],
 ) -> Array[@html.Html] {
+  let demo = model.demo_project() is Some(_)
   let rows : Array[@html.Html] = [perspective_picker(model, emit)]
   if model.account_menu_open {
     rows.push(
       @html.button(
         type_="button",
         class="mc-account-row",
+        disabled=demo,
         on_click=emit(SetupChanged(Account(Profile))),
         "My profile and identities",
       ),
@@ -179,6 +181,7 @@ fn account_menu_rows(
       @html.button(
         type_="button",
         class="mc-account-row",
+        disabled=demo,
         on_click=emit(SetupChanged(Account(Teams))),
         "My teams",
       ),
@@ -220,7 +223,11 @@ fn account_menu_rows(
     @html.p(
       id=@state.account_note_id,
       class="mc-account-note",
-      "Display profiles change the initials here. Verify your identity in Account.",
+      if demo {
+        "Exit the offline demo to manage your profile and teams."
+      } else {
+        "Display profiles change the initials here. Verify your identity in Account."
+      },
     ),
   )
   if model.account_menu_open {

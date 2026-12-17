@@ -1,10 +1,30 @@
 ///|
-/// Do not treat a catalog failure or a previously linked product as a blank slate.
+/// A new document needs an available Studio catalog.
 pub fn SetupAssistOffer::can_create(self : SetupAssistOffer) -> Bool {
   self.report.workspace is Some(_) &&
   self.report.project is Some(_) &&
-  self.report.notice is None &&
-  self.report.links().is_empty()
+  self.report.associations.writable &&
+  self.report.notice is None
+}
+
+///|
+/// Inspect Studio documents from this checkout only. A saved link can
+/// refer to another checkout with the same document path.
+fn SetupReport::assist_document(
+  self : SetupReport,
+  product : SetupProduct,
+) -> ProductResourceKind? {
+  guard product.source is Some(source) &&
+    !self.associations.unavailable.contains(source) &&
+    self.project.map(p => p.id) == Some(source.target.project) &&
+    self.workspace.map(w => w.id) == Some(source.target.workspace) else {
+    return None
+  }
+  // Reports from before Project associations contained only Products.
+  if self.associations.nodes.is_empty() {
+    return Some(Product)
+  }
+  self.associations.node(product).map(node => node.kind)
 }
 
 ///|
@@ -57,10 +77,11 @@ pub fn SetupAssistOffer::sources(
 ) -> Array[SetupAssistSource] {
   let result : Array[SetupAssistSource] = []
   for i, product in self.report.catalog {
-    if product.source is Some(s) {
+    if product.source is Some(s) &&
+      self.report.assist_document(product) is Some(kind) {
       result.push({
         id: product_source(i),
-        label: "Product document · " + product.name,
+        label: kind.label() + " document · " + product.name,
         detail: s.bundle + s.document,
       })
     }
@@ -69,7 +90,7 @@ pub fn SetupAssistOffer::sources(
     result.push({
       id: "readme",
       label: "README.md",
-      detail: "Check which selected product documents it links to.",
+      detail: "Check which selected Studio documents it links to.",
     })
   }
   if self.report.project is Some(p) {
@@ -315,24 +336,27 @@ fn SetupAssistOffer::options(
     guard input.title.is_empty() &&
       enabled(id) &&
       product.source is Some(source) &&
+      report.assist_document(product) is Some(kind) &&
       overviews.get(source) is Some(info) else {
       continue
     }
     let citation = source.bundle + source.document
     let points_here = readme && matches.contains(i)
     let reference = if points_here {
-      " README.md links to this charter."
+      " README.md links to this document."
     } else {
       ""
     }
-    if linked.is_empty() && report.workspace is Some(_) {
+    if !linked.iter().any(link => link.product.same_product(product)) {
       add(
         id,
-        "Existing Studio product in this checkout." + reference,
+        "Existing Studio " + kind.label() + " in this checkout." + reference,
         Link(product, None),
         citation,
-        info.description + reference,
-        report.catalog.length() == 1 || (points_here && matches.length() == 1),
+        kind.label() + " · " + info.description + reference,
+        report.associations.nodes.is_empty() &&
+        points_here &&
+        matches.length() == 1,
       )
     }
     if info.owner is Some(owner) &&
@@ -340,7 +364,7 @@ fn SetupAssistOffer::options(
       !owned.contains(source) {
       add(
         "owner-" + i.to_string(),
-        "Product has an owner label. Ask for its type.",
+        kind.label() + " has an owner label. Ask for its type.",
         Owner(None, owner),
         citation,
         "Owner · " +

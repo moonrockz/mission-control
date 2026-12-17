@@ -15,6 +15,7 @@ fn SetupSession::after_setup_change(
   }
   if previous.data != report.data ||
     previous.catalog != report.catalog ||
+    previous.associations != report.associations ||
     previous.repo_setup != report.repo_setup ||
     previous.overviews != report.overviews {
     self.suggestions = None
@@ -26,7 +27,10 @@ fn SetupSession::after_setup_change(
     match (action, item.choice) {
       (Directory(edit), Owner(Some(kind), name)) =>
         edit.party.kind != kind || edit.party.name.to_lower() != name.to_lower()
-      (Register(_), Repository(_)) | (ApplyFactorySetup(_), Factory(_)) => false
+      (Register(_), Repository(_))
+      | (ApplyFactorySetup(_), Factory(_))
+      | (ConfirmLinks(_), Link(_, _))
+      | (CreateFiles(_), DraftProduct(_, _)) => false
       _ => true
     }
   })
@@ -38,7 +42,18 @@ async fn SetupSession::open_advice(
   item : @app.SetupAdvice,
 ) -> Unit raise LaunchFailure {
   // Use current directory and catalog values in the normal review and save paths.
+  let previous = self.report
   self.save(Status)
+  if item.choice is (Link(_, _) | DraftProduct(_, _)) &&
+    (
+      previous.associations != self.report.associations ||
+      previous.links() != self.report.links()
+    ) {
+    (self.host.write)(
+      Stdout("Setup changed. Review the updated paths before saving."),
+    )
+    return
+  }
   if !self.draft.contains(item) {
     (self.host.write)(
       Stdout("Setup changed. Check the current answers before continuing."),
@@ -46,8 +61,19 @@ async fn SetupSession::open_advice(
     return
   }
   match item.choice {
-    Link(product, component) => self.link_product(product, component)
-    DraftProduct(title, component) => self.create_product(title, component)
+    Link(_, _) => {
+      let selected = []
+      for row in self.draft {
+        if row.choice is Link(product, _) {
+          selected.push(product)
+        }
+      }
+      self.product(suggestions=ReadOnlyArray::from_array(selected))
+    }
+    DraftProduct(title, component) =>
+      if self.create_source(Product, title, component) is Some(created) {
+        self.product(suggestions=[created])
+      }
     DefaultPersona(key) => {
       self.preview_personas()
       if self

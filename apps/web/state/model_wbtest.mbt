@@ -290,6 +290,7 @@ fn TestApp::record_call(
               catalog: [],
               repo_setup: None,
               factory_preview: None,
+              associations: @app.AssociationCatalog::empty(),
               notice: None,
             }),
           ),
