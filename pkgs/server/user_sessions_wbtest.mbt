@@ -120,3 +120,17 @@ async test "a restart ends each session" {
     })
   })
 }
+
+///|
+async test "a sign-in on one client cancels what a timed-out client waits for" {
+  with_session_app(async fn(app, github, wait) {
+    let first = app.sign_in_with_password(view("1"), "sam", passphrase)
+    wait(25L)
+    ignore(app.approve_sign_in(github))
+    assert_true(app.github_sign_ins.live.contains(view("1")))
+    wait(5L)
+    ignore(app.sign_in_with_password(view("2"), "sam", passphrase))
+    assert_false(app.github_sign_ins.live.contains(view("1")))
+    assert_eq(app.account_of(first), None)
+  })
+}

@@ -63,6 +63,21 @@ fn UserSessions::in_time(
 }
 
 ///|
+/// The latest time after a step. A clock that went back too far ended each
+/// explicit sign-in, so the time starts again there. Many small steps back
+/// count together, because the earlier time stays.
+fn UserSessions::seen(
+  self : UserSessions,
+  now : @app.UnixMillis,
+) -> @app.UnixMillis {
+  if now.to_int64() < self.latest.to_int64() - clock_correction {
+    now
+  } else {
+    later(self.latest, now)
+  }
+}
+
+///|
 fn later(a : @app.UnixMillis, b : @app.UnixMillis) -> @app.UnixMillis {
   if a.to_int64() < b.to_int64() {
     b
@@ -82,21 +97,24 @@ fn UserSession::agrees(self : UserSession, instance : Instance) -> Bool {
 
 ///|
 /// Keep the new session of a client, and end its earlier one. The two can
-/// belong to different users.
+/// belong to different users. The second value names the other clients whose
+/// session the clock ended, as in `settle`.
 pub fn UserSessions::open(
   self : UserSessions,
   session : UserSession,
   now~ : @app.UnixMillis,
-) -> UserSessions {
-  let live = self.live.filter(old => {
-    old.session.client != session.client && self.in_time(old, now)
-  })
-  {
-    live: ReadOnlyArray::from_array(
-      [..live, { session, opened: now, used: now, }],
-    ),
-    latest: now,
-  }
+) -> (UserSessions, ReadOnlyArray[ClientId]) {
+  let others = self.live.filter(old => old.session.client != session.client)
+  let live = others.filter(old => self.in_time(old, now))
+  (
+    {
+      live: ReadOnlyArray::from_array(
+        [..live, { session, opened: now, used: now, }],
+      ),
+      latest: self.seen(now),
+    },
+    others.filter(old => !self.in_time(old, now)).map(old => old.session.client),
+  )
 }
 
 ///|
@@ -150,7 +168,7 @@ pub fn UserSessions::settle(
     !(self.in_time(l, now) && l.session.agrees(instance))
   }
   (
-    { live: self.live.filter(l => !ends(l)), latest: now, },
+    { live: self.live.filter(l => !ends(l)), latest: self.seen(now), },
     self.live.filter(ends).map(l => l.session.client),
   )
 }

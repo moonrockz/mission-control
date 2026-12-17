@@ -392,3 +392,59 @@ async test "an administrator invites only a free person and only as reviewed" {
     )
   })
 }
+
+///|
+async test "an offered Individual must be in the directory of the file" {
+  with_invitations((app, stored, _) => {
+    let (offered, _) = app.invited(
+      stored,
+      login_key("kim"),
+      person=person("Kim"),
+    )
+    let file = SetupEnvelope::of(offered.state(), offered)
+    ignore(file.parse())
+    let refused = (individuals : Array[IndividualFile]) => {
+      let changed = { ..file, directory: { ..file.directory, individuals, }, }
+      try changed.parse() catch {
+        _ => true
+      } noraise {
+        _ => false
+      }
+    }
+    let known = file.directory.individuals
+    assert_false(refused(known))
+    assert_true(refused(known.filter(i => i.party != person("Kim"))))
+    // A later version of the record is a usual state, and an earlier is not.
+    let at_revision = (revision : UInt64) => {
+      known.map(i => {
+        if i.party == person("Kim") {
+          { ..i, revision, }
+        } else {
+          i
+        }
+      })
+    }
+    assert_false(refused(at_revision(2UL)))
+    assert_true(refused(at_revision(0UL)))
+    // The offer itself names a version that never was.
+    let offer_of = (revision : UInt64) => {
+      let invitations = file.instance.invitations.map(i => {
+        ..i,
+        individual: match i.individual {
+          Some(v) if i.state is Offered => Some({ ..v, revision, })
+          other => other
+        },
+      })
+      { ..file, instance: { ..file.instance, invitations, }, }
+    }
+    let damaged = try offer_of(0UL).parse() catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    ignore(offer_of(1UL).parse())
+    assert_true(damaged)
+    let kept = ToJson::to_json(file).stringify()
+    assert_true(kept.contains("\"result\":\"Saved\""))
+  })
+}

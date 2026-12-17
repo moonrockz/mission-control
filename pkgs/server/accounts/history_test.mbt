@@ -122,3 +122,36 @@ test "only an administrator can withdraw an invitation or change the access poli
     .to_equal(Some(StaleReview))
   })
 }
+
+///|
+test "a refused removal of a method leaves one event" {
+  let start = with_lee()
+  let before = start.history().length()
+  let once = start.refuse_method(account(lee), Remove, now=at(5L))
+  guard once.history().iter().drop(before).to_array() is [event] else {
+    fail("expected one event")
+  }
+  assert_eq(event, {
+    at: at(5L),
+    actor: account(lee),
+    action: MethodChanged(Remove),
+    result: Refused,
+  })
+  // Nothing else changed, and the file can be read again.
+  assert_eq({ ..once.records(), history: start.history(), }, start.records())
+  assert_true(@accounts.Instance::restore(once.records()) == once)
+  // A repeat adds nothing. Another change or another user does.
+  let same = once.refuse_method(account(lee), Remove, now=at(6L))
+  assert_true(same == once)
+  let other = once.refuse_method(account(sam), Remove, now=at(6L))
+  let same = other.refuse_method(account(lee), Remove, now=at(7L))
+  assert_true(same == other)
+  let more = other.refuse_method(account(lee), DisableSignIn, now=at(7L))
+  assert_eq(more.history().length(), before + 3)
+  assert_eq(
+    refusal(() => {
+      start.refuse_method(try! account("c"), Remove, now=try! at(5L))
+    }),
+    Some(UnknownAccount),
+  )
+}

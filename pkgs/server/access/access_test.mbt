@@ -79,12 +79,39 @@ test "a user can change their own setup, and not the directory" {
     Some(Setup),
   )
   let own : Array[@app.SetupAction] = [Status, Persona("engineer")]
-  let shared : Array[@app.SetupAction] = [VerifyGitHub, Register("C:/work")]
+  let identity : @app.GitHubIdentity = { id: "7", login: "sam", }
+  // Through this command a link uses the GitHub CLI of the operator.
+  let shared : Array[@app.SetupAction] = [
+    VerifyGitHub,
+    LinkAccount(identity),
+    Register("C:/work"),
+  ]
   for action in own {
-    @expect.expect(@access.setup_access(action)).to_equal(OwnAccount)
+    let request : @app.SetupRequest = {
+      project: None,
+      workspace: None,
+      action,
+    }
+    @expect.expect(@access.setup_access(request)).to_equal([OwnAccount])
+    // The reply shows what the request names.
+    let project = Some(@app.ProjectId("urn:mc:proj:search-11223344"))
+    let workspace = Some(@app.WorkspaceId("urn:mc:ws:search-11223344"))
+    for
+      named in [
+        { ..request, project, },
+        { ..request, workspace, },
+        { ..request, project, workspace, },
+      ] {
+      @expect.expect(@access.setup_access(named)).to_equal([
+        OwnAccount,
+        OneProject(ReadOnly),
+      ])
+    }
   }
   for action in shared {
-    @expect.expect(@access.setup_access(action)).to_equal(Operate)
+    @expect.expect(
+      @access.setup_access({ project: None, workspace: None, action, }),
+    ).to_equal([Operate])
   }
 }
 

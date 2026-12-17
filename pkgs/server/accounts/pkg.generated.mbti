@@ -78,6 +78,12 @@ pub(all) struct AccountRecord {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ActionResult {
+  Saved
+  Refused
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct AdminGrant {
   account : @app.AccountId
   right : AdminRight
@@ -144,6 +150,7 @@ pub fn Instance::owner(Self) -> @app.AccountId
 pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualVersion) -> Self
 pub fn Instance::policy(Self) -> PolicyRevision
 pub fn Instance::records(Self) -> InstanceRecords
+pub fn Instance::refuse_method(Self, @app.AccountId, MethodChange, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::register(Self, SignInAttempt, MethodKey, @app.AccountId, now~ : @app.UnixMillis) -> Self raise ChangeError
 pub fn Instance::registration(Self) -> Registration
 pub fn Instance::restore(InstanceRecords) -> Self raise RecordsError
@@ -177,6 +184,7 @@ pub(all) struct InstanceEvent {
   at : @app.UnixMillis
   actor : @app.AccountId
   action : InstanceAction
+  result : ActionResult
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -348,7 +356,7 @@ pub impl @debug.Debug for UserSessionId
 type UserSessions
 pub fn UserSessions::UserSessions() -> Self
 pub fn UserSessions::caller(Self, Instance, UserSessionId, client~ : ClientId, server~ : ServerRunId, by~ : SessionUse, now~ : @app.UnixMillis) -> (Self, @app.AccountId) raise SessionError
-pub fn UserSessions::open(Self, UserSession, now~ : @app.UnixMillis) -> Self
+pub fn UserSessions::open(Self, UserSession, now~ : @app.UnixMillis) -> (Self, ReadOnlyArray[ClientId])
 pub fn UserSessions::settle(Self, Instance, now~ : @app.UnixMillis) -> (Self, ReadOnlyArray[ClientId])
 pub fn UserSessions::sign_out(Self, ClientId) -> Self
 

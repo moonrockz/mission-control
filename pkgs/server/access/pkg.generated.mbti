@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn setup_access(@app.SetupAction) -> CommandAccess
+pub fn setup_access(@app.SetupRequest) -> ReadOnlyArray[CommandAccess]
 
 // Errors
 

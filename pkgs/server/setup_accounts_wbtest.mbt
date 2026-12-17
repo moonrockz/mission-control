@@ -37,11 +37,30 @@ async fn shared_by_two(case : Case) -> SetupEnvelope {
         { account: lee_account.to_string(), right: ManageRegistration, },
       ],
       registration: { revision: 3UL, password: true, github: ["30"], },
+      invitations: [
+        {
+          id: "2e".repeat(32),
+          issuer: file.instance.owner,
+          digest: "3e".repeat(32),
+          key: GitHub("20"),
+          individual: Some(lee),
+          expires: @app.UnixMillis(9L),
+          generation: 0UL,
+          state: Accepted(lee_account.to_string()),
+        },
+      ],
       history: [
         {
           at: @app.UnixMillis(1L),
+          actor: file.instance.owner,
+          action: InvitationIssued("2e".repeat(32)),
+          result: Saved,
+        },
+        {
+          at: @app.UnixMillis(2L),
           actor: lee_account.to_string(),
-          action: Registered,
+          action: InvitationAccepted("2e".repeat(32)),
+          result: Saved,
         },
       ],
       accounts: [
@@ -327,6 +346,7 @@ async fn shared_without_person(case : Case) -> SetupEnvelope {
           a
         }
       }),
+      invitations: file.instance.invitations.map(i => { ..i, individual: None, }),
     },
     directory: {
       ..file.directory,

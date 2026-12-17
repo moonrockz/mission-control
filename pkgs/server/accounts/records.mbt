@@ -54,8 +54,7 @@ pub(all) enum RecordsRule {
   NotPersonal
   /// An Account has no permitted way in.
   NoWayIn
-  /// An event names something that is not there, or an Account has no origin or
-  /// more than one.
+  /// The events do not agree with an Account or an invitation.
   WrongHistory
 }
 
@@ -139,6 +138,11 @@ pub fn Instance::restore(
         guard accounts.contains(a) else { raise broken(MissingAccount) }
         guard !joined.contains(a) else { raise broken(RepeatedRecord) }
         joined.push(a)
+        // The acceptance gave the method its next position.
+        guard methods.get(i.offer.key) is Some(used) &&
+          used.generation.value > i.generation.value else {
+          raise broken(WrongPosition)
+        }
       }
       Offered => {
         let current = methods

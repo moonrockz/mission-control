@@ -39,7 +39,11 @@ fn App::server_run(self : App) -> @accounts.ServerRunId raise Refusal {
 /// user of the client left waiting ends.
 fn App::admit(self : App, session : @accounts.UserSession) -> Unit {
   self.github_sign_ins.forget(session.client())
-  self.sessions.live = self.sessions.live.open(session, now=(self.now)())
+  let (live, ended) = self.sessions.live.open(session, now=(self.now)())
+  self.sessions.live = live
+  for client in ended {
+    self.github_sign_ins.forget(client)
+  }
 }
 
 ///|

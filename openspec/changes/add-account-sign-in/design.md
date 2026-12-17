@@ -47,10 +47,12 @@ The pure package `pkgs/server/accounts` holds the records and their transitions.
 
 #### History of an instance
 
-Each change of the records adds one event with the time, the actor and the action, in the same value as the change. The actions are: an invitation issued, withdrawn or accepted, a registration, a change of who can register, a change of the access policy, and a change of a method. An event names the ID of an invitation and never a login, a password, an invitation value, a session or a reply of a provider.
+Each change of the records adds one event with the time, the actor, the action and the result, in the same value as the change. The actions are: an invitation issued, withdrawn or accepted, a registration, a change of who can register, a change of the access policy, and a change of a method. An event names the ID of an invitation and never a login, a password, an invitation value, a session or a reply of a provider.
 
-- A refused request changes nothing and has no event. An invitation that expires has no actor, so its state shows it and no event does.
-- Each Account after the one of the owner has exactly one event that made it. A file without this event, or with two, is refused.
+- A refused change of a method leaves an event with the result `Refused`, so that a user of two clients finds out why a method is still there. A repeat by the same user adds nothing. Every other refused request has no event, because a person without an Account could fill the file. Task 3.1 writes the refusal when the server protects the last method.
+- An invitation that expires has no actor, so its state shows it and no event does.
+- The events, the Accounts and the invitations must tell one story, or the file is refused. Each Account after the one of the owner has exactly one event that made it, and it has the Individual of its invitation or none. Each invitation has the one event of its issue by its issuer, and then the one event of its end. Each Individual of an invitation is in the directory.
+- A right is a fact that no other record repeats. The reader therefore checks only that its Account exists. Wave 3 adds the changes that give and remove a right.
 - The upgrade of an older file adds no event, because the records do not know the true times. The GitHub links keep their own earlier history in the profile.
 - Only an Account with the right to manage registration can change the access policy of a shared instance, and only one with the right to manage invitations can withdraw an invitation.
 
@@ -198,8 +200,8 @@ Keep the Activity tab, diagnostic snapshots, process lists, diagnostic pushes, s
 - A client has at most one user session. A new sign-in ends the earlier one, also when it is the same user, and cancels the approval that the client still waits for. A failed sign-in changes nothing.
 - A request names its client and its session. Delayed work keeps the session in which it started, so the work of one user cannot continue as the next user of the same client.
 - An explicit sign-in ends after 30 minutes without an action of the person, and after 12 hours in each case. A poll, a push and delayed work use a session but never renew it. The trusted local launch has no time limit, because it gave no proof that can become old.
-- A clock that moves back by more than one minute ends the explicit sign-ins, because their age is then not known. Smaller corrections of the clock change nothing.
-- Each saved change of the setup file compares all sessions with the new records. A session that no longer agrees ends at once, and its client loses the approval that it waits for. Each use of a session makes the same comparison with the file.
+- A clock that moves back by more than one minute ends the explicit sign-ins, because their age is then not known. Smaller corrections change nothing. Many small steps back count together.
+- Each saved change of the setup file compares all sessions with the new records. A session that no longer agrees ends at once, and its client loses the approval that it waits for. The store names each client whose session the records or the clock ended, also when a sign-in on a different client finds it, so the server can stop what that client still receives. Each use of a session makes the same comparison with the file.
 - No client can use these operations yet. The client identifiers, the new cookie and view key after a proof, and the limit of clients for one computer user wait for the verified launch of task 2.1.
 
 #### Access decision
@@ -220,7 +222,8 @@ flowchart LR
 
 - The tool registry already gives the scope and the effect of each command, and a test compares it with the commands of the server. The package derives the kind of each command from it, so there is no second list to keep. A command without a place in the registry has no kind and is refused.
 - A command of a project or a workspace needs the permission for that one project and that effect. A permission to read does not permit a change.
-- Of the commands for the whole instance, each user can use `app_info`, `list_profiles` and the personal actions of `guided_setup`. All others, such as Activity, the diagnostics, stop, launch links, the project list, agent sessions and the configuration files, belong to the operator. The edits of the directory, the factory setup and the verification with the GitHub CLI of the operator also belong there.
+- Of the commands for the whole instance, each user can use `app_info`, `list_profiles` and the personal actions of `guided_setup`. All others, such as Activity, the diagnostics, stop, launch links, the project list, agent sessions and the configuration files, belong to the operator. The edits of the directory, the factory setup and each verification or link with the GitHub CLI of the operator also belong there.
+- The reply of `guided_setup` shows the project and the workspace that the request names. Such a request also needs the permission to read that project. On a shared instance the reply to a request without a project must not use the last opened project.
 - On a shared instance nobody is the operator, also not the administrator. Each user has self-service on their own Account only. The administrator cannot open the Account of another user.
 - The rights to manage invitations and to manage registration are stored grants in `setup.json`, one for each Account and right. The setup of a shared instance writes both for the first administrator. A personal instance has no grants, and a file that says otherwise is refused.
 - The owner of a personal instance can do all work on the computer and on each project of the instance, as before.

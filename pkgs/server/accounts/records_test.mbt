@@ -166,80 +166,10 @@ test "records that no change can give do not restore an instance" {
             },
             RepeatedRecord,
           ),
-          // Lee has no origin, two origins, or the invitation of someone else.
-          ({ ..good, history: [good.history[0]], }, WrongHistory),
+          // The acceptance must advance the method.
           (
-            { ..good, history: [{ ..good.history[0], action: Registered, }], },
-            WrongHistory,
-          ),
-          (
-            { ..good, history: [good.history[1], good.history[1]], },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [
-                good.history[1],
-                { ..good.history[1], action: Registered, },
-              ],
-            },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [
-                {
-                  ..good.history[1],
-                  action: InvitationAccepted(good.invitations[1].id),
-                },
-              ],
-            },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [
-                good.history[1],
-                { ..good.history[0], action: Registered, },
-              ],
-            },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [good.history[1], { ..good.history[0], actor: unknown, }],
-            },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [
-                good.history[1],
-                {
-                  ..good.history[0],
-                  action: InvitationWithdrawn(good.invitations[0].id),
-                },
-              ],
-            },
-            WrongHistory,
-          ),
-          (
-            {
-              ..good,
-              history: [
-                good.history[1],
-                {
-                  ..good.history[0],
-                  action: InvitationIssued(@accounts.InvitationId(digest('0'))),
-                },
-              ],
-            },
-            WrongHistory,
+            invite(0, v => { ..v, generation: good.methods[1].generation, }),
+            WrongPosition,
           ),
           (
             {
@@ -382,4 +312,127 @@ test "the history cannot say that one user came with the invitation of another" 
   }
   assert_true(rule is None)
   assert_eq(@accounts.Instance::restore(three).records(), three)
+}
+
+///|
+test "the history, the Accounts and the invitations tell one story" {
+  let good = stored()
+  guard good.history is [issued, joined, offered] else {
+    fail("expected three events")
+  }
+  let first = good.invitations[0].id
+  let open = good.invitations[1].id
+  let refused = (records : @accounts.InstanceRecords) => {
+    try @accounts.Instance::restore(records) catch {
+      InconsistentRecords(WrongHistory) => true
+      _ => false
+    } noraise {
+      _ => false
+    }
+  }
+  let registered = { ..joined, action: Registered, }
+  let withdrawn = { ..issued, action: InvitationWithdrawn(open), }
+  let unknown = @accounts.InvitationId(digest('0'))
+  for
+    i, history in (
+      [
+        // Lee has no origin, two origins or a different one.
+        [issued, offered],
+        [issued, registered, offered],
+        [issued, joined, registered, offered],
+        [issued, joined, joined, offered],
+        [issued, offered, { ..joined, action: InvitationAccepted(open), }],
+        // The owner was there first, and nobody else can act.
+        [issued, joined, offered, { ..issued, action: Registered, }],
+        [
+          issued,
+          joined,
+          offered,
+          { ..issued, actor: account("c"), action: AccessChanged, },
+        ],
+        // Each invitation has one issue, by its issuer, before its end.
+        [issued, joined],
+        [joined, offered],
+        [joined, issued, offered],
+        [issued, joined, offered, offered],
+        [issued, joined, { ..offered, actor: account(lee), }],
+        [
+          issued,
+          joined,
+          offered,
+          { ..issued, action: InvitationIssued(unknown), },
+        ],
+        // The open and the accepted invitation were not withdrawn.
+        [issued, joined, offered, withdrawn],
+        [
+          issued,
+          joined,
+          offered,
+          { ..issued, action: InvitationWithdrawn(first), },
+        ],
+        // Only a change of a method keeps a refusal.
+        [issued, { ..joined, result: Refused, }, offered],
+        [{ ..issued, result: Refused, }, joined, offered],
+      ] : Array[ReadOnlyArray[@accounts.InstanceEvent]]) {
+    if !refused({ ..good, history, }) {
+      fail("history \{i} was accepted")
+    }
+  }
+  let closed = {
+    ..good,
+    invitations: [
+      good.invitations[0],
+      { ..good.invitations[1], state: Withdrawn, },
+    ],
+  }
+  assert_true(refused(closed))
+  assert_true(
+    refused({
+      ..closed,
+      history: [issued, joined, offered, withdrawn, withdrawn],
+    }),
+  )
+  ignore(
+    @accounts.Instance::restore({
+      ..closed,
+      history: [issued, joined, offered, withdrawn],
+    }),
+  )
+  // Nobody offered this Individual to Lee.
+  let person = Some(@accounts.IndividualVersion::{
+    id: @accounts.IndividualId(digest('8')),
+    revision: @accounts.IndividualRevision(1UL),
+  })
+  assert_true(
+    refused({
+      ..good,
+      accounts: [good.accounts[0], { ..good.accounts[1], individual: person, }],
+    }),
+  )
+  // A registration gives no Individual.
+  let open = shared()
+  let open = open.commit_registration(
+    open.review_registration(
+      account(sam),
+      { password: true, github: [], },
+      now=at(1L),
+    ),
+    caller=account(sam),
+    now=at(1L),
+  )
+  let kim = open
+    .register(
+      open.begin_sign_in(@accounts.ClientId(digest('2'))),
+      password("kim"),
+      account("c"),
+      now=at(2L),
+    )
+    .records()
+  assert_false(refused(kim))
+  assert_true(
+    refused({
+      ..kim,
+      accounts: [kim.accounts[0], { ..kim.accounts[1], individual: person, }],
+    }),
+  )
 }

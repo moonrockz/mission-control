@@ -62,9 +62,9 @@ fn call(
 test "an idle session ends, and only a person keeps it alive" {
   let instance = shared()
   let start = @accounts.UserSessions().open(
-    signed_in(instance, password("sam"), 'c', '2'),
-    now=at(0L),
-  )
+      signed_in(instance, password("sam"), 'c', '2'),
+      now=at(0L),
+    ).0
   let (polled, _) = call(start, instance, 'c', 29L * minutes).unwrap()
   let (used, who) = call(start, instance, 'c', 29L * minutes, by=Person).unwrap()
   @expect.expect_all(s => {
@@ -88,9 +88,9 @@ test "an idle session ends, and only a person keeps it alive" {
 test "an active session ends 12 hours after the proof" {
   let instance = shared()
   let mut store = @accounts.UserSessions().open(
-    signed_in(instance, password("sam"), 'c', '2'),
-    now=at(0L),
-  )
+      signed_in(instance, password("sam"), 'c', '2'),
+      now=at(0L),
+    ).0
   for minute = 20L; minute < 720L; minute = minute + 20L {
     store = call(store, instance, 'c', minute * minutes, by=Person).unwrap().0
   }
@@ -115,9 +115,9 @@ test "a trusted launch has no time limit and ends when the owner requires sign-i
     account(sam),
   )
   let store = @accounts.UserSessions().open(
-    personal.open_launch(client_of('2'), session_id('c'), server=run_of('3')),
-    now=at(0L),
-  )
+      personal.open_launch(client_of('2'), session_id('c'), server=run_of('3')),
+      now=at(0L),
+    ).0
   let ready = changed(personal, account(sam), password("sam"), [
     Link,
     EnableSignIn,
@@ -151,10 +151,11 @@ fn who(
 ///|
 test "the delayed work of one user cannot continue as the next user of the client" {
   let instance = with_lee()
-  let sams = @accounts.UserSessions()
-    .open(signed_in(instance, password("sam"), 'c', '2'), now=at(0L))
-    .open(signed_in(instance, password("sam"), 'd', '4'), now=at(0L))
-  let lees = sams.open(signed_in(instance, github("7"), 'e', '2'), now=at(1L))
+  let sams = @accounts.UserSessions().open(
+      signed_in(instance, password("sam"), 'c', '2'),
+      now=at(0L),
+    ).0.open(signed_in(instance, password("sam"), 'd', '4'), now=at(0L)).0
+  let lees = sams.open(signed_in(instance, github("7"), 'e', '2'), now=at(1L)).0
   let left = lees.sign_out(client_of('2'))
   @expect.expect_all(s => {
     s.expect(try! who(sams, 'c')).to_equal(Some(try! account(sam)))
@@ -174,9 +175,9 @@ test "the delayed work of one user cannot continue as the next user of the clien
 test "a clock that moves back far ends a sign-in and a small correction does not" {
   let instance = shared()
   let start = @accounts.UserSessions().open(
-    signed_in(instance, password("sam"), 'c', '2'),
-    now=at(100L * minutes),
-  )
+      signed_in(instance, password("sam"), 'c', '2'),
+      now=at(100L * minutes),
+    ).0
   // A poll also tells the store the time.
   let (seen, _) = call(start, instance, 'c', 110L * minutes).unwrap()
   @expect.expect_all(s => {
@@ -190,4 +191,40 @@ test "a clock that moves back far ends a sign-in and a small correction does not
     .expect(seen.settle(instance, now=try! at(0L)).1)
     .to_equal([try! client_of('2')])
   })
+}
+
+///|
+test "many small steps back of the clock end a sign-in as one large step does" {
+  let instance = shared()
+  let session = signed_in(instance, password("sam"), 'c', '2')
+  let mut store = @accounts.UserSessions().open(session, now=at(100L * minutes)).0
+  let half = minutes / 2L
+  let (first, none) = store.settle(instance, now=at(100L * minutes - half))
+  let (second, also) = first.settle(
+    instance,
+    now=at(100L * minutes - 2L * half),
+  )
+  assert_eq((none, also), ([], []))
+  let (third, ended) = second.settle(
+    instance,
+    now=at(100L * minutes - 3L * half),
+  )
+  assert_eq(ended, [client_of('2')])
+  // The time starts again there, so the next sign-in is a usual one.
+  store = third.open(session, now=at(98L * minutes)).0
+  assert_true(call(store, instance, 'c', 98L * minutes) is Some(_))
+  assert_eq(store.settle(instance, now=at(99L * minutes)).1, [])
+}
+
+///|
+test "a sign-in names the other clients that the clock signed out" {
+  let instance = shared()
+  let on = client => signed_in(instance, password("sam"), 'c', client)
+  let store = @accounts.UserSessions().open(on('2'), now=at(0L)).0
+  let late = 30L * minutes
+  let (next, ended) = store.open(on('4'), now=at(late))
+  assert_eq(ended, [client_of('2')])
+  assert_eq(next.settle(instance, now=at(late)).1, [])
+  // The client itself knows that its session changed.
+  assert_eq(store.open(on('2'), now=at(late)).1, [])
 }

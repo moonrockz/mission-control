@@ -32,7 +32,7 @@ pub(all) enum CommandAccess {
   OwnAccount
   /// The project of the request.
   OneProject(@app.ToolEffect)
-  /// `setup_access` decides for each action.
+  /// `setup_access` decides for each request.
   Setup
   Operate
 }
@@ -53,18 +53,31 @@ pub fn CommandAccess::of(command : String) -> CommandAccess? {
 }
 
 ///|
-/// The kind of one setup action. An action on the directory changes what all
-/// users see, and `VerifyGitHub` uses the GitHub CLI of the operator.
-pub fn setup_access(action : @app.SetupAction) -> CommandAccess {
+/// The kinds of one setup request. The request needs all of them. The reply
+/// shows the project and the folder that the request names, so a personal
+/// action also needs the permission to read that project.
+pub fn setup_access(
+  request : @app.SetupRequest,
+) -> ReadOnlyArray[CommandAccess] {
+  let action = setup_action_access(request.action)
+  if request.project is None && request.workspace is None {
+    [action]
+  } else {
+    [action, OneProject(ReadOnly)]
+  }
+}
+
+///|
+/// An action on the directory changes what all users see. A verification or a
+/// link through this command uses the GitHub CLI of the operator. A user links
+/// GitHub through the private endpoint of the Account.
+fn setup_action_access(action : @app.SetupAction) -> CommandAccess {
   match action {
-    Status
+    Status | Unlink(_) | Persona(_) | Skip(_) => OwnAccount
+    VerifyGitHub
     | LinkNew(_)
     | ConfirmExisting(_)
     | LinkAccount(_)
-    | Unlink(_)
-    | Persona(_)
-    | Skip(_) => OwnAccount
-    VerifyGitHub
     | Directory(_)
     | PreviewCreation(_)
     | CreateReviewed(_)

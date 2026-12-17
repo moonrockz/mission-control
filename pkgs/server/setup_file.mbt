@@ -322,12 +322,20 @@ impl @json.FromJson for ActionFile with fn from_json(json, path) {
 }
 
 ///|
-/// One saved change of the instance. It has no private value.
+#derive(ToJson, FromJson)
+priv enum ResultFile {
+  Saved
+  Refused
+}
+
+///|
+/// One action on the instance. It has no private value.
 #derive(ToJson, FromJson)
 priv struct EventFile {
   at : @app.UnixMillis
   actor : String
   action : ActionFile
+  result : ResultFile
 }
 
 ///|
@@ -352,6 +360,10 @@ fn EventFile::of(event : @accounts.InstanceEvent) -> EventFile {
             Remove => Remove
           },
         )
+    },
+    result: match event.result {
+      Saved => Saved
+      Refused => Refused
     },
   }
 }
@@ -378,6 +390,10 @@ fn EventFile::parse(self : EventFile) -> @accounts.InstanceEvent raise {
             Remove => Remove
           },
         )
+    },
+    result: match self.result {
+      Saved => Saved
+      Refused => Refused
     },
   }
 }
@@ -710,6 +726,15 @@ fn SetupEnvelope::parse(
   let instance = self.instance.parse()
   let viewer = viewer.unwrap_or(instance.owner())
   let individuals = self.directory.parse()
+  for i in instance.invitations() {
+    guard i.offer.individual is Some(offered) else { continue }
+    guard individuals.iter().find_first(r => r.version.id == offered.id)
+      is Some(record) &&
+      offered.revision.to_uint64() > 0UL &&
+      offered.revision.to_uint64() <= record.version.revision.to_uint64() else {
+      raise Refusal("Invalid Individual reference in setup.json.")
+    }
+  }
   guard self.profiles.length() == instance.accounts().length() else {
     raise Refusal("The Accounts in setup.json disagree.")
   }

@@ -90,19 +90,26 @@ test "law: a session gives access until its client, its records or its clock end
       let mut instance = two_users()
       let mut store = @accounts.UserSessions()
       let mut time = 10_000_000L
+      let mut latest = time
       for code in codes {
-        let before = time
         time = next_time(time, code)
         let now = @app.UnixMillis(time)
+        let back = time < latest - 60_000L
+        latest = if back { time } else { latest.max(time) }
+        // The clients that the store must name, so that the server can stop
+        // what they receive.
+        let gone : Array[Int32] = []
+        let named : Array[@accounts.ClientId] = []
         for s in model {
           if !s.ended &&
             (
-              time < before - 60_000L ||
+              back ||
               time - s.used >= 1_800_000L ||
               time - s.opened >= 43_200_000L
             ) {
             s.ended = true
             by_time.val += 1
+            gone.push(s.client)
           }
         }
         let client = (code / 8U % session_clients.reinterpret_as_uint()).reinterpret_as_int()
@@ -115,7 +122,10 @@ test "law: a session gives access until its client, its records or its clock end
               @accounts.UserSessionId(hex(model.length())),
               server~,
             )
-            store = store.open(session, now~)
+            let (opened, ended) = store.open(session, now~)
+            store = opened
+            named.append(ended.iter().to_array())
+            gone.retain(c => c != client)
             let account = if key == law_keys[1] {
               @app.AccountId(hex(2))
             } else {
@@ -140,6 +150,7 @@ test "law: a session gives access until its client, its records or its clock end
           }
           3U => {
             store = store.sign_out(@accounts.ClientId(hex(client + 1)))
+            gone.retain(c => c != client)
             for s in model {
               if s.client == client {
                 s.ended = true
@@ -161,6 +172,7 @@ test "law: a session gives access until its client, its records or its clock end
               if s.key == key && !s.ended {
                 s.ended = true
                 by_records.val += 1
+                gone.push(s.client)
               }
             }
           }
@@ -174,14 +186,22 @@ test "law: a session gives access until its client, its records or its clock end
               if !s.ended {
                 s.ended = true
                 by_records.val += 1
+                gone.push(s.client)
               }
             }
           }
           _ => ()
         }
         // The server settles the store before each use.
-        let (settled, _) = store.settle(instance, now~)
+        let (settled, ended) = store.settle(instance, now~)
         store = settled
+        named.append(ended.iter().to_array())
+        if named.length() != gone.length() ||
+          !gone
+          .iter()
+          .all(c => named.contains(try! @accounts.ClientId(hex(c + 1)))) {
+          faults.push("the store named the wrong clients")
+        }
         let person = code / 2048U % 3U == 0U
         for i, s in model {
           let by : @accounts.SessionUse = if person && s.client == client {
