@@ -151,7 +151,12 @@ async test "setup reviews the full index, preserves prose and refuses an interve
         "/product.md",
         None,
       )
-      let review = app.review_product(ws, draft, None)
+      let review = app.review_product(
+        ws,
+        draft,
+        None,
+        @app.AssociationCatalog::empty(),
+      )
       guard review.preview is Available(additional_files~, target_path~, ..) &&
         review.index_text is Some(index) else {
         fail("Expected the existing index in setup review")
@@ -166,7 +171,12 @@ async test "setup reviews the full index, preserves prose and refuses an interve
       }
       let preserved = @fs.read_file(path).text()
       let created = @fs.exists("\{dir}/products/moonbase/product.md")
-      let fresh = app.review_product(ws, draft, None)
+      let fresh = app.review_product(
+        ws,
+        draft,
+        None,
+        @app.AssociationCatalog::empty(),
+      )
       ignore(app.create_reviewed_product(ws, fresh))
       let saved = @fs.read_file(path).text()
       let set = @okf.DocumentSet::of_texts([("index.md", saved)])

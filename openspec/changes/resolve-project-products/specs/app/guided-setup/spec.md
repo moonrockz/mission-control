@@ -1,3 +1,19 @@
+## MODIFIED Requirements
+
+### Requirement: Accessible setup
+
+WHILE setup is open, the UI SHALL provide a checklist and keyboard access to each applicable step, visible focus, theme colors and a review of saved relationships. WHEN a step replaces the checklist, the UI SHALL offer a way back to its originating row.
+
+#### Scenario: Keyboard skip
+
+- **WHEN** a person activates Skip for now with the keyboard
+- **THEN** the next step has focus and the skipped step remains available
+
+#### Scenario: Return to the checklist
+
+- **WHEN** a person leaves the association chooser with Back on a wide or narrow screen
+- **THEN** the Product association row has keyboard focus and the draft stays with the selected Project
+
 ## ADDED Requirements
 
 ### Requirement: Required Product association

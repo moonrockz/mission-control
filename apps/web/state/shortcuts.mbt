@@ -233,6 +233,13 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           self.setup.screen is Some(_) &&
           (self.setup.panel.visible() || self.setup.panel is Manual(_)) {
           Some(SetupChanged(Assist(Back)))
+        } else if self.strip is Home && self.setup.screen is Some(Catalog) {
+          match self.setup.draft.association.page {
+            ReviewFiles(_) => Some(SetupChanged(Association(Revise)))
+            ReviewLinks(_) | CreateDocument =>
+              Some(SetupChanged(Association(EditLinks)))
+            _ => Some(SetupChanged(Go(ReviewSetup)))
+          }
         } else if self.strip is Products &&
           self.products_authoring.draft is Some(_) &&
           self.products_authoring.studio_tab is Form &&

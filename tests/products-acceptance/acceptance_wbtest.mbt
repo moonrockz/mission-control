@@ -204,6 +204,23 @@ fn require_report(ws : WorkspaceFixture) -> @app.ProductsReport raise {
 
 ///|
 impl @moonspec.World for ProductsWorld with fn configure(self, setup) {
+  setup.given0("a registered Project with a custom Suite and Component", () => {
+    self.step(association_fixture)
+  })
+  setup.when0("I confirm the Suite, its Component and a member Product", () => {
+    self.step(ws => {
+      save_associations(ws, ["/suite.md", "/plugin.md", "/one.md"])
+    })
+  })
+  setup.then0("two Products have five paths and a broken member is visible", () => {
+    self.step(check_associations)
+  })
+  setup.when0("I keep only the Suite and Component and remove all members", () => {
+    self.step(remove_members)
+  })
+  setup.then0("setup reopens with both links and no resolved Product", () => {
+    self.step(check_reopened_associations)
+  })
   setup.given0("a shared vocabulary and a local mapping", () => {
     self.step(async fn(ws) {
       write_text(

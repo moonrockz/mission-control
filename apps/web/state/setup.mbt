@@ -1,5 +1,5 @@
 ///|
-/// The optional screens in the Home checklist.
+/// The screens in the Home checklist.
 #derive(Eq, Debug)
 pub(all) enum SetupStep {
   Profile
@@ -89,7 +89,7 @@ pub(all) enum SetupEvent {
   Phase(SetupPhase)
   ViewRecord(@app.Party)
   Choose(@app.Party)
-  PickProduct(@app.SetupProduct?, SetupPhase)
+  Association(AssociationEvent)
   New(@app.PartyKind)
   Toggle(@app.PartyLink)
   Go(SetupStep)
@@ -125,8 +125,7 @@ pub(all) struct SetupDraft {
   role : HomePersona
   path : String
   product : String
-  existing : @app.SetupProduct?
-  component : String
+  association : AssociationDraft
   kind : @app.PartyKind
   name : String
   identifier : String
@@ -138,7 +137,6 @@ pub(all) struct SetupDraft {
   version : String
   selected : @app.Party?
   toggled : ReadOnlyArray[@app.PartyLink]
-  component_mode : Bool
   factory_agents : ReadOnlyArray[@app.FactoryAgentId]
   factory_profile : @app.FactoryProfileId
   openspec_schema : @app.OpenSpecSchemaId?
@@ -153,8 +151,6 @@ pub(all) enum SetupEdit {
   Role(HomePersona)
   Path(String)
   Product(String)
-  Existing(@app.SetupProduct?)
-  Component(String)
   Name(String)
   Identifier(String)
   Search(String)
@@ -162,7 +158,6 @@ pub(all) enum SetupEdit {
   Document(String)
   Description(String)
   Version(String)
-  ComponentMode(Bool)
   ToggleAgent(@app.FactoryAgentId)
   FactoryProfile(@app.FactoryProfileId)
   OpenSpecSchema(@app.OpenSpecSchemaId?)
@@ -176,8 +171,6 @@ fn SetupDraft::edit(self : SetupDraft, change : SetupEdit) -> SetupDraft {
     Role(role) => { ..self, role, }
     Path(path) => { ..self, path, }
     Product(product) => { ..self, product, }
-    Existing(existing) => { ..self, existing, }
-    Component(component) => { ..self, component, }
     Name(name) => { ..self, name, toggled: [], }
     Identifier(identifier) => { ..self, identifier, toggled: [], }
     Search(search) => { ..self, search, }
@@ -185,7 +178,6 @@ fn SetupDraft::edit(self : SetupDraft, change : SetupEdit) -> SetupDraft {
     Document(document) => { ..self, document, }
     Description(description) => { ..self, description, }
     Version(version) => { ..self, version, }
-    ComponentMode(component_mode) => { ..self, component_mode, }
     ToggleAgent(agent) => {
       let next = if self.factory_agents.contains(agent) {
         self.factory_agents.filter(a => a != agent)
@@ -280,29 +272,7 @@ fn SetupDraft::submission(
       } else {
         PreviewFactorySetup(self.factory_selection())
       }
-    Catalog => {
-      let component = if self.component_mode {
-        Some(self.component)
-      } else {
-        None
-      }
-      if self.existing is Some(product) {
-        Product({ product, component, project: report.project.map(p => p.id), })
-      } else if self.phase is Confirm && report.creation is Some(review) {
-        CreateReviewed(review)
-      } else {
-        PreviewCreation({
-          component,
-          draft: @app.setup_product_draft(
-            self.product.trim().to_owned(),
-            optional_setup_text(self.description),
-            self.bundle,
-            self.document,
-            optional_setup_text(self.version),
-          ),
-        })
-      }
-    }
+    Catalog => Status // AssociationEvent owns both review gates.
     People | Teams => Directory(self.directory(report.data))
     Profile => Status
     ReviewSetup =>
@@ -364,20 +334,18 @@ fn Setup::initial() -> Setup {
       role: Engineer,
       path: "",
       product: "",
-      existing: None,
-      component: "",
+      association: AssociationDraft::initial(),
       kind: Team,
       name: "",
       identifier: "",
       phase: Start,
       search: "",
       bundle: "kb",
-      document: "/product.md",
+      document: "",
       description: "",
       version: "",
       selected: None,
       toggled: [],
-      component_mode: false,
       factory_agents: [Claude, Codex],
       factory_profile: Moonbit,
       openspec_schema: None,
@@ -421,7 +389,13 @@ pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
           _ => None
         }
       })
-    Catalog => r.links().get(0).map(l => l.product.name)
+    Catalog => {
+      if !r.project_complete() {
+        return None
+      }
+      let count = r.resolve_products(r.links().map(l => l.product)).products.length()
+      Some(if count == 1 { "1 Product" } else { "\{count} Products" })
+    }
     People => r.data.records.get(0).map(l => l.party.label())
     ReviewSetup => None
   }
@@ -431,6 +405,9 @@ pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
 /// A deferred choice applies only to the relevant project.
 pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
   guard self.report is Some(r) else { return false }
+  if screen is Catalog {
+    return false
+  }
   r.data.skipped
   .iter()
   .any(s => {
@@ -453,6 +430,9 @@ pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
 ///|
 /// Start with the first relevant incomplete step.
 pub fn Setup::next_step(self : Setup) -> SetupStep {
+  if self.saved(Repository) is Some(_) && self.saved(Catalog) is None {
+    return Catalog
+  }
   for step in SetupStep::steps() {
     if step is Teams && self.saved(Profile) is None {
       continue
@@ -525,7 +505,7 @@ fn Model::setup_event(
     return (self, [])
   }
   let (next, fx) = self.update_setup(event)
-  if event is (Edit(_) | Toggle(_) | New(_) | Choose(_) | PickProduct(_, _)) ||
+  if event is (Edit(_) | Toggle(_) | New(_) | Choose(_)) ||
     (event is Phase(_) && next.setup.screen is Some(page) && s.has_edits(page)) {
     return ({ ..next, setup: next.setup.remember_step(), }, fx)
   }
@@ -693,8 +673,7 @@ fn Model::update_setup(
         selected: None,
         toggled: [],
       })
-    PickProduct(existing, phase) =>
-      self.setup_page(Catalog, { ..s.draft, existing, phase, })
+    Association(event) => self.association_event(event)
     ViewRecord(p) | Choose(p) =>
       self.setup_page(
         if event is ViewRecord(_) {
@@ -722,6 +701,9 @@ fn Model::update_setup(
     Edit(change) =>
       ({ ..self, setup: { ..s, draft: s.draft.edit(change), }, }, [])
     Submit(step, destination) => {
+      if step is Catalog {
+        return (self, [])
+      }
       if step is Profile {
         return self.submit_github()
       }
@@ -760,12 +742,7 @@ fn Model::update_setup(
         }
         return self.setup_page(step, { ..d, phase: Configure, })
       }
-      if !(d.phase is Confirm) &&
-        (
-          (step is Catalog && d.existing is Some(_)) ||
-          step is People ||
-          step is Teams
-        ) {
+      if !(d.phase is Confirm) && (step is People || step is Teams) {
         if step is People &&
           d.selected is None &&
           report.data.has_party(d.person()) {
@@ -788,12 +765,8 @@ fn Model::update_setup(
       self.request_setup(
         action,
         match action {
-          PreviewCreation(_)
-          | Product(_)
-          | CreateReviewed(_)
-          | PreviewFactorySetup(_)
-          | ApplyFactorySetup(_)
-          | Directory(_) => Some(step)
+          PreviewFactorySetup(_) | ApplyFactorySetup(_) | Directory(_) =>
+            Some(step)
           _ if s.account_view => Some(Profile)
           _ => destination
         },
@@ -959,12 +932,12 @@ fn Model::update_setup(
           is Some(_) => Some(setup.next_step())
         (Register(_), Some(SetupStep::Factory)) if setup.saved(Factory)
           is Some(_) =>
-          if !report.links().is_empty() {
+          if report.project_complete() {
             Some(setup.next_step())
           } else {
             Some(SetupStep::Catalog)
           }
-        (Register(_), Some(SetupStep::Catalog)) if !report.links().is_empty() =>
+        (Register(_), Some(SetupStep::Catalog)) if report.project_complete() =>
           Some(setup.next_step())
         _ => setup.screen
       }
@@ -981,21 +954,37 @@ fn Model::update_setup(
           setup.end_assist()
         Register(_) => setup.forget_step(Repository)
         Persona(_) => setup.forget_step(Role)
-        Product(_) | CreateReviewed(_) => setup.forget_step(Catalog)
+        Product(_) | CreateReviewed(_) | ConfirmLinks(_) =>
+          setup.forget_step(Catalog)
         ApplyFactorySetup(_) => setup.forget_step(Factory)
         Directory(_) => setup.forget_step(s.screen.unwrap_or(People))
         Skip(_) => setup.forget_step(s.screen.unwrap_or(ReviewSetup))
         _ => setup
       }
-      let draft = match screen {
-        Some(page) if screen != s.screen => setup.restore_step(page, draft)
+      let draft = match (screen, action) {
+        (Some(Catalog), PreviewCreation(_)) if report.creation is Some(review) =>
+          {
+            ..draft,
+            association: { ..draft.association, page: ReviewFiles(review), },
+          }
+        (Some(Catalog), CreateFiles(review)) =>
+          draft.after_creation(report, review)
+        (Some(Catalog), ConfirmLinks(_)) =>
+          { ..draft, association: AssociationDraft::saved(report), }
+        (Some(Catalog), Status) if s.screen is Some(Catalog) &&
+          previous_context ==
+          (report.project.map(p => p.id), report.workspace.map(w => w.id)) =>
+          { ..draft, association: draft.association.unreviewed(), }
+        (Some(page), _) if screen != s.screen => setup.restore_step(page, draft)
         _ => draft
       }
-      let mut next = {
-        ..self,
-        home_persona,
-        setup: { ..setup, draft, screen, },
+      let setup = { ..setup, draft, screen, }
+      let setup = if action is CreateFiles(_) {
+        setup.remember_step()
+      } else {
+        setup
       }
+      let mut next = { ..self, home_persona, setup, }
       let effects : Array[Effect] = []
       if report.project is Some(p) &&
         (
@@ -1057,13 +1046,27 @@ fn Model::resume_setup_studio(self : Model) -> (Model, Array[Effect]) {
     self.active_products_load() is Ready(_) else {
     return (self, [])
   }
+  let component = self
+    .active_products_report()
+    .bind(report => {
+      find_component_in_report(report, source.bundle, source.document)
+    })
+    is Some(_)
   step_products_msg(
     cleared,
-    StartEditProduct(
-      bundle_label=source.bundle,
-      document_path=source.document,
-      focus_charter=false,
-    ),
+    if component {
+      StartEditComponent(
+        bundle_label=source.bundle,
+        document_path=source.document,
+        focus_charter=false,
+      )
+    } else {
+      StartEditProduct(
+        bundle_label=source.bundle,
+        document_path=source.document,
+        focus_charter=false,
+      )
+    },
   )
 }
 
@@ -1093,6 +1096,10 @@ fn Model::setup_page(
         draft: { ..draft, selected, },
       },
     },
-    [Focus(LiveItemTrigger("mc-setup-heading"))],
+    if screen is ReviewSetup && self.setup.screen is Some(Catalog) {
+      [Focus(LiveItemTrigger("mc-setup-row-" + SetupStep::Catalog.key()))]
+    } else {
+      [Focus(LiveItemTrigger("mc-setup-heading"))]
+    },
   )
 }

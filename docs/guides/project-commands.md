@@ -101,6 +101,31 @@ to add a repository, link a product, add a team or review your choices.
 Press Enter at the checklist to finish later. Resume here or in [Home](home.md#set-up-from-home)
 on the same instance. Both clients show your saved choices.
 
+The second command registers the current folder on this computer. Use
+`--status` to inspect saved choices without registering a folder. To check
+one registered Project, run `mission-control setup . --status` in its folder.
+If you use a separate instance, add `--instance NAME` to each command.
+
+### Link the Products a Project contributes to
+
+1. Choose **Product association**. Use **Search** or **Filter by kind**
+   and toggle each Product, Product Suite or Component by number.
+   Each selected source keeps its `[x]` mark across searches.
+2. Choose **Review links**. Check the Project, direct links and each path.
+   A Component leads to its Product or Suite. A Suite leads to its active
+   member Products. Each Product counts once, however many paths reach it.
+3. Type `y` to save the reviewed links in Config DB. Press Enter instead
+   to revise them. To remove a link, toggle it off and review again.
+4. Check `mission-control setup . --status`. Setup is complete when a
+   registered Project has at least one resolved Product. Optional choices
+   can wait. An empty Suite or missing document can reopen this step.
+
+To create a document, choose **Create Product**, **Create Product Suite**
+or **Create Component**. Select members or an owner in the current
+checkout. Check the file preview and type `y` to create only those files.
+Review the links separately. If linking fails, choose **Refresh catalog**
+and review again. The files remain available even if you cancel.
+
 ### Assist setup
 
 For optional help, choose **Assist setup** at the first persona prompt or
@@ -111,9 +136,9 @@ reviewing a guided handoff.
 native terminal, press Enter while waiting to cancel the request.
 
 Choose a suggestion to inspect its evidence, change it or leave it for
-later. Choose **Review draft**, then **Apply to draft**. Open each item to
-confirm it separately. A product link stays in the Config DB. Creating a
-Studio product or installing factory files requires another review of the
+later. Choose **Review draft**, then **Apply to draft**. Open a link to
+review all selected links together. Other steps have their own confirmation.
+Creating a Studio product or installing factory files requires another review of the
 checkout changes. Leaving setup discards unsaved drafts. The command
 `mission-control setup --status` never requests suggestions.
 
@@ -146,14 +171,6 @@ checkout changes. Leaving setup discards unsaved drafts. The command
   a language profile, an optional OpenSpec schema and `.gitattributes` LF
   rules. Setup shows the exact files it will add, update or remove before
   writing anything.
-- In **Product catalog**, search for an existing product or create one.
-  Check the repository and component before you confirm. Creation shows
-  the files it will write. Press Enter at confirmation to leave them unchanged.
-
-The second command registers the current folder on this computer. Use
-`--status` to inspect saved choices without registering a folder. To check
-one registered project, run `mission-control setup . --status` in its folder.
-If you use a separate instance, add `--instance NAME` to each command.
 
 ## Check and repair repository setup
 

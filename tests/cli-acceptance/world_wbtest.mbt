@@ -430,6 +430,7 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
       f.call(name, request)
     ("guided_setup", _) if self.github_session is Some(_) => {
       let report : @app.SetupReport = {
+        associations: @app.AssociationCatalog::empty(),
         data: {
           ..@app.SetupData::empty(),
           persona: Some("engineer"),

@@ -35,14 +35,7 @@ fn step_info(
         "Review files",
       )
     Catalog =>
-      (
-        "Product catalog",
-        "Products · Trace code",
-        "\{@state.StripItem::Products.label()} › Product catalog",
-        "What does this repo build?",
-        "Link an existing product or create one. A component can show which part this repo provides.",
-        "Save product",
-      )
+      ("Product association", "Required", "", "Product association", "", "")
     People =>
       (
         "People & teams", "Home · Find owners", "People › Directory", "Connect people and teams",
@@ -50,8 +43,8 @@ fn step_info(
       )
     ReviewSetup =>
       (
-        "Review setup", "See what’s available", "Home", "Ready to explore", "Here’s what your setup makes available. You can return to any skipped step from Home.",
-        "Go to Home",
+        "Setup checklist", "Check required and optional steps", "Home", "Setup",
+        "", "",
       )
   }
 }
@@ -116,14 +109,40 @@ fn setup_review(
       NotInstalled => ()
     }
   }
+  if r.project is Some(_) {
+    lines.push(
+      setup_line(
+        Link,
+        "Product association",
+        if r.project_complete() {
+          "Complete"
+        } else {
+          "Product required"
+        },
+      ),
+    )
+  }
+  for path in r.resolve_products(r.links().map(l => l.product)).paths {
+    lines.push(
+      setup_line(
+        Branch,
+        if path.problem is Some(_) {
+          "Check link"
+        } else {
+          "Product path"
+        },
+        path.label(),
+      ),
+    )
+  }
   for l in r.links() {
     lines.push(
       setup_line(
         Package,
         l.product.name,
         l.component
-        .map(c => "Includes " + c)
-        .unwrap_or("Available in the product catalog"),
+        .map(c => "Legacy Component label · " + c)
+        .unwrap_or("Direct link"),
       ),
     )
   }
@@ -264,7 +283,7 @@ fn setup_form(
       fields
     }
     Factory => factory_fields(d, r, send)
-    Catalog => product_fields(d, r, send)
+    Catalog => fields
     People | Teams => directory_fields(step, d, r, send)
     Profile => profile_fields(model, d, r, send)
     ReviewSetup => fields
@@ -294,8 +313,12 @@ fn setup_checklist(
     catalog: [],
     repo_setup: None,
     factory_preview: None,
+    associations: @app.AssociationCatalog::empty(),
     notice: None,
   })
+  if !s.account_view && step is (ReviewSetup | Catalog) {
+    return project_setup(model, r, step, emit)
+  }
   let project = r.project.map(p => p.id)
   let steps : ReadOnlyArray[SetupStep] = if s.account_view {
     [Profile, Teams, Role, People]
@@ -309,7 +332,14 @@ fn setup_checklist(
     if s.account_view {
       @html.p("Personal settings")
     } else {
-      @html.p("\{count} of \{total} saved · Resume anytime")
+      @html.p(
+        (if r.project_complete() {
+          "Required steps complete"
+        } else {
+          "Product required"
+        }) +
+        " · \{count} of \{total} saved",
+      )
     },
   ]
   if !s.account_view {
@@ -423,7 +453,6 @@ fn setup_checklist(
     d.phase is Start &&
     r.data.account is None &&
     !s.account_view
-  let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
   if step is Profile && d.github is ReviewLink({ disconnect: false, .. }) {
     actions.push(setup_button("Back", send(GitHub(Reselect))))
@@ -590,13 +619,7 @@ fn setup_checklist(
             send(Submit(step, next))
           },
           [
-            if step is Catalog && r.project is Some(p) {
-              setup_line(Branch, "Repository", p.name + " · " + r.discovery)
-            } else if step is People && r.links().get(0) is Some(link) {
-              setup_line(Package, "Product", link.product.name)
-            } else if step is Profile &&
-              d.phase is Start &&
-              r.data.account is Some(a) {
+            if step is Profile && d.phase is Start && r.data.account is Some(a) {
               @html.div(class="mc-setup-person", [
                 @html.span(
                   class="mc-setup-avatar",
@@ -620,17 +643,13 @@ fn setup_checklist(
               attrs=@html.Attrs::build().tabindex(-1),
               if welcome {
                 "Welcome to Mission Control"
-              } else if standalone {
-                "Set up a product"
               } else {
                 title
               },
             ),
             @html.p(
               if welcome {
-                "Connect your GitHub identity to your own directory record. You can skip any step and return from Home."
-              } else if standalone {
-                "Choose a checkout to create or link a Studio product."
+                "Connect your GitHub identity to your own directory record. You can return from Home. A Product association is required for Project setup."
               } else {
                 desc
               },
@@ -651,44 +670,6 @@ fn setup_checklist(
               @html.nothing
             },
             ..fields,
-            if step is ReviewSetup {
-              @html.div([
-                setup_review(r, s.persona()),
-                if !s.staged.is_empty() || !s.edits.is_empty() {
-                  @html.div(
-                    class="sample",
-                    [
-                      @html.b("Unsaved drafts"),
-                      @html.p(
-                        "Review these steps before leaving setup to keep your changes.",
-                      ),
-                      ..@state.SetupStep::steps()
-                      .iter()
-                      .filter(editor => {
-                        s.edits.iter().any(e => e.0 == editor) ||
-                        s.staged
-                        .iter()
-                        .any(row => @state.advice_step(row) == editor)
-                      })
-                      .map(editor => {
-                        @html.div(
-                          class="flow",
-                          setup_button(
-                            "Review " + step_info(editor).0,
-                            send(Go(editor)),
-                          ),
-                        )
-                      })
-                      .to_array(),
-                    ],
-                  )
-                } else {
-                  @html.nothing
-                },
-              ])
-            } else {
-              @html.nothing
-            },
             if step is People {
               @html.p(
                 class="note",
@@ -702,7 +683,7 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
-            if r.notice is Some(text) && (step is Catalog || step is Factory) {
+            if r.notice is Some(text) && step is Factory {
               @html.p(text)
             } else {
               @html.nothing
@@ -780,7 +761,9 @@ pub fn config_records(
   } else if first {
     body.push(@html.h2("Welcome to Mission Control"))
     body.push(
-      @html.p("Start with what you know. Skip any step and resume from Home."),
+      @html.p(
+        "Start with what you know. Resume from Home whenever you’re ready.",
+      ),
     )
   }
   if s.problem is Some(text) {
@@ -806,7 +789,7 @@ pub fn config_records(
         ]),
       )
     }
-    if catalog {
+    if catalog && model.products_selection is LandscapeGraph {
       for link in r.data.products {
         let location = model.projects
           .unwrap_or([])
@@ -819,7 +802,8 @@ pub fn config_records(
               product_label(link.product),
               link.component.unwrap_or(""),
             ),
-            if link.product.source is Some(source) {
+            if link.product.source is Some(source) &&
+              r.associations.node(link.product) is Some(_) {
               setup_button("Open in Studio", emit(SetupChanged(Studio(source))))
             } else {
               @html.nothing
@@ -845,9 +829,19 @@ pub fn config_records(
       disabled=s.pending,
       size=Sm,
       variant=Outline,
-      on_click=emit(SetupChanged(if catalog { Begin(Catalog) } else { Resume })),
+      on_click=emit(
+        SetupChanged(
+          if catalog {
+            Begin(Catalog)
+          } else if first {
+            Begin(ReviewSetup)
+          } else {
+            Resume
+          },
+        ),
+      ),
       if catalog {
-        "Set up a product"
+        "Product association"
       } else if first {
         "Open setup checklist"
       } else {

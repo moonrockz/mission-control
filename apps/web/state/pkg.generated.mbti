@@ -1003,6 +1003,43 @@ pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct AssociationDraft {
+  page : AssociationPage
+  kind : @app.ProductResourceKind
+  links : ReadOnlyArray[@app.SetupProduct]
+  members : ReadOnlyArray[@app.ProductRef]
+  parent : @app.ProductRef?
+  written : ReadOnlyArray[String]
+}
+pub fn AssociationDraft::contains(Self, @app.SetupProduct) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssociationEvent {
+  Filter(@app.ProductResourceKind)
+  Toggle(@app.SetupProduct)
+  EditLinks
+  StartCreation
+  Member(@app.ProductRef)
+  Parent(@app.ProductRef?)
+  Preview
+  Revise
+  WriteFiles
+  ReviewSelection
+  SaveLinks
+  Refresh
+  Discard
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssociationPage {
+  ChooseLinks
+  CreateDocument
+  ReviewFiles(@app.ReviewedCreation)
+  ReviewLinks(@app.AssociationReview)
+  SavedLinks
+}
+
+#derive(Eq, @debug.Debug)
 pub enum AttachmentMode {
   Preview
   Source
@@ -5547,8 +5584,7 @@ pub(all) struct SetupDraft {
   role : HomePersona
   path : String
   product : String
-  existing : @app.SetupProduct?
-  component : String
+  association : AssociationDraft
   kind : @app.PartyKind
   name : String
   identifier : String
@@ -5560,7 +5596,6 @@ pub(all) struct SetupDraft {
   version : String
   selected : @app.Party?
   toggled : ReadOnlyArray[@app.PartyLink]
-  component_mode : Bool
   factory_agents : ReadOnlyArray[@app.FactoryAgentId]
   factory_profile : @app.FactoryProfileId
   openspec_schema : @app.OpenSpecSchemaId?
@@ -5568,6 +5603,7 @@ pub(all) struct SetupDraft {
   run_openspec_init : Bool
 }
 pub fn SetupDraft::directory(Self, @app.SetupData) -> @app.DirectoryEdit
+pub fn SetupDraft::document_path(Self) -> String
 pub fn SetupDraft::factory_selection(Self) -> @app.RepoFactorySelection
 pub fn SetupDraft::person(Self) -> @app.Party
 
@@ -5576,8 +5612,6 @@ pub(all) enum SetupEdit {
   Role(HomePersona)
   Path(String)
   Product(String)
-  Existing(@app.SetupProduct?)
-  Component(String)
   Name(String)
   Identifier(String)
   Search(String)
@@ -5585,7 +5619,6 @@ pub(all) enum SetupEdit {
   Document(String)
   Description(String)
   Version(String)
-  ComponentMode(Bool)
   ToggleAgent(@app.FactoryAgentId)
   FactoryProfile(@app.FactoryProfileId)
   OpenSpecSchema(@app.OpenSpecSchemaId?)
@@ -5610,7 +5643,7 @@ pub(all) enum SetupEvent {
   Phase(SetupPhase)
   ViewRecord(@app.Party)
   Choose(@app.Party)
-  PickProduct(@app.SetupProduct?, SetupPhase)
+  Association(AssociationEvent)
   New(@app.PartyKind)
   Toggle(@app.PartyLink)
   Go(SetupStep)

@@ -5,6 +5,7 @@ priv struct SetupFixture {
   mut cancel : Bool
   mut stale : Bool
   mut unavailable : Bool
+  mut concurrent_catalog : @app.AssociationCatalog?
   requests : Array[@app.SetupAssistAction]
   actions : Array[@app.SetupAction]
   mut output : String
@@ -21,6 +22,7 @@ fn SetupFixture::SetupFixture() -> SetupFixture {
   }
   let report : @app.SetupReport = {
     data: @app.SetupData::empty(),
+    associations: { ..@app.AssociationCatalog::empty(), writable: true, },
     first_use: true,
     verified: None,
     creation: None,
@@ -56,6 +58,7 @@ fn SetupFixture::SetupFixture() -> SetupFixture {
     cancel: false,
     stale: false,
     unavailable: false,
+    concurrent_catalog: None,
     requests: [],
     actions: [],
     output: "",
@@ -73,9 +76,33 @@ fn SetupFixture::call(
     let req : @app.SetupRequest = @json.from_json(request) catch {
       _ => raise Refused("Invalid setup request")
     }
+    if req.action is ConfirmLinks(_) && self.concurrent_catalog is Some(catalog) {
+      self.concurrent_catalog = None
+      self.offer = {
+        ..self.offer,
+        report: {
+          ..report,
+          associations: catalog,
+          catalog: catalog.nodes.map(n => n.item),
+        },
+      }
+      raise Refused("The catalog changed. Review the links again.")
+    }
     if !(req.action is Status) {
       self.actions.push(req.action)
-      let data = @core.apply_setup(report.data, req.action) catch {
+      let data = try {
+        match req.action {
+          ConfirmLinks(review) =>
+            @core.confirm_associations(
+              report.data,
+              report.data,
+              review.target,
+              report.associations,
+              review,
+            )
+          action => @core.apply_setup(report.data, action)
+        }
+      } catch {
         _ => raise Refused("Unexpected setup action")
       }
       self.offer = { ..self.offer, report: { ..report, data, }, }
@@ -186,8 +213,10 @@ impl @moonspec.World for SetupWorld with fn configure(self, setup) {
   })
   setup.when0("I apply both choices and confirm only the product link", () => {
     self.steps.push(f => {
+      f.live_catalog()
       f.run([
-        "8", "1", "4", "4", "Moonrockz", "1", "1", "1", "y", "1", "1", "1", "n",
+        "8", "1", "3", "3", "4", "4", "Moonrockz", "1", "1", "1", "y", "1", "1",
+        "1", "n",
       ])
       @expect.expect(
         f.output.contains("Review a new Organization · Moonrockz"),
@@ -202,10 +231,9 @@ impl @moonspec.World for SetupWorld with fn configure(self, setup) {
         s
         .expect(f.actions, label="only explicit save")
         .to_equal([
-          Product({
-            product: report.catalog[0],
-            component: None,
-            project: report.project.map(p => p.id),
+          ConfirmLinks({
+            ..report.review_links([report.catalog[0]]).unwrap(),
+            before: [],
           }),
         ])
         s.expect(f.output.contains("No product linked yet.")).to_equal(false)
@@ -350,6 +378,8 @@ async test "Assist setup · missing and ambiguous catalogs differ from an empty 
       overviews: [overview, other],
     },
   }
+  f.live_catalog()
+  let review = f.offer.report.review_links([duplicate]).unwrap()
   f.run(["8", "1", "1", "4", "3", "1", "1", "1", "y"])
   @expect.expect_all(s => {
     s.expect(f.output.contains("Select a suggestion")).to_equal(true)
@@ -357,15 +387,7 @@ async test "Assist setup · missing and ambiguous catalogs differ from an empty 
     s
     .expect(f.output.contains("kb/products/moonbase/product.md"))
     .to_equal(true)
-    s
-    .expect(f.actions)
-    .to_equal([
-      Product({
-        product: duplicate,
-        component: None,
-        project: report.project.map(p => p.id),
-      }),
-    ])
+    s.expect(f.actions).to_equal([ConfirmLinks(review)])
   })
   let collision = SetupFixture()
   collision.offer = { ..collision.offer, picks: ["create"], }

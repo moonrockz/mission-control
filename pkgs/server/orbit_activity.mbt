@@ -232,6 +232,7 @@ async fn App::orbit_directory(
   }
   {
     first_use: false,
+    associations: @app.AssociationCatalog::empty(),
     verified: None,
     creation: None,
     discovery: "Orbit Calendar · Local demo",

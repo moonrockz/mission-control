@@ -3,6 +3,8 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
+@prefix mc: <urn:mc:vocab#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 local:action-item a skos:Concept ;
     skos:definition "A request for a person or an agent to act on pending work, with a reference to that work and a resolution status."@en ;
@@ -248,3 +250,30 @@ delivery:toStage a rdf:Property ;
     rdfs:domain delivery:Transition ;
     rdfs:label "to stage"@en ;
     rdfs:range delivery:Stage .
+
+mc:Component a rdfs:Class ;
+    rdfs:comment "A named part of a Product or Product Suite, such as a service or library."@en ;
+    rdfs:label "Component"@en ;
+    rdfs:subClassOf mc:Resource .
+
+mc:Product a rdfs:Class ;
+    rdfs:comment "A declared product governed by a charter, optional requirements, and components."@en ;
+    rdfs:label "Product"@en ;
+    rdfs:subClassOf mc:Resource .
+
+mc:ProductSuite a rdfs:Class ;
+    rdfs:comment "A group of Products. Only its current active member Products count toward Project setup."@en ;
+    rdfs:label "Product Suite"@en ;
+    rdfs:subClassOf mc:Product .
+
+mc:Project a rdfs:Class ;
+    rdfs:comment "A repository or folder registered in an instance and identified by its ProjectId URN."@en ;
+    rdfs:label "Project"@en ;
+    rdfs:subClassOf mc:Resource .
+
+mc:productAssociation a rdf:Property ;
+    rdfs:comment "A confirmed direct link from a Project to a Product, Product Suite or Component. It does not assign ownership."@en ;
+    rdfs:domain mc:Project ;
+    rdfs:label "Product association"@en ;
+    rdfs:range mc:Resource ;
+    rdfs:subPropertyOf dcterms:relation .

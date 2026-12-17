@@ -28,7 +28,11 @@ async test "setup can read a long catalog title after a rename and a persona sav
         component: Some("Reader"),
         project: request.project,
       }
-      ignore(app.guided_setup({ ..request, action: Product(link), }))
+      write_private(
+        app.folder.file("setup.json"),
+        ToJson::to_json({ ..initial.data, products: [link], }).stringify(),
+      )
+      @expect.expect(app.rejects_association(request, Product(link))).to_be_true()
       let team : @app.Party = {
         kind: Team,
         name: "Research",
@@ -40,6 +44,7 @@ async test "setup can read a long catalog title after a rename and a persona sav
           action: Record({ party: team, relation: Some(Owns(product)), }),
         }),
       )
+      let before = app.guided_setup(request).review_links([product]).unwrap()
       let title = Array::make(81, "x").join("")
       write_workspace_file(
         root,
@@ -48,6 +53,14 @@ async test "setup can read a long catalog title after a rename and a persona sav
       )
       let saved = app.guided_setup({ ..request, action: Persona("architect"), })
       let renamed = { ..product, name: title, }
+      @expect.expect(app.rejects_association(request, ConfirmLinks(before))).to_be_true()
+      let refreshed = saved.review_links([product]).unwrap()
+      @expect.expect(refreshed.selected).to_equal([renamed])
+      let confirmed = app.public_setup({
+        ..request,
+        action: ConfirmLinks(refreshed),
+      })
+      @expect.expect(confirmed.links()).to_equal([{ ..link, product: renamed, }])
       assert_eq(saved.data.products, [{ ..link, product: renamed, }])
       let stored = read_setup(app.folder.file("setup.json")) catch {
         Refusal(reason) => fail(reason)
@@ -322,7 +335,7 @@ async test "Studio files and link match review and a changed review cannot write
         },
       }
       assert_true(
-        (Some(app.guided_setup({ ..request, action: CreateReviewed(moved), })) catch {
+        (Some(app.guided_setup({ ..request, action: CreateFiles(moved), })) catch {
           _ => None
         })
         is None,
@@ -333,16 +346,14 @@ async test "Studio files and link match review and a changed review cannot write
         document: Some({ ..child, markdown: "different", }),
       }
       assert_true(
-        (Some(app.guided_setup({ ..request, action: CreateReviewed(stale), })) catch {
+        (Some(app.guided_setup({ ..request, action: CreateFiles(stale), })) catch {
           _ => None
         })
         is None,
       )
       let different = { ..review, draft: { ..draft, title: "Changed", }, }
       assert_true(
-        (Some(
-          app.guided_setup({ ..request, action: CreateReviewed(different), }),
-        ) catch {
+        (Some(app.guided_setup({ ..request, action: CreateFiles(different), })) catch {
           _ => None
         })
         is None,
@@ -352,9 +363,13 @@ async test "Studio files and link match review and a changed review cannot write
           @core.FolderPath(root, machine_platform()).child("kb").to_string(),
         ),
       )
+      let created = app.guided_setup({ ..request, action: CreateFiles(review), })
+      @expect.expect(created.links().is_empty()).to_be_true()
       let saved = app.guided_setup({
         ..request,
-        action: CreateReviewed(review),
+        action: ConfirmLinks(
+          created.review_links([created.catalog[0]]).unwrap(),
+        ),
       })
       assert_eq(saved.links().length(), 1)
       assert_eq(
@@ -387,7 +402,7 @@ async test "Studio files and link match review and a changed review cannot write
         ).text(),
         child.markdown,
       )
-      assert_eq(reopened.choices().length(), 1)
+      assert_eq(reopened.choices().length(), 2)
       assert_eq(reopened.catalog[0], saved.links()[0].product)
     },
   )

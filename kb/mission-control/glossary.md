@@ -28,13 +28,25 @@ A document with a stable identifier that holds facts. In the specifications. The
 
 A term of the data dictionary. In the specifications.
 
+## Project
+
+A repository or folder registered in an instance. Its ProjectId URN identifies it across checkouts. You can browse it and return to setup at any time.
+
+## Product association
+
+A direct link that you confirm from a Project to a Product, Product Suite or Component. Config DB keeps this choice. It grants no ownership or permissions. A Studio link identifies the workspace, bundle and document, even if the title changes.
+
+## Product Suite
+
+A group of Products. Setup follows each current member and counts each active Product once. If the last member leaves, the Suite link stays. The Project needs another path to a Product to remain complete.
+
 ## Product
 
 A piece of knowledge that gets the full SDLC. It has components, a charter, a workflow and intent.
 
 ## Component
 
-A part of a product that the owner names, such as a service, a database, a UI or a sub-system.
+A named part of a Product or Product Suite, such as a service or library. Setup follows the Component to its owner. A legacy Component label alone cannot identify a Studio document.
 
 ## Charter
 

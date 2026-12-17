@@ -428,6 +428,7 @@ async fn App::load_products_under_lock(
   self : App,
   workspace : @app.WorkspaceId,
   ws_root : @core.FolderPath,
+  associations~ : Bool = false,
 ) -> (
   @core.MountConfigResult,
   @core.LoadedWorkspaceProducts,
@@ -459,6 +460,7 @@ async fn App::load_products_under_lock(
     workspace,
     loaded,
     raw_fingerprints=raw_fps,
+    associations~,
     trashed_items~,
     extra_problems=trash_problems,
   )
@@ -913,6 +915,7 @@ async fn App::save_reviewed_resource(
     let (cfg, loaded, live_report) = self.load_products_under_lock(
       request.workspace.workspace,
       ws_root,
+      associations=review is Some(_),
     )
     match request.mode {
       Create(draft) => {
@@ -1001,6 +1004,25 @@ async fn App::save_reviewed_resource(
           }
         }
         if review is Some(expected) {
+          let target = request.workspace
+          guard self.resolve_sync_workspace(target) is Ok(ws) &&
+            self.authorize_sync_workspace(ws, Read) is Allowed &&
+            self.authorize_sync_workspace(ws, Write) is Allowed else {
+            return Refused(
+              code=InvalidPath,
+              message="Checkout access changed. Review the files again.",
+            )
+          }
+          let live = @core.studio_associations(target, live_report)
+          guard expected.catalog.nodes.filter(n => {
+              n.item.source.map(s => s.target) == Some(target)
+            }) ==
+            live.nodes else {
+            return Refused(
+              code=InvalidPath,
+              message="The Studio catalog changed. Review the files again.",
+            )
+          }
           let actual = @core.preview_product_draft_against_loaded(
             loaded,
             request.mode,
@@ -1089,7 +1111,9 @@ async fn App::save_reviewed_resource(
             Err(reply) => return reply
           }
         }
-        if draft.kind is Suite {
+        // Setup reviews only the new Suite and index. Its products list
+        // already supplies the relationship. Never patch unreviewed files.
+        if review is None && draft.kind is Suite {
           let planned : Map[String, Bool] = Map([])
           for mref in draft.member_products {
             match

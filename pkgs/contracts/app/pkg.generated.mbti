@@ -2028,6 +2028,43 @@ pub fn ArchivedProductResource::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for ArchivedProductResource
 pub impl @json.ToJson for ArchivedProductResource
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AssociationCatalog {
+  nodes : ReadOnlyArray[AssociationNode]
+  writable : Bool
+  unavailable : ReadOnlyArray[CatalogSource]
+}
+pub fn AssociationCatalog::empty() -> Self
+pub fn AssociationCatalog::node(Self, SetupProduct) -> AssociationNode?
+pub fn AssociationCatalog::resolve(Self, ReadOnlyArray[SetupProduct]) -> ProductResolution
+pub impl @json.FromJson for AssociationCatalog
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AssociationNode {
+  item : SetupProduct
+  kind : ProductResourceKind
+  targets : ReadOnlyArray[SetupProduct]
+  problems : ReadOnlyArray[String]
+  revision : String
+}
+pub impl @json.FromJson for AssociationNode
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssociationPath {
+  items : ReadOnlyArray[SetupProduct]
+  problem : String?
+}
+pub fn AssociationPath::label(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct AssociationReview {
+  target : WorkspaceRef
+  before : ReadOnlyArray[ProductLink]
+  selected : ReadOnlyArray[SetupProduct]
+  catalog : AssociationCatalog
+}
+pub impl @json.FromJson for AssociationReview
+
 #derive(Eq, @debug.Debug)
 pub(all) enum AssuranceTier {
   SeparateActors
@@ -4595,6 +4632,12 @@ pub(all) struct LinkWorkProject {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LinkedProject {
+  project : ProjectId
+  paths : ReadOnlyArray[AssociationPath]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ListAgentActionsRequest {
   workspace_id : String?
 }
@@ -6365,6 +6408,12 @@ pub impl @json.FromJson for ProductRequirementDoc
 pub impl @json.ToJson for ProductRequirementDoc
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ProductResolution {
+  products : ReadOnlyArray[SetupProduct]
+  paths : ReadOnlyArray[AssociationPath]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ProductResourceKind {
   Product
   Suite
@@ -6372,6 +6421,7 @@ pub(all) enum ProductResourceKind {
 }
 pub fn ProductResourceKind::equal(Self, Self) -> Bool
 pub fn ProductResourceKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProductResourceKind::label(Self) -> String
 pub fn ProductResourceKind::not_equal(Self, Self) -> Bool
 pub fn ProductResourceKind::to_json(Self) -> @json.Json
 pub fn ProductResourceKind::to_repr(Self) -> @debug.Repr
@@ -7671,6 +7721,7 @@ pub impl @json.ToJson for ReviewResponseKindDto
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ReviewedCreation {
+  catalog : AssociationCatalog
   target : WorkspaceRef
   draft : CreateProductDraft
   preview : ProductDraftPreview
@@ -8063,6 +8114,8 @@ pub(all) enum SetupAction {
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
+  CreateFiles(ReviewedCreation)
+  ConfirmLinks(AssociationReview)
   PreviewFactorySetup(RepoFactorySelection)
   ApplyFactorySetup(RepoFactoryApply)
   Persona(String)
@@ -8205,6 +8258,7 @@ pub fn SetupProduct::same_product(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SetupReport {
+  associations : AssociationCatalog
   first_use : Bool
   verified : GitHubIdentity?
   creation : ReviewedCreation?
@@ -8220,8 +8274,12 @@ pub(all) struct SetupReport {
 }
 pub fn SetupReport::choices(Self) -> Array[SetupProduct]
 pub fn SetupReport::github_repositories(Self) -> Array[WireRepositorySlug]
+pub fn SetupReport::linked_projects(Self, SetupProduct) -> Array[LinkedProject]
 pub fn SetupReport::links(Self) -> ReadOnlyArray[ProductLink]
 pub fn SetupReport::overview(Self, SetupProduct) -> ProductOverview?
+pub fn SetupReport::project_complete(Self) -> Bool
+pub fn SetupReport::resolve_products(Self, ReadOnlyArray[SetupProduct]) -> ProductResolution
+pub fn SetupReport::review_links(Self, ReadOnlyArray[SetupProduct]) -> AssociationReview?
 pub impl @json.FromJson for SetupReport
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

@@ -124,29 +124,37 @@ fn Setup::restore_step(
   base : SetupDraft,
 ) -> SetupDraft {
   if self.edits.iter().find_first(entry => entry.0 == page) is Some((_, draft)) {
+    if page is Catalog {
+      return { ..draft, association: draft.association.unreviewed(), }
+    }
     return draft
   }
   guard self.report is Some(report) else { return base }
-  let mut draft = base
+  let mut draft = if page is Catalog {
+    { ..base, association: AssociationDraft::saved(report), }
+  } else {
+    base
+  }
   for row in self.staged {
     guard advice_step(row) == page else { continue }
     match row.choice {
-      Link(product, component) =>
+      Link(product, _) => {
+        let a = draft.association.with_item(product)
+        let kind = report.associations
+          .node(product)
+          .map(n => n.kind)
+          .unwrap_or(Product)
+        draft = { ..draft, association: { ..a, kind, page: ChooseLinks, }, }
+      }
+      DraftProduct(product, _) =>
         draft = {
           ..draft,
-          existing: Some(product),
-          component_mode: component is Some(_),
-          component: component.unwrap_or(""),
-          phase: Configure,
-        }
-      DraftProduct(product, component) =>
-        draft = {
-          ..draft,
-          existing: None,
           product,
-          component_mode: component is Some(_),
-          component: component.unwrap_or(""),
-          phase: Create,
+          association: {
+            ..draft.association,
+            kind: Product,
+            page: CreateDocument,
+          },
         }
       Owner(Some(kind), name) => {
         let matches = row.matching_parties(report)
@@ -278,6 +286,7 @@ fn Model::setup_assist_reply(
     current.workspace.map(w => w.id) != report.workspace.map(w => w.id) ||
     current.data != report.data ||
     current.catalog != report.catalog ||
+    current.associations != report.associations ||
     current.overviews != report.overviews ||
     current.repo_setup != report.repo_setup {
     return self.setup_panel(

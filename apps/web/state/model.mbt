@@ -5921,7 +5921,13 @@ pub fn step(
         !(msg is WorkspacesChanged(_))
       ) ||
       (next.strip is Home && !(model.strip is Home)) ||
-      (next.strip is People && !(model.strip is People))
+      (next.strip is People && !(model.strip is People)) ||
+      (next.strip is Products && !(model.strip is Products)) ||
+      (
+        next.strip is Products &&
+        msg
+        is (ProductsRefreshRequested | ProductMutationReplied(_, Applied(..)))
+      )
     ) &&
     next.connection is Connected &&
     !(msg is SetupChanged(_)) &&

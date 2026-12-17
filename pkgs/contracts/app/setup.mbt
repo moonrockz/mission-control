@@ -99,6 +99,10 @@ pub fn SetupProduct::same_product(
 ///|
 /// Distinguish equal titles and document names across checkouts.
 pub fn SetupProduct::label(self : SetupProduct) -> String {
+  if self.source is Some({ bundle: "", document, .. }) &&
+    document.length() == 64 {
+    return "Unavailable source · " + document[:8].to_owned()
+  }
   self.name +
   self.source
   .map(s => {
@@ -304,6 +308,7 @@ pub(all) struct ComponentDocument {
 /// The files returned by Studio and the link to review before creation.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct ReviewedCreation {
+  catalog : AssociationCatalog
   target : WorkspaceRef
   draft : CreateProductDraft
   preview : ProductDraftPreview
@@ -324,6 +329,8 @@ pub(all) enum SetupAction {
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
+  CreateFiles(ReviewedCreation)
+  ConfirmLinks(AssociationReview)
   PreviewFactorySetup(RepoFactorySelection)
   ApplyFactorySetup(RepoFactoryApply)
   Persona(String)
@@ -408,6 +415,7 @@ pub fn SetupReport::overview(
 /// The current repository and its catalog are read from the server.
 #derive(Eq, Debug, ToJson)
 pub(all) struct SetupReport {
+  associations : AssociationCatalog
   first_use : Bool
   verified : GitHubIdentity?
   creation : ReviewedCreation?
@@ -438,6 +446,9 @@ pub impl @json.FromJson for SetupData with fn from_json(json, path) {
 ///|
 pub impl @json.FromJson for SetupReport with fn from_json(json, path) {
   {
+    associations: optional_field(json, path, "associations").unwrap_or(
+      AssociationCatalog::empty(),
+    ),
     overviews: ReadOnlyArray::from_array(
       optional_field(json, path, "overviews").unwrap_or([]),
     ),
@@ -458,7 +469,8 @@ pub impl @json.FromJson for SetupReport with fn from_json(json, path) {
 ///|
 /// The saved product links in the selected repository.
 pub fn SetupReport::links(self : SetupReport) -> ReadOnlyArray[ProductLink] {
-  self.data.products.filter(link => link.project == self.project.map(p => p.id))
+  guard self.project is Some(project) else { return [] }
+  self.data.products.filter(link => link.project == Some(project.id))
 }
 
 ///|
@@ -535,6 +547,8 @@ pub impl ToJson for SetupAction with fn to_json(self) {
       union_variant("PreviewCreation", ToJson::to_json(value))
     CreateReviewed(value) =>
       union_variant("CreateReviewed", ToJson::to_json(value))
+    CreateFiles(value) => union_variant("CreateFiles", ToJson::to_json(value))
+    ConfirmLinks(value) => union_variant("ConfirmLinks", ToJson::to_json(value))
     PreviewFactorySetup(value) =>
       union_variant("PreviewFactorySetup", ToJson::to_json(value))
     ApplyFactorySetup(value) =>
@@ -563,6 +577,8 @@ pub impl @json.FromJson for SetupAction with fn from_json(json, path) {
     "Directory" => Directory(@json.from_json(value, path~))
     "PreviewCreation" => PreviewCreation(@json.from_json(value, path~))
     "CreateReviewed" => CreateReviewed(@json.from_json(value, path~))
+    "CreateFiles" => CreateFiles(@json.from_json(value, path~))
+    "ConfirmLinks" => ConfirmLinks(@json.from_json(value, path~))
     "PreviewFactorySetup" => PreviewFactorySetup(@json.from_json(value, path~))
     "ApplyFactorySetup" => ApplyFactorySetup(@json.from_json(value, path~))
     "Persona" => Persona(@json.from_json(value, path~))
