@@ -92,7 +92,7 @@ This branch made Knowledge show and find a document by its declared type and by 
 | Risk | Mitigation |
 | --- | --- |
 | The removal also removes a check that closed a path | Keep the tests of unclassified commands, agents, sign-out, stale reviews and damaged files, and run them after the removal |
-| A later wave needs the shared design again | The local branch `archive/accounts-shared-sign-in` keeps the complete code and plan |
+| A later wave needs the shared design again | The commit `e0e5a60c` in the integration pull request of this wave has the complete code and plan |
 
 ## Migration Plan
 
