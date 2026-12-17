@@ -2,18 +2,17 @@
 
 ### Requirement: Home opens on Today
 
-WHEN the page opens with no route or with the route `#/home`, the UI SHALL select Home and show Today with the setup checklist on first use and the saved persona question on return. The UI SHALL offer a way to resume setup even when no project exists.
+WHEN a person opens Home without a deliberate destination, the UI SHALL open Setup automatically on first use and show Today with the saved persona question on return.
 
 #### Scenario: First page
 
 - **WHEN** a returning user opens Mission Control with no route
-- **THEN** the strip marks Home and the main area shows Today and My reviews tabs, the current persona and the current question as the main heading
-- **AND** the name `Today` shows only on its tab
+- **THEN** Home shows Today, My reviews and Setup, the current persona and the question, with setup available even without a project
 
 #### Scenario: Setup stays within reach
 
 - **WHEN** a returning user opens Home after each setup step has an answer or was skipped
-- **THEN** Home shows `Resume setup` on the line of the persona, after `Track issue` when that button is there
+- **THEN** Your setup offers Resume setup until required work is complete and Manage setup afterwards, even with optional steps open
 - **AND** each button stays complete from 320 px to 1440 px, and goes to the next line when the line has no room for it
 
 #### Scenario: Action items without a sentence about the persona
@@ -21,6 +20,11 @@ WHEN the page opens with no route or with the route `#/home`, the UI SHALL selec
 - **WHEN** Today shows action items that do not come from a source of assigned work
 - **THEN** the list has its title and its number, and no sentence that describes the persona
 - **AND** the list of an engineer with a source of assigned work still says `Assigned to you`
+
+#### Scenario: First use
+
+- **WHEN** a person starts with an empty instance
+- **THEN** the checklist opens with the known repository context, and Finish later allows work without another automatic interruption
 
 ### Requirement: Work in flight table
 The Today view SHALL show a table `Work in flight` with one row for each active run: the run name, its branch when it differs from the name, its ticked and all tasks in the column `Tasks`, its size against the budget, its idle time and its health. The UI SHALL show the rows of all projects in the order of runs of the contracts. WHERE a project has parked runs, the table SHALL end with the folder of parked runs (requirement "Folder of parked runs").
