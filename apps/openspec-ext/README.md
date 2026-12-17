@@ -37,6 +37,9 @@ under Purpose so it survives archive. Required artifact sections and decision id
 
 ### Follow a retry through a change
 
+[Moonbase’s issue delivery journey](https://github.com/moonrockz/moonbase/blob/main/kb/standards/user-journeys.md)
+shows where this retry fits between issue intake and verification.
+
 Suppose a maintainer tracks an issue and the reply gets lost. How can they
 retry without creating duplicate work? Try the same example in either schema.
 
