@@ -248,7 +248,20 @@ impl @moonspec.World for Upgrade with fn configure(self, setup) {
       self.account = self.owner()
       let data = self.data()
       assert_eq(data.persona, Some("engineer"))
-      assert_eq(data.skipped.map(s => s.step), ["teams"])
+      // An earlier file already has one skipped step and one product.
+      let earlier = !self.original.is_empty()
+      let skipped : ReadOnlyArray[String] = if earlier {
+        ["later", "teams"]
+      } else {
+        ["teams"]
+      }
+      let products : ReadOnlyArray[String] = if earlier {
+        ["Reader"]
+      } else {
+        []
+      }
+      assert_eq(data.skipped.map(s => s.step), skipped)
+      assert_eq(data.products.map(l => l.product.name), products)
     })
   })
   setup.then0("a restart keeps that Account", () => {
@@ -338,7 +351,7 @@ async test "a personal instance keeps its facts through the upgrade" {
       ),
     ]),
   )
-  assert_eq(scenarios.filter(s => !s.work.is_empty()).length(), 11)
+  assert_eq(scenarios.filter(s => !s.work.is_empty()).length(), 14)
   for i, scenario in scenarios {
     for j, work in scenario.work {
       work() catch {

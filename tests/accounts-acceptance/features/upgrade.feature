@@ -34,6 +34,20 @@ Feature: Keep a personal instance through an upgrade
     And a restart keeps that Account
 
   @account_records
+  Scenario Outline: Two clients save first over an earlier file
+    Given Sam has a setup file of version <version>
+    When the browser and the CLI each save a first choice
+    Then both choices are in one Account
+    And the earlier setup file is still beside it
+    And a restart keeps that Account
+
+    Examples:
+      | version |
+      | 1       |
+      | 2       |
+      | 3       |
+
+  @account_records
   Scenario: The upgrade cannot write
     Given Sam has a setup file of version 3
     And the instance folder does not accept the earlier copy

@@ -226,6 +226,68 @@ fn relationships(data : @app.SetupData, p : @app.Party) -> @html.Html {
 }
 
 ///|
+/// The roles, products and teams of the directory record of the Account.
+fn record_fields(
+  data : @app.SetupData,
+  person : @app.Party,
+  send : (@state.SetupEvent) -> @cmd.Cmd,
+) -> Array[@html.Html] {
+  let fields : Array[@html.Html] = []
+  for link in data.records {
+    if link.party == person && link.relation is Some(Holds(position)) {
+      fields.push(
+        setup_line(Target, position.role.label(), position.group.label()),
+      )
+    }
+  }
+  fields.push(@html.h3("Direct responsibilities"))
+  if !data.records
+    .iter()
+    .any(l => l.party == person && l.relation is Some(Owns(_))) {
+    fields.push(@html.p("No products owned directly."))
+  }
+  for edge in data.records {
+    if edge.party == person && edge.relation is Some(Owns(product)) {
+      fields.push(setup_line(Package, product.name, "Direct owner"))
+    }
+  }
+  fields.push(
+    setup_option(
+      Layers,
+      "My teams",
+      "Manage membership and see team responsibilities",
+      send(Go(Teams)),
+    ),
+  )
+  for edge in data.records {
+    if edge.party == person && edge.relation is Some(MemberOf(team)) {
+      let owned = data.records
+        .iter()
+        .filter_map(l => {
+          match l.relation {
+            Some(Owns(product)) if l.party == team => Some(product.name)
+            _ => None
+          }
+        })
+        .to_array()
+      fields.push(
+        setup_option(
+          Layers,
+          team.label(),
+          if owned.is_empty() {
+            "View team"
+          } else {
+            "Owns " + owned.join(", ")
+          },
+          send(ViewRecord(team)),
+        ),
+      )
+    }
+  }
+  fields
+}
+
+///|
 fn profile_fields(
   model : Model,
   d : @state.SetupDraft,
@@ -305,58 +367,8 @@ fn profile_fields(
       )
     }
     fields.push(@html.div(class="sample", identities))
-    // Roles, products and teams belong to a directory record.
-    guard a.person is Some(person) else { return fields }
-    for link in r.data.records {
-      if link.party == person && link.relation is Some(Holds(position)) {
-        fields.push(
-          setup_line(Target, position.role.label(), position.group.label()),
-        )
-      }
-    }
-    fields.push(@html.h3("Direct responsibilities"))
-    if !r.data.records
-      .iter()
-      .any(l => l.party == person && l.relation is Some(Owns(_))) {
-      fields.push(@html.p("No products owned directly."))
-    }
-    for edge in r.data.records {
-      if edge.party == person && edge.relation is Some(Owns(product)) {
-        fields.push(setup_line(Package, product.name, "Direct owner"))
-      }
-    }
-    fields.push(
-      setup_option(
-        Layers,
-        "My teams",
-        "Manage membership and see team responsibilities",
-        send(Go(Teams)),
-      ),
-    )
-    for edge in r.data.records {
-      if edge.party == person && edge.relation is Some(MemberOf(team)) {
-        let owned = r.data.records
-          .iter()
-          .filter_map(l => {
-            match l.relation {
-              Some(Owns(product)) if l.party == team => Some(product.name)
-              _ => None
-            }
-          })
-          .to_array()
-        fields.push(
-          setup_option(
-            Layers,
-            team.label(),
-            if owned.is_empty() {
-              "View team"
-            } else {
-              "Owns " + owned.join(", ")
-            },
-            send(ViewRecord(team)),
-          ),
-        )
-      }
+    if a.person is Some(person) {
+      fields.append(record_fields(r.data, person, send))
     }
     fields.push(
       setup_option(

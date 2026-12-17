@@ -46,3 +46,25 @@ Feature: Personal Account
     And standard output has "Account · Individual · Sam"
     And standard output has "GitHub · @sam · ID 7"
     And standard output has "Sam belongs to Research"
+
+  Scenario: An Individual without GitHub stays after a restart
+    Given the environment variable "HTTPS_PROXY" is "http://127.0.0.1:9"
+    And the folder "/code/research"
+    When a user runs "mission-control setup" in "/code/research" with standard input:
+      """
+      1
+      6
+      6
+      1
+      Sam
+
+      y
+
+      """
+    Then the command exits with 0
+    When a user runs "mission-control stop"
+    And a user runs "mission-control setup --status" in "/code/research"
+    Then the command exits with 0
+    And standard output has "Home · Today · engineer"
+    And standard output has "Account · Individual · Sam"
+    And standard output does not have "GitHub · @"
