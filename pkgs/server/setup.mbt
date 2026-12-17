@@ -97,6 +97,21 @@ async fn App::guided_setup(
   request : @app.SetupRequest,
   fresh_catalog~ : Bool = false,
 ) -> @app.SetupReport raise Refusal {
+  if request.action is Register(path) {
+    let root = self.states.find_folder(path)
+    guard !self.demo_area.contains(root) else {
+      raise Refusal(
+        "Use the demo on Today. Its setup stays separate from your account.",
+      )
+    }
+  }
+  let selected_project = self.setup_project(request.project)
+  if selected_project is Some(project) &&
+    project.demo &&
+    !(request.action is Register(_)) {
+    guard request.action is Status else { raise Refusal(orbit_offline) }
+    return self.orbit_directory(project, request.workspace)
+  }
   let path = self.folder.file("setup.json")
   let snapshot = read_stored_setup(path)
   let prior = snapshot.data
@@ -117,9 +132,9 @@ async fn App::guided_setup(
   let id = match (added, request.project) {
     (Some(result), _) => Some(result.project.id)
     (None, Some(id)) => Some(id)
-    _ if @core.last_opened(projects) is Some(p) => Some(p.id)
-    _ if prior.current is Some(pid) && projects.iter().any(p => p.id == pid) =>
-      prior.current
+    _ if selected_project is Some(p) => Some(p.id)
+    _ if prior.current is Some(pid) &&
+      projects.iter().any(p => p.id == pid && !p.demo) => prior.current
     _ => None
   }
   let project = projects.iter().find_first(p => Some(p.id) == id)

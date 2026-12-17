@@ -28,7 +28,7 @@ Every workspace Data Dictionary includes Mission Control's read-only built-in
   **Environment**), and save to a chosen **Save Scope** (**Local Project**,
   **User**, or **Global**).
 
-![Mission Control Knowledge Data Dictionary with Show intrinsic selected, listing the read-only Mission Control Intrinsic concepts and the Charter concept in the detail pane](/assets/screenshots/data-dictionary-intrinsic.png)
+![Data Dictionary with Show intrinsic selected and the read-only Account class open](/assets/screenshots/data-dictionary-intrinsic.png)
 
 To add, edit, format, and audit project terms from the terminal, see
 [Record and audit domain terms](domain-terms.md).
@@ -142,7 +142,7 @@ the findings of the rules, the terms that the Prose Term Audit reports, the
 problems of the configuration and of the rule plan, and the problems of the
 effective workflow. You do not open each view to find what is wrong.
 
-![Mission Control bottom panel open on the Problems tab below a Knowledge Base document, showing the severity toggles, the filter field, the problems in one group for each document with the selected error first, and the counts of the Problems control in the status bar](/assets/screenshots/problems-tab.png)
+![Problems below a requirement in Review, with a selected warning, severity filters and counts by document](/assets/screenshots/problems-tab.png)
 
 The count appears after the first check. The tab is in the bottom panel, which opens above the status bar. The panel also
 has the tabs **Events** and **Activity** of the diagnostics.
@@ -210,7 +210,7 @@ through the list.
 | A Knowledge Base document | The document in the Knowledge Base reader, in **Source** mode at the line when the problem has one |
 | A workspace, local override, user, or system configuration file | The configuration code editor on that scope, jumping to and highlighting the line when the problem has one |
 | The rule plan, or a rule policy file | The **Rules** view with the matching policy (and rule, when reported) selected |
-| The effective workflow, or a workflow pack | **Process → Workflow → State Machine**. Use **Navigate Back** to return with the problem still selected. |
+| The effective workflow, or a workflow pack | **Processes → Workflow → State Machine**. Use **Navigate Back** to return with the problem still selected. |
 | An in-workspace file outside any bundle (such as an unbundled `AGENTS.md`) | The file in a read-only **Source** view, scrolling to the reported line when present (UTF-8 text up to 1 MiB) |
 | A non-file subject, such as a scan limit | Nothing. The row is only text |
 

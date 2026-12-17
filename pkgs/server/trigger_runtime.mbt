@@ -28,6 +28,7 @@ fn TriggerRuntime::TriggerRuntime(
     caller: None,
     now: app.now,
     registered: project => {
+      !app.is_demo(project) &&
       app.projects.entries().iter().any(e => e.id == project)
     },
   }
@@ -199,7 +200,9 @@ impl TriggerObservationHost for TriggerRuntime with fn watches(self) {
   let result = []
   let watched = Map([])
   for entry in self.app.projects.entries() {
-    guard self.recover_trials(entry.id) else { continue }
+    guard !self.app.is_demo(entry.id) && self.recover_trials(entry.id) else {
+      continue
+    }
     guard (self.access.host.authority)(entry.id) is Some(policy) &&
       policy.project == entry.id &&
       self.app.live_runs.list_project_summaries(entry.id) is Known(summaries) else {

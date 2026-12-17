@@ -226,8 +226,8 @@ fn feedback_detail(
     )
   }
   if row.kind is IntentLink &&
-    model.projects
-    .unwrap_or([])
+    model
+    .feedback_projects()
     .iter()
     .any(p => Some(p.id.to_string()) == row.get("scope")) {
     body.push(

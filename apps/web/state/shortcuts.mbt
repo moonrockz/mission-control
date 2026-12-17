@@ -226,6 +226,8 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentDrawerClosed)
         } else if self.issues.plan is Some(plan) && !(plan.assist is Closed) {
           Some(IssuePlan(EndAssist))
+        } else if self.repository is Some(_) {
+          Some(RepositoryChanged(Cancel))
         } else if self.strip is Home &&
           self.home_view is Today &&
           self.setup.screen is Some(_) &&

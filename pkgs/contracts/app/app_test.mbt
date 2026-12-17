@@ -72,6 +72,7 @@ fn research() -> @app.Project raise {
     name: "research",
     title: @app.ProjectTitle::ProjectTitle("research"),
     caption: None,
+    demo: false,
     registration: None,
     parent: None,
     path: "/code/research",
@@ -90,6 +91,7 @@ fn docs() -> @app.Project raise {
     name: "docs",
     title: @app.ProjectTitle::ProjectTitle("Work Docs"),
     caption: Some(@app.ProjectCaption::ProjectCaption("Architecture comments")),
+    demo: false,
     registration: None,
     parent: Some("work"),
     path: "/work/docs",
@@ -121,11 +123,11 @@ fn sample_workspace(
 
 ///|
 let research_json : String =
-  #|{"id":"urn:mc:proj:research-11223344","name":"research","title":"research","path":"/code/research","backend":"folder","folder":"Present","added":"1764720000000"}
+  #|{"demo":false,"id":"urn:mc:proj:research-11223344","name":"research","title":"research","path":"/code/research","backend":"folder","folder":"Present","added":"1764720000000"}
 
 ///|
 let docs_json : String =
-  #|{"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture comments","parent":"work","path":"/work/docs","backend":"git","folder":"Missing","added":"0","opened":"1764720000001"}
+  #|{"demo":false,"id":"urn:mc:proj:docs-aabbccdd","name":"docs","title":"Work Docs","caption":"Architecture comments","parent":"work","path":"/work/docs","backend":"git","folder":"Missing","added":"0","opened":"1764720000001"}
 
 ///|
 test "instance name rules" {
@@ -687,19 +689,19 @@ test "a field that is not optional must have a value" {
 ///|
 test "names of the commands and events" {
   assert_eq(@app.server_commands.iter().collect(), [
-    "app_info", "list_projects", "guided_setup", "setup_assist", "issue_plan", "claude_preferences",
-    "add_project", "open_project", "remove_project", "show_project", "list_workspaces",
-    "resolve_launch_target", "read_workspace_choices", "bind_workspace", "bind_existing_branch",
-    "confirm_workspaces", "forget_workspace", "list_tracked_runs", "list_runs", "start_live_run",
-    "advance_live_run", "record_run_step", "show_live_run", "list_run_audit", "improvements",
-    "contribute_feedback", "read_triggers", "preview_trigger_edit", "save_trigger_edit",
-    "preview_adoption", "simulate_trigger", "evaluate_trigger", "control_trigger",
-    "list_products", "list_planning", "read_milestone_work", "change_milestone_work",
-    "record_milestone_result", "preview_product_draft", "save_product_resource",
-    "archive_product_resource", "restore_product_resource", "bin_product_resource",
-    "purge_product_trash", "list_profiles", "open_workspace", "list_workspace_sources",
-    "list_workspace_intent", "intent_sync_status", "adopt_intent", "materialize_intent",
-    "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
+    "app_info", "list_projects", "guided_setup", "repository_setup", "setup_assist",
+    "issue_plan", "claude_preferences", "add_project", "open_project", "remove_project",
+    "show_project", "list_workspaces", "resolve_launch_target", "read_workspace_choices",
+    "bind_workspace", "bind_existing_branch", "confirm_workspaces", "forget_workspace",
+    "list_tracked_runs", "list_runs", "start_live_run", "advance_live_run", "record_run_step",
+    "show_live_run", "list_run_audit", "improvements", "contribute_feedback", "read_triggers",
+    "preview_trigger_edit", "save_trigger_edit", "preview_adoption", "simulate_trigger",
+    "evaluate_trigger", "control_trigger", "list_products", "list_planning", "read_milestone_work",
+    "change_milestone_work", "record_milestone_result", "preview_product_draft",
+    "save_product_resource", "archive_product_resource", "restore_product_resource",
+    "bin_product_resource", "purge_product_trash", "list_profiles", "open_workspace",
+    "list_workspace_sources", "list_workspace_intent", "intent_sync_status", "adopt_intent",
+    "materialize_intent", "plan_intent_reconcile", "apply_intent_reconcile", "list_workspace_dictionary",
     "list_workspace_knowledge", "add_dictionary_concept", "evaluate_workspace_sdlc",
     "save_workspace_workflow", "list_workflows", "show_workflow", "validate_workflows",
     "inspect_effective_workflow", "list_workspace_comments", "read_workspace_source",
@@ -4529,4 +4531,30 @@ test "work replies have one tagged payload, legacy replies keep their original e
   let old = @app.IntakeReply::Items([])
   assert_not_eq(old.to_json(), ToJson::to_json(@app.WorkReply::Items([])))
   assert_json(old, old.to_json().stringify())
+}
+
+///|
+test "repository setup actions round trip without granting implicit confirmation" {
+  let id = research_id()
+  let targets : Array[@app.RepositoryTarget] = [
+    Starter("work"),
+    Demo("sample"),
+    Existing("/work"),
+    CopyPath("/work"),
+    Registered(id, None),
+    Registered(id, Some(main_ws_id())),
+    DemoCopy(id, None),
+    ResetDemo(id),
+    ExitDemo(id),
+  ]
+  for target in targets {
+    let request : @app.RepositorySetupRequest = {
+      target,
+      options: { product: true, knowledge: false, workflow: true, },
+      confirm: None,
+    }
+    let json = ToJson::to_json(request)
+    let read : @app.RepositorySetupRequest = @json.from_json(json)
+    assert_eq(read, request)
+  }
 }

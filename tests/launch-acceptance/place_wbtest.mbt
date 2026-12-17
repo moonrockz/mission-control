@@ -475,7 +475,7 @@ async fn Place::run(
   stdin_text~ : String? = None,
 ) -> Run {
   let (program, args) = self.command(line)
-  self.transcript.push("$ \{line}   (in \{folder})")
+  self.transcript.push(hide_secrets("$ \{line}   (in \{folder})"))
   let stdin_path : String? = match stdin_text {
     Some(text) => {
       let path = "\{self.root}\{separator}stdin-\{self.runs.length()}.txt"

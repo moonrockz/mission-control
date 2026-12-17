@@ -105,7 +105,9 @@ test "Rules view narrow main area uses named container query on mc-shell-main" {
     @theme.page_styles.contains(".mc-rules-policy-listbox { display:none; }"),
   )
   assert_true(
-    @theme.page_styles.contains(".mc-rules-canvas { grid-template-columns:1fr;"),
+    @theme.page_styles.contains(
+      ".mc-rules-canvas { grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content;",
+    ),
   )
 }
 

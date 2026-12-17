@@ -7,7 +7,7 @@ status: proposed
 
 A check runs after every small edit. Would a five-minute cooldown
 reduce duplicate requests? Start with **Home → Today** or press **7**
-and choose **Improvements** in **Process**. For a trial, open
+and choose **Improvements** in **Processes**. For a trial, open
 **Evidence and trials**.
 
 You need a server with a [verified session](trigger-authorization.md).
@@ -24,7 +24,7 @@ that access is unavailable.
 2. Check **Save in**, the build, environment and references before you
    save. For a subject in another project, select **Affected project**.
    Saving returns you to the same task. To find the observation,
-   open **Process → Improvements**. From a product or change inspector,
+   open **Processes → Improvements**. From a product or change inspector,
    **Related feedback** takes you to a linked record.
 3. Under **Collect**, choose **Review feedback**, select the supporting
    observations and propose the outcome you want. **Add to wave** groups
@@ -103,7 +103,7 @@ You can also ask an agent to draft from selected accepted revisions.
   and select **Draft an improvement plan**. Pick the target, accepted
   revisions, change and measure. The trigger stops at a draft.
 
-![A work item plan awaiting trial review and a child draft in Process → Improvements](improvements-plans.png)
+![A work item plan awaiting trial review and a child draft in Processes → Improvements](improvements-plans.png)
 
 ## Try a five-minute cooldown
 

@@ -9,6 +9,7 @@ fn products_test_model(reply : @app.WorkspaceProducts) -> @state.Model raise {
     title: @app.ProjectTitle("Workspace"),
     caption: None,
     name: "workspace",
+    demo: false,
     registration: None,
     parent: None,
     backend: @app.BackendId::folder(),

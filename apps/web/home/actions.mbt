@@ -27,7 +27,11 @@ fn action_text(model : Model, action : @state.ActionItem) -> ActionText {
         } else {
           Target
         },
-        source: item.source_kind.label(),
+        source: if hw.project.demo {
+          "Sample issue"
+        } else {
+          item.source_kind.label()
+        },
         reference: item.external_id,
         status: item.status.replace_all(old="_", new=" "),
         title: item.title,
@@ -405,6 +409,18 @@ fn work_details(
     )
   }
   children.push(primary)
+  if hw.project.demo {
+    if hw.issue is None {
+      children.push(
+        @rui.button(
+          variant=Outline,
+          on_click=emit(ActionChosen(SetHomeView(MyReviews))),
+          "Open sample review",
+        ),
+      )
+    }
+    return @html.fragment(children)
+  }
   children.push(
     @html.div(class="mc-today-focus-actions", [
       @rui.button(
@@ -679,7 +695,11 @@ fn action_items(
             })
             .collect(),
           ),
-          assignment_sources(facts),
+          if model.demo_project() is Some(_) {
+            @html.nothing
+          } else {
+            assignment_sources(facts)
+          },
         ])
       },
       if !facts.following.is_empty() {
@@ -698,7 +718,11 @@ fn action_items(
               action_row(
                 {
                   icon: Repo,
-                  source: "GitHub",
+                  source: if model.demo_project() is Some(_) {
+                    "Sample issue"
+                  } else {
+                    "GitHub"
+                  },
                   reference: issue_label(issue.issue),
                   status: issue.issue.state,
                   title: issue.issue.title,

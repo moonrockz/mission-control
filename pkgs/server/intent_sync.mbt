@@ -68,6 +68,10 @@ async fn App::all_registered_workspaces(
 ) -> Array[ResolvedWorkspace] noraise {
   let out : Array[ResolvedWorkspace] = []
   for entry in self.projects.entries() {
+    // A demo is never a peer of ordinary workspaces.
+    if self.is_demo(entry.id) {
+      continue
+    }
     let obs = self.registered_observation(entry)
     let (_, domain_ws, _) = entry.reconcile(obs)
     let title = entry.title.to_string()

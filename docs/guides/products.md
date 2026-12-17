@@ -5,16 +5,16 @@ order: 2
 ---
 # Products and capabilities
 
-Press `2` to open **Config DB**. In **Product catalog**, choose **Catalog** to work on a product,
+Press `6` to open **Linked Data**. In **Product catalog**, choose **Catalog** to work on a product,
 suite or component, **Capabilities** to check what the workspace already
 provides, or **Roadmap** to see [your milestones and their work](planning.md).
 If no workspace is open, choose a project first.
 
-![Config DB showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
+![Linked Data showing the catalog sidebar with search, kind filters, Archive and Recycle bin links, and the Billing product overview with Policy and Applicability, Charter, Requirements, and Components cards](/assets/screenshots/products-catalog.png)
 
 ## Connect products and people
 
-**Config DB** is the configuration database for the projects in this instance.
+**Linked Data** opens the catalog. Config DB stores records and links shared across projects in this instance.
 Choose **Set up a product** and check the repository name.
 
 ![The product step showing the current repository and the choices to create or link a product](/assets/screenshots/setup-product.png)
@@ -58,14 +58,14 @@ under **Direct product ownership**. Review and save the changes.
     `source_paths`, clickable **Linked documents** (opening PRDs, ADRs, or
     charters directly in **Knowledge**), and its **Policy & Applicability**
     summary.
-  - When you navigate to **Config DB** or **Knowledge** from a focused work item
+  - When you navigate to **Linked Data** or **Knowledge** from a focused work item
     in **Today**, a **< Back · ID in focus** banner returns you to **Today**
     with the same work item selected and keyboard focus restored.
   - See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
     for document formats and [Trial catalog and dictionary migration](product-layout.md#trial-catalog-and-dictionary-migration)
     for migrating trial `x-*` keys.
 
-![Mission Control Products Capabilities view showing the Catalog and Capabilities switcher, capability outcome, contributing components, declared source paths, linked documents, Policy and Applicability card, and Back focus return control](/assets/screenshots/products-capabilities.png)
+![Linked Data showing the Review risk policy capability, its components, source paths and policy](/assets/screenshots/products-capabilities.png)
 
 ## Inspect and author the catalog
 
@@ -187,7 +187,7 @@ section of `mission-control.toml`. The option `--skip` has no effect on this rul
 
 Select **Assist form** in the studio header while creating or editing a
 **Product**, **Product Suite**, or **Component** to ask an installed read-only
-agent for field suggestions grounded in your workspace. Opening **Config DB** or
+agent for field suggestions grounded in your workspace. Opening **Linked Data** or
 switching workspaces runs zero assist reads until you open the panel.
 
 - **Fixed read-only access and composer parity:** Only providers that enforce
@@ -227,7 +227,7 @@ switching workspaces runs zero assist reads until you open the panel.
 | **Leaves the workspace to the provider** | The current form snapshot, your optional guidance, a bounded read-only evidence packet (product catalog, Data Dictionary, README, `mission-control.toml`, `CODEOWNERS`, manifests, nearby OKF docs, OpenSpec specs/changes, and permitted mounted sources), and read-only tool calls (via MCP when attached, or via Hosted Non-MCP Mode when `mcp_mode = "off"` or on fallback) | `.git`, local secret/credential files, session storage, symlink escapes, unrequested locked-field mutations, and write-capable tools |
 | **Retained in session history** | Session metadata, short structural mode/identity label (`New Product` or verified edit identity), committed provenance, prompt, token usage, read-only tool activity and reasoning, and the verified suggestion outcome (including verified suggestions, cited sources, and destination placement impact when a **Title** suggestion changes where a new resource would live) | The full form snapshot, unsaved create titles or placement paths in the session label, the assembled workspace evidence packet, unverified or rejected provider answers, and unsaved manual draft edits |
 
-![Mission Control Products authoring studio showing the read-only Assist form review bar with Apply selected (3) to draft and Sources (31) & omissions (0), plus an inline suggestion card under Summary with Include suggestion, cited source badge, and Dismiss control](/assets/screenshots/products-studio-assist.png)
+![Linked Data showing three suggested edits in the Assist form and the option to include the suggested summary](/assets/screenshots/products-studio-assist.png)
 
 For full field eligibility rules, evidence byte limits, and fallback behavior,
 see [Product Form Assistance Contract](tool-registry.md#product-form-assistance-contract-productform).

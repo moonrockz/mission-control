@@ -16,14 +16,14 @@ const hideSecrets = text => text.replace(/[A-Za-z0-9_-]{43,}/g, "SECRET");
 const stripItem = (page, name) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true });
 
-// Shows a perspective. Plan is the view of the strip item `Intent`, Knowledge is the view of
+// Shows a perspective. Plan is the view of the strip item `Intents`, Knowledge is the view of
 // `Knowledge`, and Build and Review are the two views of `Delivery`.
 const showPerspective = async (page, name) => {
   if (name === "Build" || name === "Review") {
     await stripItem(page, "Delivery").click();
     await page.getByRole("tab", { name: `Switch to ${name}` }).click();
   } else {
-    await stripItem(page, name === "Plan" ? "Intent" : name).click();
+    await stripItem(page, name === "Plan" ? "Intents" : name).click();
   }
 };
 
@@ -486,7 +486,7 @@ test("Review reader shows reading time, toggles section times, narrates sections
 
   // Navigating away to Plan stops active speech immediately.
   const beforeNavCancel = await page.evaluate(() => window.readingSpeechFixture.canceledCount());
-  await page.keyboard.press("3");
+  await page.keyboard.press("2");
   await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.canceledCount())).toBeGreaterThan(beforeNavCancel);
 
   // Return to Review reader, start Listen again, then disable Voice Narration in Settings
@@ -812,8 +812,8 @@ test("text and Enter in the palette need no wait", async ({ page, machine }) => 
 
 test("a pointer at rest below the palette selects nothing", async ({ page, machine, browserName }) => {
   await open(page, machine.link("alpha", "beta", "gamma"));
-  // The first page is Home. The list column of Intent has the projects.
-  await stripItem(page, "Intent").click();
+  // The first page is Home. The list column of Intents has the projects.
+  await stripItem(page, "Intents").click();
   await expect(row(page, /^gamma/)).toBeVisible();
   await page.mouse.move(550, 300);
   await openPalette(page);
@@ -844,8 +844,8 @@ test("a pointer at rest below the palette selects nothing", async ({ page, machi
 
 test("the selection stays when the projects change", async ({ page, machine }) => {
   await open(page, machine.link("alpha", "beta", "gamma"));
-  // The first page is Home. The list column of Intent has the projects.
-  await stripItem(page, "Intent").click();
+  // The first page is Home. The list column of Intents has the projects.
+  await stripItem(page, "Intents").click();
   await expect(row(page, /^gamma/)).toBeVisible();
   await openPalette(page);
   await page.keyboard.press("ArrowDown");
@@ -909,8 +909,8 @@ test("a change between the press and the release of the mouse runs no other acti
 
 test("a user hides and shows the primary sidebar", async ({ page, machine }) => {
   await open(page, machine.link("alpha"));
-  // The first page is Home. The list column of Intent has the projects.
-  await stripItem(page, "Intent").click();
+  // The first page is Home. The list column of Intents has the projects.
+  await stripItem(page, "Intents").click();
   const hide = page.getByRole("button", { name: "Hide primary sidebar" });
   const show = page.getByRole("button", { name: "Show primary sidebar" });
   const homeToggle = (await hide.getAttribute("aria-keyshortcuts")).replace(/B$/, "b");
@@ -927,7 +927,7 @@ test("a user hides and shows the primary sidebar", async ({ page, machine }) => 
   await palette(page).fill("primary");
   await expect(page.getByRole("option", { name: /primary sidebar/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await stripItem(page, "Intent").click();
+  await stripItem(page, "Intents").click();
   await expect(show).toBeVisible();
   await expect(hide).toHaveCount(0);
 
@@ -1040,8 +1040,8 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Each control that docs/guides/web-ui.md names is in the page.
   const strip = page.getByRole("navigation", { name: "Main" });
   for (const [name, key] of [
-    ["Home", "1"], ["Config DB", "2"], ["Intent", "3"], ["Delivery", "4"],
-    ["Knowledge", "5"], ["Agents", "6"], ["Process", "7"], ["People", "8"],
+    ["Home", "1"], ["Intents", "2"], ["Agents", "3"], ["Delivery", "4"],
+    ["Knowledge", "5"], ["Linked Data", "6"], ["Processes", "7"], ["People", "8"],
   ]) {
     await expect(stripItem(page, name)).toHaveAttribute("aria-keyshortcuts", key);
   }
@@ -1053,11 +1053,11 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   for (const name of ["Work in flight", "Action items", "Recent"]) {
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
-  await page.keyboard.press("6");
+  await page.keyboard.press("3");
   await expect(page.getByRole("main")).toContainText("Select a project and workspace");
   await page.keyboard.press("7");
   await title(page, "Automation");
-  await expect(stripItem(page, "Process")).toHaveAttribute("aria-current", "page");
+  await expect(stripItem(page, "Processes")).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("1");
   await title(page, "What should I work on, and what can I reuse?");
 
@@ -1303,7 +1303,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.keyboard.press("Escape");
   await expect(page.getByRole("contentinfo")).toBeVisible();
   await expect(page.getByRole("group", { name: "Plan view" }).getByRole("button")).toHaveCount(3);
-  await page.getByRole("button", { name: /View workflow in Process/ }).click();
+  await page.getByRole("button", { name: /View workflow in Processes/ }).click();
   await page.locator("#mc-zen").click();
   await expect(page.getByRole("button", { name: "State Machine", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -1329,18 +1329,18 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await expect(page.getByRole("main")).toContainText("Delivery Pipeline Idle");
 
   // The keys 1 to 7 select the strip items, and Alt+Arrow navigates Back/Forward.
-  await page.keyboard.press("3");
-  await expect(stripItem(page, "Intent")).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("2");
+  await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(stripItem(page, "Intent")).toHaveAttribute("aria-current", "page");
+  await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
 
   // Back/Forward top bar buttons also traverse history.
   await page.getByRole("button", { name: "Navigate Back" }).click();
   await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Navigate Forward" }).click();
-  await expect(stripItem(page, "Intent")).toHaveAttribute("aria-current", "page");
+  await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
 
   // Home has the address #/home, and Delivery opens its last view again.
   await page.keyboard.press("1");
@@ -1353,7 +1353,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.getByRole("button", { name: "Navigate Back" }).click();
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/home$/);
-  await page.keyboard.press("3");
+  await page.keyboard.press("2");
 
   // Full-page Settings opens Workflow Studio with CodeMirror, closes on Escape from the editor, and persists theme.
   await page.getByRole("button", { name: "Open Settings" }).click();
@@ -1375,7 +1375,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0);
 
-  // Clicking the sidebar brand emblem opens Appearance & Branding directly.
+  // Clicking the sidebar brand emblem opens Appearance & Layout directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
   await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
@@ -1436,7 +1436,7 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
 
 
   // Workflow follows the active checkout and returns to its Plan board.
-  const workflow = page.getByRole("button", { name: /View workflow in Process/ });
+  const workflow = page.getByRole("button", { name: /View workflow in Processes/ });
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
   await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
   await workflow.click();
@@ -1464,7 +1464,7 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
     switcherBox.x + switcherBox.width <= tabsBox.x + 1 || switcherBox.y + switcherBox.height <= tabsBox.y + 1;
   expect(apart).toBe(true);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await stripItem(page, "Intent").click();
+  await stripItem(page, "Intents").click();
 
   // Clicking the open multi-workspace project row collapses and re-expands its workspace cards on desktop.
   const nestedBillingCard = page.getByRole("complementary", { name: "Primary sidebar" }).locator(".mc-ws-card", { hasText: /feat\/billing/ });
@@ -1639,6 +1639,18 @@ test("Review of a requirement is complete on a phone and in the default inspecto
     const top = await heading.boundingBox();
     const badges = await card.locator(".mc-spec-req-meta").boundingBox();
     expect(badges.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
+  }
+
+  // Hiding the sidebar adds Find beside the document's Reading control.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Hide primary sidebar" }).click();
+  const bar = page.locator(".mc-shell-bar");
+  await expect(bar.getByRole("button", { name: /^Find/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Reading" })).toBeVisible();
+  for (const width of [320, 390, 420]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const button of await bar.locator("button:visible").all())
+      await expectNotCut(button, `a Review toolbar button at ${width} px`);
   }
 });
 
@@ -1914,6 +1926,12 @@ test("the 4-slot workbench shell keeps Navigation Pane and Secondary Sidebar ind
   const dictBox = await dictionaryPanel.boundingBox();
   const projBox = await projectPanel.boundingBox();
   expect(dictBox.x).toBeLessThan(projBox.x);
+  // All three docks can be open together without displacing the canvas.
+  await expect(main.locator(".mc-dock-inspector")).toBeVisible();
+  const canvas = await main.locator(".mc-perspective-stage").boundingBox();
+  expect(canvas.width).toBeGreaterThanOrEqual(224);
+  expect(canvas.x).toBeGreaterThanOrEqual(dictBox.x + dictBox.width - 1);
+  expect(projBox.x + projBox.width).toBeLessThanOrEqual(mainBox.x + mainBox.width + 1);
 
   // Returning to Plan collapses the empty Navigation Pane while keeping Project open in Secondary Sidebar.
   await showPerspective(page, "Plan");
@@ -2825,8 +2843,8 @@ test("Diagnostics Monitor streams live server RPCs and client actions, filters e
   await expect(drawer.locator(".mc-diag-row", { hasText: "Go to Delivery" }).first()).toBeVisible();
 
   // Trigger a refused RPC error (Add project with non-existent path) and verify Errors filter & status badge.
-  // The list column of Delivery has the runs, and the list column of Intent has the projects.
-  await stripItem(page, "Intent").click();
+  // The list column of Delivery has the runs, and the list column of Intents has the projects.
+  await stripItem(page, "Intents").click();
   await page.getByRole("button", { name: "Add project…" }).click();
   const addDialog = page.getByRole("dialog", { name: "Add a project" });
   await addDialog.getByRole("textbox", { name: "Folder path" }).fill("/nonexistent/mc-diag-missing-folder");
@@ -3134,7 +3152,7 @@ test("the Problems tab opens Workflow and returns to Knowledge with its selectio
   await expect(trigger).toHaveAccessibleName("Problems");
 
   // Switch away from Plan to Knowledge so we prove activating a workflow
-  // problem opens Process and selects State Machine.
+  // problem opens Processes and selects State Machine.
   const nav = page.getByRole("navigation", { name: "Main" });
   await nav.getByRole("button", { name: "Knowledge" }).click();
   await expect(page.getByRole("group", { name: "Plan view" })).toHaveCount(0);
@@ -3149,7 +3167,7 @@ test("the Problems tab opens Workflow and returns to Knowledge with its selectio
   await expect(packRow).toBeVisible();
   await expect(overrideRow).toBeVisible();
 
-  // Clicking the workflow pack error opens Process → Workflow with the
+  // Clicking the workflow pack error opens Processes → Workflow with the
   // Workflow problems card visible, keeping the drawer open and row selected.
   await packRow.click();
   await expect(packRow).toHaveAttribute("aria-selected", "true");
@@ -3157,7 +3175,7 @@ test("the Problems tab opens Workflow and returns to Knowledge with its selectio
     page.getByRole("group", { name: "Diagram" }).getByRole("button", { name: "State Machine" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/Workflow problems: 2 problems/)).toBeVisible();
-  await expect(stripItem(page, "Process")).toHaveAttribute("aria-current", "page");
+  await expect(stripItem(page, "Processes")).toHaveAttribute("aria-current", "page");
   await expect(packRow).toBeFocused();
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(stripItem(page, "Knowledge")).toHaveAttribute("aria-current", "page");
@@ -3207,7 +3225,7 @@ test("consumer OpenSpec-only workspaces emit no OKF noise and cold-cache problem
 
   // Switch away to Products before opening Problems to test cross-strip navigation on a cold text cache.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: "Config DB" }).click();
+  await nav.getByRole("button", { name: "Linked Data" }).click();
 
   const trigger = page.locator("#mc-problems-trigger");
   await expect(trigger).toHaveAccessibleName("Problems");
@@ -3322,6 +3340,7 @@ test("rule-plan policy problems select the matching policy in Rules and product 
   const drawer = page.getByRole("region", { name: "Bottom panel" });
   const tree = drawer.getByRole("tree", { name: "Problems of the workspace" });
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 1. Clicking the rule-pack problem opens Knowledge -> Rules and selects the broken policy.
   const packRow = tree.getByRole("treeitem", { name: /rule-pack-invalid/ });
   await expect(packRow).toBeVisible();
@@ -3480,7 +3499,7 @@ test("clicking live OpenSpec changes in Plan and Build opens Change & Gate Inspe
 
   // Back returns cleanly to Plan.
   await page.getByRole("button", { name: "Navigate Back" }).click();
-  await expect(stripItem(page, "Intent")).toHaveAttribute("aria-current", "page");
+  await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
 
   // Build pipeline row also opens the live inspector and jumps to Review via primary button.
   await showPerspective(page, "Build");
@@ -3742,6 +3761,10 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
   await palette(page).fill("Open Rules");
   await page.keyboard.press("Enter");
 
+  // At 1100px the named strip and primary sidebar leave at most 48rem.
+  // Grow the main area to exercise the desktop listbox and keyboard navigation.
+  await expect(page.locator("#mc-rules-policy-picker")).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 700 });
   // Wait for Policies listbox and navigate to rules/team-design.yaml with keyboard.
   const policyListbox = page.getByRole("listbox", { name: "Policies" });
   await expect(policyListbox).toBeVisible();
@@ -3797,6 +3820,13 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
 
 
 require("./agents-claude.cjs")({ test, open, title, stripItem });
+require("./repository-setup.cjs")({ test, expect, open, stripItem });
+test.describe("Navigation strip", () => {
+  test.beforeEach(({ machine }) => {
+    machine.isolateProviderHome(machine.folder("sidebar-home"));
+  });
+  require("./sidebar.cjs")({ test, open, connected, stripItem, showPerspective });
+});
 
 test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
@@ -3930,6 +3960,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await open(page, link, `#/projects/${projId}`);
   await title(page, "agent-ui-demo");
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 1. Navigate to Knowledge -> Rules and select the editable rule pack `rules/decisions.yaml`.
   await openPalette(page);
   await palette(page).fill("Open Rules");
@@ -4290,8 +4321,8 @@ test("Products strip view renders Landscape Graph, suites, component interaction
   expect(savedToml).not.toContain("nav_panel");
 
   // 2. Switch to Products strip -> Landscape Graph renders SVG + Connections table.
-  await stripItem(page, "Config DB").click();
-  await expect(stripItem(page, "Config DB")).toHaveAttribute("aria-current", "page");
+  await stripItem(page, "Linked Data").click();
+  await expect(stripItem(page, "Linked Data")).toHaveAttribute("aria-current", "page");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Landscape Graph" })).toBeVisible({ timeout: 15_000 });
   await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
@@ -4553,6 +4584,7 @@ test("Problems rule pill jumps to Rules, With definition filters declarative rul
   await expect(defPanel).toContainText("policies/review.rego", { timeout: 15_000 });
   await expect(defPanel.locator(".mc-code-viewer")).toContainText("deny contains finding if");
 
+  await page.setViewportSize({ width: 1200, height: 700 });
   // 5. Switch to Gates (`mc.gates`) -> Gate | Definition tabs show built-in Rego gate code.
   await page.getByRole("listbox", { name: "Policies" }).getByRole("option", { name: /mc\.gates/ }).click();
   const gateDefTab = page.locator("#mc-rules-gate-tab-definition");
@@ -4649,7 +4681,7 @@ if (process.env.MISSION_CONTROL_BENCH_JOURNEYS === "1") {
         await tasks.click();
         await page.getByText("Define ledger type").first().waitFor();
       });
-      await stripItem(page, "Intent").click();
+      await stripItem(page, "Intents").click();
       await main.click();
       await expect(main).toHaveAttribute("aria-current", "true");
       await measure("return", select);
@@ -4833,7 +4865,7 @@ test("a replacement repository cannot inherit a registration after restart", asy
   machine.run("workspace", "forget", "payments/" + original.id);
 });
 
-test("a Knowledge-only checkout shows external edits on return without loading Intent", async ({ page, machine }) => {
+test("a Knowledge-only checkout shows external edits on return without loading Intents", async ({ page, machine }) => {
   const repo = machine.gitRepo("payments");
   const peer = machine.gitWorktree(repo, "billing", "feat/billing");
   const kb = path.join(peer, "kb", "ops");
@@ -5029,7 +5061,7 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   const projId = machine.projectId("studio-assist-demo");
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${projId}`);
-  await stripItem(page, "Config DB").click();
+  await stripItem(page, "Linked Data").click();
 
   // 1. Create flow: open New Product, fill Title, run Assist form, dismiss Owner, apply subset.
   await page.locator("#mc-products-new-btn").click();
@@ -5463,7 +5495,7 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
 
   // Verify Products Catalog shows Shared components separately and Contributing capabilities,
   // and switch Catalog <-> Capabilities via keyboard ArrowLeft/ArrowRight with roving focus.
-  await stripItem(page, "Config DB").click();
+  await stripItem(page, "Linked Data").click();
   const capTab = main.getByRole("tab", { name: "Capabilities", exact: true }).first();
   await capTab.focus();
   await page.keyboard.press("ArrowLeft");
@@ -6211,18 +6243,31 @@ test("Delivery checks shows the results, repeated code and the sources, with the
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
 
   // 4. Each tab has its complete name, and no panel is wider than a phone.
-  for (const width of [390, 320]) {
+  async function checkPhoneTabs(width) {
     await page.setViewportSize({ width, height: 844 });
     for (const key of ["results", "repeated", "compare"]) {
       await tab(key).click();
       await expect(tab(key)).toHaveAttribute("aria-selected", "true");
       for (const other of ["results", "repeated", "compare"])
         await expectNotCut(tab(other), `the tab ${other} at ${width} px`);
-      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing")]
+      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing, .mc-decision-tabs")]
         .filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className || box.tagName));
       expect(wide, `${key} at ${width} px`).toEqual([]);
     }
   }
+  await checkPhoneTabs(390);
+  await checkPhoneTabs(320);
+  // Exercise wider text even on machines with a narrow system font.
+  const spacing = await page.addStyleTag({ content: ".mc-decision-tab { letter-spacing: 0.12em; }" });
+  await checkPhoneTabs(320);
+  await tab("compare").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab("repeated")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("repeated");
+  await page.keyboard.press("ArrowRight");
+  await expect(tab("compare")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("compare");
+  await spacing.evaluate(el => el.remove());
 
   // 5. Return via `< Back · NW-42 in focus` to Today.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -7429,7 +7474,7 @@ test("People manages scoped leadership before a project exists", async ({ page, 
   expect(status).toContain("Sarah Chen holds Engineering Lead in Platform");
   expect(status).not.toContain("Sarah Chen holds Team Lead");
   expect(status).not.toContain("Sarah Chen belongs to");
-  await stripItem(page, "Config DB").click();
+  await stripItem(page, "Linked Data").click();
   await page.getByRole("button", { name: "Open People", exact: true }).click();
   await expect(people).toContainText("Sarah Chen");
   await stripItem(page, "Home").click();
@@ -7445,7 +7490,7 @@ test("People manages scoped leadership before a project exists", async ({ page, 
   expect(await people.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test("Process keeps the Plan change while inspecting populated, empty and terminal stages", async ({ page, machine }) => {
+test("Processes keeps the Plan change while inspecting populated, empty and terminal stages", async ({ page, machine }) => {
   const repo = machine.gitRepo("resource-library");
   const review = "Check examples, links and suitability for public use";
   const file = (name, text) => {
@@ -7485,7 +7530,7 @@ transitions:
   await open(page, link, `#/projects/${machine.projectId("resource-library")}`);
   const main = page.getByRole("main");
   const button = name => main.getByRole("button", { name, exact: true });
-  const workflow = button("Share a resource — View workflow in Process");
+  const workflow = button("Share a resource — View workflow in Processes");
   const card = main.locator(".mc-zen-card", { hasText: "Share a guide" });
   await expect(workflow).toBeVisible();
   await card.press("Enter");
@@ -7513,7 +7558,7 @@ transitions:
   await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
   const capture = page.locator("#capture-feedback");
   const context = page.getByLabel("Where you noticed it");
-  const source = "resource-library · Process · Workflow · Share a resource";
+  const source = "resource-library · Processes · Workflow · Share a resource";
   await capture.press("Enter");
   await expect(context).toHaveValue(source + " · " + review);
   await context.fill("My own description");
@@ -7587,7 +7632,7 @@ transitions:
   await expect(card).toHaveClass(/selected/);
   await expect(button("Board")).toHaveAttribute("aria-pressed", "true");
   expect(new URL(page.url()).hash).toBe(route);
-  const lane = button(review + " — View stage in Process");
+  const lane = button(review + " — View stage in Processes");
   await lane.press("Enter");
   await expect(other).toHaveAttribute("aria-pressed", "true");
   await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
@@ -7597,7 +7642,7 @@ transitions:
 });
 
 for (const cycle of [false, true]) {
-  test(`Process keeps both ends of a long ${cycle ? "cyclic" : "reversed"} workflow reachable`, async ({ page, machine }) => {
+  test(`Processes keeps both ends of a long ${cycle ? "cyclic" : "reversed"} workflow reachable`, async ({ page, machine }) => {
     const repo = machine.gitRepo("long-resource");
     const dir = path.join(repo, ".mission-control");
     fs.mkdirSync(path.join(dir, "workflows"), { recursive: true });
@@ -7615,7 +7660,7 @@ for (const cycle of [false, true]) {
     await open(page, machine.link("long-resource"), `#/projects/${machine.projectId("long-resource")}`);
     const main = page.getByRole("main");
     const button = name => main.getByRole("button", { name, exact: true });
-    await button("Long resource — View workflow in Process").click();
+    await button("Long resource — View workflow in Processes").click();
     const nodes = main.locator(".mc-flow-stage");
     await expect(nodes).toHaveCount(ids.length);
     await expect(nodes.first()).toContainText(cycle ? "propose" : "published");

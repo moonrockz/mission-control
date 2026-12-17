@@ -95,13 +95,17 @@ async function takePictures(browser, link, projectId) {
   await main.locator(".mc-today").evaluate(view => {
     for (let part = view; part; part = part.parentElement) part.scrollTop = 0;
   });
-  // Each picture ends below the action items, so it cuts no text.
-  await shoot("home", { x: 0, y: 0, width: 1080, height: 648 });
+  // The repository actions can wrap above the list on a phone.
+  const shootHome = async name => {
+    const list = await main.locator(".mc-today-actions").boundingBox();
+    await shoot(name, { x: 0, y: 0, width: page.viewportSize().width, height: Math.ceil(list.y + list.height) + 10 });
+  };
+  await shootHome("home");
   await page.setViewportSize({ width: 390, height: 900 });
-  await shoot("home-phone", { x: 0, y: 0, width: 390, height: 650 });
+  await shootHome("home-phone");
 
   // A review: one requirement, and beside it the score and the gates of the change.
-  await page.setViewportSize({ width: 1180, height: 780 });
+  await page.setViewportSize({ width: 1218, height: 960 });
   await page.evaluate(hash => (location.hash = hash), `#/projects/${projectId}`);
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
@@ -117,7 +121,7 @@ async function takePictures(browser, link, projectId) {
   const list = await page.locator(".mc-dock-navigation").boundingBox();
   const end = await requirement.boundingBox();
   const x = list.x + list.width;
-  await shoot("review", { x, y: list.y, width: 1180 - x, height: end.y + end.height + 24 - list.y });
+  await shoot("review", { x, y: list.y, width: page.viewportSize().width - x, height: end.y + end.height + 24 - list.y });
   await page.close();
 }
 

@@ -1140,7 +1140,7 @@ fn main_area(
         class="mc-feedback-saved",
         attrs=@html.Attrs::build().role("status"),
         [
-          @html.text("Feedback saved in Process → Improvements."),
+          @html.text("Feedback saved in Processes → Improvements."),
           @rui.button(
             variant=Ghost,
             size=IconSm,
@@ -1210,7 +1210,7 @@ fn main_content(
   products_view~ : @html.Html = @html.nothing,
 ) -> @html.Html {
   // A strip item with a view of its own shows it, also with an open project.
-  // Products keeps Config DB available before a project is selected.
+  // Products keeps Linked Data available before a project is selected.
   if model.strip.perspective(model.delivery_view) is None &&
     !(model.main_surface is ConfigEditorSurface(_)) {
     match model.strip {

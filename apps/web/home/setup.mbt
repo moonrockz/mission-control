@@ -36,8 +36,11 @@ fn step_info(
       )
     Catalog =>
       (
-        "Product catalog", "Products · Trace code", "Config DB › Product catalog",
-        "What does this repo build?", "Link an existing product or create one. A component can show which part this repo provides.",
+        "Product catalog",
+        "Products · Trace code",
+        "\{@state.StripItem::Products.label()} › Product catalog",
+        "What does this repo build?",
+        "Link an existing product or create one. A component can show which part this repo provides.",
         "Save product",
       )
     People =>
@@ -82,7 +85,11 @@ fn setup_review(
   ]
   if r.project is Some(p) {
     lines.push(
-      setup_line(Folder, p.name, "Browse the workspace in Knowledge and Intent"),
+      setup_line(
+        Folder,
+        p.name,
+        "Browse the workspace in \{@state.StripItem::Knowledge.label()} and \{@state.StripItem::Intent.label()}",
+      ),
     )
   }
   if r.repo_setup is Some(rs) {
@@ -638,6 +645,11 @@ fn setup_checklist(
             } else {
               @html.nothing
             },
+            if step is Repository || welcome {
+              repository_actions(model, emit)
+            } else {
+              @html.nothing
+            },
             ..fields,
             if step is ReviewSetup {
               @html.div([
@@ -741,17 +753,27 @@ fn setup_needs_space(s : @state.Setup) -> Bool {
 }
 
 ///|
-/// The same records remain available on Home and in Config DB.
+/// The same records remain available on Home and in Linked Data.
 pub fn config_records(
   model : Model,
   emit : @cmd.Emit[Msg],
   catalog~ : Bool = false,
 ) -> @html.Html {
+  if model.demo_project() is Some(_) {
+    // Today already identifies the demo beside its reset and exit controls.
+    if !catalog {
+      return @html.nothing
+    }
+    return @html.div(class="mc-setup-entry", [
+      @html.h2("Orbit Calendar · Local demo"),
+      @html.p("Sample product and roadmap"),
+    ])
+  }
   let s = model.setup
   let body : Array[@html.Html] = []
   let first = first_setup(s)
   if catalog {
-    body.push(@html.h2("Config DB"))
+    body.push(@html.h2(@state.StripItem::Products.label()))
     body.push(
       @html.p("Product catalog · Shared across projects in this instance"),
     )

@@ -3,12 +3,48 @@
 // others open a view of their own.
 
 ///|
-/// An item of the left strip, in its order from the top.
+/// The browser stores the strip choice separately from the project list width.
+pub let sidebar_presentation_key : String = "mission-control-sidebar-presentation"
+
+///|
+/// How to show the destinations in the navigation strip.
+#derive(Eq, Debug)
+pub(all) enum SidebarPresentation {
+  IconsAndNames
+  IconsOnly
+}
+
+///|
+pub extend SidebarPresentation with Eq::{equal, not_equal}
+
+///|
+pub extend SidebarPresentation with @debug.Debug::{to_repr}
+
+///|
+/// Only an explicit compact choice hides the names.
+pub fn SidebarPresentation::of_stored(text : String) -> SidebarPresentation {
+  match text {
+    "icons-only" => IconsOnly
+    _ => IconsAndNames
+  }
+}
+
+///|
+/// The browser preference value for this presentation.
+pub fn SidebarPresentation::stored(self : SidebarPresentation) -> String {
+  match self {
+    IconsAndNames => "icons-and-names"
+    IconsOnly => "icons-only"
+  }
+}
+
+///|
+/// An item of the left strip. StripItem::all defines its position.
 #derive(Eq, Debug)
 pub(all) enum StripItem {
   /// The Today view and the persona views.
   Home
-  /// The Config DB product catalog.
+  /// The product catalog in Linked Data.
   Products
   /// The `Plan` perspective of the open project.
   Intent
@@ -33,7 +69,22 @@ pub extend StripItem with @debug.Debug::{to_repr}
 ///|
 /// The items in their order from the top. The key of an item is its position.
 pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
-  [Home, Products, Intent, Delivery, Knowledge, Agents, Process, People]
+  [Home, Intent, Agents, Delivery, Knowledge, Products, Process, People]
+}
+
+///|
+/// The icon in the strip and in the Settings examples.
+pub fn StripItem::icon(self : StripItem) -> @assets.Icon {
+  match self {
+    Home => House
+    Products => Package
+    Intent => Target
+    Delivery => Branch
+    Knowledge => BookOpen
+    Agents => Bot
+    Process => Workflow
+    People => Users
+  }
 }
 
 ///|
@@ -41,12 +92,12 @@ pub fn StripItem::all() -> ReadOnlyArray[StripItem] {
 pub fn StripItem::label(self : StripItem) -> String {
   match self {
     Home => "Home"
-    Products => "Config DB"
-    Intent => "Intent"
+    Products => "Linked Data"
+    Intent => "Intents"
     Delivery => "Delivery"
     Knowledge => "Knowledge"
     Agents => "Agents"
-    Process => "Process"
+    Process => "Processes"
     People => "People"
   }
 }
@@ -56,11 +107,11 @@ pub fn StripItem::label(self : StripItem) -> String {
 pub fn StripItem::key(self : StripItem) -> String {
   match self {
     Home => "1"
-    Products => "2"
-    Intent => "3"
+    Products => "6"
+    Intent => "2"
     Delivery => "4"
     Knowledge => "5"
-    Agents => "6"
+    Agents => "3"
     Process => "7"
     People => "8"
   }
@@ -90,7 +141,7 @@ pub fn StripItem::button_id(self : StripItem) -> String {
 ///|
 /// The item is the last of the group above the divider of the strip.
 pub fn StripItem::divider_after(self : StripItem) -> Bool {
-  self is Delivery
+  self is Knowledge
 }
 
 ///|

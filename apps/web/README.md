@@ -43,7 +43,7 @@ Commit `pkgs/server/ui/bundle.mbt` with the change. `mise run validate` rebuilds
 | 4 | `plan` | Plan board, Intents and Specifications, plus the live Workflow diagrams in Process | Pure (zero `extern "js"`) |
 | 4 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
 | 4 | `reader` | Shared Reading layout, document navigation, typography and speech controls for Review and Knowledge Base | Pure (zero `extern "js"`) |
-| 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |
+| 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Layout, Mounts) | Pure (zero `extern "js"`) |
 | 4 | `chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure (zero `extern "js"`) |
 | 4 | `home` | Home dashboard and Today panels | Pure (zero `extern "js"`) |
 | 4 | `products` | Product and capability views | Pure (zero `extern "js"`) |
@@ -64,7 +64,7 @@ The server of Mission Control serves the page. The script expects:
 - the view key in `localStorage`, under `mission-control-view-key`;
 - `/hub` and `/session` on the origin of the page.
 
-Persisted UI preferences (`mission-control-primary-sidebar`, `mission-control-sidebar-width`, `mission-control-secondary-sidebar`, `mission-control-secondary-sidebar-width`, `mission-control-companion-panel`, `mission-control-color-scheme`, `mission-control-appearance`, `mission-control-contrast`, `mission-control-word-wrap`, and `mission-control-brand`) are read once at startup in `main.mbt` and written via `@state.Effect` commands.
+Persisted UI preferences (`mission-control-sidebar-presentation`, `mission-control-primary-sidebar`, `mission-control-sidebar-width`, `mission-control-secondary-sidebar`, `mission-control-secondary-sidebar-width`, `mission-control-companion-panel`, `mission-control-color-scheme`, `mission-control-appearance`, `mission-control-contrast`, `mission-control-word-wrap`, and `mission-control-brand`) are read once at startup in `main.mbt` and written via `@state.Effect` commands.
 
 The URL hash fragment encodes the open project and active workspace URN, for example `#/projects/urn:mc:proj:payments-a1b2c3d4` or `#/projects/urn:mc:proj:payments-a1b2c3d4/workspaces/urn:mc:ws:payments-billing-7c1f8a2b`.
 

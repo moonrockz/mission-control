@@ -627,6 +627,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   app_info.name(),
   list_projects.name(),
   guided_setup.name(),
+  repository_setup.name(),
   setup_assist.name(),
   issue_plan.name(),
   claude_preferences.name(),

@@ -396,6 +396,10 @@ pub async fn execute_with_provider(
         @analysis.Invalid(reason) => out.fail("dry: " + reason)
       }
     }
+    RepositorySetup(target, options, mode, r) =>
+      run_repository_setup(host, target, options, mode, r) catch {
+        e => usage_failure(command, e)
+      }
     Setup(folder, status, r) =>
       run_setup(host, folder, status, r) catch {
         e => usage_failure(command, e)

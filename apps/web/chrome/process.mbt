@@ -18,10 +18,10 @@ fn process_view(
   }
   @html.div(class="mc-process", [
     @html.div(class="mc-process-header", [
-      main_title("Process"),
+      main_title(StripItem::Process.label()),
       @html.div(
         class="mc-process-tabs",
-        attrs=@html.Attrs::build().role("group").aria_label("Process views"),
+        attrs=@html.Attrs::build().role("group").aria_label("Processes views"),
         [
           tab(Workflow, "Workflow", "mc-process-workflow"),
           tab(Automation, "Automation", "mc-process-automation"),

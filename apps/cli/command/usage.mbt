@@ -1148,9 +1148,27 @@ fn options_of(
       )
     Setup =>
       (
-        "[FOLDER]",
+        "[FOLDER | repository options]",
         [
+          ("FOLDER", "Register a folder immediately and resume the checklist"),
           ("--status", "Show saved choices without registering a folder"),
+          (
+            "--starter NAME", "Review a new local Git repository without sample work",
+          ),
+          ("--demo NAME", "Review a separate Orbit Calendar demo"),
+          ("--existing PATH", "Review a local checkout before registration"),
+          ("--project ID", "Review a registered project by URN"),
+          ("--workspace ID", "Select a workspace by URN with --project"),
+          ("--demo-copy", "Try Orbit separately with --existing or --project"),
+          ("--no-product", "Skip adding a product"),
+          (
+            "--no-knowledge", "Skip knowledge files except the index a new product needs",
+          ),
+          ("--workflow", "Include OpenSpec and a local review workflow"),
+          ("--reset-demo ID", "Review a fresh demo and keep the old files"),
+          ("--exit-demo ID", "Review leaving a demo without deleting it"),
+          ("--interactive", "Ask for confirmation after review"),
+          ("--confirm DIGEST", "Apply only the matching review"),
           instance,
         ],
       )

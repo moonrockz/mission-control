@@ -522,6 +522,7 @@ async fn open_server(
     folder,
     options.version,
     projects,
+    demo_area=repository_area(folder.demos()),
     github_vault=GitHubVault(store?=machine.github_store),
     fresh_instance~,
     states=machine.states,

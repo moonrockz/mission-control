@@ -165,7 +165,7 @@ fn Model::refresh_automation(
     rules_requested: true,
     suspended: self.automation.suspended,
   }
-  for project in self.projects.unwrap_or([]) {
+  for project in self.activity_projects() {
     for query in [@app.TriggerQuery::List, History(None), Approvals, Actions] {
       state = state.issue(
         Inspect({ project: project.id, run: None, query, }),
@@ -206,6 +206,9 @@ fn Model::sync_automation(
   before : Model,
   msg : Msg,
 ) -> (Model, Array[Effect]) {
+  if self.demo_project() is Some(_) {
+    return ({ ..self, automation: self.automation.reset_view(), }, [])
+  }
   if self.strip is (Home | Delivery) && self.connection is Connected {
     let effects = []
     let base = if before.strip != self.strip ||
@@ -334,7 +337,7 @@ fn Model::sync_automation(
             grant_id: "",
           }
         }
-        for project in self.projects.unwrap_or([]) {
+        for project in self.activity_projects() {
           let unchanged = before_ids.contains(project.id) &&
             before.find(project.id) is Some(prev) &&
             prev.folder == project.folder

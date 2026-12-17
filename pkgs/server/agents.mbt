@@ -1654,7 +1654,12 @@ async fn App::resolve_agent_workspace(
   raw_workspace : String,
 ) -> (String, @core.FolderPath) raise Refusal {
   if self.resolve_agent_workspace_ref(raw_workspace) is Some(target) {
-    return (raw_workspace, self.resolve_workspace_root(target))
+    if self.is_demo(target.project) {
+      raise Refusal(orbit_offline)
+    }
+    let root = self.resolve_workspace_root(target)
+    self.require_live_agent_folder(root)
+    return (raw_workspace, root)
   }
   // Accept an absolute directory path directly (e.g., CLI `--workspace /path`).
   let fp = @core.FolderPath(raw_workspace, self.host_env.platform) catch {
@@ -1663,6 +1668,7 @@ async fn App::resolve_agent_workspace(
         "Workspace '\{raw_workspace}' is neither a known workspace ID nor an absolute folder path.",
       )
   }
+  self.require_live_agent_folder(fp)
   (fp.to_string(), fp)
 }
 
@@ -1693,6 +1699,8 @@ async fn App::list_agent_providers(
 ) -> Array[@app.AgentProviderStatus] raise Refusal {
   let ws_root : @core.FolderPath? = match request.workspace_id {
     Some(raw) => Some(self.resolve_agent_workspace(raw).1)
+    None if self.setup_project(None) is Some({ demo: true, .. }) =>
+      raise Refusal(orbit_offline)
     None => None
   }
   let config = load_agents_config_from_disk(ws_root, self.host_env)
@@ -1704,6 +1712,27 @@ async fn App::list_agent_sessions(
   self : App,
   request : @app.ListAgentSessionsRequest,
 ) -> Array[@app.AgentSessionSummaryDto] raise Refusal {
+  if request.workspace_id is Some(raw) {
+    if self.resolve_agent_workspace_ref(raw) is Some(target) &&
+      self.is_demo(target.project) {
+      ignore(self.orbit_workspace(target))
+      return orbit_sessions(target).map(detail => detail.summary)
+    }
+    if (Some(@core.FolderPath(raw, self.host_env.platform)) catch { _ => None })
+      is Some(path) {
+      self.require_live_agent_folder(path)
+    }
+  } else if self.setup_project(None) is Some({ demo: true, id, .. }) {
+    guard self.entry_of(id).known_roots() is [root] else {
+      raise Refusal(orbit_offline)
+    }
+    let target : @app.WorkspaceRef = {
+      project: id,
+      workspace: @core.workspace_id_of(root),
+    }
+    ignore(self.orbit_workspace(target))
+    return orbit_sessions(target).map(detail => detail.summary)
+  }
   let store = self.agents.ensure_store()
   let all = store.event_store().read_all() catch {
       err =>
@@ -1753,6 +1782,9 @@ async fn App::read_agent_session(
   self : App,
   request : @app.ReadAgentSessionRequest,
 ) -> @app.AgentSessionDetailDto raise Refusal {
+  if request.session_id.has_prefix(orbit_session_prefix) {
+    return self.orbit_session(request.session_id)
+  }
   let store = self.agents.ensure_store()
   let sid = request.session_id
   let lock = self.agents.session_lock(sid)
@@ -2472,6 +2504,7 @@ async fn App::send_agent_turn(
   self : App,
   request : @app.SendAgentTurnRequest,
 ) -> @app.SendAgentTurnReply {
+  require_live_session(request.session_id)
   guard !self.agents.shutting_down else {
     raise Refusal("Server is shutting down.")
   }
@@ -2675,6 +2708,7 @@ async fn App::cancel_agent_session(
   self : App,
   request : @app.CancelAgentSessionRequest,
 ) -> @app.CancelAgentSessionReply {
+  require_live_session(request.session_id)
   let sid = request.session_id
   let store = self.agents.ensure_store()
   let lock = self.agents.session_lock(sid)
@@ -2737,6 +2771,7 @@ async fn AgentService::stream_session_events(
   turn_id~ : String? = None,
   emit : async (@app.AgentSessionEvent) -> Unit,
 ) -> Unit {
+  require_live_session(session_id)
   let store = self.ensure_store()
   // Confirm session exists before opening stream.
   let initial = self.load_session(store, session_id)

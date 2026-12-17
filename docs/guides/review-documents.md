@@ -224,6 +224,11 @@ To go back to the document, select its name above the title.
 | **Repeated code** | Which new code repeats existing code, where both are, and how sure the analyzer is. |
 | **Compare source** | The two pieces of code side by side, from the snapshot that was checked. |
 
+On a narrow screen, the tabs wrap to keep all three names visible.
+With a tab in focus, press Left or Right to switch tabs, even across rows.
+
+![Delivery checks on a phone with Results, Repeated code and the selected Compare source tab](/assets/screenshots/review-check-tabs-narrow.png)
+
 ![Delivery checks with the tab Results: the change Billing fee alignment is on hold because a review approval is missing, five required checks passed, and the advice about repeated code has a score of 90 out of 100](/assets/screenshots/review-scoring-rules.png)
 
 Advice never changes **Allow** or **Hold**. A change with a high score can still be on

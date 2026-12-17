@@ -40,7 +40,7 @@ pub fn Model::issue_workspaces(
   self : Model,
 ) -> Array[(@app.WorkspaceRef, String)] {
   let out = []
-  for project in self.projects.unwrap_or([]) {
+  for project in self.activity_projects() {
     if self.strip is Home &&
       (
         (self.today_project is Some(id) && id != project.id) ||

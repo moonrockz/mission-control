@@ -177,6 +177,50 @@ async fn App::issue_record(
 }
 
 ///|
+async fn issue_documents(
+  root : @core.FolderPath,
+  input : @app.IssuePlanRow,
+) -> @app.IssuePlanRow raise Refusal {
+  let mut row = input
+  if row.slug is Some(name) {
+    let origin = "openspec/changes/" + issue_slug(name)
+    if read_contained_markdown(root, origin + "/proposal.md")
+      is Ok(Some((_, text, _))) {
+      row = {
+        ..row,
+        proposal: Some(text),
+        purpose: @core.issue_section(text, "Why"),
+        scope: @core.issue_section(text, "What Changes"),
+      }
+    } else {
+      row = {
+        ..row,
+        notice: Some(
+          "Proposal unavailable. Check access or restore the change.",
+        ),
+        drift: true,
+      }
+    }
+    if read_contained_markdown(root, origin + "/tasks.md")
+      is Ok(Some((_, text, _))) {
+      let mut done = 0
+      let mut total = 0
+      for line in text.split("\n") {
+        let t = line.trim().to_owned().to_lower()
+        if t.has_prefix("- [x] ") {
+          done += 1
+          total += 1
+        } else if t.has_prefix("- [ ] ") {
+          total += 1
+        }
+      }
+      row = { ..row, tasks_done: done, tasks_total: total, }
+    }
+  }
+  row
+}
+
+///|
 async fn App::issue_row(
   self : App,
   ws : ResolvedWorkspace,
@@ -197,41 +241,7 @@ async fn App::issue_row(
       notice: Some("Proposal creation was interrupted. Retry the same preview."),
     }
   }
-  if slug is Some(name) {
-    let origin = "openspec/changes/" + issue_slug(name)
-    if read_contained_markdown(ws.root, origin + "/proposal.md")
-      is Ok(Some((_, text, _))) {
-      row = {
-        ..row,
-        proposal: Some(text),
-        purpose: @core.issue_section(text, "Why"),
-        scope: @core.issue_section(text, "What Changes"),
-      }
-    } else {
-      row = {
-        ..row,
-        notice: Some(
-          "Proposal unavailable. Check access or restore the change.",
-        ),
-        drift: true,
-      }
-    }
-    if read_contained_markdown(ws.root, origin + "/tasks.md")
-      is Ok(Some((_, text, _))) {
-      let mut done = 0
-      let mut total = 0
-      for line in text.split("\n") {
-        let t = line.trim().to_owned().to_lower()
-        if t.has_prefix("- [x] ") {
-          done += 1
-          total += 1
-        } else if t.has_prefix("- [ ] ") {
-          total += 1
-        }
-      }
-      row = { ..row, tasks_done: done, tasks_total: total, }
-    }
-  }
+  row = issue_documents(ws.root, row)
   if work.delivery is Some(d) && d.merge is Some(commit) {
     let state = read_factory_stream(ws.root, d.stream) catch {
       _ => @factory.ChangeState::Unopened
@@ -405,6 +415,9 @@ async fn App::issue_plan(
   req : @app.IssuePlanRequest,
 ) -> @app.IssuePlanReply raise Refusal {
   let target = req.target
+  if self.is_demo(target.project) {
+    return self.orbit_plan(req)
+  }
   let host = self.assist_host_label()
   if req.action is Cancel(stamp) {
     let key = "issue:" + stamp

@@ -1437,16 +1437,42 @@ fn App::in_process_analysis_runtime(
   workspace : @app.WorkspaceId,
   read~ : AnalysisRead = Normal,
 ) -> AnalysisRuntime {
+  let demo = self.projects
+    .entries()
+    .iter()
+    .any(entry => {
+      self.demo_area.contains(entry.check_folder()) &&
+      entry
+      .known_roots()
+      .iter()
+      .any(root => @core.workspace_id_of(root) == workspace)
+    })
   let (generation, force_rehash) = match read {
     Normal => self.take_workspace_generation(workspace)
     FreshSnapshot => (self.workspace_refresh(workspace).generation, true)
   }
   {
     machine: self.machine,
-    source_adapters: self.source_adapters,
-    mount_providers: self.mount_providers,
-    host_env: self.host_env,
-    extensions: self.extensions,
+    source_adapters: if demo {
+      @core.default_source_adapters()
+    } else {
+      self.source_adapters
+    },
+    mount_providers: if demo {
+      @core.default_mount_providers()
+    } else {
+      self.mount_providers
+    },
+    host_env: if demo {
+      @core.HostEnv::empty(self.host_env.platform)
+    } else {
+      self.host_env
+    },
+    extensions: if demo {
+      ServerExtensions()
+    } else {
+      self.extensions
+    },
     classifier_limits: self.classifier_limits.val,
     rule_plan_limits: self.rule_plan_limits.val,
     search_limits: self.search_limits,
@@ -1624,8 +1650,12 @@ async fn PooledWorkerExecutor::dispatch_raw(
     op,
     workspace_id: workspace_ref.workspace,
     real_root,
-    host_env: self.app.host_env,
-    project_extensions: self.app.extensions.permit,
+    host_env: self.app.workspace_environment(Some(real_root)),
+    project_extensions: if self.app.is_demo(workspace_ref.project) {
+      Deny
+    } else {
+      self.app.extensions.permit
+    },
     classifier_limits: self.app.classifier_limits.val,
     rule_plan_limits: self.app.rule_plan_limits.val,
     search_limits: worker_search_limits_of(self.app.search_limits),

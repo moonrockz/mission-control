@@ -27,12 +27,12 @@ test "scenario Items and divider" {
   for i in 1..<positions.length() {
     assert_true(positions[i - 1] >= 0 && positions[i - 1] < positions[i])
   }
-  // The divider is after Delivery and before Knowledge.
+  // The divider is after Knowledge and before Linked Data.
   guard html.find("mc-strip-divider") is Some(divider_at) else {
     fail("the strip must have a divider")
   }
   assert_eq(count_of(html, "mc-strip-divider"), 1)
-  assert_true(positions[3] < divider_at && divider_at < positions[4])
+  assert_true(positions[4] < divider_at && divider_at < positions[5])
   // Settings is at the bottom, after the last item.
   guard html.find(Action::OpenSettings.title()) is Some(settings_at) else {
     fail("the strip must have Settings")
