@@ -8,7 +8,7 @@ fn step_info(
   match step {
     Profile =>
       (
-        "My profile", "Link my identity", "Account", "My profile", "Connect your own GitHub identity to an Individual in Config DB.",
+        "My profile", "Link my identity", "Account", "My profile", "Connect your GitHub identity to your Account, or choose your own Individual.",
         "",
       )
     Teams =>

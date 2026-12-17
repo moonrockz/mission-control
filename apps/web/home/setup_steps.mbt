@@ -101,7 +101,7 @@ fn setup_caption(
         "",
       )
     (Teams, _) if r.data.person() is None =>
-      ("My teams", "Connect your profile to manage your memberships.", "")
+      ("My teams", "Choose your Individual to manage your memberships.", "")
     (Factory, _) if r.project is None || r.workspace is None =>
       (title, hint, "")
     (Factory, Confirm) if r.factory_preview is Some(p) && p.refusals.is_empty() =>
@@ -452,7 +452,7 @@ fn directory_fields(
   let p = d.person()
   let fields : Array[@html.Html] = []
   if step is Teams && data.person() is None {
-    return [setup_button("Set up my profile", send(Go(Profile)))]
+    return [setup_button("Choose your Individual", send(Go(People)))]
   }
   match d.phase {
     Start | Find if step is People => {

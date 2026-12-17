@@ -94,6 +94,70 @@ test "law: either end of a membership edits the same edge and unlink preserves i
 }
 
 ///|
+test "law: a choice of an Individual keeps the links and the records and refuses a stale review" {
+  @expect.for_all(
+    (input : (UInt32, Bool, Bool)) => {
+      let (n, named, linked) = input
+      let first : @app.Party = {
+        kind: Individual,
+        name: "Alex",
+        identifier: Some(n.to_string()),
+      }
+      let second = { ..first, name: "Sam", }
+      let identity : @app.GitHubIdentity = {
+        id: "1" + n.to_string(),
+        login: "user",
+      }
+      let mut start = @app.SetupData::empty()
+      for party in [first, second] {
+        start = @core.apply_setup(start, Record({ party, relation: None, }))
+      }
+      if linked {
+        start = @core.link_personal_identity(
+          start,
+          LinkAccount(identity),
+          identity,
+        )
+      }
+      if named {
+        start = @core.apply_setup(
+          start,
+          ChooseIndividual({ person: first, before: None, }),
+        )
+      }
+      let before = start.person()
+      let chosen = @core.apply_setup(
+        start,
+        ChooseIndividual({ person: second, before, }),
+      )
+      let decoded : @app.SetupData = @json.from_json(ToJson::to_json(chosen))
+      let links = (data : @app.SetupData) => {
+        data.account.map(a => a.identities).unwrap_or([])
+      }
+      // The review showed the Individual of before the choice.
+      let stale = Ok(
+        @core.apply_setup(chosen, ChooseIndividual({ person: first, before, })),
+      ) catch {
+        e => Err(e)
+      }
+      @expect.expect_all(s => {
+        s.expect(chosen.person(), label="chosen").to_equal(Some(second))
+        s.expect(links(chosen), label="links").to_equal(links(start))
+        s.expect(chosen.records, label="records").to_equal(start.records)
+        s
+        .expect(@core.parse_setup(decoded), label="wire round trip")
+        .to_equal(chosen)
+        s.expect(stale is Err(_), label="stale review").to_equal(true)
+        s.expect(start.person(), label="previous value").to_equal(before)
+      })
+    },
+    count=100,
+    max_size=24,
+    seed=0x5e7005UL,
+  )
+}
+
+///|
 test "law: scoped leadership round trips and can be removed without changing identity" {
   @expect.for_all(
     (id : UInt32) => {

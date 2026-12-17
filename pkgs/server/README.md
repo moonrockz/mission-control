@@ -142,6 +142,7 @@ site.
 | `GET /?access_token=<token>` | the token of a link | A page that keeps the cookie and the view key, and then shows the UI. |
 | `GET /`, `GET /app.js` | cookie | The page of the UI and its script. |
 | `GET /session` | cookie, and view key in `Authorization: Bearer` | 204, or 403 when the session does not exist. |
+| `POST /session/end` | cookie, and view key in `Authorization: Bearer` | 204. Each session of that browser ends. |
 | `/hub`, `/hub/negotiate` | cookie, and view key in `Authorization: Bearer` or `access_token` | The SignalR hub, with the commands and the events. A message has 32768 bytes and 64 levels of JSON at most. |
 | `GET /control/status` | secret | `{"app":"mission-control","instance":…,"version":…,"views":…,"browser_views":…,"desktop_views":…}` |
 | `POST /control/link?surface=&project=` | secret | `{"url":…}`. `surface` is `browser` or `desktop`. `project` can be absent. |
@@ -166,9 +167,11 @@ change `add-account-sign-in`).
 - `CommandAccess::of` gives the kind of a command from the tool registry.
   `CommandAccess::needs` gives each permission that one request needs. A command
   without a kind has none, and the server refuses it.
-- `InstancePolicy` gives the owner each permission on the instance and on its
-  registered projects. `InstancePolicy::decide` asks Moon-Lander about one
-  permission for one Account.
+- `InstancePolicy` gives the owner each permission on the instance and on the
+  projects that the request names. It does not check that a project is
+  registered: the command does that. `InstancePolicy::decide` asks Moon-Lander
+  about one permission for one Account.
+
 ## `moonrockz/mission-control-server/runs`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It

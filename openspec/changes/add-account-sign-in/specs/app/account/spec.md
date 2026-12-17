@@ -24,7 +24,7 @@ WHEN a person uses a personal instance, the system SHALL keep one stable instanc
 
 - **WHEN** a user opens a version 1, version 2, or version 3 setup without a network connection or GitHub CLI
 - **THEN** the user can continue locally and a status read leaves the file unchanged
-- **AND** the next save keeps a copy of the old file, writes version 4 and keeps all existing links, directory records, choices, saved credential references and pending cleanup across restart
+- **AND** the next save, or the completion of a pending credential cleanup at a server start, keeps a copy of the old file, writes version 4 and keeps all existing links, directory records, choices, saved credential references and pending cleanup across restart
 
 #### Scenario: First save from two clients
 

@@ -35,7 +35,8 @@ fn decode_setup(text : String) -> StoredSetup raise {
     guard stored.setup.version == 2 else {
       raise Refusal("Unsupported nested setup version.")
     }
-    // The next save would lose a setting that this reader does not know.
+    // The next save would lose a setting that this reader does not know. For an
+    // older file, `keep_older_setup` keeps the exact text.
     guard stored.version == 3 || is_kept(json, ToJson::to_json(stored)) else {
       raise Refusal(
         "setup.json has settings that this version of Mission Control does not know. Update Mission Control.",

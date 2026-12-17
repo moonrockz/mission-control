@@ -55,11 +55,13 @@ An earlier plan had three sections with an instance ID, a list of Accounts, a ge
 
 - A status read never writes the file. The first save writes version 4. The server can save without a user, when it completes a pending cleanup of a credential at its start.
 - Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
-- The reader refuses a field that it does not know, a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
+- The reader refuses a field of version 4 that it does not know. Versions 1 to 3 open as they do in the releases: a field that the reader does not know stays only in the copy.
+- The reader also refuses a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
 - The email address and the history of changes that are not a GitHub link come with task 1.3. Version 4 was never released, so they can still go into it.
 - A new provider needs a new version of the file.
 - An event has no login, email address, token, device code or session key.
 - Releases 0.18.0 and 0.19.0 refuse version 4 and do not change the file.
+
 ### SES-1. Authorization and sign-out
 
 The loopback listener, the `Host` and `Origin` checks, the cookie and the view key do not change.

@@ -242,5 +242,31 @@ test "a user confirms a directory record as their own Individual" {
     )
     assert_eq(done.setup.screen, Some(screen))
     assert_eq(done.setup.draft.phase, phase)
+    // The saved choice leaves no draft in the checklist.
+    assert_false(done.setup.has_edits(People))
+    let (again, _) = step(done, SetupChanged(Go(Role)))
+    let (again, _) = step(again, SetupChanged(Go(People)))
+    assert_eq(again.setup.draft.phase, SetupPhase::Start)
   }
+}
+
+///|
+test "an Account without an Individual continues past My teams" {
+  let view = connected_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  let report = view.model.setup.report.unwrap()
+  let sam : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let next = (person : @app.Party?) => {
+    let data = {
+      ..report.data,
+      persona: Some("engineer"),
+      account: Some({ person, identities: [{ id: "7", login: "sam", }], }),
+      records: ReadOnlyArray::from_array([
+        @app.PartyLink::{ party: sam, relation: None, },
+      ]),
+    }
+    { ..view.model.setup, report: Some({ ..report, data, }), }.next_step()
+  }
+  assert_true(next(None) is Repository)
+  assert_true(next(Some(sam)) is Teams)
 }

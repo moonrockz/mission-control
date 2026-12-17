@@ -462,10 +462,10 @@ pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
 }
 
 ///|
-/// Start with the first relevant incomplete step.
+/// Start with the first relevant incomplete step. Teams need an Individual.
 pub fn Setup::next_step(self : Setup) -> SetupStep {
   for step in SetupStep::steps() {
-    if step is Teams && self.saved(Profile) is None {
+    if step is Teams && self.report.bind(r => r.data.person()) is None {
       continue
     }
     if self.saved(step) is None && !self.skipped(step) {
@@ -997,6 +997,7 @@ fn Model::update_setup(
         Product(_) | CreateReviewed(_) => setup.forget_step(Catalog)
         ApplyFactorySetup(_) => setup.forget_step(Factory)
         Directory(_) => setup.forget_step(s.screen.unwrap_or(People))
+        ChooseIndividual(_) => setup.forget_step(People)
         Skip(_) => setup.forget_step(s.screen.unwrap_or(ReviewSetup))
         _ => setup
       }

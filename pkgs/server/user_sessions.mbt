@@ -4,7 +4,7 @@
 
 ///|
 /// The one text for each session that does not give access.
-const SIGNED_OUT : String = "You are signed out. Sign in again."
+const SIGNED_OUT : String = "You are signed out. Open Mission Control again."
 
 ///|
 priv struct SessionGate {
