@@ -325,7 +325,8 @@ fn runs_list_column(
       )
     } else if project.backend == @app.BackendId::git() {
       @rui.button(
-        variant=Outline,
+        variant=Ghost,
+        size=Sm,
         on_click=emit(DiscoverActivity(project.id)),
         "Discover repository activity",
       )
@@ -1095,13 +1096,14 @@ fn run_row(
       style=[list_row_style],
       @html.span(class="mc-list-lines", [
         @html.span(class="mc-cut mc-list-title", run.name.to_string()),
-        @html.span(
-          class="mc-cut mc-list-branch",
-          match run.branch {
-            Some(branch) => branch.to_string()
-            None => "On the base"
-          },
-        ),
+        match run.branch {
+          // A run often has the name of its branch.
+          Some(branch) if branch.to_string() == run.name.to_string() =>
+            @html.nothing
+          Some(branch) =>
+            @html.span(class="mc-cut mc-list-branch", branch.to_string())
+          None => @html.span(class="mc-cut mc-list-branch", "On the base")
+        },
         @html.span(class="mc-list-meta", [
           @html.span(@state.run_kind_label(run.kind)),
           @ui.run_health_badge(run.health),

@@ -475,11 +475,13 @@ fn render_ears_pattern_breakdown_from_view(
   let mut optional_feat = 0
   let mut unwanted = 0
   let mut complex = 0
+  let mut requirements = 0
   for part in trusted.outline().all_parts() {
     let target = @view.Target::Part(part.key())
     if trusted.has_fact(target, type_key, "Requirement") &&
       trusted.value_of(target, name_key) is Some(n) &&
       !n.trim().is_empty() {
+      requirements += 1
       match trusted.value_of(target, pattern_key).map(String::to_lower) {
         Some("ubiquitous") => ubiquitous += 1
         Some("event-driven") => event_driven += 1
@@ -491,6 +493,12 @@ fn render_ears_pattern_breakdown_from_view(
       }
     }
   }
+  let counted = event_driven +
+    ubiquitous +
+    state_driven +
+    optional_feat +
+    unwanted +
+    complex
   let rows : Array[@html.Html] = []
   let add_row = (name : String, count : Int32) => {
     if count > 0 {
@@ -510,7 +518,8 @@ fn render_ears_pattern_breakdown_from_view(
   add_row("optional-feature", optional_feat)
   add_row("unwanted-behaviour", unwanted)
   add_row("complex", complex)
-  if rows.is_empty() {
+  // One requirement shows its pattern on its card, so a count adds nothing.
+  if requirements <= 1 || counted == 0 {
     return @html.nothing
   }
   @html.div(
@@ -625,7 +634,7 @@ fn render_view_reqs_group_header(
     },
     attrs=hdr_attrs,
     [
-      @html.span(class="mc-kicker", "\{label_title} (\{req_count})"),
+      @html.span(class="mc-spec-reqs-title", "\{label_title} (\{req_count})"),
       @html.span(class="mc-struct-heading-tools", [
         if !req_time_label.is_empty() {
           @html.span(class="mc-section-time-badge", [

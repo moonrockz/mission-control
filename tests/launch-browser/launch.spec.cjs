@@ -234,6 +234,26 @@ const cardRemove = (page, name) =>
     .getByRole("group", { name: `Actions for ${name}`, exact: true })
     .getByRole("button", { name: "Remove project from list" });
 
+// Playwright calls an element visible when a parent with hidden overflow cuts it off. This check
+// compares its box with the box of each parent that cuts, and with the window.
+async function expectNotCut(locator, what, { vertical = true } = {}) {
+  const cut = await locator.evaluate((el, vertical) => {
+    const box = el.getBoundingClientRect();
+    const out = (outer, name) => {
+      if (box.left < outer.left - 1 || box.right > outer.right + 1) return name;
+      return vertical && (box.top < outer.top - 1 || box.bottom > outer.bottom + 1) ? name : null;
+    };
+    if (box.width === 0 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible") return "itself";
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === "visible") continue;
+      const by = out(parent.getBoundingClientRect(), parent.className || parent.tagName);
+      if (by) return by;
+    }
+    return out({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, "the window");
+  }, vertical);
+  expect(cut, `${what} is cut`).toBeNull();
+}
+
 test("Test Voice replaces active speech and reports the browser error code", async ({ page, machine }) => {
   await page.addInitScript(() => {
     const calls = [];
@@ -1510,10 +1530,27 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
   const bar = page.locator(".mc-shell-bar");
   const switcher = bar.getByRole("button", { name: /Switch project or workspace/ });
   const tabs = bar.getByRole("tablist", { name: "Delivery view" });
+  // The top bar has the grade with its score, so the project header does not repeat it.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const view of ["Build", "Review"]) {
+    await tabs.getByRole("tab", { name: `Switch to ${view}` }).click();
+    await expect(switcher.locator(".mc-grade")).toHaveText(/^[A-F] · \d+(\.\d+)?$/);
+    await expect(page.locator(".mc-project-strip")).toContainText("Score floor");
+    await expect(page.locator(".mc-project-strip .mc-grade")).toHaveCount(0);
+  }
+  // A long decimal score must fit too.
+  await switcher.locator(".mc-grade-score").evaluate(el => (el.textContent = " · 99.5"));
   for (const width of [320, 390, 1000, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(tabs).toBeVisible();
     await expect(switcher.locator(".mc-grade")).toBeVisible();
+    await expectNotCut(switcher.locator(".mc-grade"), `the grade at ${width} px`);
+    // The title keeps the space of a short word, and a narrow bar hides the branch first.
+    const shown = await switcher.locator(".mc-cut").first().evaluate(el => Math.min(el.clientWidth, el.parentElement.clientWidth));
+    expect(shown, `the width of the title at ${width} px`).toBeGreaterThan(40);
+    await expect(switcher.locator(".mc-ws-pill")).toBeVisible({ visible: width >= 1000 });
+    for (const button of await bar.locator(".mc-shell-bar-left button, .mc-shell-bar-right button").all())
+      if (await button.isVisible()) await expectNotCut(button, `a button of the top bar at ${width} px`);
     // The title and the branch end with an ellipsis when they do not fit.
     const cuts = await switcher.locator(".mc-cut").evaluateAll(els => els.map(el => getComputedStyle(el).textOverflow));
     expect(cuts.length).toBeGreaterThanOrEqual(2);
@@ -1523,6 +1560,14 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
     const b = await tabs.boundingBox();
     const apart = a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
     expect(apart, `the switcher overlaps the Delivery switch at ${width} px`).toBe(true);
+    // It also keeps apart from each button of the first line.
+    const covered = await bar.locator("button").evaluateAll((els, a) =>
+      els
+        .filter(el => el.getClientRects().length > 0 && !el.querySelector(".mc-grade"))
+        .map(el => ({ name: el.getAttribute("aria-label") || el.textContent, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.left < a.x + a.width - 1 && box.right > a.x + 1 && box.top < a.y + a.height - 1 && box.bottom > a.y + 1)
+        .map(({ name }) => name), a);
+    expect(covered, `buttons below the switcher at ${width} px`).toEqual([]);
     // Each control of the top bar is inside the viewport.
     const outside = await bar.locator("button").evaluateAll((els, viewport) =>
       els
@@ -1532,6 +1577,68 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
         .map(({ name }) => name), width);
     expect(outside, `controls outside the viewport at ${width} px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("Review of a requirement is complete on a phone and in the default inspector", async ({ page, machine }) => {
+  const repo = machine.gitRepo("field-manuals");
+  const change = path.join(repo, "openspec", "changes", "search-without-a-signal");
+  fs.mkdirSync(path.join(change, "specs", "search"), { recursive: true });
+  fs.writeFileSync(path.join(change, "proposal.md"), "# Search without a signal\n\n## Why\nField engineers lose signal.\n");
+  fs.writeFileSync(
+    path.join(change, "specs", "search", "spec.md"),
+    "# Search\n\n## ADDED Requirements\n\n### Requirement: Results without a signal\nWHEN a device has no signal, the search SHALL show results from the device.\n\n#### Scenario: Saved manual\n- **WHEN** an engineer searches underground\n- **THEN** the search shows the saved manual\n",
+  );
+  machine.run("project", "add", repo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, machine.run("web", "--no-open"), `#/projects/${machine.projectId("field-manuals")}`);
+  await title(page, "field-manuals");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Search without a signal/ }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "1 req" }).click();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Requirements specification · Proposed");
+
+  // An open thread adds its count to the tab, and each name of a tab is complete.
+  await page.getByRole("button", { name: "Comments of the document" }).click();
+  await page.getByLabel("New comment on this document").fill("Which manuals are saved?");
+  await page.locator(".mc-comment-new button").click();
+  const names = page.locator(".mc-dock-inspector .mc-side-tab");
+  await expect(names).toHaveText(["Metadata", "Comments1", "Scoring"]);
+  async function checkInspectorTabs() {
+    for (const name of await names.all()) {
+      await expectNotCut(name, "an inspector tab");
+      for (const part of await name.locator("span").filter({ hasText: /./ }).all()) await expectNotCut(part, "the name of an inspector tab");
+    }
+  }
+  await checkInspectorTabs();
+  // Exercise wider text even on machines with a narrow system font.
+  const style = await page.addStyleTag({ content: ".mc-dock-inspector .mc-side-tab { letter-spacing: 0.12em; }" });
+  await checkInspectorTabs();
+  await style.evaluate(el => el.remove());
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const card = page.locator(".mc-spec-req");
+    await card.scrollIntoViewIfNeeded();
+    for (const part of await page.locator(".mc-doc-head button, .mc-doc-head h2, .mc-reading-strip > *, .mc-spec-req-head *").all())
+      if (await part.isVisible()) await expectNotCut(part, `a part of the document at ${width} px`, { vertical: false });
+    // No word of the title is on two lines, and the badges do not overlap the title.
+    const heading = card.locator(".mc-spec-req-title");
+    const broken = await heading.evaluate(el => {
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+      return [...text.data.matchAll(/\S+/g)]
+        .filter(word => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        })
+        .map(word => word[0]);
+    });
+    expect(broken, `words on two lines at ${width} px`).toEqual([]);
+    const top = await heading.boundingBox();
+    const badges = await card.locator(".mc-spec-req-meta").boundingBox();
+    expect(badges.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
   }
 });
 
@@ -1896,7 +2003,7 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   // Review opens the landing page first; clicking the active change enters its live reading packet.
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Live Audit Trail/ }).click();
-  await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Proposal");
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Audit Spec" }).click();
   await expect(page.getByText("Emit audit event")).toBeVisible();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" }).click();
@@ -2355,10 +2462,11 @@ test("Review reading packet keeps docs visible with many active changes and show
   const outline = page.getByRole("complementary", { name: "Reading Packet" });
   await expect(outline).toBeVisible();
 
-  // Active change switcher shows humanized title and slug, NOT generic "Proposal".
+  // Active change switcher shows humanized title, with the slug in its tooltip, NOT generic "Proposal".
   const trigger = outline.getByRole("button", { name: /Switch active change: Review Orders Scale \(1 of 5\)/ });
   await expect(trigger).toBeVisible();
-  await expect(trigger).toContainText("review-orders-scale");
+  await expect(trigger).toContainText("Review Orders Scale");
+  await expect(trigger).toHaveAttribute("title", /review-orders-scale/);
 
   // Reading packet docs are immediately visible in canonical order with meaningful context.
   const docItems = outline.locator(".mc-out-item");
@@ -5947,7 +6055,7 @@ test("discarding a page closes its hub without starting a new session check", as
   await connected(page);
 });
 
-test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring rules, keyboard roving focus, Today shortcuts with Back, high-score hold, and fits 390px", async ({ page, machine }) => {
+test("Delivery checks shows the results, repeated code and the sources, with the keyboard, the actions of Today, and on a phone", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
     const full = path.join(repo, rel);
@@ -6058,50 +6166,62 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   }, null, 2));
 
   machine.git(repo, "add", ".");
-  machine.git(repo, "commit", "-m", "Seed Decision and DRY fixture");
+  machine.git(repo, "commit", "-m", "Seed the delivery checks fixture");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, link, "#/home");
   const main = page.getByRole("main");
 
-  // 1. Focus NW-42 on Today and jump straight into Delivery -> Review Finding via shortcut.
+  // 1. Focus NW-42 on Today and open the repeated code from there.
   const workBtn = main.getByRole("button", { name: /NW-42/ });
   await expect(workBtn).toBeVisible();
   await workBtn.click();
   await main.getByRole("button", { name: "Find reusable code", exact: true }).click();
 
-  // 2. Verify Finding shows high advisory DRY score (90/100) alongside mandatory Hold for pending approval.
-  await expect(main.locator('[data-decision-tab="finding"]')).toHaveAttribute("aria-selected", "true");
-  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90");
+  // 2. A high score is advice: it stays beside the hold of the missing approval.
+  const tab = key => main.locator(`[data-decision-tab="${key}"]`);
+  const expectFocused = key =>
+    expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-decision-tab-" + key);
+  await expect(main.getByText("Can this change be delivered, and does it repeat existing code?")).toBeVisible();
+  await expect(tab("repeated")).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90 out of 100");
   await expect(main.locator('[data-decision-summary="true"]')).toContainText("Hold");
   await expect(main).toContainText("compute_bill_fee");
   await expect(main).toContainText("compute_fee");
+  await expect(main.locator('[data-analyzer-factors="true"]')).toContainText("60 / 60");
   await expect(main).toContainText("NW-42 in focus");
 
-  // 3. Keyboard roving focus moves from Finding -> Compare source -> Scoring rules.
-  const findingTab = main.locator('[data-decision-tab="finding"]');
-  await findingTab.focus();
+  // 3. The arrow keys move the focus and the selection: Repeated code, Compare source, Results.
+  await tab("repeated").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="compare"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-compare");
+  await expect(tab("compare")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("compare");
   await expect(main.locator('[data-compare-side="candidate"]')).toContainText("src/billing.mbt");
   await expect(main.locator('[data-compare-side="target"]')).toContainText("src/shared.mbt");
 
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="rules"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-rules");
+  await expect(tab("results")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("results");
+  const required = main.locator('[data-required-checks="true"]');
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Review Approvals");
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Hold");
   await expect(main.locator('[data-rubric-scorecard="true"]')).toBeVisible();
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
 
-  // 4. Verify 390px mobile layout has zero horizontal overflow across all three tabs.
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const key of ["finding", "compare", "rules"]) {
-    await main.locator(`[data-decision-tab="${key}"]`).click();
-    await expect(main.locator(`[data-decision-tab="${key}"]`)).toHaveAttribute("aria-selected", "true");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(2);
+  // 4. Each tab has its complete name, and no panel is wider than a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const key of ["results", "repeated", "compare"]) {
+      await tab(key).click();
+      await expect(tab(key)).toHaveAttribute("aria-selected", "true");
+      for (const other of ["results", "repeated", "compare"])
+        await expectNotCut(tab(other), `the tab ${other} at ${width} px`);
+      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing")]
+        .filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className || box.tagName));
+      expect(wide, `${key} at ${width} px`).toEqual([]);
+    }
   }
 
   // 5. Return via `< Back · NW-42 in focus` to Today.
@@ -6110,26 +6230,82 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   await expect(main.getByRole("button", { name: "Compare source", exact: true })).toBeVisible();
 });
 
-test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigured while preserving Rego replay", async ({ page, machine }) => {
+test("Delivery checks opens for the change of the open document and goes back to it", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-two");
+  const longTitle = "Keep each saved manual readable underground when the signal of the station is not there";
+  for (const [slug, title, files] of [
+    ["add-allowed", "Add allowed", ["proposal.md", "design.md"]],
+    // One document is below the minimum of the gate, so this change is on hold.
+    ["add-held", longTitle, ["proposal.md"]],
+  ]) {
+    const folder = path.join(repo, "openspec", "changes", slug);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const file of files)
+      fs.writeFileSync(path.join(folder, file), `# ${file === "proposal.md" ? title : "Design of " + title}\n\n## Why\n\nText.\n\n## What Changes\n\n- Text.\n`);
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Add two changes");
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind-two")}`);
+  await stripItem(page, "Delivery").click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const main = page.getByRole("main");
+  const title = page.locator("#mc-delivery-checks-title");
+
+  // The first page of Review has the two changes in full on a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const button of await main.getByRole("button", { name: "Review packet" }).all()) {
+      await button.scrollIntoViewIfNeeded();
+      await expectNotCut(button, `the button of a change at ${width} px`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await main.locator(".mc-kb-bundle-card", { hasText: longTitle }).getByRole("button", { name: "Review packet" }).click();
+  await main.getByRole("button", { name: "Delivery checks" }).click();
+  await expect(title).toHaveText(longTitle);
+  await expect(title).toBeFocused();
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Hold");
+  const picker = main.getByRole("group", { name: "Select a change" });
+  await picker.getByRole("button", { name: /Add allowed/ }).click();
+  await expect(title).toHaveText("Add allowed");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
+
+  await main.locator(".mc-decision-crumbs").getByRole("button", { name: longTitle }).click();
+  await expect(main.locator(".mc-doc-head h2")).toHaveText(longTitle);
+
+  // The landing entry counts the results, because it does not know which change the user means.
+  await main.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(main.locator('[data-review-entry="delivery-checks"]')).toContainText("1 of 2 changes on hold");
+});
+
+test("Delivery checks has complete results without a [dry] section", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind-nodry");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1280, height: 860 });
   await open(page, link, "#/home");
 
-  // Open the project in Delivery -> Review -> Decision & DRY entry (available with zero OpenSpec changes).
+  // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
-  const entry = page.getByRole("main").locator('[data-review-entry="decision-dry"]');
+  const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
   await expect(entry).toBeVisible();
-  await entry.click();
+  await expect(page.getByRole("group", { name: "Reading mode" })).toHaveCount(0);
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-delivery-checks-title");
 
   const main = page.getByRole("main");
-  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
-  await main.locator('[data-decision-tab="rules"]').click();
+  await expect(main.locator('[data-decision-tab="results"]')).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
-  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("Allow");
+  await expect(main.locator('[data-rubric-scorecard="true"]')).toHaveCount(0);
+  await main.locator('[data-decision-tab="repeated"]').click();
+  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
 });
 
 
@@ -6725,7 +6901,9 @@ test("Account refreshes after a CLI disconnect during a browser review", async (
   await expect(setup).not.toContainText("@other");
   expect(operations).toEqual(["start", "disconnect", "confirm"]);
   await press("Disconnect");
-  await expect(setup).toContainText("123");
+  // The identity list already shows ID 123. Let the browser open its review before the CLI changes the account.
+  await expect(setup.getByRole("button", { name: "Disconnect locally", exact: true })).toBeVisible();
+  await expect(setup).toContainText("@sample · ID 123");
   const output = machine.runWithInput("6\n5\n6\n6\ny\n\n", "setup");
   expect(output).toContain("@sample · No saved credential");
   expect(output).not.toContain("Reuse saved credential for @sample");
