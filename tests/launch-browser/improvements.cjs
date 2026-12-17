@@ -227,13 +227,19 @@ async function checkFeedback(page, main, press, field) {
       await page.setViewportSize({ width, height: 800 });
       await expect(back).toBeVisible();
       // Compare layout boxes directly. WebKit rounds the intersection ratio of fractional pixels.
-      const clipped = await bar.locator("button:visible").evaluateAll(buttons => buttons.filter(button => {
-        const box = button.getBoundingClientRect();
-        const group = button.closest(".mc-shell-bar > div").getBoundingClientRect();
-        return box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1 ||
-          box.top < -1 || box.bottom > innerHeight + 1;
-      }).map(button => button.getAttribute("aria-label") || button.textContent));
-      expect(clipped, `${surface} toolbar at ${width} px`).toEqual([]);
+      // A resize can replace the controls between locating and measuring them.
+      // Require a nonempty, attached set and the same bounds on every surface.
+      await expect.poll(() => bar.locator("button:visible").evaluateAll(buttons => {
+        if (!buttons.length || buttons.some(button => !button.isConnected)) {
+          return ["Waiting for the current toolbar"];
+        }
+        return buttons.filter(button => {
+          const box = button.getBoundingClientRect();
+          const group = button.closest(".mc-shell-bar > div").getBoundingClientRect();
+          return box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1 ||
+            box.top < -1 || box.bottom > innerHeight + 1;
+        }).map(button => button.getAttribute("aria-label") || button.textContent);
+      }), { message: `${surface} toolbar at ${width} px` }).toEqual([]);
     }
   }
   await back.press("Enter");
