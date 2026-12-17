@@ -2,91 +2,99 @@
 
 ## Context
 
-Wave 1 ([#254](https://github.com/moonrockz/mission-control/pull/254)) introduced personal GitHub linking, protected token input, and setup version 3. However, linking currently assumes the owner selects a directory `Individual` first, there is no first-class way to start an Account with an OS login, an email address, or an external system login and link other accounts from there, and a browser or desktop window has no way to sign out without stopping the whole server.
+Wave 1 ([#254](https://github.com/moonrockz/mission-control/pull/254)) added personal GitHub links, protected token input and setup version 3. A link still needs a directory `Individual` first. A user has no clear way to start an Account with an OS login, an email address or a GitHub login. A browser or a desktop window cannot sign out without a stop of the server.
 
-During Wave 2 alignment, the owner simplified the Account model:
-- Focus Wave 2 on **one-user personal instances**.
-- **No invite flow** and **no local passwords**.
-- A user starts with an **OS login**, a **specific email address**, or a **login to an external system such as GitHub**, and operates from the context of linking other accounts to that Account.
-- Multi-user shared instances and the verified multi-OS-user local launch spike ([#271](https://github.com/moonrockz/mission-control/issues/271)) are deferred to [#255](https://github.com/moonrockz/mission-control/issues/255) / Wave 3.
+The owner made the Account model smaller on 2026-12-17:
+
+- One user for each personal instance. Shared instances and the verified launch between OS users ([#271](https://github.com/moonrockz/mission-control/issues/271)) move to a later wave.
+- No invitations and no local passwords.
+- A user starts with an OS login, an email address or a login to an external system such as GitHub, and links other identities to the same Account.
 
 ## Goals / Non-Goals
 
 **Goals**
 
-- Let a user start a personal Account from an OS login (offline default), a specific email address (no password), or an external system login (GitHub first, open-closed for future providers), and link or unlink additional accounts cleanly.
-- Let an Account hold an email and linked external accounts without requiring a directory `Individual` first.
-- Preserve offline setup versions 1–3 with atomic upgrade-on-write to a lean version 4 envelope and a `setup.before-version-4.json` backup.
-- Authorize every server operation against the caller's `Account` via Moon-Lander (`pkgs/server/access`, `pkgs/server/authority.mbt`) and support **Sign out** of one browser or desktop window (`POST /session/end`).
+- Start an Account in each of the three ways, and link or remove other identities later.
+- Keep an email address and verified external identities without a directory `Individual`.
+- Upgrade `setup.json` versions 1 to 3 offline to a smaller version 4.
+- Check each protected operation for the Account of its caller, and sign out of one browser or desktop window.
 
 **Non-goals**
 
-- Multi-user shared instances on one computer, verified OS-channel launch proxies ([#271](https://github.com/moonrockz/mission-control/issues/271)), invitation flows, local passwords (`mooncrypt`/Argon2id), outbound email verification, remote access ([#255](https://github.com/moonrockz/mission-control/issues/255)), and repository credentials ([#126](https://github.com/moonrockz/mission-control/issues/126)).
+- Shared instances, invitations, local passwords, explicit sign-in, email delivery and email verification.
+- Remote access ([#255](https://github.com/moonrockz/mission-control/issues/255)) and repository credentials ([#126](https://github.com/moonrockz/mission-control/issues/126)).
 
 ## Decisions
 
-### ACC-1. Account starting identities and linked accounts
+### ACC-1. One Account for each personal instance
 
-Keep the dictionary meanings of `Account`, `Individual`, `Principal`, `verified external identity` and `default persona`. Do not add `Invitation` to the dictionary or intrinsic Knowledge.
+A personal instance has one `Account` with a stable `AccountId`. The Account has:
 
-A personal instance owns one stable `Account` with a typed `AccountId` and an explicit `StartingIdentity`:
+- The verified external identities that the user linked. The key of an identity is its provider and its stable subject, never its login. Each key keeps a generation that only increases, also after a removal. An old review therefore never agrees with a later link.
+- At most one `Individual`, with the revision of the directory record that the user confirmed. The user selects or changes it with its own review. The server never selects it from a name, a login or an email address. A change of the Individual keeps the linked identities.
+- At most one email address. It is a text that the user gave. It is not a verified external identity, and no rule of access reads it.
 
-- `OsLogin(OsUsername)` — derived from the local OS session; works offline immediately with no prompt.
-- `Email(EmailAddress)` — a parsed, normalized ASCII/UTF-8 email address (`local@domain` with no whitespace or control characters, stored lowercase). Because Mission Control has no outbound email delivery, an email address is explicitly represented as an unverified local Account email identifier and requires no password.
-- `ExternalAccount(ExternalAccountRef)` — an external system identity (`provider`, `subject_id`, `login`). Wave 2 implements `GitHub` (verified via device approval, PAT, or active `gh` CLI login) behind a provider-extensible representation so additional external systems plug in without changing the `Account` envelope.
+`Principal` is the Account ID. An OS login, an email address, a display profile and a GitHub login never decide access.
 
-From any starting identity, the user can link or remove additional accounts on the same `Account`:
-- Attach or update a local `EmailAddress` (at most one primary email per Account, optional).
-- Link or unlink one or more verified external accounts (each `(provider, subject_id)` appears at most once in the instance, with monotonically increasing generation on change so stale reviews or approvals cannot replay after unlink/relink).
-- Optionally associate an `Individual` from the directory by explicit review and confirmation (never guessed from a name, login, or email). Starting with OS login, email, or GitHub does not require creating or choosing an `Individual` first; associating or changing an `Individual` updates only that optional link and preserves all linked accounts.
+**Open: the email address.** The owner has a comment on this item of the proposal. Do not start the email part of task 1.3 before the answer.
 
-### ACC-2. Lean `setup.json` version 4 envelope and offline migration
+**Open: the start of the Account.** The requirements say that an Account shows how the user started it. A stored value needs rules for an upgraded file that already has links, for the removal of the identity that the user started with, for a new GitHub login and for a cleared email address. The recommendation is to store no value: the first step of the setup is a choice between three actions, and Account shows the OS login, the email address and the linked identities that exist now. Each of those rules then has no case. The alternative is a stored reference (`OsLogin`, `Email` or `External(provider, subject)`) that returns to `OsLogin` when its identity is removed.
 
-The pure package `pkgs/server/accounts` owns the typed records, invariants, and transitions with zero I/O and zero clock reads. Wire DTOs and persisted envelopes stay distinct from core domain types.
+### ACC-2. Setup file version 4
 
-Version 4 of `setup.json` holds three sections:
-1. `instance` — stable `InstanceId`, the owner `Account` record (stable `AccountId`, `starting_identity`, optional `email`, linked external subjects with generations, optional `individual` ref + revision), and private `history` events.
-2. `directory` — shared products, parties, and permanent references for directory `Individual`s.
-3. `profile` — persona, skipped setup steps, last opened project, GitHub link details/history, and secure credential references.
+The package `pkgs/server/accounts` has the records and their transitions, without I/O and without a clock. The types of the file are separate from the types of the domain.
 
-Version 4 intentionally excludes password verifiers, invitation records, and shared-registration policies.
+| Section | Content |
+| --- | --- |
+| `instance` | The instance ID, the Account with its optional Individual, each identity key with its generation, and the private history |
+| `directory` | Products, parties and the permanent reference of each Individual that the Account names |
+| `profile` | Persona, skipped steps, current project, GitHub identities, GitHub history and references to saved credentials |
 
-Migration and safety rules:
-- **Read-only status never writes.** Opening a version 1, 2, or 3 `setup.json` offline reads cleanly without modifying disk.
-- **Upgrade on first write.** Before writing version 4, the server saves the exact previous bytes to `setup.before-version-4.json` and refuses the save if that backup fails.
-- **Fail closed on corruption or unknown fields.** Version 4 rejects unknown JSON fields and inconsistent cross-references (such as a missing `Individual` ref or mismatched subject list) and leaves the file untouched on disk.
-- **Private history.** Account mutations (starting identity changed, email set/cleared, external account linked/unlinked, `Individual` associated) append a sanitized history event (`time`, `actor`, `action`, `result`) containing no tokens, device codes, session keys, or raw provider replies.
-- **Backward safety.** Earlier releases (`0.18.0` and older) refuse version 4 without modifying the file.
+Version 4 has no password, invitation, right, registration or access mode. Version 4 was never released, so the smaller form needs no migration of its own.
 
-### SES-1. Per-caller Moon-Lander authorization and Sign out
+- A status read never writes the file. The first save writes version 4. The server can save without a user, when it completes a pending cleanup of a credential at its start.
+- Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
+- The reader refuses an unknown field or case, and each disagreement between the sections. It does not change the file. This also refuses a file of a later version that requires sign-in.
+- A new provider is a new case of the identity key, and it needs a new version of the file. The key of GitHub is `GitHub` in `instance`. The history of versions 2 and 3 keeps its value `github.com`.
+- Each change of an identity writes one history event with its time, Account, action and result. An event has no login, email address, token, device code or session key.
+- Releases 0.18.0 and 0.19.0 refuse version 4 and do not change the file.
 
-Keep the existing loopback listener, `Host`/`Origin` checks, `HttpOnly` + `SameSite=Strict` session cookie, and origin-bound view key.
+### SES-1. Authorization and sign-out
 
-- **User sessions (`pkgs/server/user_sessions.mbt`):** Each opened link or access code binds one client identifier (a digest of its view key) to the owner's `Account` session in memory.
-- **Authorization at use (`pkgs/server/access`, `pkgs/server/authority.mbt`):** Derive every operation's scope and effect from the tool registry (unclassified operations fail closed). Check Moon-Lander `Allow` before executing hub RPCs, control calls, HTTP/file/document routes, tool calls, setup assistance, private GitHub requests, and agent streams, and recheck session validity before delivering replies or stream chunks. If `setup.json` cannot be read, fail closed on protected commands while keeping status/repair/stop available to the operator.
-- **Sign out (`POST /session/end`):** Requires both the browser's session cookie and its view key (so another local port reading only the cookie cannot sign the user out). Signing out ends that browser's session group (including earlier sessions linked via the same browser cookie), stops its hub subscriptions and pending reviews, and retires outstanding launch links so the next person at that browser cannot reopen a 10-minute link from history. Other browsers, desktop windows, CLI commands, and running agent sessions continue unaffected. The view clears its view key and drafts, navigates to `/?signed_out=browser` or `/?signed_out=desktop`, and does not auto-reconnect.
+The loopback listener, the `Host` and `Origin` checks, the cookie and the view key do not change.
 
-### UI-1. Starting, linking, and Sign out in Web UI, Desktop, and CLI
+- Each opened link or access code gives one client. Its identifier is a digest of its view key. The client acts for the Account of the instance until it signs out or the server ends.
+- The server gets the scope and the effect of each command from the tool registry. It asks Moon-Lander before it executes a command of a user or a program, and it refuses a command without a class. It checks the client again before a late effect and before a private reply.
+- A hosted agent uses only the grant of its turn. It never uses the session of a user.
+- With one user, the policy permits each classified operation. What the check still gives is the refusal of unclassified commands, the separation of agents, and a stop of work and events after a sign-out.
+- The server reads the setup records at its start and after a failed save. When it cannot read them, it refuses protected work. Status, repair and stop of the operator still work.
 
-- **Web & Desktop (`apps/web`, `apps/desktop`):**
-  - Account menu and guided setup let the user see their current starting identity, switch or start with **OS login**, **Email address** (no password field), or **GitHub** (device approval, PAT, or `gh` CLI), link or disconnect additional accounts without needing an `Individual` first, and optionally associate an `Individual`.
-  - Keep **Sign out** in the Account menu with a clear confirmation dialog and signed-out state (verified across Chromium, Firefox, and WebKit, including single-Escape close and focus return).
-- **CLI (`apps/cli`):**
-  - `mission-control setup` and `mission-control setup --status` reflect the Account's starting identity (OS login, email, or GitHub), optional email, linked external accounts, and optional `Individual`, and let the user set/change them interactively without passwords or invitations.
-  - Preserve protected terminal input for GitHub PAT entry (never accepting tokens in command arguments, URLs, or ordinary logs).
-- **Docs & screenshots:** Update `docs/guides/web-ui.md`, `docs/guides/desktop.md`, and CLI docs/screenshots with synthetic people (`Sam`, `Lee`).
+**Sign out** is `POST /session/end`. It needs the cookie and the view key of one browser.
+
+- It ends each session of that browser, its events and its pending reviews. Other browsers, desktop windows, programs and agents continue.
+- It also ends each launch link of the server that can still work. Without this rule, the next person at the browser could open a link again from the history. An access code works only once, so a code that nobody used stays.
+- The view removes its key and its drafts, and it does not connect again. Without an answer, the page does not say that the user signed out.
+
+### UI-1. Web, desktop and command line
+
+- The setup asks how the user wants to start, and offers the OS login first. GitHub uses device approval, a personal access token or the GitHub CLI. No form has a password of Mission Control.
+- The Account item shows the identities, the optional Individual and **Sign out**. Each surface says that an email address is not verified.
+- `mission-control setup` and `setup --status` give the same choices and facts. A token never goes into an argument, an address or a log.
+
+### KB-1. Documents of a declared type
+
+This branch made Knowledge show and find a document by its declared type and by the built-in type above it. The only requirement was for invitations. The behavior is general and it protects the open vocabulary, so it stays with its own requirement in `app/data-dictionary`. The built-in class `Invitation` goes.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| An email address is unverified without an email server | Store and label it explicitly as a local Account email identifier; never claim email verification or use it to auto-match a directory `Individual`. |
-| Unpushed password/invitation code left dead surface on disk | Prune `pkgs/server/passwords`, `mooncrypt`, `Invitation` vocabulary/records, and shared-registration fields before shipping `setup.json` v4. |
-| A stale browser link could reopen after Sign out | `POST /session/end` ends the browser's session group and retires outstanding launch links; the user runs `mission-control web` for a fresh link. |
-| Future external systems beyond GitHub | Represent external accounts with a typed `(provider, subject_id, login)` abstraction so new providers plug in without changing Account storage. |
+| The removal also removes a check that closed a path | Keep the tests of unclassified commands, agents, sign-out, stale reviews and damaged files, and run them after the removal |
+| A later wave needs the shared design again | The local branch `archive/accounts-shared-sign-in` keeps the complete code and plan |
+| A person reads an email address as a proof | Show it as not verified, and give it to no rule of access |
 
 ## Migration Plan
 
-1. Preserve read-only access to `setup.json` versions 1, 2, and 3 offline without rewriting on status reads.
-2. On the first confirmed write, copy the exact prior file to `setup.before-version-4.json` and atomically write the lean version 4 envelope preserving the Account ID, directory records, GitHub links, link history, credential references, and pending cleanup.
-3. For rollback, stop the server and restore `setup.before-version-4.json` over `setup.json`.
+1. Read versions 1 to 3 offline without a change of the file.
+2. At the first save, copy the old file and write version 4. Keep the Account ID, the directory, the links, their history, the references to saved credentials and the pending cleanup.
+3. To go back, disconnect each link that has a saved credential, stop the server and put `setup.before-version-4.json` in the place of `setup.json`.

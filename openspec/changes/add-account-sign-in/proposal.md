@@ -22,7 +22,8 @@ A personal Mission Control instance currently binds GitHub links only after choo
 ### Modified Capabilities
 
 - `app/account` covers starting an Account with an OS login, email address, or external system login (such as GitHub), linking additional accounts without requiring an `Individual` first, version 1–3 to version 4 offline continuity, and showing the Account summary and **Sign out** in the Account menu.
-- `app/access` covers per-caller Moon-Lander authorization across server paths and **Sign out** of a single browser or desktop window while keeping other clients running.
+- `app/access` covers per-caller Moon-Lander authorization across server paths and **Sign out** of a single browser or desktop window while keeping other clients running. It also changes when a link and a session end.
+- `app/data-dictionary` covers documents of a declared type, which Knowledge finds by the declared type and by its built-in type.
 
 ## Tracking
 

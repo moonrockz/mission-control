@@ -2,22 +2,22 @@
 
 [Mission Control #125](https://github.com/moonrockz/mission-control/issues/125) · Landing wave 2 · [Design](design.md)
 
-## 1. Simplify Account model and storage
+## 1. Make the Account model smaller
 
-- [ ] 1.1 Prune the unpushed password (`pkgs/server/passwords`, `mooncrypt`), `Invitation` (dictionary, intrinsic Knowledge, records), and shared-registration code; add typed `StartingIdentity` (`OsLogin`, `Email`, `ExternalAccount`) with parsed email validation and property laws in `tests/server-laws/`.
-- [ ] 1.2 Keep the lean `setup.json` version 4 envelope and `setup.before-version-4.json` backup without password, invitation, or shared-registration fields; verify offline version 1–3 upgrades, read-only status, damaged-file refusal, and restart in `tests/accounts-acceptance/`.
-- [ ] 1.3 Support starting with an OS login, email address, or verified GitHub login (without requiring a directory `Individual` first), linking and unlinking additional accounts, and recording sanitized private Account history.
+- [ ] 1.1 Remove local passwords, explicit sign-in, invitations, registration, rights and access modes from `pkgs/server/`, `pkgs/server/accounts/`, `pkgs/server/access/`, the dictionary, the intrinsic vocabulary, the tests and the guides. Keep link generations, removed keys, client sessions, the refusal of unclassified commands and the search for declared types.
+- [ ] 1.2 Write the smaller `setup.json` version 4. Verify offline upgrades of versions 1 to 3, status without a write, the copy of the old file, two first saves, damaged and unknown content, and restart in `tests/accounts-acceptance/` and `tests/server-laws/`.
+- [ ] 1.3 Link GitHub without an Individual, select or change the Individual on its own, and start with an OS login, an email address or a GitHub login. Update the definition of Account in the dictionary and the intrinsic vocabulary. The email address and the start of the Account need the two open answers in the design.
 
 ## 2. Protect sessions and Sign out
 
-- [ ] 2.1 Reconcile and verify per-caller Moon-Lander authorization (`pkgs/server/access`, `pkgs/server/authority.mbt`) and browser/desktop **Sign out** (`POST /session/end`) after pruning shared-instance and password paths.
+- [ ] 2.1 Verify authorization and Sign out after the removal, with the changed requirements for links and sessions, in `pkgs/server/` and `tests/launch-acceptance/`.
 
-## 3. Deliver the starting, linking, and Sign out experience
+## 3. Deliver the experience
 
-- [ ] 3.1 Update `mission-control setup` and Account CLI commands to start with OS login, email address, or GitHub login and link or unlink accounts without passwords or invitations; verify in `tests/cli-acceptance/`.
-- [ ] 3.2 Update the Web UI and Desktop Account menu and setup flow to show and edit the starting identity (OS login, email, GitHub), link or unlink accounts without requiring an `Individual`, and keep **Sign out** accessible; verify in `tests/web-acceptance/` and browser checks.
-- [ ] 3.3 Pass real launch, offline version 1–3 upgrade, and Sign out scenarios in `tests/launch-acceptance/`; update guides and screenshots; close [#271](https://github.com/moonrockz/mission-control/issues/271) as deferred to [#255](https://github.com/moonrockz/mission-control/issues/255) / Wave 3.
-- [ ] 3.4 Regenerate interfaces and the web bundle, complete independent boundary and code reviews and Strict verification on the combined wave, and archive `add-account-sign-in`.
+- [ ] 3.1 Give the start, link and Individual choices in `mission-control setup`; verify in `tests/cli-acceptance/`.
+- [ ] 3.2 Give the same choices in the setup and the Account item of the web UI and the desktop app; verify in `tests/web-acceptance/` and `tests/launch-browser/`.
+- [ ] 3.3 Pass the launch, upgrade and Sign out scenarios in `tests/launch-acceptance/`. Update the guides, `mockups/journeys.md` and the screenshots. Update [#125](https://github.com/moonrockz/mission-control/issues/125) and [#255](https://github.com/moonrockz/mission-control/issues/255), and close [#271](https://github.com/moonrockz/mission-control/issues/271) as deferred.
+- [ ] 3.4 Regenerate the interfaces and the web bundle, complete the independent reviews and Strict verification of the wave, and archive the change.
 
 ## Workflow follow-up
 
