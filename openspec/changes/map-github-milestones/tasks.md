@@ -1,0 +1,52 @@
+# Tasks
+
+## 1. Documents and terms
+
+- [ ] 1.1 Add `Counterpart` and `GitHub milestone` to the project dictionary, the second with `skos:closeMatch` to Milestone, and correct the scope note of Milestone. Verify `dictionary show` for each term and the canonical form.
+- [ ] 1.2 Read `maps_to` in `pkgs/knowledge/planning` into typed addresses. Verify one text, a list, a repeated address, an empty field, an unknown platform and a `Release Gate` on the four targets.
+- [ ] 1.3 Add the rule `milestone-invalid-mapping`. Verify each form that the rule refuses, and verify that a milestone with no mapping has no finding in `kb validate` and in the server.
+- [ ] 1.4 Add the pure edit of `maps_to`. Verify with laws in `tests/okf-laws/` that each other byte stays the same for LF, CRLF, a BOM, a block list and comments, and that a second edit with the same list changes nothing.
+
+## 2. Platforms
+
+- [ ] 2.1 Add the trait `CounterpartSource` and its neutral types to the server core. Verify the form and the standard text of each address on the four targets.
+- [ ] 2.2 Add the GitHub reader with the fixed query, the pages and the limits. Verify with recorded answers: one page, three pages, more than 1,000 items, no such milestone, no such repository, a new name of the repository, no login, no `gh`, and an answer that is not complete.
+- [ ] 2.3 Admit only the exact arguments of the reader in `tool_refusal`, with the limit of 30 seconds. Verify that a changed query, a mutation, an added option and a wrong owner are refused.
+- [ ] 2.4 Verify the reader one time with the real `gh` command, read only, on a public repository, and record the result in the pull request.
+
+## 3. Counts and refresh
+
+- [ ] 3.1 Let the walk of the ledger start also from the items of a counterpart. Verify an issue that is tracked and mapped, one tracked in a second workspace, a pull request of a campaign, work for a mapped issue, two counterparts with one item, and a circle. Add a law: the order of the items does not change the counts.
+- [ ] 3.2 Add the counterparts to the planning data and the command `refresh_counterparts` with the store in memory. Verify each state of the diagram in SRV-2, a late answer, the limit of 50, the example project, and a damaged ledger.
+- [ ] 3.3 Verify that a plan with no mapping starts no `gh` process and that its JSON has the same bytes as before.
+- [ ] 3.4 Verify that a closed counterpart with only closed issues does not reach a milestone.
+- [ ] 3.5 Add the acceptance test with a second platform (SRC-1), and one with a `Release Gate`.
+
+## 4. Change of a mapping
+
+- [ ] 4.1 Add the commands for the choices, the preview, the save and the undo to the contracts and the server. Verify a save, a document that changed after the preview, a mount, a symbolic link, a workspace without the permission to write, an address that nobody could check, and an undo after a different change.
+- [ ] 4.2 Verify that the tool lists for agents do not have the new commands.
+
+## 5. Commands
+
+- [ ] 5.1 Show the counterparts in `planning list` in the text and in the JSONL record `0.1.1` with its schema. Verify the scenarios of `cli/planning` and that an older record still obeys the schema.
+- [ ] 5.2 Add `planning map`, `planning unmap` and `planning counterparts`. Verify with the real command the output with no `--yes`, the write with it, the last address, an unknown milestone and no GitHub repository.
+
+## 6. View
+
+- [ ] 6.1 Make a mockup of the detail, the panel and each failure in the light and the dark theme, and get the decision of the owner before the code of the view.
+- [ ] 6.2 Show the counterparts and the refresh in the view `Roadmap`. Verify with browser tests no mapping, a first read, a failed read, earlier facts and an unknown platform.
+- [ ] 6.3 Add the panel with the list, the address, the preview, the confirmation and `Undo`. Verify it with browser tests, the keyboard and the accessibility checks.
+- [ ] 6.4 Run `mise run web:bundle`. Verify with `mise run validate:web-assets` and `mise run validate`.
+
+## 7. Documentation
+
+- [ ] 7.1 Add the mapping to `docs/guides/planning.md`, with the case of no outside platform first, and update the screenshots. Verify each command of the guide.
+- [ ] 7.2 Add the milestone `Create a GitHub milestone from the plan` to the documents of the plan, below `milestones-from-github`, for the owner to order. Verify with `kb validate`.
+
+## Workflow follow-up
+
+- Run the code review, the UI and UX review, and the product review on the complete change.
+- Ask the owner for approval before the merge. Do not start a release.
+- Archive the change in the same pull request when the tasks are complete.
+- After the merge, the owner records the result of `milestones-from-github`. No agent does it.

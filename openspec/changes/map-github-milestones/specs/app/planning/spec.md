@@ -1,0 +1,211 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Work for a milestone
+The system SHALL count for each milestone the distinct efforts, work items and pull requests that contribute to it in the ledger of the project, directly or through an effort, and the work items and pull requests of its counterparts. The system SHALL count each one only one time and SHALL show how many of the pull requests are merged.
+
+#### Scenario: One pull request through two efforts
+- **WHEN** two campaigns contribute to one milestone and one pull request belongs to both
+- **THEN** the milestone counts one pull request and two efforts
+
+#### Scenario: Link is withdrawn
+- **WHEN** a user withdraws the only link from a campaign to a milestone
+- **THEN** the milestone does not count the work of that campaign
+
+#### Scenario: Circle of efforts
+- **WHEN** two efforts contribute to each other and one of them contributes to a milestone
+- **THEN** the system counts each effort one time and gives a reply
+
+#### Scenario: Ledger cannot be read
+- **WHEN** the ledger of the project is damaged
+- **THEN** the planning view shows the documents and the reason why the work is unknown, and does not show zero
+
+### Requirement: Result of a milestone
+The system SHALL show a milestone as reached only when the latest valid outcome in the ledger for that milestone is `Achieved`, and SHALL show who recorded it and when. The system SHALL NOT derive the result from merged pull requests, from closed work items, from the state of a counterpart or from the target date.
+
+#### Scenario: All work is merged
+- **WHEN** each pull request of a milestone is merged and nobody recorded an outcome
+- **THEN** the milestone is not reached
+
+#### Scenario: Person who is not the owner
+- **WHEN** a producer with a different name than the owner records that a milestone is reached
+- **THEN** the view shows the milestone as reached, with the name of the producer and the name of the owner
+
+#### Scenario: Outcome is corrected
+- **WHEN** a user retracts the only outcome of a milestone, which is `Achieved`
+- **THEN** the milestone is not reached
+
+#### Scenario: GitHub milestone is closed
+- **WHEN** somebody closes the GitHub milestone that a milestone maps to and nobody recorded an outcome
+- **THEN** the milestone is not reached, and the view shows the counterpart as closed
+
+### Requirement: Roadmap view in Products
+WHILE `Products` is selected and a project is open, the UI SHALL provide the view `Roadmap` next to `Catalog` and `Capabilities`. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL change no part of a document except the field `maps_to` of a milestone, and only after the user confirms the change.
+
+#### Scenario: Follow a milestone to its work
+- **WHEN** a user selects a milestone in the view
+- **THEN** the detail shows its conditions, its owner, its workstream and the efforts that contribute to it
+
+#### Scenario: No planning documents
+- **WHEN** a project has no planning document
+- **THEN** the view says what a milestone is and shows a document that the user can copy
+
+#### Scenario: Keyboard and screen reader
+- **WHEN** a user goes through the view with the keyboard and a screen reader
+- **THEN** each milestone gives its position, its name, its result and its target as text, and no information is in the color only
+
+#### Scenario: Ledger that cannot be read
+- **WHEN** the ledger is damaged, or has a record of a newer version
+- **THEN** the view shows the plan, says in plain words which of the two it is and what to do, and shows no path of the machine
+
+## ADDED Requirements
+
+### Requirement: Milestone with no counterpart
+WHILE a milestone has no counterpart, the system SHALL show it as complete, with no warning and no missing source. WHILE no milestone of a workspace has a counterpart, the system SHALL NOT read a platform for the planning data.
+
+#### Scenario: Computer without GitHub
+- **WHEN** a user opens the view on a computer without the GitHub command, and no milestone has a counterpart
+- **THEN** the view shows the plan, the work and the results, and says nothing about GitHub as a problem
+
+#### Scenario: Offer of a mapping
+- **WHEN** a user opens a milestone with no counterpart that can be changed
+- **THEN** the detail has one control to map it, and no text that says that something is missing
+
+### Requirement: Work of a counterpart
+WHEN the system reads a counterpart, the system SHALL count its issues as work items and its pull requests as pull requests of the milestone, as if a person had linked each one. The system SHALL count an item one time when it is also in the ledger or in a second counterpart, and SHALL count a pull request as merged when the platform or the ledger says so.
+
+#### Scenario: Issue that a person also linked
+- **WHEN** a person tracked an issue and linked it to the milestone, and the issue is also in the GitHub milestone
+- **THEN** the milestone counts one work item
+
+#### Scenario: Pull request that a campaign also has
+- **WHEN** a pull request belongs to a campaign that contributes to the milestone, and it is also in the GitHub milestone
+- **THEN** the milestone counts one pull request
+
+#### Scenario: Work for a mapped issue
+- **WHEN** the ledger has a pull request that contributes to a tracked issue, and only the GitHub milestone has the issue
+- **THEN** the milestone counts the issue and the pull request
+
+#### Scenario: Issue tracked in a second workspace
+- **WHEN** a project has two workspaces and a person tracked the issue in the other one
+- **THEN** the milestone counts the issue one time
+
+#### Scenario: Ledger cannot be read
+- **WHEN** the ledger of the project is damaged and GitHub can be read
+- **THEN** the work of the milestone is unknown with the reason, and the counterpart still shows its own counts
+
+### Requirement: Facts of a counterpart
+The system SHALL show for each counterpart its platform, its title, whether it is open or closed, how many of its issues are closed, how many of its pull requests are merged, and the time of the read. The system SHALL open its address on the platform.
+
+#### Scenario: Issues are closed
+- **WHEN** a GitHub milestone has 14 issues with 9 closed and 5 pull requests with 4 merged
+- **THEN** the detail of the milestone shows 9 of 14 issues closed and 4 of 5 pull requests merged
+
+#### Scenario: Repository has a new name
+- **WHEN** the repository of a GitHub milestone has a new name and GitHub follows the earlier address
+- **THEN** the counterpart shows its facts with its current address
+
+### Requirement: Read of the counterparts
+The system SHALL give the plan without a wait for a platform, with the counterparts as they were at the latest read. WHEN a user opens the view with mapped milestones or selects `Refresh`, the system SHALL read the counterparts again and SHALL then show the new counts. The system SHALL NOT read a platform while no user asks for the plan.
+
+#### Scenario: Change in GitHub
+- **WHEN** a user adds an issue to the GitHub milestone and then selects `Refresh`
+- **THEN** the milestone counts the issue, with no restart of the server
+
+#### Scenario: Slow platform
+- **WHEN** GitHub does not answer for some seconds
+- **THEN** the view shows the plan and the work of the ledger at once, and says that it reads GitHub
+
+#### Scenario: Late answer
+- **WHEN** a user selects `Refresh` two times and the first answer comes last
+- **THEN** the view keeps the facts of the second read
+
+### Requirement: Counterpart that cannot be read
+IF the system cannot read a counterpart, THEN the system SHALL name it with the reason in plain words and SHALL say that the counts of the milestone do not have all of its work. WHERE an earlier read is known, the system SHALL keep its facts and its counts and SHALL show their time. The system SHALL NOT show the work of that counterpart as zero.
+
+#### Scenario: First read fails
+- **WHEN** a milestone has 2 linked work items and the GitHub command is not signed in
+- **THEN** the milestone shows 2 work items, says that the work in GitHub is not counted, and says how to sign in
+
+#### Scenario: Later read fails
+- **WHEN** the system read a counterpart at 10:00 and the read at 11:00 fails
+- **THEN** the milestone keeps the counts of 10:00, and the view shows that time and the reason
+
+#### Scenario: Counterpart does not exist
+- **WHEN** GitHub has no milestone at the address, or the login cannot see it
+- **THEN** the view says both possible reasons, and the other counterparts and milestones have their facts
+
+#### Scenario: Platform without a reader
+- **WHEN** a milestone maps to an address of a platform that has no reader
+- **THEN** the view shows the address as a link and says that Mission Control cannot count its work
+
+### Requirement: Limits of a read
+The system SHALL read at most 1,000 issues and 1,000 pull requests of one counterpart, and at most 50 counterparts in one refresh. IF a counterpart has more items, THEN the system SHALL show the totals that the platform gives, SHALL count none of its items and SHALL say why.
+
+#### Scenario: Very large milestone
+- **WHEN** a milestone maps to a GitHub milestone with 5,000 issues
+- **THEN** the counterpart shows 5,000 issues, and the milestone says that it counts none of them and that the limit is 1,000
+
+### Requirement: Platforms are equal
+The system SHALL use the same rules for the counterparts of each platform that it can read. The system SHALL use the word of the platform for its concept, such as `GitHub milestone`.
+
+#### Scenario: Second platform
+- **WHEN** a test adds a reader for a second platform with its own word and its own addresses
+- **THEN** a milestone that maps to it counts its work, shows that word and accepts the mapping in the view, with no other change
+
+### Requirement: Select a counterpart
+WHEN a user starts to map a milestone, the system SHALL give the open GitHub milestones of the repository of the project with their titles and due dates, and SHALL accept an address that the user writes. IF the list is not available, THEN the system SHALL give the reason and SHALL still accept an address.
+
+#### Scenario: Select from the list
+- **WHEN** the project has the remote `origin` on GitHub and the user starts to map a milestone
+- **THEN** the list has the open milestones of that repository, and the ones that the milestone has are selected
+
+#### Scenario: GitHub is not available
+- **WHEN** the GitHub command is not available
+- **THEN** the user can write an address, and the preview says that nobody checked it
+
+### Requirement: Change of a mapping
+WHEN a user selects or removes counterparts, the system SHALL show the file and its exact lines before and after. WHEN the user confirms, the system SHALL change only the field `maps_to` and SHALL keep each other byte of the document. IF the document changed after the preview, THEN the system SHALL write nothing and SHALL show a new preview.
+
+#### Scenario: Map a GitHub milestone
+- **WHEN** a user selects a GitHub milestone, looks at the preview and confirms
+- **THEN** the document has its address in `maps_to`, and the view counts its work
+
+#### Scenario: Cancel
+- **WHEN** a user closes the preview without a confirmation
+- **THEN** the document has no change
+
+#### Scenario: Document changed in an editor
+- **WHEN** somebody saves the document between the preview and the confirmation
+- **THEN** the system writes nothing and shows the preview for the new text
+
+#### Scenario: Undo
+- **WHEN** a user saves a mapping and selects `Undo`
+- **THEN** the document has the same bytes as before the change, also when its earlier `maps_to` had a different form of YAML
+
+#### Scenario: Undo after a different change
+- **WHEN** somebody changes the document after the save, and the user selects `Undo`
+- **THEN** the system writes nothing and says that the document changed
+
+#### Scenario: Declared kind of milestone
+- **WHEN** a user maps a document of the declared type `Release Gate`
+- **THEN** the mapping is saved, and the work of the counterpart counts for the `Release Gate`
+
+### Requirement: Document that cannot be changed
+IF a milestone is in a source that is read-only, such as a mounted bundle, THEN the system SHALL NOT change its document, and SHALL show the text that a person can add to it.
+
+#### Scenario: Milestone in a mount
+- **WHEN** a user starts to map a milestone of a mounted bundle and selects a GitHub milestone
+- **THEN** the view says that the document is read-only here and gives the lines of `maps_to` to copy
+
+### Requirement: A mapping is not a tool of an agent
+The system SHALL NOT give the change of a mapping as a tool to an agent. The system SHALL NOT write to a platform when it reads, maps or counts a counterpart.
+
+#### Scenario: Agent asks for the tools
+- **WHEN** an agent lists the tools of Mission Control
+- **THEN** the list does not have the change of a mapping
+
+#### Scenario: Calls to GitHub
+- **WHEN** a user maps a milestone, refreshes the plan and removes the mapping
+- **THEN** each call to the GitHub command is one of the fixed reads
