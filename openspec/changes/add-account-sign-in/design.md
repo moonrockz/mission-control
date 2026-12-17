@@ -52,7 +52,7 @@ An earlier plan had three sections with an instance ID, a list of Accounts, a ge
 
 - A status read never writes the file. The first save writes version 4. The server can save without a user, when it completes a pending cleanup of a credential at its start.
 - Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
-- The reader refuses a field that it does not know, in each version of the file, and does not change the file. [#288](https://github.com/moonrockz/mission-control/pull/288) added this rule.
+- The reader refuses a field that it does not know, and a value that the next save would write differently, in each version of the file. It does not change the file. [#288](https://github.com/moonrockz/mission-control/pull/288) added this rule.
 - #288 also writes version 4, because a version 3 reader misreads a direct link to a Component or a Suite. No release has written version 4, so both changes are one version 4. A version 4 file from a build of `main` before this change has an Individual in its Account, and it opens.
 - The reader also refuses a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
 - The history has the changes of links only. The choice of an Individual and the setup choices have no history.
@@ -66,7 +66,7 @@ An earlier plan had three sections with an instance ID, a list of Accounts, a ge
 The loopback listener, the `Host` and `Origin` checks, the cookie and the view key do not change.
 
 - Each opened link or access code gives one client. Its identifier is a digest of its view key. The client acts for the Account of the instance until it signs out or the server ends.
-- The server gets the scope and the effect of each command from the tool registry. It asks Moon-Lander before it executes a command of a user or a program, and it refuses a command without a class. It checks the client again before a late effect and before a private reply.
+- The server gets the scope and the effect of each command from the tool registry. It asks Moon-Lander before it executes a command of a user or a program, and it refuses a command without a class. It checks the client again before a private reply. A sign-out cancels a command of the client that waits, so that command starts no change.
 - A hosted agent uses only the grant of its turn. It never uses the session of a user.
 - With one user, the policy permits each classified operation. What the check still gives is the refusal of unclassified commands, the separation of agents, and a stop of work and events after a sign-out.
 - The server reads the setup file at the first request and after a failed save. When it cannot read them, it refuses protected work. Status, repair and stop of the operator still work.

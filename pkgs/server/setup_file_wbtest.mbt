@@ -286,6 +286,10 @@ async test "a damaged or unknown version 4 file is refused and stays as it is" {
       assert_true(text != good, msg=place)
       texts.push(text)
     }
+    // The next save would write this time in another way.
+    let signed = good.replace(old="\"at\":\"", new="\"at\":\"+")
+    assert_true(signed != good)
+    texts.push(signed)
     texts.push(good.replace(old="\"setup\":", new="\"setup\":{},\"setup\":"))
     texts.push(good.replace(old="\"setup\":", new="\"other\":"))
     texts.push(good[:good.length() / 2].to_owned())

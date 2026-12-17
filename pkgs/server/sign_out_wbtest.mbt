@@ -342,3 +342,112 @@ async test "the page of a view that signed out says how to come back" {
     assert_eq(page.status, 200)
   })
 }
+
+///|
+/// Runs a confirmation of a view that waits for `lock`. The view signs out, and
+/// the lock gets free with no wait between the two, so the confirmation goes on
+/// as early as it can.
+async fn App::confirm_during_sign_out(
+  self : App,
+  lock : @async.Mutex,
+  name : String,
+  request : Json,
+) -> Unit {
+  let views = Views()
+  let secret = new_secret()
+  let made : Ref[Site?] = Ref(None)
+  let hub = HubServer::bind(None, views~, commands=self.operation_names(), handlers=port => {
+    let site = Site::{
+      app: self,
+      github: GitHubAttempts(),
+      triggers: None,
+      login: Login(self.folder.name(), port~, secret~, now=self.now),
+      views,
+      stop: StopRequest(),
+      log: _ => (),
+      calls: 0,
+      idle: Cond(),
+    }
+    made.val = Some(site)
+    site.handlers()
+  })
+  let site = made.val.unwrap()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, allow_failure=true, () => hub.run(_ => ()))
+    let entrance = site.login.open_session({ surface: Browser, project: None, })
+    site.open_user(entrance)
+    let session : Session = {
+      port: hub.port,
+      cookie: entrance.cookie.split_once(";").unwrap().0.to_owned(),
+      key: entrance.key.to_text(),
+    }
+    session.with_view(view => {
+      lock.acquire()
+      ignore(view.start("app:" + name, request))
+      @async.with_timeout(10_000, () => {
+        while site.calls == 0 {
+          @async.sleep(5)
+        }
+        // The confirmation passes its checks and then waits for the lock.
+        @async.sleep(200)
+      })
+      assert_eq(site.calls, 1)
+      let end = parse_raw_http_request(
+        request_text(hub.port, "POST /session/end", [
+          session.cookie_header(),
+          bearer(session.key),
+        ]),
+      ).unwrap()
+      let reply = site.end_session(end)
+      lock.release()
+      assert_true(reply.status is NoContent)
+      site.finish_calls(Duration(10_000))
+      assert_eq(site.calls, 0)
+    })
+    hub.stop(Duration(0))
+    group.return_immediately(())
+  })
+}
+
+///|
+async test "a confirmation that waits during a sign-out changes nothing" {
+  with_workspace_app(
+    "kept",
+    async fn(root) {
+      init_repository(root)
+      write_workspace_file(root, "README.md", "base")
+      run_git(root, ["add", "README.md"])
+      run_git(root, ["commit", "-qm", "initial"])
+    },
+    async fn(app, ws, root) {
+      let request = setup_review(Registered(ws.project, Some(ws.workspace)))
+      let review = app.repository_setup(request)
+      assert_true(review.add.contains("kb/product.md"))
+      let before = app.projects.to_file_text()
+      let confirm = { ..request, confirm: Some(review.digest), }
+      app.confirm_during_sign_out(
+        app.repository_setup_lock,
+        @app.repository_setup.name(),
+        ToJson::to_json(confirm),
+      )
+      assert_false(@fs.exists(below(root, "kb")))
+      assert_eq(app.projects.to_file_text(), before)
+      let persona : @app.SetupRequest = {
+        project: None,
+        workspace: None,
+        action: Persona("architect"),
+      }
+      app.confirm_during_sign_out(
+        app.config_write_lock,
+        @app.guided_setup.name(),
+        ToJson::to_json(persona),
+      )
+      assert_false(@fs.exists(app.folder.file("setup.json").to_string()))
+      // The same confirmations work for a client that stays.
+      assert_eq(app.repository_setup(confirm).open, Some(ws))
+      assert_true(@fs.exists(below(root, "kb/product.md")))
+      assert_eq(app.guided_setup(persona).data.persona, Some("architect"))
+    },
+    fixture_timeout_ms=60000,
+  )
+}

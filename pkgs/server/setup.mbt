@@ -32,6 +32,7 @@ fn StoredSetup::empty() -> StoredSetup {
 ///|
 /// Check before any migration. A reader that ignores an unknown relationship
 /// cannot safely replace this file. Missing optional fields remain compatible.
+/// A value that the next save would write differently is damage also.
 fn check_setup_fields(raw : Json, encoded : Json) -> Unit raise Refusal {
   match (raw, encoded) {
     (Object(input), Object(known)) =>
@@ -50,7 +51,10 @@ fn check_setup_fields(raw : Json, encoded : Json) -> Unit raise Refusal {
         }
         check_setup_fields(value, field)
       }
-    _ => ()
+    _ =>
+      if raw != encoded {
+        raise Refusal("Unsupported values in setup.json.")
+      }
   }
 }
 
