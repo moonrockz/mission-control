@@ -68,6 +68,8 @@ pub fn replace_hash_cmd(String) -> @cmd.Cmd
 
 pub fn retire_github_copy() -> Unit
 
+pub fn reveal_strip_focus() -> Unit
+
 pub fn scroll_to_source_line_cmd(Int32, root_id? : String) -> @cmd.Cmd
 
 pub fn scroll_to_speech_section_cmd(@ui.SectionIndex) -> @cmd.Cmd
