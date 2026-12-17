@@ -121,6 +121,17 @@ stateDiagram-v2
 
 A cancelled review discards its proof. An unused, valid invitation remains redeemable until its own deadline.
 
+#### Invitations in the private file
+
+The private value is 32 random bytes as base64url text. The file holds a SHA-256 digest of the instance ID and the value, so the value of an invitation to another instance is unknown here. The value is in the result of the issue and in no other place. That result has no text form and no JSON form.
+
+- The administrator reviews the login or GitHub user and, if necessary, the Individual with its relationships. The issue is refused when that record changed after the review.
+- The invitation keeps the version of the Individual. A later change of the record ends the way in. The administrator then withdraws the invitation and issues a new one.
+- The value of a local invitation is its only proof, so a person who has it sees the reserved login and the Individual. The value of a GitHub invitation alone shows nothing. The person sees the Individual only after GitHub proved the invited user.
+- Each refusal to an invited person has the same text.
+- A new Account, its method, its profile, the spent invitation and the event are one new state, and one replacement of the file saves them. A repeated request finds a spent invitation. The person then signs in.
+- An Account from a registration has no Individual. No new Account has a right.
+
 #### Registration
 
 The records hold who can create an Account without an invitation: each person who sets a password, and a list of GitHub users by their stable ID. Each part opens on its own, and both start closed. An empty list permits no GitHub user.

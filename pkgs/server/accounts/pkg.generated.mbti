@@ -138,6 +138,7 @@ pub fn Instance::history(Self) -> ReadOnlyArray[InstanceEvent]
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::offer(Self, InvitationDigest, now~ : @app.UnixMillis) -> InvitationOffer?
 pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
 pub fn Instance::owner(Self) -> @app.AccountId
 pub fn Instance::personal(InstanceId, @app.AccountId, individual? : IndividualVersion) -> Self

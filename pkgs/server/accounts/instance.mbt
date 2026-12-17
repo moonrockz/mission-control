@@ -683,6 +683,20 @@ pub fn Instance::withdraw_invitation(
 }
 
 ///|
+/// The open offer of a value that a person presented.
+pub fn Instance::offer(
+  self : Instance,
+  digest : InvitationDigest,
+  now~ : @app.UnixMillis,
+) -> InvitationOffer? {
+  self
+  .expire(now)
+  .offers()
+  .find_first(i => i.offer.digest == digest)
+  .map(i => i.offer)
+}
+
+///|
 /// Spend an invitation and create its one Account in the same value.
 ///
 /// `proven` is the method that the recipient verified. `individual` is the

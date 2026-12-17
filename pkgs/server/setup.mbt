@@ -241,8 +241,28 @@ fn change_method(
 }
 
 ///|
-/// Bind the owner to the current version of their directory record. The record
-/// gets its permanent reference at the first confirmation.
+/// The permanent reference of a directory record. The first Account or
+/// invitation that names the record makes it.
+fn App::individual_of(
+  self : App,
+  state : InstanceState,
+  party : @app.Party,
+) -> (IndividualRecord, ReadOnlyArray[IndividualRecord]) raise Refusal {
+  if state.individuals.iter().find_first(i => i.party == party) is Some(found) {
+    return (found, state.individuals)
+  }
+  let id = @accounts.IndividualId(self.new_private_id()) catch {
+    err => raise Refusal(reason_of(err))
+  }
+  let made : IndividualRecord = {
+    version: { id, revision: @accounts.IndividualRevision(1UL), },
+    party,
+  }
+  (made, ReadOnlyArray::from_array([..state.individuals, made]))
+}
+
+///|
+/// Bind the owner to the current version of their directory record.
 fn App::confirm_person(
   self : App,
   state : InstanceState,
@@ -255,20 +275,7 @@ fn App::confirm_person(
   if state.instance.access() is Shared(_) {
     return state
   }
-  let (record, individuals) = match
-    state.individuals.iter().find_first(i => i.party == party) {
-    Some(found) => (found, state.individuals)
-    None => {
-      let id = @accounts.IndividualId(self.new_private_id()) catch {
-        err => raise Refusal(reason_of(err))
-      }
-      let made : IndividualRecord = {
-        version: { id, revision: @accounts.IndividualRevision(1UL), },
-        party,
-      }
-      (made, ReadOnlyArray::from_array([..state.individuals, made]))
-    }
-  }
+  let (record, individuals) = self.individual_of(state, party)
   let instance = state.instance.confirm_individual(record.version) catch {
     _ => raise Refusal("Link only to your own Individual.")
   }
