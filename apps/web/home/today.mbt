@@ -8,22 +8,11 @@ using @state {type Model, type Msg, type TodayFacts}
 ///|
 /// The Today view of Home in the main area.
 pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
-  if model.repository is Some(draft) {
-    return repository_setup(model, draft, emit)
-  }
-  if model.setup.screen is Some(step) {
-    return setup_checklist(model, emit, step)
-  }
   let facts = model.today()
-  let body : Array[@html.Html] = [
-    header(model, emit),
-    repository_actions(model, emit),
-    if setup_needs_space(model.setup) {
-      config_records(model, emit)
-    } else {
-      @html.nothing
-    },
-  ]
+  let body : Array[@html.Html] = [header(model, emit)]
+  if model.demo_project() is Some(_) {
+    body.push(repository_actions(model, emit))
+  }
   match model.projects {
     None => body.push(status_line("Reading the projects…"))
     Some(projects) if projects.is_empty() =>
@@ -43,7 +32,7 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           ),
         ]),
       )
-    Some(_) => {
+    Some(_) =>
       if facts.waiting &&
         facts.replied_at is None &&
         !facts.work_configured &&
@@ -170,78 +159,11 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           ]),
         )
       }
-      body.push(activity_controls(model, facts, emit))
-    }
+  }
+  if model.demo_project() is None {
+    body.push(repository_actions(model, emit))
   }
   @html.div(class="mc-today", body)
-}
-
-///|
-fn activity_controls(
-  model : Model,
-  facts : TodayFacts,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let meta : Array[@html.Html] = []
-  match facts.replied_at {
-    Some(at) =>
-      meta.push(
-        @html.span(class="mc-today-meta-item", [
-          @html.text("As of "),
-          @html.time(
-            datetime=at.to_int64().to_string(),
-            @state.clock_text(at, model.utc_offset),
-          ),
-        ]),
-      )
-    None => ()
-  }
-  for base in facts.bases {
-    let whose = if facts.names_projects {
-      "\{base.project.title}: "
-    } else {
-      ""
-    }
-    let what = match base.source {
-      Reflog => "updated"
-      TipCommit => "last commit"
-    }
-    meta.push(
-      @html.span(
-        class="mc-today-meta-item",
-        "\{whose}\{base.base} \{what} \{@state.age_text(base.updated_at, base.at)} ago",
-      ),
-    )
-  }
-  let body : Array[@html.Html] = [@html.p(class="mc-today-meta", meta)]
-  if model.discovery is None && model.demo_project() is None {
-    body.push(status_line("Tracked activity"))
-    for project in model.activity_projects() {
-      if model.today_project is Some(id) && project.id != id {
-        continue
-      }
-      body.push(project_action(model, project, emit))
-      if project.backend == @app.BackendId::git() {
-        if project.registration is Some({ count: 0, .. }) {
-          body.push(
-            @rui.button(
-              variant=Outline,
-              on_click=emit(ActionChosen(AddWorkspaceAction(project))),
-              "Add workspace · " + project.title.to_string(),
-            ),
-          )
-        }
-        body.push(
-          @rui.button(
-            variant=Outline,
-            on_click=emit(DiscoverActivity(project.id)),
-            "Discover repository activity · " + project.title.to_string(),
-          ),
-        )
-      }
-    }
-  }
-  @html.div(class="mc-today-controls", body)
 }
 
 ///|
@@ -255,8 +177,7 @@ fn status_line(text : String) -> @html.Html {
 }
 
 ///|
-/// Shared `Today | My reviews` sub-tab bar with roving arrow-key navigation
-/// rendered in the Home header for both `Today` and `My reviews`.
+/// Home tabs with roving arrow-key navigation.
 fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let views = @state.HomeView::all()
   let pending = model.pending_review_count()
@@ -265,7 +186,13 @@ fn home_sub_tabs(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     let active = model.home_view == view
     let count = views.length()
     let children : Array[@html.Html] = [
-      @assets.decorative_icon(if view is Today { House } else { FileText }),
+      @assets.decorative_icon(
+        match view {
+          Today => House
+          MyReviews => FileText
+          Setup => Settings
+        },
+      ),
       @html.text(view.label()),
     ]
     if view is MyReviews && pending > 0 {
@@ -325,6 +252,41 @@ fn scope_picker(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     return @html.span(class="mc-today-scope", project.title.to_string())
   }
   let projects = model.activity_projects()
+  if model.home_view is Setup {
+    let current = model.setup_project_id()
+    let options : Array[@html.Html] = []
+    if current is None || !projects.iter().any(p => Some(p.id) == current) {
+      options.push(
+        @html.option(value="", selected=true, disabled=true, "Choose a project"),
+      )
+    }
+    for project in projects {
+      options.push(
+        @html.option(
+          value=project.id.to_string(),
+          selected=current == Some(project.id),
+          project.title.to_string(),
+        ),
+      )
+    }
+    return @html.label(class="mc-today-scope", [
+      @assets.decorative_icon(Folder),
+      @html.select(
+        title="Project for setup",
+        attrs=@html.Attrs::build()
+          .aria_label("Project for setup")
+          .disabled(model.setup_project_locked() || projects.is_empty()),
+        on_change=@cmd.Emit(value => {
+          match projects.iter().find_first(p => p.id.to_string() == value) {
+            Some(project) => emit(SetupChanged(SelectProject(project.id)))
+            None => @cmd.none
+          }
+        }),
+        options,
+      ),
+      @assets.decorative_icon(ChevronDown, size=Sm),
+    ])
+  }
   if model.discovery is Some(id) {
     let title = projects
       .iter()
@@ -386,7 +348,7 @@ fn home_navigation(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       home_sub_tabs(model, emit),
       scope_picker(model, emit),
     ]),
-    if model.home_scope_locked() {
+    if !(model.home_view is Setup) && model.home_scope_locked() {
       status_line(
         "To change scope, finish the review or clear the note and close the comparison.",
       )
@@ -403,11 +365,6 @@ fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     @html.div(class="mc-today-trail", [
       @html.strong(model.home_persona.label()),
       track_issue(model, emit),
-      if setup_needs_space(model.setup) {
-        @html.nothing
-      } else {
-        config_records(model, emit)
-      },
     ]),
     @html.h1(
       id=@state.main_title_id,

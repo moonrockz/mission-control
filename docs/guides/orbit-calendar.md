@@ -25,8 +25,9 @@ repositories. A starter has no sample activity or remote.
 
 ![New repository with the Orbit Calendar demo selected and the clean starter beside it](/assets/screenshots/repository-new.png)
 
-For an existing checkout, choose **Set up existing repository** or select
-**Set up project** for a specific project. Check the selected workspace.
+For an existing checkout, choose **Set up existing repository** or open
+[Tracked activity](home.md#tracked-activity), expand a project and choose
+**Set up project**. Check the selected workspace.
 Choose **Guided setup** to inspect the checkout, or **Demo copy** for a
 separate example that leaves your checkout alone.
 
@@ -54,7 +55,8 @@ You need Git and Mission Control. No account or remote repository is required.
 Look for **Orbit Calendar · Local demo** on Home. The issue, review,
 delivery progress and agent conversations are simulated. The repository
 and its documents are real local files. The example does not contact
-GitHub, start an agent or send a notification.
+GitHub, start an agent or send a notification. Exit the demo before
+changing your profile or teams in **Account**.
 
 ![Today with the Orbit Calendar demo, the assigned review for reminder 42 and its linked work](/assets/screenshots/repository-today.png)
 

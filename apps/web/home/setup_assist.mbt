@@ -235,11 +235,21 @@ fn advice_row(
     Link(p, _) => {
       body.push(
         @html.div(class="assist-product", [
-          @assets.decorative_icon(Package, size=Sm),
+          association_badge(
+            report.associations.node(p).map(n => n.kind).unwrap_or(Product),
+          ),
           @html.b(p.name),
-          @html.small("Product catalog"),
+          @html.small(
+            report.associations
+            .node(p)
+            .map(n => n.kind.label())
+            .unwrap_or("Product catalog"),
+          ),
         ]),
       )
+      for path in report.resolve_products([p]).paths {
+        body.push(@html.p(path.label()))
+      }
       if report.overview(p) is Some(info) && !info.description.is_empty() {
         body.push(@html.p(info.description))
       }
@@ -308,32 +318,6 @@ fn advice_row(
   }
   if row.selected {
     match row.choice {
-      Link(_, component) | DraftProduct(_, component) => {
-        let scope = fn(value : String?) {
-          match row.choice {
-            Link(p, _) => edit(Link(p, value))
-            DraftProduct(name, _) => edit(DraftProduct(name, value))
-            _ => @cmd.none
-          }
-        }
-        body.push(
-          assist_tabs("Scope", [
-            ("Whole product", component is None, scope(None)),
-            (
-              "Component",
-              component is Some(_),
-              scope(Some(component.unwrap_or(row.previous_component))),
-            ),
-          ]),
-        )
-        if component is Some(value) {
-          body.push(
-            @html.div(class="assist-fields", [
-              setup_field("Component name", value, v => scope(Some(v))),
-            ]),
-          )
-        }
-      }
       DefaultPersona(key) => {
         let roles = @app.setup_personas()
         body.push(
@@ -625,7 +609,7 @@ fn setup_assist_view(
       fields.push(@html.p(attrs=@html.Attrs::build().role("status"), text))
     _ => ()
   }
-  @html.div(class="mc-today mc-setup-scroll", [
+  @html.div(class="mc-setup-scroll", [
     @html.div(class="mc-setup mc-setup-assist", [
       @html.div(class="assist-crumb", [
         @assets.decorative_icon(House, size=Sm),

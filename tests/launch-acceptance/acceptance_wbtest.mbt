@@ -88,3 +88,10 @@ async fn run_launch_features(inputs : Array[String]) -> Unit {
   )
   assert_eq(next_plan.val, plans.length())
 }
+
+///|
+async test "Project association launch scenarios" {
+  run_launch_features([
+    "launch-acceptance/features/project_associations.feature",
+  ])
+}

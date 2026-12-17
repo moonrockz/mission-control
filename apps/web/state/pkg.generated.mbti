@@ -1003,6 +1003,43 @@ pub fn ArtifactStatus::not_equal(Self, Self) -> Bool
 pub fn ArtifactStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct AssociationDraft {
+  page : AssociationPage
+  kind : @app.ProductResourceKind
+  links : ReadOnlyArray[@app.SetupProduct]
+  members : ReadOnlyArray[@app.ProductRef]
+  parent : @app.ProductRef?
+  written : ReadOnlyArray[String]
+}
+pub fn AssociationDraft::contains(Self, @app.SetupProduct) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssociationEvent {
+  Filter(@app.ProductResourceKind)
+  Toggle(@app.SetupProduct)
+  EditLinks
+  StartCreation
+  Member(@app.ProductRef)
+  Parent(@app.ProductRef?)
+  Preview
+  Revise
+  WriteFiles
+  ReviewSelection
+  SaveLinks
+  Refresh
+  Discard
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssociationPage {
+  ChooseLinks
+  CreateDocument
+  ReviewFiles(@app.ReviewedCreation)
+  ReviewLinks(@app.AssociationReview)
+  SavedLinks
+}
+
+#derive(Eq, @debug.Debug)
 pub enum AttachmentMode {
   Preview
   Source
@@ -2439,6 +2476,18 @@ pub fn GraphAccess::not_equal(Self, Self) -> Bool
 pub fn GraphAccess::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HomePanel {
+  Activity
+  YourSetup
+}
+pub fn HomePanel::available(Self, Model) -> Bool
+pub fn HomePanel::equal(Self, Self) -> Bool
+pub fn HomePanel::not_equal(Self, Self) -> Bool
+pub fn HomePanel::shown(Self, Model) -> Bool
+pub fn HomePanel::to_repr(Self) -> @debug.Repr
+pub fn HomePanel::toggle(Self, Model) -> Action
+
+#derive(Eq, @debug.Debug)
 pub struct HomeParkedRun {
   project : @app.Project
   parked : @app.ParkedRun
@@ -2523,6 +2572,7 @@ pub fn HomeRun::to_repr(Self) -> @debug.Repr
 pub(all) enum HomeView {
   Today
   MyReviews
+  Setup
 }
 pub fn HomeView::all() -> ReadOnlyArray[Self]
 pub fn HomeView::equal(Self, Self) -> Bool
@@ -3065,6 +3115,7 @@ pub struct Model {
   collapsed_projects : ReadOnlyArray[@app.ProjectId]
   dialog : Dialog
   primary_sidebar : PrimarySidebar
+  home_panel : HomePanel?
   sidebar_presentation : SidebarPresentation
   sidebar_width : SidebarWidth
   navigation_pane : NavigationPane
@@ -3332,6 +3383,8 @@ pub fn Model::selected_live_intent_item(Self, @app.WorkspaceIntent) -> @app.Wire
 pub fn Model::selected_product(Self) -> @app.DeclaredProduct?
 pub fn Model::selected_run_facts(Self) -> (@app.Run, RunsReply)?
 pub fn Model::selected_standalone_component(Self) -> @app.DeclaredComponent?
+pub fn Model::setup_project_id(Self) -> @app.ProjectId?
+pub fn Model::setup_project_locked(Self) -> Bool
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::show_intrinsic_concepts(Self) -> Bool
 pub fn Model::shown_project_header(Self) -> ProjectHeader
@@ -5228,8 +5281,10 @@ pub struct RunsReply {
   runs : @app.TrackedRuns
   at : @app.UnixMillis
 }
+pub fn RunsReply::base_age(Self, @app.Project) -> BaseAge?
 pub fn RunsReply::equal(Self, Self) -> Bool
 pub fn RunsReply::not_equal(Self, Self) -> Bool
+pub fn RunsReply::observed(Self) -> Bool
 pub fn RunsReply::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -5488,7 +5543,7 @@ pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct Setup {
-  refresh_context : (@app.ProjectId?, @app.WorkspaceId?)?
+  return_view : HomeView
   panel : SetupPanel
   edits : ReadOnlyArray[(SetupStep, SetupDraft)]
   staged : ReadOnlyArray[@app.SetupAdvice]
@@ -5502,6 +5557,7 @@ pub struct Setup {
   pending : Bool
   destination : SetupDestination
   problem : String?
+  // private fields
 }
 pub fn Setup::next_step(Self) -> SetupStep
 pub fn Setup::persona(Self) -> HomePersona?
@@ -5534,6 +5590,7 @@ pub(all) enum SetupAssistEvent {
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupDestination {
   NextIncomplete
+  Overview
   AtStep(SetupStep)
   Outside
 }
@@ -5547,8 +5604,7 @@ pub(all) struct SetupDraft {
   role : HomePersona
   path : String
   product : String
-  existing : @app.SetupProduct?
-  component : String
+  association : AssociationDraft
   kind : @app.PartyKind
   name : String
   identifier : String
@@ -5560,7 +5616,6 @@ pub(all) struct SetupDraft {
   version : String
   selected : @app.Party?
   toggled : ReadOnlyArray[@app.PartyLink]
-  component_mode : Bool
   factory_agents : ReadOnlyArray[@app.FactoryAgentId]
   factory_profile : @app.FactoryProfileId
   openspec_schema : @app.OpenSpecSchemaId?
@@ -5568,6 +5623,7 @@ pub(all) struct SetupDraft {
   run_openspec_init : Bool
 }
 pub fn SetupDraft::directory(Self, @app.SetupData) -> @app.DirectoryEdit
+pub fn SetupDraft::document_path(Self) -> String
 pub fn SetupDraft::factory_selection(Self) -> @app.RepoFactorySelection
 pub fn SetupDraft::person(Self) -> @app.Party
 
@@ -5576,8 +5632,6 @@ pub(all) enum SetupEdit {
   Role(HomePersona)
   Path(String)
   Product(String)
-  Existing(@app.SetupProduct?)
-  Component(String)
   Name(String)
   Identifier(String)
   Search(String)
@@ -5585,7 +5639,6 @@ pub(all) enum SetupEdit {
   Document(String)
   Description(String)
   Version(String)
-  ComponentMode(Bool)
   ToggleAgent(@app.FactoryAgentId)
   FactoryProfile(@app.FactoryProfileId)
   OpenSpecSchema(@app.OpenSpecSchemaId?)
@@ -5604,13 +5657,15 @@ pub(all) enum SetupEvent {
   Remember(Bool)
   Browse(PeopleSection)
   Resume
+  Checklist
+  SelectProject(@app.ProjectId)
   Begin(SetupStep)
   Account(SetupStep)
   Studio(@app.CatalogSource)
   Phase(SetupPhase)
   ViewRecord(@app.Party)
   Choose(@app.Party)
-  PickProduct(@app.SetupProduct?, SetupPhase)
+  Association(AssociationEvent)
   New(@app.PartyKind)
   Toggle(@app.PartyLink)
   Go(SetupStep)

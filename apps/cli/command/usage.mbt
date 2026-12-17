@@ -1151,7 +1151,9 @@ fn options_of(
         "[FOLDER | repository options]",
         [
           ("FOLDER", "Register a folder immediately and resume the checklist"),
-          ("--status", "Show saved choices without registering a folder"),
+          (
+            "--status", "Show setup progress, direct links and current Products without registering a folder",
+          ),
           (
             "--starter NAME", "Review a new local Git repository without sample work",
           ),

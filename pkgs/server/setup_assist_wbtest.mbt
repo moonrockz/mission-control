@@ -893,3 +893,84 @@ async test "Assist setup native host protects a new Windows directory and refuse
     @expect.expect(refused).to_be_true()
   })
 }
+
+///|
+async test "Assist setup binds multiple anonymous Studio picks to current paths and does not retry a changed owner" {
+  with_folder("association-provider-", async fn(bin) {
+    let exe = offline_assist_provider(bin)
+    @fs.write_file(exe + ".associations", "")
+    with_setup_processes(async fn(original, ws, root) {
+      let app = original.setup_fixture_app(bin, root)
+      let request : @app.SetupAssistRequest = {
+        project: Some(ws.project),
+        workspace: Some(ws.workspace),
+        action: Inspect,
+      }
+      let initial = app.claude_preferences(ReadPreferences)
+      ignore(app.claude_preferences(SaveMethod(ApiKey, initial.revision)))
+      let saved = app.folder.file("setup.json")
+      let before = @fs.read_file(saved).binary()
+      write_workspace_file(
+        root, "kb/suite.md", "---\ntype: Product Suite\ntitle: Private Suite\nproducts: [/products/moonbase/product.md]\n---\n",
+      )
+      let component = "---\ntype: Component\ntitle: Private Library\nproduct: /suite.md\n---\n"
+      write_workspace_file(root, "kb/library.md", component)
+      write_workspace_file(root, "README.md", "[Library](kb/library.md)\n")
+      let offer = app.setup_assist(request)
+      let selected = offer.initial_selection()
+      let response = app.setup_assist({ ..request, action: Suggest(selected), })
+      let advice = response.review(selected)
+      let packet = @fs.read_file(exe + ".stdin").text()
+      let report = response.report
+      guard advice is [_, _, _] &&
+        advice.iter().find_first(item => item.evidence == "kb/library.md")
+        is Some(row) &&
+        row.choice is Link(library, None) else {
+        fail("Expected one link per Studio document with its own citation")
+      }
+      let original_path = report.resolve_products([library])
+      ignore(app.setup_assist({ ..request, action: Recheck(response.stamp), }))
+      write_workspace_file(
+        root,
+        "kb/library.md",
+        component.replace_all(
+          old="/suite.md",
+          new="/products/moonbase/product.md",
+        ),
+      )
+      let changed = app.setup_refused(request, Recheck(response.stamp))
+      let replay = app.setup_refused(request, Suggest(selected))
+      let fresh = app.setup_assist(request)
+      let current_path = fresh.report.resolve_products([library])
+      let after = @fs.read_file(saved).binary()
+      let sent = @fs.read_file(exe + ".stdin").text()
+      @expect.expect_all(s => {
+        s
+        .expect(response.picks)
+        .to_equal(["product-0", "product-1", "product-2"])
+        s.expect(response.notice is Some(_)).to_be_true()
+        s.expect(advice.iter().any(item => item.selected)).to_be_false()
+        s.expect(row.detail.contains("README.md")).to_be_true()
+        s.expect(row.preview(report).contains("Private Suite")).to_be_true()
+        s.expect(original_path.products.length()).to_equal(1)
+        s.expect(current_path.products).to_equal(original_path.products)
+        s.expect(original_path.paths[0].items.length()).to_equal(3)
+        s.expect(current_path.paths[0].items.length()).to_equal(2)
+        s.expect(changed).to_be_true()
+        s.expect(replay).to_be_true()
+        s.expect(after).to_equal(before)
+        s.expect(sent).to_equal(packet)
+        for fact in ["Product Suite", "Component", "README.md"] {
+          s.expect(packet.contains(fact)).to_be_true()
+        }
+        for
+          hidden in [
+            "Private Suite", "Private Library", "Moonbase", "moonrockz", "kb/", "library.md",
+            "suite.md", "private-checkout",
+          ] {
+          s.expect(packet.contains(hidden)).to_be_false()
+        }
+      })
+    })
+  })
+}

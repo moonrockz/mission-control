@@ -5,10 +5,13 @@ import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonrockz/mission-control-web/state",
+  "moonrockz/mission-control-web/ui",
 }
 
 // Values
-pub fn config_records(@state.Model, @cmd.Emit[@state.Msg], catalog? : Bool) -> @html.Html
+pub fn activity_panel(@state.Model, @cmd.Emit[@state.Msg]) -> @ui.DockPanel
+
+pub fn config_records(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub fn home_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
@@ -21,6 +24,8 @@ pub let parked_folder_id : String
 pub let parked_rows_id : String
 
 pub fn people_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn setup_panel(@state.Model, @cmd.Emit[@state.Msg]) -> @ui.DockPanel
 
 pub fn today_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 

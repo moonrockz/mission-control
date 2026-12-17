@@ -69,7 +69,7 @@ never switches to another billing method for you.
    check it in the usual editor. Save each change you want to keep before
    leaving setup. Only saved answers carry over to another client.
 
-![Setup suggestions for Moonbase with the product document, scope choices and a separate question about the owner](/assets/screenshots/setup-assist.png)
+![Setup suggestions for Moonbase with the Studio document and a separate question about the owner](/assets/screenshots/setup-assist.png)
 
 ## Review a guided handoff
 
@@ -88,10 +88,14 @@ change, reopen assistance and review the selection again.
 
 ## Connect a product and its owner
 
-For example, the Moonbase charter names `moonrockz` as its owner. Choose
-**Whole product** or **Component** and enter a component name. Linking the
-existing product changes only the local Config DB. Choose **Team** or
-**Organization** to look for a directory match, or **Decide later**.
+Check the cited Studio path and any relevant link from the root
+`README.md`. Include each Product, Product Suite or Component you want
+to review. Open the applied draft to check all the paths together.
+**Save links** updates only the local Config DB.
+
+For example, a charter might name an Organization and a Product Suite
+with the same name. Select the Suite by its source. Choose **Team** or
+**Organization** separately to look for a directory match, or **Decide later**.
 A name alone cannot establish ownership or team membership.
 
 If the catalog has no match, enter a product name for a new Studio draft.

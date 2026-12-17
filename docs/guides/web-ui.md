@@ -20,12 +20,13 @@ mission-control web --no-open    # only print the link
 The first command starts the server, and a later one uses the server that runs.
 The server continues in the background when the command and the terminal end.
 
-Without a folder, `web` opens **Home**. It keeps the deepest registered checkout or plain
-folder containing the current directory in context, or your last project if none matches.
-You can [start setup](home.md#set-up-from-home) even with an empty project list.
-For optional [setup suggestions](assist-setup.md), choose the sources
+Without a folder, `web` opens **Home** with the deepest registered checkout
+or folder containing the current directory. If none matches, it uses your
+last project.
+
+On your first visit, [Setup](home.md#set-up-from-home) opens even without
+a project. For [setup suggestions](assist-setup.md), choose the sources
 and read-only provider before sending a request.
-To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]
 > The link gives access to Mission Control, so do not share it. It works for 10
@@ -36,15 +37,14 @@ environment variable `BROWSER` selects another browser.
 
 ## Choose a task
 
-Press `1` for **Home**. The selected assignment appears beside its details.
-On a narrow screen, select a row to move to the details below the list.
-You can [add a project](#add-a-project) whenever you are ready.
+Press `1` for **Home** and select **Today**. Select an assignment to see
+its details directly below the row. On a narrow screen, focus moves to the details.
 
-![Home with Today selected, the project filter beside the tabs and both repository setup actions](/assets/screenshots/home-today.png)
+![Home with Today selected, the project filter beside the tabs and both sidebars open](/assets/screenshots/home-today.png)
 
 | I want to… | Start here |
 | --- | --- |
-| Find my next task or answer a review request | [Home, Today and My reviews](home.md) |
+| Find my next task or answer a review request | [Work and setup in Home](home.md) |
 | Add a repository or link a checkout | [Add a project](#add-a-project) and [choose a workspace](#choose-your-workspaces) |
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
@@ -65,7 +65,7 @@ unless you're typing or using a dialog.
 
 | Key | Area | What you can do |
 | --- | --- | --- |
-| `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
+| `1` | **Home** | Switch between **Today**, **My reviews** and **Setup**. The badge counts pending requests in your scope. |
 | `2` | **Intents** | Select a project and open its **Plan** board. |
 | `3` | **Agents** | Find a session in the current workspace or start a conversation. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
@@ -155,9 +155,10 @@ then press `Enter`.
 
 ![Mission Control command palette open over the Plan board showing the Add project command](/assets/screenshots/command-palette.png)
 
-In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
-or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
-sidebar keeps its width and visibility.
+In a workspace, Ctrl+B (Cmd+B on macOS) toggles the primary sidebar.
+On Home, use the top bar to show or hide
+[Your setup and Tracked activity](home.md#show-or-hide-a-home-panel)
+independently. The primary sidebar keeps its width and visibility.
 
 ## Open a workflow from Plan
 

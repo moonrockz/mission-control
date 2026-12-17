@@ -3,11 +3,12 @@
 // Pure Rabbita view consuming `@state.Model::home_reviews()`; zero `extern "js"`.
 
 ///|
-/// Top-level Home view dispatcher rendering either `Today` or `My reviews`.
+/// The selected Home tab, including the checklist and repository editors.
 pub fn home_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   match model.home_view {
     Today => today_view(model, emit)
     MyReviews => my_reviews_view(model, emit)
+    Setup => setup_view(model, emit)
   }
 }
 

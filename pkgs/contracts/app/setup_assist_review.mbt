@@ -16,7 +16,7 @@ pub fn SetupAdvice::step(self : SetupAdvice) -> String {
 /// Compact review labels. The citation always stays with the original row.
 pub fn SetupAdvice::title(self : SetupAdvice) -> String {
   match self.choice {
-    Link(_, _) => "Link the existing product"
+    Link(_, _) => "Link this Studio document"
     DraftProduct(_, _) => "Create a product"
     Owner(_, name) => "What does “" + name + "” refer to?"
     DefaultPersona(_) => "Default persona"
@@ -55,19 +55,23 @@ fn scope_preview(component : String?) -> String {
 /// Explain the effect of each draft input and the remaining confirmation.
 pub fn SetupAdvice::preview(self : SetupAdvice, report : SetupReport) -> String {
   match self.choice {
-    Link(product, component) =>
+    Link(product, component) => {
+      let scope = if report.associations.node(product) is Some(node) {
+        let paths = report.resolve_products([product]).paths
+        node.kind.label() +
+        " · " +
+        paths.iter().map(path => path.label()).join(" · ")
+      } else {
+        scope_preview(component)
+      }
       "Link to " +
       product.name +
-      (if report.catalog
-        .iter()
-        .any(p => p.name == product.name && !p.same_product(product)) {
-        " (" + self.evidence + ")"
-      } else {
-        ""
-      }) +
-      " · " +
-      scope_preview(component) +
+      " (" +
+      self.evidence +
+      ") · " +
+      scope +
       ". Reuse the Studio document. Save updates the Config DB only."
+    }
     DraftProduct(name, component) =>
       name +
       " · " +
@@ -128,17 +132,19 @@ pub fn SetupAdvice::problem(
   match self.choice {
     Link(_, Some(c)) | DraftProduct(_, Some(c)) if setup_input_problem(c) =>
       Some("Enter a component name of 1 to 80 characters.")
+    Link(_, Some(_)) if !report.associations.nodes.is_empty() =>
+      Some("Choose the Component document in Product association.")
     Link(p, _) =>
       if !report.catalog.contains(p) ||
-        !report.links().is_empty() ||
-        report.workspace is None {
+        report.assist_document(p) is None ||
+        report.links().iter().any(link => link.product.same_product(p)) {
         stale
       } else {
         None
       }
     DraftProduct(name, _) =>
       if report.notice is Some(_) ||
-        !report.links().is_empty() ||
+        !report.associations.writable ||
         report.workspace is None ||
         report.project is None {
         stale
@@ -200,7 +206,33 @@ pub fn SetupAdvice::problem(
 }
 
 ///|
-/// Preserve row order. One selection per editor prevents silent replacement.
+/// Each editor has one value except Product association, which accepts
+/// distinct Studio documents together. A new draft uses its own editor.
+fn conflicting_setup_choices(rows : ReadOnlyArray[SetupAdvice]) -> Bool {
+  let steps : Map[String, Bool] = Map([])
+  let links : Map[CatalogSource, Bool] = Map([])
+  for row in rows {
+    let step = row.step()
+    if row.choice is Link(product, _) {
+      guard product.source is Some(source) &&
+        !steps.contains(step) &&
+        !links.contains(source) else {
+        return true
+      }
+      links[source] = true
+    } else {
+      if steps.contains(step) ||
+        (row.choice is DraftProduct(_, _) && !links.is_empty()) {
+        return true
+      }
+      steps[step] = true
+    }
+  }
+  false
+}
+
+///|
+/// Preserve row order and reject choices that would overwrite another row.
 pub fn review_setup_advice(
   report : SetupReport,
   rows : ReadOnlyArray[SetupAdvice],
@@ -209,15 +241,13 @@ pub fn review_setup_advice(
   if selected.is_empty() {
     return Err("Select a suggestion or continue manually.")
   }
-  let steps : Map[String, Bool] = Map([])
   for row in selected {
     if row.problem(report) is Some(problem) {
       return Err(problem)
     }
-    if steps.contains(row.step()) {
-      return Err("Choose one suggestion per setup step.")
-    }
-    steps[row.step()] = true
+  }
+  if conflicting_setup_choices(selected) {
+    return Err("Choose distinct links and one suggestion for each other step.")
   }
   Ok(selected)
 }

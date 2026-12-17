@@ -18,6 +18,7 @@ pub struct RepositoryDraft {
   options : @app.RepositoryOptions
   inspection : @app.RepositorySetupReport?
   phase : RepositoryPhase
+  priv origin_view : HomeView
   priv origin : StripItem
   priv trigger : String
 }
@@ -142,6 +143,8 @@ fn Model::repository_step(
   if event is Begin(target, trigger) {
     guard self.connection is Connected &&
       !self.home_scope_locked() &&
+      !self.setup.panel.visible() &&
+      !self.setup.draft.github.active() &&
       self.repository is None else {
       return (self, [])
     }
@@ -149,6 +152,7 @@ fn Model::repository_step(
       target,
       trigger,
       origin: self.strip,
+      origin_view: self.home_view,
       options: repository_defaults,
       inspection: None,
       phase: Editing,
@@ -156,8 +160,9 @@ fn Model::repository_step(
     let opened = {
       ..self,
       strip: Home,
-      home_view: Today,
+      home_view: Setup,
       repository: Some(draft),
+      setup: { ..self.setup, paused_repository: None, },
       settings: Closed,
       sidebar_hover: None,
     }
@@ -191,8 +196,14 @@ fn Model::repository_step(
     Begin(_, _) => (self, [])
     Cancel =>
       (
-        { ..self, repository: None, strip: d.origin, },
-        [FocusElementId(d.trigger)],
+        { ..self, repository: None, strip: d.origin, home_view: d.origin_view, },
+        if d.origin is Home {
+          // A narrow companion closes when setup opens. Prefer the trigger
+          // when it is still present, then recover on the originating tab.
+          [FocusElementId(d.trigger), KeepFocusOn(HomeSubTab(d.origin_view))]
+        } else {
+          [FocusElementId(d.trigger)]
+        },
       )
     DemoMode(_) | SelectProject(_) | EditTarget(_) => {
       // A keypress and a choice may arrive before the next render. Use the
@@ -323,6 +334,9 @@ fn Model::open_repository(
       products_selection: LandscapeGraph,
     }
   }
+  // Keep only checkout-bound inputs. Re-read reports and require a new
+  // review before any further write, including on the same checkout.
+  let bound = self.setup.change_place(place)
   let next = {
     ..base.clear_review_context(),
     repository: None,
@@ -337,7 +351,14 @@ fn Model::open_repository(
       route: place,
       strip: Home,
     }),
-    setup: { ..Setup::initial(), epoch: self.setup.epoch + 1, },
+    setup: {
+      ..Setup::initial(),
+      epoch: self.setup.epoch + 1,
+      place,
+      buffers: bound.buffers,
+      edits: bound.edits,
+      staged: bound.staged,
+    },
   }
   let (next, effects) = match report.open {
     Some(ws) => next.ensure_workspaces(ws.project, force=true)
@@ -345,7 +366,7 @@ fn Model::open_repository(
   }
   let (next, effects) = if next.open_id() == self.open_id() &&
     next.active_workspace_id() == self.active_workspace_id() {
-    let (next, more) = next.request_setup(Status, None)
+    let (next, more) = next.read_setup(place)
     (next, [..effects, ..more])
   } else {
     (next, effects)
@@ -385,7 +406,7 @@ pub fn Model::activity_projects(self : Model) -> ReadOnlyArray[@app.Project] {
 fn Model::reconcile_repository(self : Model, before : Model) -> Model {
   let next = if self.repository is Some(_) &&
     (
-      !(self.strip is Home && self.home_view is Today) ||
+      !(self.strip is Home && self.home_view is Setup) ||
       !(self.connection is Connected)
     ) {
     { ..self, repository: None, }
@@ -411,4 +432,36 @@ fn Model::reconcile_repository(self : Model, before : Model) -> Model {
   } else {
     next
   }
+}
+
+///|
+/// A tab change keeps repository inputs but retires the review. The next
+/// preview must use the current filesystem and a new request epoch.
+fn Model::repository_tab(self : Model, prior : HomeView) -> Model {
+  if self.home_view == prior {
+    return self
+  }
+  if prior is Setup &&
+    self.repository is Some(draft) &&
+    !(draft.phase is Applying) &&
+    !(draft.target is (ResetDemo(_) | ExitDemo(_))) {
+    return {
+      ..self,
+      repository: None,
+      setup: {
+        ..self.setup,
+        paused_repository: Some({ ..draft, phase: Editing, }),
+      },
+    }
+  }
+  if self.home_view is Setup &&
+    self.setup.paused_repository is Some(draft) &&
+    !self.home_scope_locked() {
+    return {
+      ..self,
+      repository: Some(draft),
+      setup: { ..self.setup, paused_repository: None, },
+    }
+  }
+  self
 }

@@ -135,9 +135,10 @@ fn status_class(status : String) -> String {
 fn action_row(
   text : ActionText,
   key : @state.TodayKey,
-  active : Bool,
+  detail : @html.Html?,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
+  let active = detail is Some(_)
   let attrs = @html.Attrs::build()
     .aria_pressed(active.to_string())
     .aria_controls(@state.FocusTarget::TodayDetail.id())
@@ -170,9 +171,17 @@ fn action_row(
             @html.strong(text.title),
             @html.span(class="mc-today-subtitle", text.subtitle),
           ]),
-          @assets.decorative_icon(ChevronRight, size=Sm),
+          @assets.decorative_icon(
+            if active {
+              ChevronDown
+            } else {
+              ChevronRight
+            },
+            size=Sm,
+          ),
         ],
       ),
+      detail.unwrap_or(@html.nothing),
     ],
   )
 }
@@ -644,7 +653,7 @@ fn action_items(
   } else {
     model.issue_workspaces()
   }
-  let list = @html.section(
+  @html.section(
     class="mc-today-actions",
     attrs=@html.Attrs::build().aria_label("Action items"),
     [
@@ -689,7 +698,11 @@ fn action_items(
               action_row(
                 action_text(model, item),
                 key,
-                selected == Some(key),
+                if selected == Some(key) {
+                  Some(focused_panel(model, item, emit))
+                } else {
+                  None
+                },
                 emit,
               )
             })
@@ -730,7 +743,11 @@ fn action_items(
                   summary: "",
                 },
                 issue.key(),
-                selected == Some(issue.key()),
+                if selected == Some(issue.key()) {
+                  Some(issue_panel(model, issue, None, emit))
+                } else {
+                  None
+                },
                 emit,
               )
             })
@@ -742,14 +759,4 @@ fn action_items(
       },
     ],
   )
-  match facts.selected_action {
-    Some(item) =>
-      @html.div(class="mc-today-grid", [list, focused_panel(model, item, emit)])
-    None if facts.selected_follow is Some(issue) =>
-      @html.div(class="mc-today-grid", [
-        list,
-        issue_panel(model, issue, None, emit),
-      ])
-    None => list
-  }
 }

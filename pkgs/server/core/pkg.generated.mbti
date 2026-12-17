@@ -46,6 +46,8 @@ pub fn ancestor_folders(FolderPath) -> ReadOnlyArray[FolderPath]
 
 pub fn apply_setup(@app.SetupData, @app.SetupAction) -> @app.SetupData raise SetupError
 
+pub fn apply_visible_setup(@app.SetupData, @app.SetupAction, Map[@app.CatalogSource, @app.CatalogSource]) -> @app.SetupData raise SetupError
+
 pub fn artifact_kind_labels(@app.WorkspaceDictionary) -> (@workflows.ArtifactKind) -> String
 
 pub fn artifact_kind_of_document_type(String) -> @workflows.ArtifactKind?
@@ -112,6 +114,8 @@ pub fn change_source_to_wire(@packs.ChangeSource) -> @app.WireChangeSource
 
 pub fn charter_draft_to_spec(String, String, @app.CharterDraft) -> Result[@product.CharterSpec, String]
 
+pub fn check_creation_refs(@app.AssociationCatalog, @app.WorkspaceRef, @app.CreateProductDraft) -> Unit raise SetupError
+
 pub fn check_discussion_snapshot(@app.DiscussionSnapshot) -> Unit raise GhOutputError
 
 pub fn check_editable_product_document(String, String, types? : @types.TypeIndex) -> Result[Unit, (@app.ProductMutationRefusalCode, String)]
@@ -149,6 +153,8 @@ pub fn compute_product_form_eligibility(@app.ProductFormTarget, stored~ : Stored
 pub fn configuration_problems_of(MountConfigResult, ReadOnlyArray[@app.SourceProblem], FolderPath) -> ReadOnlyArray[ConfigurationProblem]
 
 pub fn configuration_subject(ConfigLayer, @app.ConfigOrigin, FolderPath) -> @app.WireFindingSubject
+
+pub fn confirm_associations(@app.SetupData, @app.SetupData, @app.WorkspaceRef, @app.AssociationCatalog, @app.AssociationReview) -> @app.SetupData raise SetupError
 
 pub fn conflict_decision_from_wire(@app.WireConflictDecision) -> @intent.ConflictDecision
 
@@ -700,7 +706,7 @@ pub fn project_form_field_rdf_descriptions(ComputedFormEligibility, @app.Workspa
 
 pub fn project_id_of(Anchor) -> @app.ProjectId
 
-pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
+pub fn project_loaded_workspace_products(@app.WorkspaceId, LoadedWorkspaceProducts, associations? : Bool, raw_fingerprints? : Map[(@okf.BundleLabel, String), String], trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], extra_problems? : ReadOnlyArray[String]) -> @app.WorkspaceProducts
 
 pub fn project_products_from_knowledge(@app.WorkspaceId, @okf.Knowledge, (@okf.BundleLabel) -> String, (@okf.BundleLabel) -> @app.SourceAccess, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], problems? : ReadOnlyArray[String], fingerprint_of? : (@okf.BundleLabel, @okf.BundlePath) -> String?, trashed_items? : ReadOnlyArray[@app.TrashedProductEntry], writable_bundles? : ReadOnlyArray[String], policy_config? : WorkspacePolicyConfig, types? : @types.TypeIndex) -> @app.WorkspaceProducts
 
@@ -818,6 +824,8 @@ pub fn source_id_mounted(@app.WorkspaceId, @app.TrustTier, @app.MountKind?, @app
 
 pub fn step_change_to_wire(@packs.StepChange) -> @app.WireStepChange
 
+pub fn studio_associations(@app.WorkspaceRef, @app.ProductsReport) -> StudioAssociations
+
 pub fn summarize_review_obligations(Bool, Int32, ReadOnlyArray[EvaluatedReviewObligation]) -> @app.DecisionReviewsSummaryDto
 
 pub fn sync_adapter_for(@intent.AdapterId, platform? : Platform, superpowers_options? : SuperpowersAdapterOptions) -> &@intent.IntentSyncAdapter raise @intent.IntentSyncError
@@ -871,6 +879,8 @@ pub fn verify_private_path_outside_protected_roots(candidate~ : FolderPath, reso
 pub fn verify_rego_rule_overlay(PolicyFileInput, limits? : RulePlanLimits, clock? : &@okf.Clock) -> AuthoringVerificationOutcome
 
 pub fn versioning_strategy_text(@app.VersioningStrategy) -> String
+
+pub fn visible_setup(@app.SetupData, Map[@app.CatalogSource, @app.CatalogSource]) -> @app.SetupData
 
 pub fn wire_gate_policy_of(Result[WorkspaceScorecards, String]) -> @app.WireGatePolicy
 
@@ -4005,6 +4015,11 @@ pub(all) enum StrictFormBridgeDecision {
 pub fn StrictFormBridgeDecision::equal(Self, Self) -> Bool
 pub fn StrictFormBridgeDecision::not_equal(Self, Self) -> Bool
 pub fn StrictFormBridgeDecision::to_repr(Self) -> @debug.Repr
+
+pub struct StudioAssociations {
+  nodes : ReadOnlyArray[@app.AssociationNode]
+  overviews : ReadOnlyArray[@app.ProductOverview]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SubmitReviewEval {

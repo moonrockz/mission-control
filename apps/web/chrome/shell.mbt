@@ -122,13 +122,17 @@ fn shell_top_bar(
   } else {
     @html.nothing
   }
-  let inspector_btn = if model.shows_perspective() {
+  let inspector_btn = if model.strip is Home {
+    home_panel_button(Activity, model, emit)
+  } else if model.shows_perspective() {
     inspector_pane_button(model, emit, assigned.inspector)
   } else {
     @html.nothing
   }
   // The control is there only when the main area has the secondary sidebar.
-  let secondary_btn = if model.shows_perspective() {
+  let secondary_btn = if model.strip is Home {
+    home_panel_button(YourSetup, model, emit)
+  } else if model.shows_perspective() {
     secondary_sidebar_button(model, emit, assigned.secondary)
   } else {
     @html.nothing

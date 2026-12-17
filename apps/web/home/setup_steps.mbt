@@ -24,12 +24,6 @@ fn setup_back(
 ) -> @state.SetupPhase? {
   match (step, d.phase) {
     (_, Start | Saved) => None
-    (Catalog, Confirm) =>
-      if d.existing is Some(_) {
-        Some(Configure)
-      } else {
-        Some(Create)
-      }
     (Profile, Confirm) =>
       if d.selected is Some(_) {
         Some(Find)
@@ -44,7 +38,7 @@ fn setup_back(
       } else {
         Some(Create)
       }
-    (_, Inspect) | (Profile, Create) | (Catalog, Configure) => Some(Find)
+    (_, Inspect) | (Profile, Create) => Some(Find)
     _ => Some(Start)
   }
 }
@@ -110,41 +104,6 @@ fn setup_caption(
     (Factory, Saved) =>
       (
         "Skills & factory installed", "Managed skills, locks, and LF rules are active in this checkout.",
-        "",
-      )
-    (Catalog, _) if r.project is None => (title, hint, "")
-    (Catalog, Start) => (title, hint, "")
-    (Catalog, Find) =>
-      (
-        "Choose an existing product", "Inspect a name or select a product to review the link.",
-        "",
-      )
-    (Catalog, Inspect) =>
-      (
-        "Product Studio · Overview", "Check the source before selecting this product.",
-        "",
-      )
-    (Catalog, Create) =>
-      (
-        "Create a product", "Add requirements and a charter later in Studio.", "Review product",
-      )
-    (Catalog, Configure) =>
-      (
-        "Link a product", "Choose how this repository contributes.", "Review link",
-      )
-    (Catalog, Confirm) if d.existing is Some(_) =>
-      (
-        "Review repository link", "Only the instance link changes. No checkout files change.",
-        "Link product",
-      )
-    (Catalog, Confirm) =>
-      (
-        "Review product and link", "Check every file before writing to this checkout.",
-        "Create product and link",
-      )
-    (Catalog, Saved) =>
-      (
-        "Product linked", "Manage the saved document in Studio or continue to People & teams.",
         "",
       )
     (People, Start | Find) =>
@@ -558,267 +517,6 @@ fn directory_fields(
 }
 
 ///|
-fn product_fields(
-  d : @state.SetupDraft,
-  r : @app.SetupReport,
-  send : (@state.SetupEvent) -> @cmd.Cmd,
-) -> Array[@html.Html] {
-  guard r.project is Some(project) else {
-    return [setup_button("Choose a repository", send(Go(Repository)))]
-  }
-  let fields : Array[@html.Html] = []
-  match d.phase {
-    Start | Saved => {
-      for link in r.links() {
-        fields.push(
-          setup_line(
-            Package,
-            link.product.name,
-            link.component.unwrap_or("Whole product"),
-          ),
-        )
-        if link.product.source is Some(source) {
-          fields.push(setup_button("Open in Studio", send(Studio(source))))
-        }
-      }
-      fields.push(
-        setup_option(
-          Plus,
-          "Create a product",
-          "Review the Studio files before saving.",
-          send(PickProduct(None, Create)),
-        ),
-      )
-      fields.push(
-        setup_option(
-          Link,
-          "Link an existing product",
-          "Search and inspect the catalog.",
-          send(Phase(Find)),
-        ),
-      )
-      if !r.links().is_empty() {
-        fields.push(
-          setup_button("Continue to People & teams", send(Go(People))),
-        )
-      }
-    }
-    Find => {
-      fields.push(
-        setup_field(
-          "Search the product catalog",
-          d.search,
-          v => send(Edit(Search(v))),
-          optional=true,
-        ),
-      )
-      let mut count = 0
-      for p in r.choices() {
-        if !@state.finds(d.search, p.label(), []) {
-          continue
-        }
-        count += 1
-        fields.push(
-          @html.div(class="flow", [
-            setup_button(p.name, send(PickProduct(Some(p), Inspect))),
-            @html.small(
-              p.source
-              .map(s => {
-                s.target.project.short_id() +
-                "/" +
-                s.target.workspace.short_id() +
-                " · " +
-                s.bundle +
-                s.document
-              })
-              .unwrap_or("Local record"),
-            ),
-            setup_button("Select", send(PickProduct(Some(p), Configure))),
-          ]),
-        )
-      }
-      if count == 0 {
-        fields.push(@html.p("No matching products."))
-      }
-    }
-    Inspect =>
-      if d.existing is Some(p) {
-        fields.push(setup_line(Package, p.name, p.label()))
-        if r.overview(p) is Some(o) {
-          fields.push(@html.p(o.description))
-          fields.push(
-            setup_line(Layers, "Studio owner", o.owner.unwrap_or("Unassigned")),
-          )
-          fields.push(
-            setup_line(
-              Package,
-              "Components",
-              if o.components.is_empty() {
-                "None yet"
-              } else {
-                o.components.iter().to_array().join(", ")
-              },
-            ),
-          )
-        }
-        for l in r.data.records {
-          if l.relation is Some(Owns(owned)) && owned.same_product(p) {
-            fields.push(setup_line(Layers, "Owner", l.party.label()))
-          }
-        }
-        for l in r.data.products {
-          if l.product.same_product(p) {
-            fields.push(
-              setup_line(
-                Branch,
-                l.component.unwrap_or("Whole product"),
-                l.project.map(id => id.short_id()).unwrap_or("Local"),
-              ),
-            )
-          }
-        }
-        fields.push(setup_button("Select product", send(Phase(Configure))))
-        if p.source is Some(source) {
-          fields.push(setup_button("Open in Studio", send(Studio(source))))
-        }
-      }
-    Configure | Create => {
-      if d.existing is Some(p) {
-        fields.push(setup_line(Package, p.name, p.label()))
-      } else {
-        fields.push(
-          setup_field("Product name", d.product, v => send(Edit(Product(v)))),
-        )
-        fields.push(
-          setup_field(
-            "Description (optional)",
-            d.description,
-            v => send(Edit(Description(v))),
-            optional=true,
-          ),
-        )
-        fields.push(
-          setup_field(
-            "Version (optional)",
-            d.version,
-            v => send(Edit(Version(v))),
-            optional=true,
-          ),
-        )
-        fields.push(
-          @html.details([
-            @html.summary("Studio placement · " + d.bundle + d.document),
-            setup_field(
-              "Bundle directory",
-              d.bundle,
-              v => send(Edit(Bundle(v))),
-              path=true,
-            ),
-            setup_field(
-              "Document path",
-              d.document,
-              v => send(Edit(Document(v))),
-              path=true,
-            ),
-          ]),
-        )
-      }
-      fields.push(
-        setup_choice(
-          "What does this repository provide?",
-          [false, true],
-          d.component_mode,
-          b => if b { "A component" } else { "The whole product" },
-          b => send(Edit(ComponentMode(b))),
-        ),
-      )
-      if d.component_mode {
-        if d.existing.bind(p => r.overview(p)) is Some(o) &&
-          !o.components.is_empty() {
-          fields.push(
-            setup_choice(
-              "Choose a Studio component",
-              ["", ..o.components],
-              d.component,
-              v => if v.is_empty() { "Choose a component" } else { v },
-              v => send(Edit(Component(v))),
-            ),
-          )
-        }
-        fields.push(
-          setup_field("Component name", d.component, v => {
-            send(Edit(Component(v)))
-          }),
-        )
-      }
-    }
-    Confirm => {
-      fields.push(
-        @html.div(class="sample", [
-          setup_line(
-            Package,
-            "Product",
-            d.existing.map(p => p.label()).unwrap_or(d.product),
-          ),
-          setup_line(
-            Branch,
-            project.name,
-            if d.component_mode {
-              "Provides " + d.component
-            } else {
-              "Provides the whole product"
-            },
-          ),
-        ]),
-      )
-      if d.existing is None &&
-        r.creation is Some(review) &&
-        review.preview
-        is Available(
-          markdown~,
-          target_bundle~,
-          target_path~,
-          additional_files~,
-          findings~,
-        ) {
-        fields.push(@html.h3("Files to create"))
-        if review.index_text is Some(index) &&
-          additional_files.get(0) is Some(file) {
-          fields.push(
-            @html.details(open=true, [@html.summary(file), @html.pre(index)]),
-          )
-        }
-        fields.push(
-          @html.details(open=true, [
-            @html.summary(target_bundle + target_path),
-            @html.pre(markdown),
-          ]),
-        )
-        if review.document is Some(child) {
-          fields.push(
-            @html.details(open=true, [
-              @html.summary(target_bundle + child.path),
-              @html.pre(child.markdown),
-            ]),
-          )
-        }
-        for finding in findings {
-          fields.push(@html.p(finding.message))
-        }
-      }
-      fields.push(
-        setup_button(
-          "Edit",
-          send(Phase(if d.existing is Some(_) { Configure } else { Create })),
-        ),
-      )
-    }
-    Disconnect(_) => ()
-  }
-  fields
-}
-
-///|
 fn factory_bundle_status_text(state : @app.RepoFactoryBundleState) -> String {
   match state {
     NotInstalled => "Not installed"
@@ -880,7 +578,7 @@ fn factory_fields(
         }
       }
       fields.push(
-        setup_button("Continue to Product catalog", send(Go(Catalog))),
+        setup_button("Continue to Product association", send(Go(Catalog))),
       )
       fields.push(setup_button("Adjust selection", send(Phase(Start))))
     }

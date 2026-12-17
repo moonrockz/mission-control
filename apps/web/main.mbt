@@ -42,6 +42,7 @@ fn main {
   let origin = @browser.page_origin()
   let connection = page_connection(origin, key)
   @browser.on_page_discard(connection.dispose)
+  @browser.reveal_strip_focus()
   let surface = surface_of_mark(@browser.surface_mark())
   let instance = instance_of_mark(@browser.instance_mark())
   let default_icon_url = @browser.read_page_icon_href()
