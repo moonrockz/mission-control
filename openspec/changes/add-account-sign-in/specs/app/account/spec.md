@@ -4,7 +4,7 @@
 
 ### Requirement: Account item
 
-WHEN a user selects the account item, the UI SHALL show the active display profile, other available profiles, how the user started the Account, the email address and the verified external identities of the Account, the optional linked Individual, My teams, direct and team responsibilities, the default persona, setup actions, and a Sign out control.
+WHEN a user selects the account item, the UI SHALL show the active display profile, other available profiles, the verified external identities of the Account, the optional linked Individual, My teams, direct and team responsibilities, the default persona, setup actions, and a Sign out control.
 
 #### Scenario: Initials
 
@@ -14,11 +14,11 @@ WHEN a user selects the account item, the UI SHALL show the active display profi
 #### Scenario: Menu
 
 - **WHEN** the user starts with an OS login and has no linked external accounts
-- **THEN** Account shows the starting OS login, how to set an email or link GitHub, how to continue locally, and the Sign out control
+- **THEN** Account shows the OS login as the display profile, how to link GitHub, how to continue locally, and the Sign out control
 
 ### Requirement: Personal account continuity
 
-WHEN a person uses a personal instance, the system SHALL keep one stable instance Account with or without GitHub or an email address. It SHALL preserve existing setup data, links, history, saved credential references and pending credential cleanup across version 1, version 2, version 3, and version 4 files. A verified external identity SHALL belong to at most one Account in each instance.
+WHEN a person uses a personal instance, the system SHALL keep one stable instance Account with or without GitHub. It SHALL preserve existing setup data, links, history, saved credential references and pending credential cleanup across version 1, version 2, version 3, and version 4 files. A verified external identity SHALL belong to at most one Account in each instance.
 
 #### Scenario: Existing offline instance
 
@@ -109,31 +109,21 @@ WHEN a user confirms a link, the server SHALL verify the current GitHub user aga
 
 ### Requirement: Starting an Account
 
-WHEN a user sets up or updates their personal Account, the system SHALL let the user start with an OS login, a specific email address, or a verified external system login such as GitHub without requiring a password or an invitation.
+WHEN a user sets up or updates their personal Account, the system SHALL let the user start with an OS login or a verified external system login such as GitHub without requiring a password or an invitation.
 
 #### Scenario: Start with an OS login offline
 
 - **WHEN** a user starts a new personal instance with no network connection
 - **THEN** the Account starts with the local OS login and works offline immediately
 
-#### Scenario: Start with a specific email address
-
-- **WHEN** a user enters `sam@example.com` as their starting Account identity in Account settings or CLI setup
-- **THEN** the system validates and stores the normalized email address as an unverified local Account identity without asking for a password or sending email
-
-#### Scenario: Reject an invalid email address
-
-- **WHEN** a user submits `not-an-email` as an Account email address
-- **THEN** the system refuses the input and leaves the saved Account unchanged
-
 #### Scenario: Start with an external system login
 
 - **WHEN** a user starts their Account by verifying a GitHub login through device approval, a personal access token, or the active GitHub CLI login
-- **THEN** the system records the verified external system account as the starting identity without requiring a directory Individual or password
+- **THEN** the system links the verified external system account to the Account without requiring a directory Individual or password
 
 ### Requirement: Individual of an Account
 
-WHEN a user selects or changes the Individual of their Account, the system SHALL show the directory record for review and SHALL save the choice only after a separate confirmation. The system SHALL NOT select an Individual from a name, a login or an email address.
+WHEN a user selects or changes the Individual of their Account, the system SHALL show the directory record for review and SHALL save the choice only after a separate confirmation. The system SHALL NOT select an Individual from a name or a login.
 
 #### Scenario: Select an Individual without GitHub
 
@@ -147,14 +137,14 @@ WHEN a user selects or changes the Individual of their Account, the system SHALL
 
 ### Requirement: Identities of an Account
 
-WHEN an Account exists, the system SHALL let the user link or remove verified external identities and set or clear one email address on that Account. It SHALL record each change in the Account history without secrets.
+WHEN an Account exists, the system SHALL let the user link or remove verified external identities on that Account. It SHALL record each link and each removal in the Account history without secrets.
 
-#### Scenario: Add a GitHub link after starting with email
+#### Scenario: Add a GitHub link after an offline start
 
-- **WHEN** a user who started with `sam@example.com` verifies and confirms a GitHub account
-- **THEN** the Account keeps both the email address and the verified GitHub identity across restart
+- **WHEN** a user who started offline with an OS login verifies and confirms a GitHub account
+- **THEN** the same Account keeps its earlier setup choices and has the verified GitHub identity across restart
 
 #### Scenario: Record sanitized Account history
 
-- **WHEN** a user changes their starting identity or links or unlinks an external account
+- **WHEN** a user links or unlinks an external account
 - **THEN** the private Account history records the actor, action, outcome, and time without recording tokens, device codes, or session keys

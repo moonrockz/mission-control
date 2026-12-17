@@ -12,7 +12,6 @@ The screens are in the product: **Account → My profile and identities** in the
 | --- | --- | --- | --- |
 | S1 · Start offline | Opens Mission Control and chooses **Continue locally** | Home. The first saved change makes the Account | Two first saves give one Account |
 | S2 · Upgrade | Opens an instance of an earlier release without a network | The same links, Individual, teams and saved credentials | The earlier file stays as a copy. A damaged file stays unchanged and Sam gets the repair steps |
-| S3 · Start with an email address | Open: needs the owner's answer, see the [design](../design.md) | | |
 | G1 · Link with a token | Chooses **Enter a personal access token**, then **Verify token** | The GitHub login and its numeric ID, before anything is saved | A refused token lets Sam try again. The token never appears in the page, the terminal or `setup.json` |
 | G2 · Link with a code | Chooses **Approve on GitHub**, checks the app and the login there, and returns | The same review as G1. The approval alone links nothing | A denied, expired or cancelled request returns to the choice of a method. A late approval links nothing |
 | G3 · Confirm the link | Chooses **Link without a directory record**, a new record or their own Individual, then reviews the link | The instance, the login, the ID, the Individual if there is one, and the storage choice | A changed GitHub user or record stops the link and starts a new review. A failed credential save keeps the link |
@@ -26,7 +25,7 @@ The screens are in the product: **Account → My profile and identities** in the
 | Text | Meaning |
 | --- | --- |
 | Verified at link time | GitHub returned this login and this ID for the credential at that time. It does not prove who is at the keyboard |
-| Confirmed by you | Sam chose this Individual. A name, a login or an email address never chooses it |
+| Confirmed by you | Sam chose this Individual. A name or a login never chooses it |
 | No saved credential | The link works, and the next GitHub read asks for a credential |
 | Readable | One list operation worked for one repository at the time that the screen shows |
 

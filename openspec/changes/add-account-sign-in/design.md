@@ -2,26 +2,26 @@
 
 ## Context
 
-Wave 1 ([#254](https://github.com/moonrockz/mission-control/pull/254)) added personal GitHub links, protected token input and setup version 3. A link still needs a directory `Individual` first. A user has no clear way to start an Account with an OS login, an email address or a GitHub login. A browser or a desktop window cannot sign out without a stop of the server.
+Wave 1 ([#254](https://github.com/moonrockz/mission-control/pull/254)) added personal GitHub links, protected token input and setup version 3. A link still needs a directory `Individual` first. A user has no clear way to start an Account with an OS login or a GitHub login. A browser or a desktop window cannot sign out without a stop of the server.
 
 The owner made the Account model smaller on 2026-12-17:
 
 - One user for each personal instance. Shared instances and the verified launch between OS users ([#271](https://github.com/moonrockz/mission-control/issues/271)) move to a later wave.
 - No invitations and no local passwords.
-- A user starts with an OS login, an email address or a login to an external system such as GitHub, and links other identities to the same Account.
+- A user starts with an OS login, an email address or a login to an external system such as GitHub, and links other identities to the same Account. The email address is a separate later change, so this change has the other two ways.
 
 ## Goals / Non-Goals
 
 **Goals**
 
-- Start an Account in each of the three ways, and link or remove other identities later.
-- Keep an email address and verified external identities without a directory `Individual`.
+- Start an Account with an OS login or a GitHub login, and link or remove other identities later.
+- Keep verified external identities without a directory `Individual`.
 - Upgrade `setup.json` versions 1 to 3 offline to a smaller version 4.
 - Check each protected operation for the Account of its caller, and sign out of one browser or desktop window.
 
 **Non-goals**
 
-- Shared instances, invitations, local passwords, explicit sign-in, email delivery and email verification.
+- An email address of an Account, shared instances, invitations, local passwords and explicit sign-in.
 - Remote access ([#255](https://github.com/moonrockz/mission-control/issues/255)) and repository credentials ([#126](https://github.com/moonrockz/mission-control/issues/126)).
 
 ## Decisions
@@ -31,14 +31,11 @@ The owner made the Account model smaller on 2026-12-17:
 A personal instance has one `Account` with a stable `AccountId`. The Account has:
 
 - The verified external identities that the user linked. The key of an identity is its provider and its stable subject, never its login. The history keeps each change of a subject, also after a removal. A review names the history that it saw, so an old review never agrees with a later link.
-- At most one `Individual`. The user selects or changes it with its own review. The server never selects it from a name, a login or an email address. A change of the Individual keeps the linked identities.
-- At most one email address. It is a text that the user gave. It is not a verified external identity, and no rule of access reads it.
+- At most one `Individual`. The user selects or changes it with its own review. The server never selects it from a name or a login. A change of the Individual keeps the linked identities.
 
-`Principal` is the Account ID. An OS login, an email address, a display profile and a GitHub login never decide access.
+`Principal` is the Account ID. An OS login, a display profile and a GitHub login never decide access.
 
-**Open: the email address.** The owner has a comment on this item of the proposal. Do not start the email part of task 1.3 before the answer.
-
-**Open: the start of the Account.** The requirements say that an Account shows how the user started it. A stored value needs rules for an upgraded file that already has links, for the removal of the identity that the user started with, for a new GitHub login and for a cleared email address. The recommendation is to store no value: the first step of the setup is a choice between three actions, and Account shows the OS login, the email address and the linked identities that exist now. Each of those rules then has no case. The alternative is a stored reference (`OsLogin`, `Email` or `External(provider, subject)`) that returns to `OsLogin` when its identity is removed.
+**No stored start.** The Account does not store how the user started it. Account shows the display profile, which is the OS login when no other profile is available, and the linked identities that exist now. A stored value needs rules for an upgraded file that already has links, for the removal of the identity that the user started with and for a new GitHub login. Without it, none of those cases exists.
 
 ### ACC-2. Setup file version 4
 
@@ -57,9 +54,10 @@ An earlier plan had three sections with an instance ID, a list of Accounts, a ge
 - Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
 - The reader refuses a field of version 4 that it does not know. Versions 1 to 3 open as they do in the releases: a field that the reader does not know stays only in the copy.
 - The reader also refuses a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
-- The email address and the history of changes that are not a GitHub link come with task 1.3. Version 4 was never released, so they can still go into it.
+- The history has the changes of links only. The choice of an Individual and the setup choices have no history.
+- An email address needs a new field. It can still go into version 4 before a release writes that version. After such a release it needs version 5, because the reader refuses a field that it does not know.
 - A new provider needs a new version of the file.
-- An event has no login, email address, token, device code or session key.
+- An event has no login, token, device code or session key.
 - Releases 0.18.0 and 0.19.0 refuse version 4 and do not change the file.
 
 ### SES-1. Authorization and sign-out
@@ -80,8 +78,8 @@ The loopback listener, the `Host` and `Origin` checks, the cookie and the view k
 
 ### UI-1. Web, desktop and command line
 
-- The setup asks how the user wants to start, and offers the OS login first. GitHub uses device approval, a personal access token or the GitHub CLI. No form has a password of Mission Control.
-- The Account item shows the identities, the optional Individual and **Sign out**. Each surface says that an email address is not verified.
+- The setup offers to continue locally with the OS login, or to link GitHub. GitHub uses device approval, a personal access token or the GitHub CLI. No form has a password of Mission Control.
+- The Account item shows the identities, the optional Individual and **Sign out**.
 - `mission-control setup` and `setup --status` give the same choices and facts. A token never goes into an argument, an address or a log.
 
 ### KB-1. Documents of a declared type
@@ -94,7 +92,6 @@ This branch made Knowledge show and find a document by its declared type and by 
 | --- | --- |
 | The removal also removes a check that closed a path | Keep the tests of unclassified commands, agents, sign-out, stale reviews and damaged files, and run them after the removal |
 | A later wave needs the shared design again | The local branch `archive/accounts-shared-sign-in` keeps the complete code and plan |
-| A person reads an email address as a proof | Show it as not verified, and give it to no rule of access |
 
 ## Migration Plan
 
