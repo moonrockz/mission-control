@@ -44,6 +44,14 @@ mission-control desktop install --version 0.6.0    # get this version, also an o
 `upgrade` is another name of `update`. An update has about 3 MB when the browser engine
 is the same. The app and the command can have different versions.
 
+## Sign out of the window
+
+Open **Account**, choose **Sign out** and confirm. Only this window signs out. Your
+browsers and the command line stay signed in. Text that you did not save is lost.
+
+To come back, close the window and start the app again. A second start does not sign
+in a window that is still open.
+
 ## Download through a proxy or from a mirror
 
 The command uses the variables `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` of your shell. You

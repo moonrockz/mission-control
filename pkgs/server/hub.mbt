@@ -23,6 +23,8 @@ priv struct Handlers {
   view_of : (String) -> ViewLogin?
   /// The event that only this new view gets: its name in the contract and its payload.
   greeting : (ViewLogin) -> (String, Json)?
+  /// Whether a client still has a user.
+  has_session : (@accounts.ClientId) -> Bool
   /// Answers a request for a path that is not of the hub.
   answer : async (Request) -> Reply
   /// Streams an authenticated agent session NDJSON response. Returns `Some(reply)`
@@ -53,6 +55,7 @@ priv struct ConnectedView {
   client : @accounts.ClientId
   /// Puts a message in the queue of the connection.
   post : (@signalr.MethodName, Array[@signalr.HubValue]) -> Unit
+  close : () -> Unit
 }
 
 ///|
@@ -109,6 +112,20 @@ fn Views::clients(self : Views) -> ReadOnlyArray[@app.ConnectedClientEntry] {
     out.push({ id: "\{prefix}-\{idx + 1}", surface: view.surface, })
   }
   ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Ends each connection of a client. A call that runs now gets no reply, and no
+/// event reaches the client after this.
+fn Views::leave(self : Views, client : @accounts.ClientId) -> Unit {
+  // A copy, because the map loses entries here.
+  for entry in self.connections.iter().to_array() {
+    let (id, view) = entry
+    if view.client == client {
+      self.connections.remove(id)
+      (view.close)()
+    }
+  }
 }
 
 ///|
@@ -171,6 +188,7 @@ fn ConnectedView::ConnectedView(
     },
     client: @accounts.ClientId(user.to_string()),
     post: (name, values) => connection.send(name, values),
+    close: () => connection.close(),
   }
 }
 
@@ -275,6 +293,7 @@ async fn HubServer::bind(
   let service = hub_service(
     views,
     commands,
+    has_session=client => (get_handlers().has_session)(client),
     greeting=view => (get_handlers().greeting)(view),
     call=(id, client, name, request) => {
       (get_handlers().call)(id, client, name, request)
@@ -378,6 +397,7 @@ fn request_of(request : @signalr_server.HttpRequest) -> Request {
 fn hub_service(
   views : Views,
   commands : Array[String],
+  has_session~ : (@accounts.ClientId) -> Bool,
   greeting~ : (ViewLogin) -> (String, Json)?,
   call~ : async (String, @accounts.ClientId, String, Json) -> Json,
 ) -> @signalr_server.HubService raise {
@@ -400,6 +420,10 @@ fn hub_service(
     contract,
     connected=connection => {
       let view = ConnectedView(connection)
+      // The client can sign out after the request and before the handshake.
+      guard has_session(view.client) else {
+        raise @signalr.AuthRejected("no session")
+      }
       views.connections[connection.connection_id().to_string()] = view
       let login = { surface: view.surface, client: view.client, }
       if greeting(login) is Some((name, payload)) {

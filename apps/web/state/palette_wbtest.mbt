@@ -156,6 +156,7 @@ test "the shortcut of the primary sidebar does nothing in a dialog or a small wi
   let opens : Array[Msg] = [
     PaletteOpened,
     ActionChosen(AddProject),
+    ActionChosen(SignOut),
     ActionChosen(StopApp),
     WindowResized(Small),
   ]
@@ -242,6 +243,7 @@ test "an action of the palette closes it and does the same as its control" {
     SetPerspective(Review),
     OpenSettings,
     SetPrimarySidebar(Hidden),
+    SignOut,
     StopApp,
   ]
   for action in chosen {
@@ -365,6 +367,7 @@ test "the arrow keys go through the results and around" {
     PrimarySidebarId,
     SectionReadingTimeId,
     VoiceNarrationId,
+    SignOutId,
     StopId,
     OpenId(id(1)),
   ]
@@ -673,7 +676,7 @@ test "each entry has its own element" {
     "palette-diagnostics", "palette-problems", "palette-agent-sessions-open", "palette-agent-enlist",
     "palette-primary-sidebar", "palette-navigation-pane", "palette-inspector-pane",
     "palette-secondary-sidebar", "palette-section-reading-time", "palette-voice-narration",
-    "palette-stop",
+    "palette-sign-out", "palette-stop",
   ])
 }
 

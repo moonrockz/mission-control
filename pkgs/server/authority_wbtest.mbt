@@ -296,6 +296,7 @@ async test "a signed-in user of a shared instance gets their own commands, and n
       surface: Desktop,
       client,
       post: (name, _) => events.push(name.to_string()),
+      close: () => (),
     }
     site.views.sees_events = client => app.sees_events(client)
     let shown = @app.ProjectId("urn:mc:proj:search-11223344")

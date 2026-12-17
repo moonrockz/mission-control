@@ -29,7 +29,8 @@ To register the checkout you are in, run `mission-control web .`.
 
 > [!WARNING]
 > The link gives access to Mission Control, so do not share it. It works for 10
-> minutes. A page that is open continues to work until the server stops.
+> minutes. A page that is open continues to work until you sign out or the server
+> stops.
 
 In an SSH session no browser opens, and the command only prints the link. The
 environment variable `BROWSER` selects another browser.
@@ -81,6 +82,7 @@ user name. Choosing a profile changes only the initials and profile details.
 Choose **My profile and identities** to [link your own GitHub identity](home.md#connect-your-own-account)
 or **My teams** to manage memberships.
 The [Default persona](home.md#switch-today-personas) picker is in the same menu.
+[**Sign out**](#sign-out) is at the end of the menu.
 
 **Delivery** has a switch between **Build** and **Review** in the top bar. The Left
 and Right arrow keys move between the two. Delivery opens the last of the two
@@ -293,6 +295,30 @@ a link and opens no browser. Ctrl+C stops it.
 ```shell
 mission-control serve
 ```
+
+## Sign out
+
+Sign out when another person will use this browser or window.
+
+1. Save your work. Text that you did not save is lost.
+2. Open **Account** at the bottom of the strip. The end of the menu names the
+   instance that you use.
+3. Choose **Sign out**, and confirm.
+
+You can also press Ctrl+K (Cmd+K on macOS) and search for **Sign out**.
+
+All tabs of this browser that show the instance sign out. Every link of the
+instance stops working too, also one that you did not open yet. If a GitHub
+identity link was not confirmed, start it again.
+
+These continue:
+
+- Your other browsers, the desktop window and the command line stay signed in.
+- The server runs, and so do your agent sessions.
+- The browser keeps your display choices, such as the colors.
+
+To come back, run `mission-control web` and use the new link. In the desktop app,
+[close the window and start the app again](desktop.md#sign-out-of-the-window).
 
 ## Separate copies
 

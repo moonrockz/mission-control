@@ -4,6 +4,8 @@
 #derive(Eq, Hash)
 priv struct GitHubClient {
   digest : String
+  /// The client that signs out with its reviews. A program has none.
+  view : @accounts.ClientId?
 }
 
 ///|
@@ -17,20 +19,21 @@ fn Login::github_client(self : Login, request : Request) -> GitHubClient? {
     client.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
     return None
   }
-  let binding = if (request.header)("X-Mission-Control-Secret") is Some(_) {
+  let (binding, view) = if (request.header)("X-Mission-Control-Secret")
+    is Some(_) {
     guard (request.header)("Authorization") is None &&
       (request.header)("Origin") is None &&
       self.is_program(request) else {
       return None
     }
-    "program/" + client
+    ("program/" + client, None)
   } else {
     guard header_key(request) is Some(key) && self.is_view(request, Some(key)) else {
       return None
     }
-    "view/" + key + "/" + client
+    ("view/" + key + "/" + client, client_of_key(key))
   }
-  Some({ digest: @runs.sha256_hex(@utf8.encode(binding)), })
+  Some({ digest: @runs.sha256_hex(@utf8.encode(binding)), view, })
 }
 
 ///|
@@ -113,6 +116,20 @@ fn GitHubAttempts::discard(
 ) -> Unit {
   if self.live.get(client) is Some(current) && physical_equal(current, attempt) {
     self.live.remove(client)
+  }
+}
+
+///|
+/// End the reviews of each tab of a client that signs out. A late reply of
+/// GitHub then finds nothing. A save that started completes.
+fn GitHubAttempts::forget(
+  self : GitHubAttempts,
+  view : @accounts.ClientId,
+) -> Unit {
+  for client in self.live.keys().to_array() {
+    if client.view == Some(view) {
+      self.live.remove(client)
+    }
   }
 }
 

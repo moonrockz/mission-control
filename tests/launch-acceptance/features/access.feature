@@ -37,6 +37,37 @@ Feature: Access
     And a program sends "POST /hub/negotiate?negotiateVersion=1" with the cookie of "first" and the key of "second"
     Then the status is 403
 
+  Scenario: One browser signs out
+    When the browser "first" opens the link
+    And the browser "second" opens the same link
+    And a program sends "POST /session/end" as "first"
+    Then the status is 204
+    And the instance "review-42" refuses the browser "first" with 403
+    And the browser "second" can use the instance "review-42"
+    When a program sends "POST /hub/negotiate?negotiateVersion=1" as "first"
+    Then the status is 403
+    When a user runs "mission-control project list"
+    Then the command exits with 0
+    When the browser "first" opens the link
+    Then the browser "first" can use the instance "review-42"
+
+  Scenario: Sign-out from one of two instances in one browser
+    Given the instance "nightly" runs
+    When the browser "first" opens the link
+    And the browser "first" opens the link of the instance "nightly"
+    And a program sends "POST /session/end" as "first"
+    Then the status is 204
+    And the instance "review-42" refuses the browser "first" with 403
+    And the browser "first" can use the instance "nightly"
+
+  Scenario: Sign-out with the key of another browser
+    When the browser "first" opens the link
+    And the browser "second" opens the same link
+    And a program sends "POST /session/end" with the cookie of "first" and the key of "second"
+    Then the status is 403
+    And the browser "first" can use the instance "review-42"
+    And the browser "second" can use the instance "review-42"
+
   Scenario: Address without a link
     When a program sends "GET /"
     Then the status is 403

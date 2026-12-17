@@ -254,6 +254,7 @@ pub fn screen(
       feedback_dialog(model, emit),
       workspace_lifecycle_dialog(model, emit),
       stop_dialog(model, emit),
+      sign_out_dialog(model, emit),
       reconnect_dialog(model, emit),
       sidebar_hover_popover_view(model),
       diagram_overlay,
@@ -1594,6 +1595,64 @@ fn stop_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     attrs=@html.Attrs::build()
       .aria_labelledby("stop-title")
       .aria_describedby("stop-text"),
+    content,
+  )
+}
+
+///|
+/// The question before a sign-out. It always names the loss of text that is not
+/// saved, because another tab can have some.
+fn sign_out_dialog(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let (title, effect) = match model.surface {
+    Browser =>
+      (
+        "Sign out of this browser?",
+        "All tabs of \{model.instance.to_string()} in this browser sign out, and text that you did not save is lost. Other browsers, the desktop app and the command line stay signed in.",
+      )
+    Desktop =>
+      (
+        "Sign out of this window?", "Text that you did not save in this window is lost. Browsers and the command line stay signed in.",
+      )
+  }
+  let content = if model.dialog is ConfirmSignOut(state) {
+    let ending = state is Ending
+    @html.fragment([
+      @rui.alert_dialog_header([
+        @rui.alert_dialog_title(id="sign-out-title", title),
+        @rui.alert_dialog_description(id="sign-out-text", effect),
+      ]),
+      match state {
+        NotEnded(text) => @rui.field_error(id="sign-out-error", text)
+        Asking | Ending => @html.nothing
+      },
+      @rui.alert_dialog_footer([
+        @rui.button(
+          variant=Outline,
+          autofocus=true,
+          attrs=enabled_attrs(!ending),
+          on_click=emit(CloseDialog),
+          "Cancel",
+        ),
+        @rui.button(
+          attrs=enabled_attrs(!ending),
+          on_click=emit(SignOutConfirmed),
+          if ending {
+            "Signing out…"
+          } else {
+            "Sign out"
+          },
+        ),
+      ]),
+    ])
+  } else {
+    @html.nothing
+  }
+  @rui.alert_dialog(
+    id=DialogElement::SignOutElement.id(),
+    on_close=@cmd.Emit(_ => emit(DialogClosed(SignOutElement))),
+    attrs=@html.Attrs::build()
+      .aria_labelledby("sign-out-title")
+      .aria_describedby("sign-out-text"),
     content,
   )
 }

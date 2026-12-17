@@ -294,15 +294,19 @@ priv enum RedeemResult {
 }
 
 ///|
-/// Creates a fresh cookie + view key session for an authorized grant.
+/// Creates a fresh cookie + view key session for an authorized grant. `cookies`
+/// is the header of the request: a browser that has a session signs out of both
+/// together.
 fn Login::open_session(
   self : Login,
   grant : @core.Grant,
+  cookies? : String,
 ) -> Entrance raise NoRandomBytes {
   // Two different secrets, because another local server can read the cookie.
   let cookie = new_secret()
   let key = new_secret()
-  self.sessions = self.sessions.add(cookie~, key~, grant.surface)
+  let browser = self.sessions.browser_of(self.cookie, cookies)
+  self.sessions = self.sessions.add(cookie~, key~, grant.surface, browser?)
   {
     cookie: @core.set_cookie(self.cookie, cookie),
     key,
@@ -313,11 +317,36 @@ fn Login::open_session(
 ///|
 /// Makes a session for the token of a link, or gives `None` when no link with the
 /// token works.
-fn Login::redeem(self : Login, token : String) -> Entrance? raise NoRandomBytes {
+fn Login::redeem(
+  self : Login,
+  token : String,
+  cookies~ : String?,
+) -> Entrance? raise NoRandomBytes {
   guard self.links.redeem(token, (self.now)()) is Some(grant) else {
     return None
   }
-  Some(self.open_session(grant))
+  Some(self.open_session(grant, cookies?))
+}
+
+///|
+/// Ends each session of the browser that asks, and each link of the server. A link
+/// works many times, so the next person could open it from the history. Gives the clients that ended, and none when the request does not have the
+/// cookie and the view key of one browser.
+fn Login::end_session(
+  self : Login,
+  request : Request,
+) -> Array[@accounts.ClientId] {
+  guard self.sessions.end(
+      self.cookie,
+      cookie_header=(request.header)("Cookie"),
+      key=header_key(request),
+    )
+    is Some((kept, ended)) else {
+    return []
+  }
+  self.sessions = kept
+  self.links = @core.Links::empty()
+  ended.filter_map(key => client_of_key(key.to_text()))
 }
 
 ///|
@@ -326,6 +355,7 @@ fn Login::redeem(self : Login, token : String) -> Entrance? raise NoRandomBytes 
 fn Login::redeem_any(
   self : Login,
   raw : String,
+  cookies~ : String?,
 ) -> RedeemResult raise NoRandomBytes {
   let trimmed = raw.trim().to_owned()
   let parsed_code : @core.AccessCode? = Some(@core.AccessCode(trimmed)) catch {
@@ -336,7 +366,7 @@ fn Login::redeem_any(
       match self.codes.redeem(code, (self.now)()) {
         Redeemed(grant, next) => {
           self.codes = next
-          SessionReady(self.open_session(grant))
+          SessionReady(self.open_session(grant, cookies?))
         }
         Rejected(next) => {
           self.codes = next
@@ -348,7 +378,7 @@ fn Login::redeem_any(
         }
       }
     None =>
-      match self.redeem(trimmed) {
+      match self.redeem(trimmed, cookies~) {
         Some(entrance) => SessionReady(entrance)
         None => InvalidToken
       }

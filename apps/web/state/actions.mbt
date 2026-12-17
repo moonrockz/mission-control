@@ -175,6 +175,8 @@ pub(all) enum Action {
   ToggleSectionReadingTime(@ui.SectionReadingTime)
   /// Enables or disables browser voice narration.
   ToggleVoiceNarration(@ui.VoiceNarration)
+  /// Opens the dialog that asks before this browser or window signs out.
+  SignOut
   /// Opens the dialog that asks before the stop.
   StopApp
 }
@@ -235,6 +237,7 @@ pub(all) enum ActionId {
   ProjectHeaderId
   SectionReadingTimeId
   VoiceNarrationId
+  SignOutId
   StopId
 }
 
@@ -306,6 +309,7 @@ pub fn Action::id(self : Action) -> ActionId {
     SetProjectHeader(_) => ProjectHeaderId
     ToggleSectionReadingTime(_) => SectionReadingTimeId
     ToggleVoiceNarration(_) => VoiceNarrationId
+    SignOut => SignOutId
     StopApp => StopId
   }
 }
@@ -416,6 +420,7 @@ pub fn ActionId::key(self : ActionId) -> String {
     ProjectHeaderId => "project-header"
     SectionReadingTimeId => "section-reading-time"
     VoiceNarrationId => "voice-narration"
+    SignOutId => "sign-out"
     StopId => "stop"
   }
 }
@@ -492,6 +497,7 @@ fn look_same(
       | SetProjectHeader(_)
       | ToggleSectionReadingTime(_)
       | ToggleVoiceNarration(_)
+      | SignOut
       | StopApp => action
     }
   }
@@ -634,6 +640,7 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   }
   commands.push(ToggleSectionReadingTime(model.section_reading_time.other()))
   commands.push(ToggleVoiceNarration(model.voice_narration.other()))
+  commands.push(SignOut)
   commands.push(StopApp)
   let projects = model.projects.unwrap_or([])
   ReadOnlyArray::from_array(
@@ -695,7 +702,7 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | EnlistDictionary(..)
     | EnlistRulePack(..)
     | NewRulePackWithAgent(..) => Some(Agents)
-    StopApp => Some(App)
+    SignOut | StopApp => Some(App)
   }
 }
 
@@ -768,6 +775,7 @@ pub fn Action::title(self : Action) -> String {
     ToggleSectionReadingTime(Hidden) => "Hide per-section reading times"
     ToggleVoiceNarration(Enabled) => "Enable voice narration"
     ToggleVoiceNarration(Disabled) => "Disable voice narration"
+    SignOut => "Sign out"
     StopApp => "Stop Mission Control"
   }
 }
@@ -847,6 +855,7 @@ pub fn Action::group(self : Action) -> ActionGroup {
     | SetProjectHeader(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_)
+    | SignOut
     | StopApp => Commands
   }
 }
@@ -1050,6 +1059,7 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         "voice", "narration", "speech", "tts", "audio", "read", "aloud", "listen",
         "preferences",
       ]
+    SignOut => ["logout", "leave", "session", "browser"]
     StopApp => ["app", "quit", "exit", "close"]
   }
 }
@@ -1123,7 +1133,8 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
       model.connection is Connected &&
       workspace.backend == @app.BackendId::git() &&
       model.can_delete(project, workspace)
-    AddProject | RemoveProject(_) | StopApp => model.connection is Connected
+    AddProject | RemoveProject(_) | SignOut | StopApp =>
+      model.connection is Connected
   }
 }
 
@@ -1145,6 +1156,7 @@ pub fn Action::tool_id(self : Action) -> String? {
     DeleteWorkspaceAction(_, _) => Some("delete_workspace")
     RefreshProblems => Some("list_workspace_problems")
     OpenConfigEditor(_) => Some("list_config_files")
+    SignOut => None
     StopApp => Some("stop_app")
     OpenProject(_)
     | OpenWorkspace(_, _)

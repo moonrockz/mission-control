@@ -153,6 +153,8 @@ let _embed_page_css : String =
   #|.mc-account-detail { grid-column:1 / -1; color:var(--rui-muted-foreground); font-size:0.75rem; }
   #|.mc-account-status { margin:0; padding:0.375rem 0.5rem; font-size:0.8125rem; color:var(--rui-muted-foreground); }
   #|.mc-account-note { margin:0.25rem 0 0; padding:0.5rem 0.5rem 0.25rem; border-top:1px solid var(--rui-border); font-size:0.75rem; color:var(--rui-muted-foreground); }
+  #|.mc-account-session { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-top:0.25rem; padding:0.25rem 0.5rem 0.25rem 0; border-top:1px solid var(--rui-border); }
+  #|.mc-account-session .rui-button { flex:none; }
   #|/* The workbench of an open project: the stage of the perspective, and at its right the secondary sidebar of the shell. */
   #|.mc-shell-workbench { display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }
   #|.mc-perspective-stage { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; container-type:inline-size; }

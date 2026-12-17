@@ -156,7 +156,6 @@ async fn App::session_account(
 
 ///|
 /// Sign out one client. The other clients of the same user stay signed in.
-#warnings("-unused_value")
 fn App::sign_out(self : App, client : @accounts.ClientId) -> Unit {
   self.sessions.live = self.sessions.live.sign_out(client)
   self.github_sign_ins.forget(client)

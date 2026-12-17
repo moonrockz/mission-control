@@ -13,6 +13,16 @@ fn surface_of_mark(mark : String) -> @app.Surface {
 }
 
 ///|
+/// The kind of the view in the address of the page after a sign-out. The server
+/// reads it in `Entry::of_request`.
+fn surface_mark(surface : @app.Surface) -> String {
+  match surface {
+    Browser => "browser"
+    Desktop => "desktop"
+  }
+}
+
+///|
 /// The instance from the attribute `data-instance` of the page. The server
 /// always sets it.
 fn instance_of_mark(mark : String) -> @app.InstanceName {
@@ -43,6 +53,7 @@ fn main {
   let connection = page_connection(origin, key)
   @browser.on_page_discard(connection.dispose)
   let surface = surface_of_mark(@browser.surface_mark())
+  @browser.leave_after_sign_out(surface_mark(surface), connection.dispose)
   let instance = instance_of_mark(@browser.instance_mark())
   let default_icon_url = @browser.read_page_icon_href()
   let primary_sidebar = @state.PrimarySidebar::of_stored(

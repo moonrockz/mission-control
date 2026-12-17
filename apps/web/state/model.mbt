@@ -45,6 +45,24 @@ pub extend AddState with Eq::{equal, not_equal}
 pub extend AddState with @debug.Debug::{to_repr}
 
 ///|
+/// What happens after the user asked to sign out.
+#derive(Eq, Debug)
+pub(all) enum SignOutState {
+  /// The user decides.
+  Asking
+  /// The server has the request and did not answer.
+  Ending
+  /// The session can still be there. The text is for the user.
+  NotEnded(String)
+}
+
+///|
+pub extend SignOutState with Eq::{equal, not_equal}
+
+///|
+pub extend SignOutState with @debug.Debug::{to_repr}
+
+///|
 /// The dialog that is open. Two dialogs are never open at the same time.
 #derive(Eq, Debug)
 pub(all) enum Dialog {
@@ -55,6 +73,8 @@ pub(all) enum Dialog {
   AddDialog(path~ : String, state~ : AddState)
   /// The question before Mission Control stops.
   ConfirmStop
+  /// The question before this browser or window signs out.
+  ConfirmSignOut(SignOutState)
   /// The command palette, with the text of the user and the selected action. `step`
   /// keeps the selection in the results. Without a result it is `None`.
   Palette(query~ : String, selected~ : ActionId?)
@@ -83,6 +103,7 @@ pub(all) enum DialogElement {
   AddElement
   FeedbackElement
   StopElement
+  SignOutElement
   PaletteElement
   ReconnectElement
   WorkspaceLifecycleElement
@@ -101,6 +122,7 @@ pub fn DialogElement::id(self : DialogElement) -> String {
     AddElement => "add-project-dialog"
     FeedbackElement => "feedback-dialog"
     StopElement => "stop-dialog"
+    SignOutElement => "sign-out-dialog"
     PaletteElement => "palette"
     ReconnectElement => "reconnect-dialog"
     WorkspaceLifecycleElement => "workspace-lifecycle-dialog"
@@ -123,6 +145,7 @@ fn Dialog::element(self : Dialog) -> DialogElement? {
     AddDialog(..) => Some(AddElement)
     FeedbackDialog(_) => Some(FeedbackElement)
     ConfirmStop => Some(StopElement)
+    ConfirmSignOut(_) => Some(SignOutElement)
     Palette(..) => Some(PaletteElement)
     ReconnectDialog(_) => Some(ReconnectElement)
     WorkspaceLifecycleDialog(_) => Some(WorkspaceLifecycleElement)
@@ -2085,6 +2108,10 @@ pub(all) enum Msg {
   RemoveFailed(@app.ProjectId, String)
   /// The user confirms in the dialog `ConfirmStop`.
   StopConfirmed
+  /// The user confirms in the dialog `ConfirmSignOut`.
+  SignOutConfirmed
+  /// The page does not know if the session ended. The text is for the user.
+  SignOutFailed(String)
   /// A call or an event failed, and the user did not wait for it.
   CallFailed(String)
   /// The user closes the notice.
@@ -3035,6 +3062,9 @@ pub(all) enum Effect {
   CopyGitHubCode(GitHubCopy)
   /// Ends the connection for good. It does not know why the server went away.
   EndConnection
+  /// Ends the session of this browser or window on the server. Then each of its
+  /// pages forgets its key and its state, and shows how to come back.
+  EndSession
   /// Reads the selection of the browser in the Source view whose body has
   /// this DOM id.
   ReadSourceSelection(String)
@@ -4605,6 +4635,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
           (updated, [StoreVoiceNarration(voice_narration)])
         }
       }
+    SignOut => self.open_dialog(ConfirmSignOut(Asking))
     StopApp => self.open_dialog(ConfirmStop)
   }
 }
@@ -4626,6 +4657,7 @@ fn Model::choose(self : Model, action : Action) -> (Model, Array[Effect]) {
     AddDialog(..)
     | FeedbackDialog(_)
     | ConfirmStop
+    | ConfirmSignOut(_)
     | ReconnectDialog(_)
     | WorkspaceLifecycleDialog(_) => (self, [])
   }
@@ -4796,6 +4828,7 @@ fn dialog_label(dialog : Dialog) -> String {
     AddDialog(..) => "Add project"
     FeedbackDialog(_) => "Feedback"
     ConfirmStop => "Confirm stop"
+    ConfirmSignOut(_) => "Confirm sign-out"
     Palette(..) => "Command palette"
     ReconnectDialog(_) => "Reconnect"
     WorkspaceLifecycleDialog(_) => "Workspace lifecycle"
@@ -4976,6 +5009,14 @@ fn record_client_diagnostic(
         "ui.stop_confirmed",
         "Confirmed stopping Mission Control",
         true,
+      )
+    SignOutFailed(_) =>
+      rec(
+        AuthSession,
+        Error,
+        "auth.sign_out_failed",
+        "The server did not confirm the sign-out",
+        false,
       )
     WorkspaceDialogSubmitted =>
       if next.dialog is WorkspaceLifecycleDialog(_) && !effects.is_empty() {
@@ -7375,6 +7416,20 @@ fn step_alone(
         ({ ..model, notice: None, }, [..effects, Call(Stop)])
       } else {
         (model, [])
+      }
+    SignOutConfirmed =>
+      match model.dialog {
+        ConfirmSignOut(Asking | NotEnded(_)) =>
+          ({ ..model, dialog: ConfirmSignOut(Ending), }, [EndSession])
+        _ => (model, [])
+      }
+    SignOutFailed(text) =>
+      match model.dialog {
+        ConfirmSignOut(Ending) =>
+          ({ ..model, dialog: ConfirmSignOut(NotEnded(text)), }, [])
+        // The user closed the dialog while the request ran. The notice also shows
+        // without a connection, because the user can believe that they signed out.
+        _ => ({ ..model, notice: Some(text), }, [])
       }
     CallFailed(failure) => (model.show_failure(failure), [])
     NoticeDismissed => model.dismiss_notice()

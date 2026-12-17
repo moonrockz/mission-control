@@ -251,7 +251,7 @@ async fn Site::github_request(
       // target can reuse this review, including when a provider call fails.
       attempt.phase = Checking
       defer attempts.discard(client, attempt)
-      self.app.commit_github_review(
+      let reply = self.app.commit_github_review(
         attempt,
         review,
         action,
@@ -266,6 +266,10 @@ async fn Site::github_request(
             "The link could not be saved. Review Account again.",
           )
       }
+      // A save that started completes, but its result is private. A server that
+      // stops still gives it.
+      guard self.app.is_current(actor) else { return Reply(Forbidden) }
+      reply
     }
     _ => Reply(BadInput)
   }

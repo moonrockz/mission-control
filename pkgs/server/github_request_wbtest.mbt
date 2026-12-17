@@ -312,12 +312,12 @@ test "Account handles expire on time, clock reversal and restart, with bounded a
   let now = Ref(25L)
   let attempts = GitHubAttempts(now=() => now.val)
   for i in 0..<16 {
-    let opened = attempts.start({ digest: i.to_string(), })
+    let opened = attempts.start({ digest: i.to_string(), view: None, })
     assert_true(opened.status is Success)
   }
-  let extra : GitHubClient = { digest: "extra", }
+  let extra : GitHubClient = { digest: "extra", view: None, }
   assert_true(attempts.start(extra).status is Unavailable)
-  let first : GitHubClient = { digest: "0", }
+  let first : GitHubClient = { digest: "0", view: None, }
   let handle = attempts.live[first].handle.to_text()
   assert_true(GitHubAttempts().current(first, handle) is None)
   now.val += 299_999L

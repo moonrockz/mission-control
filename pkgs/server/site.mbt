@@ -148,6 +148,7 @@ fn Site::handlers(self : Site) -> Handlers {
       .greeting(view.surface)
       .map(shown => (@app.project_shown.name(), shown.to_json()))
     },
+    has_session: client => self.app.has_session(client),
     answer: request => self.answer(request),
     stream: (request, start_stream, send_chunk) => {
       self.stream_agent_session(request, start_stream, send_chunk)
@@ -216,6 +217,7 @@ async fn Site::route(self : Site, request : Request) -> Reply {
         Reply(NoContent)
       })
     ("/session/redeem", Post) => self.redeem_session(request)
+    ("/session/end", Post) => self.end_session(request)
     ("/control/status", Get) => self.control(request, () => self.status())
     ("/control/link", Post) => self.control(request, () => self.link(request))
     ("/control/code", Post) => self.control(request, () => self.code(request))
@@ -232,6 +234,7 @@ async fn Site::route(self : Site, request : Request) -> Reply {
       | "/review-frame"
       | "/session"
       | "/session/redeem"
+      | "/session/end"
       | "/control/status"
       | "/control/link"
       | "/control/code"
@@ -251,7 +254,7 @@ async fn Site::page(self : Site, request : Request) -> Reply {
   let instance = self.app.folder.name()
   match (request.query)("access_token") {
     Some(token) =>
-      match self.login.redeem(token) {
+      match self.login.redeem(token, cookies=(request.header)("Cookie")) {
         Some(entrance) => {
           self.open_user(entrance) catch {
             Refusal(text) => return refused_page(instance, text)
@@ -264,13 +267,13 @@ async fn Site::page(self : Site, request : Request) -> Reply {
         // link does not work.
         None => {
           self.app.record_auth_diagnostic(InvalidToken)
-          no_session_page(instance)
+          no_session_page(instance, NoSession)
         }
       }
     None =>
       match self.login.page_view(request) {
         Some(surface) => ui_page(instance, self.login.port, surface)
-        None => no_session_page(instance)
+        None => no_session_page(instance, Entry::of_request(request))
       }
   }
 }
@@ -287,7 +290,7 @@ async fn Site::redeem_session(self : Site, request : Request) -> Reply {
     !token.trim().is_empty() else {
     return Reply::error(BadInput, "Provide an access code or token.")
   }
-  match self.login.redeem_any(token) {
+  match self.login.redeem_any(token, cookies=(request.header)("Cookie")) {
     SessionReady(entrance) => {
       self.open_user(entrance) catch {
         Refusal(text) => return Reply::error(Refused, text)
@@ -312,6 +315,24 @@ async fn Site::redeem_session(self : Site, request : Request) -> Reply {
       )
     }
   }
+}
+
+///|
+/// Signs out the browser or the window that asks, and no other client. The
+/// cookie alone is not enough, because another local server can read it.
+fn Site::end_session(self : Site, request : Request) -> Reply {
+  if request.has_body() {
+    return Reply::error(TooLarge, "The request must have no body.")
+  }
+  let clients = self.login.end_session(request)
+  guard !clients.is_empty() else { return Reply::error(Forbidden, SIGNED_OUT) }
+  // No wait between these steps, so no request sees a half of them.
+  for client in clients {
+    self.app.sign_out(client)
+    self.github.forget(client)
+    self.views.leave(client)
+  }
+  Reply(NoContent, cookie=@core.clear_cookie(self.login.cookie))
 }
 
 ///|

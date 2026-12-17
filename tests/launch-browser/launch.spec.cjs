@@ -1232,6 +1232,70 @@ test("the account item shows the profiles of the test and none of the machine", 
   await expect(menu).not.toContainText("GitHub");
 });
 
+test("a user signs out of one browser from the keyboard, and the other clients continue", async ({ page, machine, browser }) => {
+  const link = machine.link("docs");
+  await open(page, link);
+  await connected(page);
+  // A second link in the same browser opens a second session.
+  const tab = await page.context().newPage();
+  await open(tab, machine.run("web", "--no-open"));
+  const elsewhere = await browser.newContext();
+  const other = await elsewhere.newPage();
+  await open(other, link);
+  await connected(other);
+
+  const account = page.locator("#mc-account-item");
+  const dialog = page.getByRole("alertdialog", { name: "Sign out of this browser?" });
+  const ask = async () => {
+    await account.press("Enter");
+    const menu = page.locator("#mc-account-menu");
+    await expect(menu).toContainText("Signed in to review-42 from this computer.");
+    await menu.getByRole("button", { name: "Sign out" }).press("Enter");
+    await expect(dialog).toContainText("text that you did not save is lost");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  };
+  await ask();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(account).toBeFocused();
+  await connected(page);
+
+  // Without an answer the browser stays signed in, and the user can try again.
+  await page.route("**/session/end", route => route.abort());
+  await ask();
+  await dialog.getByRole("button", { name: "Sign out" }).press("Enter");
+  await expect(dialog).toContainText("You can still be signed in. Try again.");
+  await page.unroute("**/session/end");
+  await dialog.getByRole("button", { name: "Sign out" }).press("Enter");
+
+  // Each tab of this browser leaves, and nothing of the session stays.
+  for (const left of [page, tab]) {
+    await expect(left.getByRole("heading", { name: "You are signed out" })).toBeVisible();
+    await expect(left.locator("main")).toContainText("mission-control web --instance review-42");
+    expect(await left.evaluate(() => localStorage.getItem("mission-control-view-key"))).toBeNull();
+  }
+  expect((await page.context().cookies()).filter(cookie => cookie.name.startsWith("mc_"))).toEqual([]);
+  await page.goto(new URL("/#/home", link).href);
+  await expect(page.locator("main")).toContainText("This browser has no session");
+  // The first link of this browser does not bring it back.
+  await page.goto(link);
+  await expect(page.locator("main")).toContainText("the link is too old");
+  await tab.goBack();
+  await expect(tab.locator("#mc-account-item")).toHaveCount(0);
+
+  await connected(other);
+  machine.run("project", "add", machine.folder("more"));
+  await other.keyboard.press("2");
+  expect(machine.projects().map(project => project.name)).toContain("more");
+  await connected(other);
+  await other.reload();
+  await connected(other);
+  await elsewhere.close();
+
+  await open(page, machine.link());
+  await connected(page);
+});
+
 test("a user collapses and expands the project header", async ({ page, machine }) => {
   const folder = machine.gitRepo("header-demo");
   const link = machine.link("header-demo");

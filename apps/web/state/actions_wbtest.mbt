@@ -48,7 +48,7 @@ test "a view with no project can add one, open settings, and stop" {
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Sign out", "Stop Mission Control",
   ])
   view.send(ProjectsListed([]))
   assert_eq(titles(view), [
@@ -60,7 +60,7 @@ test "a view with no project can add one, open settings, and stop" {
     "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Sign out", "Stop Mission Control",
   ])
 }
 
@@ -76,7 +76,7 @@ test "the actions are the projects of the list and then the commands" {
     "Add feedback…", "Open Settings (UI)", "-Open Project Config (TOML)", "-Open Local Override Config (TOML)",
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Hide primary sidebar", "Show per-section reading times", "Disable voice narration",
-    "Stop Mission Control",
+    "Sign out", "Stop Mission Control",
   ])
   // Only the open project can go from the list, and perspectives appear when a project is open.
   view.send(HashChanged(ProjectRoute(id(2))))
@@ -94,11 +94,11 @@ test "the actions are the projects of the list and then the commands" {
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Open Agent Sessions", "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane",
     "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
-    "Disable voice narration", "Stop Mission Control",
+    "Disable voice narration", "Sign out", "Stop Mission Control",
   ])
   assert_eq(actions(view.model)[3], RemoveProject(project(2, "/work/docs")))
   view.send(HashChanged(ProjectRoute(id(99))))
-  assert_eq(titles(view).length(), 34)
+  assert_eq(titles(view).length(), 35)
 }
 
 ///|
@@ -121,7 +121,7 @@ test "an action that needs the server is disabled with no connection" {
       "-Open Global Config (TOML)", "Open Diagnostics", "Show Problems", "-Open Agent Sessions",
       "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane", "Hide inspector",
       "Show secondary sidebar", "Show per-section reading times", "Disable voice narration",
-      "-Stop Mission Control",
+      "-Sign out", "-Stop Mission Control",
     ])
   }
   view.send(ConnectionChanged(Connected))
@@ -140,7 +140,7 @@ test "an action that needs the server is disabled with no connection" {
     "Open User Config (TOML)", "Open Global Config (TOML)", "Open Diagnostics", "Show Problems",
     "Open Agent Sessions", "-Enlist Agent", "Hide primary sidebar", "Hide navigation pane",
     "Hide inspector", "Show secondary sidebar", "Show per-section reading times",
-    "Disable voice narration", "Stop Mission Control",
+    "Disable voice narration", "Sign out", "Stop Mission Control",
   ])
 }
 
@@ -168,6 +168,7 @@ test "the search finds an action by its title, a similar word or the path" {
   assert_eq(found("project add"), ["Add project…"])
   assert_eq(found("create"), ["Add project…"])
   assert_eq(found("delete"), ["Remove project from list"])
+  assert_eq(found("logout"), ["Sign out"])
   assert_eq(found("quit"), ["Stop Mission Control"])
   assert_eq(found("stop"), ["Stop Mission Control"])
   assert_eq(found("review"), ["Switch to Review", "Home: My reviews"])
@@ -198,6 +199,7 @@ test "a disabled action does nothing" {
   let commands = [
     AddProject,
     RemoveProject(project(1, "/code/research")),
+    SignOut,
     StopApp,
   ]
   view.send(ConnectionChanged(Reconnecting))
