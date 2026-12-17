@@ -45,7 +45,10 @@ module.exports = ({ test, expect, open, stripItem }) => {
   const home = async (page, machine) => {
     const hosts = await welcome(page, machine);
     await button(page, "Finish later").click();
-    await expect(page.getByRole("tab", { name: "Today", exact: true })).toBeVisible();
+    // Today and New repository are also visible before Finish later returns.
+    const today = page.getByRole("tab", { name: "Today", exact: true });
+    await expect(today).toHaveAttribute("aria-selected", "true");
+    await expect(today).toBeFocused();
     return hosts;
   };
 
