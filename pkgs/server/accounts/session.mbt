@@ -128,6 +128,17 @@ pub fn Instance::open_launch(
 }
 
 ///|
+/// The Account of a program that has the secret of the server. The secret
+/// shows that the operator started the program, and it names no user. So it
+/// counts only where a trusted local launch is enough.
+pub fn Instance::launch_account(
+  self : Instance,
+) -> @app.AccountId raise SessionError {
+  guard self.access is PersonalLaunch else { raise SessionEnded }
+  self.owner
+}
+
+///|
 /// The Account that a request acts for. Read it again from the latest records
 /// before each operation and before each delayed effect.
 pub fn Instance::caller(

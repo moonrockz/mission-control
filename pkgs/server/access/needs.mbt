@@ -53,6 +53,68 @@ pub fn CommandAccess::of(command : String) -> CommandAccess? {
 }
 
 ///|
+/// Everything that one request needs. The caller must have all of it.
+///
+/// A request that should name a project and does not, or that nobody can read,
+/// needs the operator. So a mistake in a request never gives more access.
+pub fn CommandAccess::needs(
+  self : CommandAccess,
+  caller : @app.AccountId,
+  request : Json,
+) -> ReadOnlyArray[Need] {
+  match self {
+    Visit => [Visit]
+    OwnAccount => [UseAccount(caller)]
+    Operate => [Operate]
+    OneProject(effect) => {
+      let projects = named_projects(request)
+      if projects.is_empty() {
+        [Operate]
+      } else {
+        projects.map(project => UseProject(project, effect))
+      }
+    }
+    Setup => {
+      let setup : @app.SetupRequest = @json.from_json(request) catch {
+        _ => return [Operate]
+      }
+      let needs : Array[Need] = []
+      for kind in setup_access(setup) {
+        for need in kind.needs(caller, request) {
+          needs.push(need)
+        }
+      }
+      ReadOnlyArray::from_array(needs)
+    }
+  }
+}
+
+///|
+/// Each project that a request names, at each depth. A feedback target names
+/// one as `project:<identifier>`. A text inside a comment or a path is not a
+/// project, because the whole text must be the identifier.
+fn named_projects(request : Json) -> ReadOnlyArray[@app.ProjectId] {
+  let found : Array[@app.ProjectId] = []
+  fn visit(json : Json) -> Unit {
+    match json {
+      String(text) => {
+        let id = text.strip_prefix("project:").map(id => id.to_owned())
+        let project = @app.ProjectId(id.unwrap_or(text)) catch { _ => return }
+        if !found.contains(project) {
+          found.push(project)
+        }
+      }
+      Array(items) => items.each(visit)
+      Object(fields) => fields.each((_, value) => visit(value))
+      _ => ()
+    }
+  }
+
+  visit(request)
+  ReadOnlyArray::from_array(found)
+}
+
+///|
 /// The kinds of one setup request. The request needs all of them. The reply
 /// shows the project and the folder that the request names, so a personal
 /// action also needs the permission to read that project.

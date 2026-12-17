@@ -359,8 +359,12 @@ same folder. Keep that copy private too.
 
 GitHub link changes save alongside their history (preserving numeric IDs after
 disconnect). If a save conflicts or fails, reopen Account to review current
-settings. If the file is damaged, stop the instance and copy the file before you
-restore a backup.
+settings.
+
+If the file is damaged when an instance starts, Mission Control cannot know who
+may use the instance. It opens no view and refuses each command until you repair
+the file. You can still run `mission-control status` and `mission-control stop`.
+Stop the instance, copy the damaged file, and then restore a backup.
 
 An earlier release cannot read version 4. It refuses the file and leaves it
 unchanged. To go back to the release that you upgraded from:

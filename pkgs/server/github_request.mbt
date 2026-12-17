@@ -1,4 +1,28 @@
 ///|
+/// The user whose own Account a private request is for. `Login::github_client`
+/// accepted the login of the request before.
+async fn Site::account_user(self : Site, request : Request) -> Actor? noraise {
+  let caller : Caller = match header_key(request) {
+    None => Program
+    Some(key) => {
+      guard client_of_key(key) is Some(client) else { return None }
+      View(client)
+    }
+  }
+  try {
+    let actor = self.app.actor(caller)
+    let allowed = self.app.allows(actor, [UseAccount(actor.account)])
+    if allowed {
+      Some(actor)
+    } else {
+      None
+    }
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// Account operations have no entry in the hub or tool registry. The request
 /// body and private handle must never pass through general call diagnostics.
 async fn Site::github_request(
@@ -8,6 +32,9 @@ async fn Site::github_request(
 ) -> Reply {
   guard !self.stop.requested &&
     self.login.github_client(request) is Some(client) else {
+    return Reply(Forbidden)
+  }
+  guard self.account_user(request) is Some(actor) else {
     return Reply(Forbidden)
   }
   let attempts = self.github
@@ -30,7 +57,9 @@ async fn Site::github_request(
   }
   guard body.length() <= 16_384 else { return Reply(TooLarge) }
   let active = () => {
-    !self.stop.requested && self.login.github_client(request) == Some(client)
+    !self.stop.requested &&
+    self.login.github_client(request) == Some(client) &&
+    self.app.is_current(actor)
   }
   guard active() else { return Reply(Forbidden) }
   let text = @utf8.decode(body) catch { _ => return Reply(BadInput) }

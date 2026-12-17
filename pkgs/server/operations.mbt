@@ -766,6 +766,12 @@ fn App::operation_names(_ : App) -> Array[String] {
 }
 
 ///|
+/// True when the server has a command with this name.
+fn has_operation(name : String) -> Bool {
+  operations.iter().any(operation => operation.name == name)
+}
+
+///|
 /// Records one non-recursive diagnostic entry in the server's bounded ring buffer
 /// and pushes `diagnostic_recorded` to connected views.
 fn App::record_diagnostic(

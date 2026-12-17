@@ -177,7 +177,7 @@ The server shows the setup as one Account sees it. The directory is the same for
 - On a shared instance a link can name only the Individual that the Account already has. The choice of people offers no other record. Only an invitation makes that connection.
 - A shared user gets one display profile, made from their own Individual, login or GitHub user. The server does not ask the tools of the host.
 - An Account without an Individual can hold GitHub links. Such a link names no person and changes no directory record. Only a shared instance has such Accounts, and only an invitation gives an Account an Individual. The owner of a personal instance still chooses their Individual first. Files before version 4 and personal files without that Individual are refused.
-- Until task 3.2 gives each request the Account of its caller, all requests use the view of the owner. The server opens only a personal instance that a trusted launch can use, so no second Account exists before that.
+- The server finds the Account of the caller for each request, but the operations still use the view of the owner. The server opens only a personal instance that a trusted launch can use, so that Account is always the owner. The shared part of task 3.2 gives the operations the view of the caller.
 
 ### SES-1. Bind every protected path
 
@@ -201,8 +201,12 @@ Keep the Activity tab, diagnostic snapshots, process lists, diagnostic pushes, s
 - A request names its client and its session. Delayed work keeps the session in which it started, so the work of one user cannot continue as the next user of the same client.
 - An explicit sign-in ends after 30 minutes without an action of the person, and after 12 hours in each case. A poll, a push and delayed work use a session but never renew it. The trusted local launch has no time limit, because it gave no proof that can become old.
 - A clock that moves back by more than one minute ends the explicit sign-ins, because their age is then not known. Smaller corrections change nothing. Many small steps back count together.
-- Each saved change of the setup file compares all sessions with the new records. A session that no longer agrees ends at once, and its client loses the approval that it waits for. The store names each client whose session the records or the clock ended, also when a sign-in on a different client finds it, so the server can stop what that client still receives. Each use of a session makes the same comparison with the file.
-- No client can use these operations yet. The client identifiers, the new cookie and view key after a proof, and the limit of clients for one computer user wait for the verified launch of task 2.1.
+- Each saved change of the setup file compares all sessions with the new records. A session that no longer agrees ends at once, and its client loses the approval that it waits for. The store names each client whose session the records or the clock ended, also when a sign-in on a different client finds it, so the server can stop what that client still receives. Each use of a session makes the same comparison with the latest records.
+- The server keeps the latest records in memory. It holds the lock of the instance, so no other server writes the file. A save replaces the records. After a failed save the next request reads the file again, and a request that already runs continues. A read that started before a save has no effect.
+- Each opened link or access code gives one client. Its identifier is a digest of its view key, so it cannot give the key back. On a personal instance the client gets a session of the owner at once. A login without a user session gets no hub, event or reply.
+- A program with the secret of the server acts as the owner, and only while the trusted local launch is enough. It has no session.
+- The owner of an instance without a saved setup gets an Account ID in memory, and the first save uses it. So a view that was open before the first save keeps its access.
+- The explicit sign-in, the new cookie and view key after a proof, and the limit of clients for one computer user wait for the verified launch of task 2.1.
 
 #### Access decision
 
@@ -227,7 +231,11 @@ flowchart LR
 - On a shared instance nobody is the operator, also not the administrator. Each user has self-service on their own Account only. The administrator cannot open the Account of another user.
 - The rights to manage invitations and to manage registration are stored grants in `setup.json`, one for each Account and right. The setup of a shared instance writes both for the first administrator. A personal instance has no grants, and a file that says otherwise is refused.
 - The owner of a personal instance can do all work on the computer and on each project of the instance, as before.
-- The server does not use the policy yet. The connections must first give it the Account of the caller, with the client identifier of task 2.1. The events that the server sends also need a kind then.
+- A request needs the permission for each project that it names. A command of a project that names none needs the operator. The policy says who can use a project, and the command says if the project exists.
+- `pkgs/server/authority.mbt` asks the policy before each command of the hub, the control calls, the tools and the setup assistance, and before the private GitHub requests and the streams of agent sessions. Before the reply, the text of an error and each part of a stream, it checks that the user still has access. That check does not ask the policy again, so task 3.2 must do so before a grant can end in the middle of a command. A refusal has one text and does not show which part of a request was wrong.
+- An agent is not a user. It keeps the exact grant of its turn and never gets the rights of the owner.
+- The events have no kind yet, so only a client with a trusted local launch gets them, the greeting included. The shared part of task 3.2 gives each event a kind.
+- The server reads the records at the first request after a start and after a failed save. When it cannot read them, it refuses each command, because it then cannot know who may enter. A link shows what to repair, and the operator can still see the status and stop the server.
 
 ### UI-1. Make the path back explicit
 

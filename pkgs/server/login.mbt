@@ -222,6 +222,15 @@ fn Login::surface_of(self : Login, key : String) -> @app.Surface? {
 }
 
 ///|
+/// The client with a view key. Each opened link gives its own key, so each view
+/// is its own client. The identifier cannot give the key back.
+fn client_of_key(key : String) -> @accounts.ClientId? {
+  Some(@accounts.ClientId(@runs.sha256_hex(@utf8.encode("client/" + key)))) catch {
+    _ => None
+  }
+}
+
+///|
 /// The view key in the header `Authorization: Bearer`. A header with another
 /// scheme gives the empty text, which is no key.
 fn header_key(request : Request) -> String? {

@@ -162,6 +162,47 @@ fn entrance_page(
 }
 
 ///|
+/// The page for a link that works while the server cannot say who the user is.
+/// It says what to repair. The reason can have a path or a text of the system.
+fn refused_page(
+  instance : @app.InstanceName,
+  reason : String,
+) -> Reply raise NoRandomBytes {
+  let nonce = new_secret().to_text()
+  let reason = reason
+    .replace_all(old="&", new="&amp;")
+    .replace_all(old="<", new="&lt;")
+    .replace_all(old=">", new="&gt;")
+  let page =
+    $|<!doctype html>
+    $|<html lang="en">
+    $|<head>
+    $|<meta charset="utf-8">
+    $|<meta name="viewport" content="width=device-width, initial-scale=1">
+    $|<title>\{title_of(instance)}</title>
+    $|\{icon_link}
+    $|<style nonce="\{nonce}">
+    $|:root { color-scheme: light dark; }
+    $|body { max-width: 36rem; margin: 4rem auto; padding: 0 1.5rem; font-family: system-ui, sans-serif; line-height: 1.5; }
+    $|</style>
+    $|</head>
+    $|<body>
+    $|<h1>Mission Control cannot open this instance</h1>
+    $|<p>\{reason}</p>
+    $|<p>Then open Mission Control again.</p>
+    $|</body>
+    $|</html>
+    $|
+  let policy = [
+    "default-src 'none'",
+    "style-src 'nonce-\{nonce}'",
+    icon_rule,
+    closed_rules,
+  ].join("; ")
+  Reply(Refused, kind=html, body=@utf8.encode(page), policy~)
+}
+
+///|
 /// The command that issues an 8-digit access code for `instance`.
 fn token_command_of(instance : @app.InstanceName) -> String {
   match instance.to_string() {

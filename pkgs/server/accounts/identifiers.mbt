@@ -139,6 +139,12 @@ pub fn ClientId::ClientId(text : String) -> ClientId raise IdentifierError {
 }
 
 ///|
+/// The exact text, for the connection of the client. It is not a login.
+pub fn ClientId::to_string(self : ClientId) -> String {
+  self.text
+}
+
+///|
 /// One run of the server process. A restart gives a new value.
 #derive(Eq, Hash, Debug)
 struct ServerRunId {

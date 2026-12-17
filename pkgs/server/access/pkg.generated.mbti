@@ -3,6 +3,7 @@ package "moonrockz/mission-control-server/access"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-server/accounts",
   "moonrockz/moon-lander-core/authorization",
@@ -22,6 +23,7 @@ pub(all) enum CommandAccess {
   Setup
   Operate
 }
+pub fn CommandAccess::needs(Self, @app.AccountId, @json.Json) -> ReadOnlyArray[Need]
 pub fn CommandAccess::of(String) -> Self?
 
 pub struct InstancePolicy {

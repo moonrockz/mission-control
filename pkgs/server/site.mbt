@@ -45,8 +45,12 @@ priv struct Site {
 ///|
 /// Does a command, for the hub and for a control request. After the stop, only a
 /// second `stop_app` gets its reply.
+///
+/// The server first decides if the user of `caller` can do it. `view` is the
+/// connection of a view.
 async fn Site::call(
   self : Site,
+  caller : Caller,
   name : String,
   request : Json,
   view? : String,
@@ -62,6 +66,34 @@ async fn Site::call(
       self.idle.broadcast()
     }
   }
+  // An unknown name does nothing, and the app says so.
+  guard !(caller is Agent) && has_operation(name) else {
+    return self.run(name, request, view?, prepared?)
+  }
+  let actor = self.app.actor(caller)
+  self.app.permit(actor, name, request)
+  // The access can end while the command runs. Then a result and the text of an
+  // error are both private.
+  let outcome : Result[Json, Error] = Ok(
+    self.run(name, request, view?, prepared?),
+  ) catch {
+    error => Err(error)
+  }
+  guard self.app.is_current(actor) || @async.is_being_cancelled() else {
+    raise Refusal(SIGNED_OUT)
+  }
+  outcome.unwrap_or_error()
+}
+
+///|
+/// Does a command that the server already permitted.
+async fn Site::run(
+  self : Site,
+  name : String,
+  request : Json,
+  view? : String,
+  prepared? : @core.PreparedToolCall,
+) -> Json {
   if self.triggers is Some(runtime) && is_trigger_operation(name) {
     let peer : TriggerPeer = match view {
       Some(id) => View(id)
@@ -102,11 +134,18 @@ async fn Site::finish_calls(self : Site, limit : Duration) -> Unit {
 fn Site::handlers(self : Site) -> Handlers {
   {
     is_same_site: request => self.login.is_same_site(request),
-    is_view: request => self.login.is_view(request, hub_key(request)),
-    surface_of: key => self.login.surface_of(key),
-    greeting: surface => {
+    is_view: request => self.has_user(request, hub_key(request)),
+    view_of: key => {
+      guard self.login.surface_of(key) is Some(surface) &&
+        client_of_key(key) is Some(client) else {
+        return None
+      }
+      Some({ surface, client, })
+    },
+    greeting: view => {
+      guard self.app.sees_events(view.client) else { return None }
       self.app
-      .greeting(surface)
+      .greeting(view.surface)
       .map(shown => (@app.project_shown.name(), shown.to_json()))
     },
     answer: request => self.answer(request),
@@ -126,8 +165,19 @@ fn Site::handlers(self : Site) -> Handlers {
         _ => Reply(NotFound)
       }
     },
-    call: (id, name, request) => self.call(name, request, view=id),
+    call: (id, client, name, request) => {
+      self.call(View(client), name, request, view=id)
+    },
   }
+}
+
+///|
+/// True when a request has the login of a view, and the view has a user.
+fn Site::has_user(self : Site, request : Request, key : String?) -> Bool {
+  self.login.is_view(request, key) &&
+  key is Some(key) &&
+  client_of_key(key) is Some(client) &&
+  self.app.has_session(client)
 }
 
 ///|
@@ -162,7 +212,7 @@ async fn Site::route(self : Site, request : Request) -> Reply {
         )
       })
     ("/session", Get) =>
-      self.after_login(self.login.is_view(request, header_key(request)), () => {
+      self.after_login(self.has_user(request, header_key(request)), () => {
         Reply(NoContent)
       })
     ("/session/redeem", Post) => self.redeem_session(request)
@@ -196,13 +246,17 @@ async fn Site::route(self : Site, request : Request) -> Reply {
 ///|
 /// The page that a link opens, the page of the UI, or the page that says how to get
 /// a link.
-fn Site::page(self : Site, request : Request) -> Reply raise NoRandomBytes {
+async fn Site::page(self : Site, request : Request) -> Reply {
   guard !self.stop.requested else { return stops_now_reply() }
   let instance = self.app.folder.name()
   match (request.query)("access_token") {
     Some(token) =>
       match self.login.redeem(token) {
         Some(entrance) => {
+          self.open_user(entrance) catch {
+            Refusal(text) => return refused_page(instance, text)
+            error => raise error
+          }
           self.app.record_auth_diagnostic(SessionRedeemed)
           entrance_page(instance, entrance)
         }
@@ -224,10 +278,7 @@ fn Site::page(self : Site, request : Request) -> Reply raise NoRandomBytes {
 ///|
 /// Exchanges an 8-digit access code or link `access_token` sent in
 /// `X-Mission-Control-Token` for a fresh session cookie and view key.
-fn Site::redeem_session(
-  self : Site,
-  request : Request,
-) -> Reply raise NoRandomBytes {
+async fn Site::redeem_session(self : Site, request : Request) -> Reply {
   guard !self.stop.requested else { return stops_now_reply() }
   if request.has_body() {
     return Reply::error(TooLarge, "The request must have no body.")
@@ -238,6 +289,10 @@ fn Site::redeem_session(
   }
   match self.login.redeem_any(token) {
     SessionReady(entrance) => {
+      self.open_user(entrance) catch {
+        Refusal(text) => return Reply::error(Refused, text)
+        error => raise error
+      }
       self.app.record_auth_diagnostic(SessionRedeemed)
       Reply::json(
         Success,
@@ -257,6 +312,16 @@ fn Site::redeem_session(
       )
     }
   }
+}
+
+///|
+/// Gives a view its user. A trusted link is enough for the owner of a personal
+/// instance. Without account records the view gets no login.
+async fn Site::open_user(self : Site, entrance : Entrance) -> Unit {
+  guard client_of_key(entrance.key.to_text()) is Some(client) else {
+    raise Refusal(SIGNED_OUT)
+  }
+  self.app.open_launch(client)
 }
 
 ///|
@@ -364,6 +429,13 @@ async fn Site::stream_agent_session(
     Some(raw) if !raw.is_empty() => Some(raw)
     _ => None
   }
+  // The sessions of the agents belong to the operator, as `read_agent_session`.
+  let actor = self.app.actor(Program) catch {
+    Refusal(msg) => return Some(Reply::error(Refused, msg))
+  }
+  self.app.permit(actor, @app.read_agent_session.name(), null) catch {
+    Refusal(msg) => return Some(Reply::error(Refused, msg))
+  }
   // Verify session exists before writing HTTP 200 streaming headers.
   let store = self.app.agents.ensure_store() catch {
     Refusal(msg) => return Some(Reply::error(Refused, msg))
@@ -378,6 +450,7 @@ async fn Site::stream_agent_session(
   }
   start_stream()
   self.app.agents.stream_session_events(session_id, after~, turn_id~, ev => {
+    guard self.app.is_current(actor) else { raise Refusal(SIGNED_OUT) }
     let line = ev.to_json().stringify() + "\n"
     send_chunk(@utf8.encode(line))
   }) catch {

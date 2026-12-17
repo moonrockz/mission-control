@@ -157,20 +157,13 @@ fn App::upgrade_setup(
   let owner = match stored.owner {
     Recorded(_) => return stored
     Assigned(id) => id
-    Unassigned => self.new_account_id()
+    Unassigned => self.first_owner()
   }
   let state : InstanceState = {
-    instance: @accounts.Instance::personal(
-      @accounts.InstanceId(
-        @runs.sha256_hex(@utf8.encode("instance/" + owner.to_string())),
-      ),
-      owner,
-    ),
+    instance: personal_instance(owner),
     individuals: [],
     account: owner,
     others: [],
-  } catch {
-    err => raise Refusal(reason_of(err))
   }
   let state = match stored.data.person() {
     Some(person) => self.confirm_person(state, person)
@@ -181,6 +174,19 @@ fn App::upgrade_setup(
       raise Refusal("Cannot upgrade setup.json. No setup changes were saved.")
   }
   { ..stored, owner: Recorded({ ..state, instance, }), }
+}
+
+///|
+/// The instance of one owner without a link or a change.
+fn personal_instance(
+  owner : @app.AccountId,
+) -> @accounts.Instance raise Refusal {
+  let id = @accounts.InstanceId(
+    @runs.sha256_hex(@utf8.encode("instance/" + owner.to_string())),
+  ) catch {
+    err => raise Refusal(reason_of(err))
+  }
+  @accounts.Instance::personal(id, owner)
 }
 
 ///|
@@ -860,7 +866,11 @@ async fn App::write_stored_setup(
   let file = SetupEnvelope::of(state, stored)
   self.keep_older_setup(path)
   (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
-    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
+    _ => {
+      self.sessions.doubt()
+      raise Refusal("Cannot save setup.json. Check the instance folder.")
+    }
   }
+  self.sessions.saved(state.instance)
   self.settle_sessions(state.instance)
 }

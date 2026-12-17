@@ -127,6 +127,28 @@ pub fn UserSessions::sign_out(
 }
 
 ///|
+/// The session of a client at the start of its request. Work that continues
+/// later keeps this value and does not ask again.
+pub fn UserSessions::of(
+  self : UserSessions,
+  client : ClientId,
+) -> UserSessionId? {
+  self.live
+  .iter()
+  .find_first(l => l.session.client == client)
+  .map(l => l.session.id)
+}
+
+///|
+/// True while the client holds the session of a trusted local launch. Such a
+/// client belongs to the owner of a personal instance, who sees each event.
+pub fn UserSessions::is_launch(self : UserSessions, client : ClientId) -> Bool {
+  self.live
+  .iter()
+  .any(l => l.session.client == client && l.session.how is Launch)
+}
+
+///|
 /// The Account that a request acts for now. `id` is the session in which the
 /// request or the delayed work started, so the work of one user cannot
 /// continue as the next user of the same client.

@@ -228,3 +228,45 @@ test "a sign-in names the other clients that the clock signed out" {
   // The client itself knows that its session changed.
   assert_eq(store.open(on('2'), now=at(late)).1, [])
 }
+
+///|
+test "a program is the owner only where a local launch is enough" {
+  let personal = @accounts.Instance::personal(
+    @accounts.InstanceId(digest('1')),
+    account(sam),
+  )
+  fn program(instance : @accounts.Instance) -> @app.AccountId? {
+    Some(instance.launch_account()) catch {
+      SessionEnded => None
+    }
+  }
+
+  @expect.expect(program(personal)).to_equal(Some(account(sam)))
+  @expect.expect(program(shared())).to_equal(None)
+}
+
+///|
+test "the store knows the session of each client and which one is a launch" {
+  let instance = shared()
+  let personal = @accounts.Instance::personal(
+    @accounts.InstanceId(digest('1')),
+    account(sam),
+  )
+  let launched = @accounts.UserSessions().open(
+      personal.open_launch(client_of('2'), session_id('c'), server=run_of('3')),
+      now=at(0L),
+    ).0
+  let store = launched.open(
+      signed_in(instance, password("sam"), 'd', '4'),
+      now=at(0L),
+    ).0
+  @expect.expect(store.of(client_of('2'))).to_equal(Some(session_id('c')))
+  @expect.expect(store.of(client_of('4'))).to_equal(Some(session_id('d')))
+  @expect.expect(store.of(client_of('5'))).to_equal(None)
+  @expect.expect(store.is_launch(client_of('2'))).to_equal(true)
+  // A signed-in user of a shared instance does not see the events of the owner.
+  @expect.expect(store.is_launch(client_of('4'))).to_equal(false)
+  let out = store.sign_out(client_of('2'))
+  @expect.expect(out.of(client_of('2'))).to_equal(None)
+  @expect.expect(out.is_launch(client_of('2'))).to_equal(false)
+}

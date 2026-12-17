@@ -413,7 +413,7 @@ async fn Site::setup_assist_post(
   let json = @json.parse(text, reject_duplicate_keys=true) catch {
     _ => return Reply(BadInput)
   }
-  try self.call(command, json) catch {
+  try self.call(Program, command, json) catch {
     Refusal(reason) => Reply::error(Refused, reason)
     _ => Reply(BadInput)
   } noraise {

@@ -548,6 +548,7 @@ async fn open_server(
     now=machine.now,
     diagnostic_now=Some(machine.now),
   )
+  views.sees_events = client => app.sees_events(client)
   let triggers = match trigger_host {
     None => None
     Some(host) => {

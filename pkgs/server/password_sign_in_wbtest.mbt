@@ -22,7 +22,6 @@ async fn App::account_of(
       assert_eq(text, SIGNED_OUT)
       None
     }
-    err => raise err
   } noraise {
     account => Some(account)
   }

@@ -98,6 +98,7 @@ pub(all) enum AdminRight {
 #derive(Eq, Hash, @debug.Debug)
 type ClientId
 pub fn ClientId::ClientId(String) -> Self raise IdentifierError
+pub fn ClientId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IdentifierKind {
@@ -144,6 +145,7 @@ pub fn Instance::history(Self) -> ReadOnlyArray[InstanceEvent]
 pub fn Instance::id(Self) -> InstanceId
 pub fn Instance::invitations(Self) -> ReadOnlyArray[Invitation]
 pub fn Instance::issue_invitation(Self, @app.AccountId, InvitationId, InvitationOffer, now~ : @app.UnixMillis) -> Self raise ChangeError
+pub fn Instance::launch_account(Self) -> @app.AccountId raise SessionError
 pub fn Instance::offer(Self, InvitationDigest, now~ : @app.UnixMillis) -> InvitationOffer?
 pub fn Instance::open_launch(Self, ClientId, UserSessionId, server~ : ServerRunId) -> UserSession raise SignInError
 pub fn Instance::owner(Self) -> @app.AccountId
@@ -356,6 +358,8 @@ pub impl @debug.Debug for UserSessionId
 type UserSessions
 pub fn UserSessions::UserSessions() -> Self
 pub fn UserSessions::caller(Self, Instance, UserSessionId, client~ : ClientId, server~ : ServerRunId, by~ : SessionUse, now~ : @app.UnixMillis) -> (Self, @app.AccountId) raise SessionError
+pub fn UserSessions::is_launch(Self, ClientId) -> Bool
+pub fn UserSessions::of(Self, ClientId) -> UserSessionId?
 pub fn UserSessions::open(Self, UserSession, now~ : @app.UnixMillis) -> (Self, ReadOnlyArray[ClientId])
 pub fn UserSessions::settle(Self, Instance, now~ : @app.UnixMillis) -> (Self, ReadOnlyArray[ClientId])
 pub fn UserSessions::sign_out(Self, ClientId) -> Self
