@@ -234,7 +234,11 @@ fn people_list(
         ),
         @html.p(hint),
       ]),
-      action,
+      if model.demo_project() is Some(_) {
+        @html.span(class="key", "Sample directory")
+      } else {
+        action
+      },
     ]),
     if section is Responsibilities {
       @html.h2("Product owners")

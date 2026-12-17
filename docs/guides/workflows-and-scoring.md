@@ -5,16 +5,16 @@ order: 2
 ---
 # Workflows and scoring
 
-Press `3` to open **Intent** and choose a project. Start in **Plan** to see
+Press `2` to open **Intents** and choose a project. Start in **Plan** to see
 which stage a change has reached. For a score on a specific document, open
 the document in **Review** or **Knowledge Base** and select **Scoring**.
 
-## Inspect a stage in Process
+## Inspect a stage in Processes
 
 You can check another stage without changing the work you selected in **Plan**.
 
-1. Press `3` and select a change on the **Board**. Press `Escape` to close the inspector.
-2. Select the workflow name above the board to open **Process → Workflow**.
+1. Press `2` and select a change on the **Board**. Press `Escape` to close the inspector.
+2. Select the workflow name above the board to open **Processes → Workflow**.
    You can also select a lane name to go straight to that stage.
 3. Choose **State Machine** or **BPMN 2.0**. Select a stage to see its full
    name, required **Inputs** and expected **Outputs**. Use the arrow keys to move between
@@ -24,7 +24,7 @@ You can check another stage without changing the work you selected in **Plan**.
 5. Close the details or press `Escape` to return focus to the stage.
    **Navigate Back** (`Alt+Left`) returns to the same Plan view and change.
 
-![Process showing Share a resource with the review stage selected and its inputs and outputs below the diagram](/assets/screenshots/process-workflow.png)
+![Processes showing the review stage of Share a resource and its inputs and outputs](/assets/screenshots/process-workflow.png)
 
 Each enabled stage appears once. A number on a stage counts active changes.
 A stage with no changes still has a contract. Status and file paths appear
@@ -50,7 +50,7 @@ lacked permission to make a change, the entry shows the file and the reason.
 - **Workflow that does not have the stage of a change:** The panel names the
   stage and the workflow, and shows no entry. This occurs when the selected
   workflow is for a different method, such as `lid-v1` for an OpenSpec change.
-- **Workflow unavailable** — If loading fails, check the message in Process.
+- **Workflow unavailable** — If loading fails, check the message in Processes.
   Check that the workspace is available and reconnect if necessary.
 - **Name of the workflow:** The Plan header shows the effective workflow and the
   score floor that the gates use.

@@ -247,11 +247,19 @@ async fn App::load_reviews_inputs_with_catalog(
   self : App,
   ws_root : @core.FolderPath,
 ) -> @core.WorkspaceReviewsInputs noraise {
-  let raw = answer(@core.load_workspace_reviews_inputs(ws_root), self.machine)
+  let offline = self.demo_area.contains(ws_root)
+  let raw = answer(
+    @core.load_workspace_reviews_inputs(ws_root, offline~),
+    self.machine,
+  )
   if !raw.reviews_config.has_configured_sources() {
     return raw
   }
-  let catalog = derive_products(self.machine, ws_root, self.host_env)
+  let catalog = derive_products(
+    self.machine,
+    ws_root,
+    self.workspace_environment(Some(ws_root)),
+  )
   { ..raw, catalog_products: Some(catalog), }
 }
 

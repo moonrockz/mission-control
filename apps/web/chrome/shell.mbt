@@ -165,7 +165,11 @@ fn shell_top_bar(
       } else {
         @html.nothing
       }
-      let title_text = project.title.to_string()
+      let title_text = if project.demo {
+        "Local demo · " + project.title.to_string()
+      } else {
+        project.title.to_string()
+      }
       let workspace_chip = match model.active_workspace_value() {
         Some(active_ws) => workspace_pill(active_ws)
         None => @html.nothing
@@ -277,9 +281,11 @@ fn shell_top_bar(
             ),
           ],
         ),
-        if model.feedback_return is Some(link) &&
+        if model.demo_project() is None &&
+          model.feedback_return is Some(link) &&
           Some(link.target) == model.open_id() {
           @rui.button(
+            class="mc-feedback-return",
             variant=Outline,
             on_click=emit(Improvements(OpenFeedback(link.source, link.outcome))),
             "Return to feedback",
@@ -451,6 +457,29 @@ fn project_header(
   let controls : Array[(String, @html.Html)] = [
     ("view-toggle", perspective_toggle),
   ]
+  if model.perspective is Plan && !project.demo {
+    let id = "mc-project-setup"
+    controls.push(
+      (
+        "setup",
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          attrs=@html.Attrs::build().id(id).aria_describedby(main_title_id),
+          disabled=!(model.connection is Connected) || model.home_scope_locked(),
+          on_click=emit(
+            RepositoryChanged(
+              Begin(Registered(project.id, model.active_workspace_id()), id),
+            ),
+          ),
+          [
+            @assets.decorative_icon(Settings, size=Sm),
+            @html.text("Set up project"),
+          ],
+        ),
+      ),
+    )
+  }
   // The control is there only when the user can use it.
   if model.can_change_project_header() {
     controls.push(
@@ -1229,7 +1258,7 @@ fn live_change_inspector(
                 ],
               ),
               @html.strong(style=["font-size:0.875rem"], item.title),
-              if model.open_id() is Some(project) {
+              if model.open_project() is Some({ id: project, demo: false, .. }) {
                 @rui.button(
                   variant=Ghost,
                   on_click=emit(
@@ -1337,8 +1366,8 @@ fn workflow_link(title : String, emit : @cmd.Emit[Msg]) -> @html.Html {
     class="mc-workflow-link",
     type_="button",
     attrs=@html.Attrs::build()
-      .title("View workflow in Process")
-      .aria_label("\{title} — View workflow in Process"),
+      .title("View workflow in Processes")
+      .aria_label("\{title} — View workflow in Processes"),
     on_click=emit(WorkflowOpened(None)),
     [
       @assets.decorative_icon(Workflow, size=Lg),

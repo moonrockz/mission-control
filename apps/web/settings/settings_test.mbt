@@ -20,6 +20,10 @@ test "settings overlay renders all tabs without JS FFI" {
     ] {
     @settings.overlay(model, tab, emit) |> ignore
   }
+  let keys = @settings.overlay(model, Perspectives, emit).render_to_string()
+  for item in @state.StripItem::all() {
+    assert_true(keys.contains("\{item.key()} \{item.label()}"))
+  }
   let appearance_html = @settings.overlay(model, Appearance, emit).render_to_string()
   assert_true(appearance_html.contains("Workbench Dock Layout"))
   assert_true(appearance_html.contains("mc-dock-navigation-navigation"))

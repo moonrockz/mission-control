@@ -165,6 +165,7 @@ pub fn live_view(
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
+  let source = if model.demo_project() is Some(_) { "Sample" } else { "Live" }
   let selected_id = model
     .selected_live_intent_item(intent)
     .map(i => i.id)
@@ -259,7 +260,7 @@ pub fn live_view(
                     "\{item.packet.documents.length()} docs"
                   },
                 ),
-                @html.span(class="mc-pill-good", "Live"),
+                @html.span(class="mc-pill-good", source),
                 @html.span(
                   class="mc-pipe-status",
                   style=[
@@ -286,7 +287,7 @@ pub fn live_view(
         ],
         [
           @html.span(
-            "Live OpenSpec delivery pipeline · \{intent.items.length()} active change(s) · \{intent.specs.length()} current specification(s)",
+            "\{source} OpenSpec delivery pipeline · \{intent.items.length()} active change(s) · \{intent.specs.length()} current specification(s)",
           ),
           if !intent.items.is_empty() || !intent.specs.is_empty() {
             @rui.button(

@@ -516,7 +516,7 @@ pub fn load_workspace_mounts(@app.WorkspaceId?, FolderPath?, HostEnv) -> Inquiry
 
 pub fn load_workspace_product_bundles(FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)], types? : @types.TypeIndex) -> Inquiry[LoadedWorkspaceProducts]
 
-pub fn load_workspace_reviews_inputs(FolderPath) -> Inquiry[WorkspaceReviewsInputs]
+pub fn load_workspace_reviews_inputs(FolderPath, offline? : Bool) -> Inquiry[WorkspaceReviewsInputs]
 
 pub fn local_branches(FolderPath) -> Inquiry[ReadOnlyArray[@app.LocalBranch]?]
 
@@ -1205,6 +1205,11 @@ pub fn ProposalParseError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror ReadLimitError {
   InvalidReadLimit(value~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror RepositoryNameError {
+  InvalidRepositoryName(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -2774,6 +2779,7 @@ type InstanceFolder
 pub fn InstanceFolder::attestations_dir(Self) -> FolderPath
 pub fn InstanceFolder::base(Self) -> BaseFolder
 pub fn InstanceFolder::canonical_key(Self) -> String
+pub fn InstanceFolder::demos(Self) -> FolderPath
 pub fn InstanceFolder::equal(Self, Self) -> Bool
 pub fn InstanceFolder::feature_flags_dir(Self) -> FolderPath
 pub fn InstanceFolder::file(Self, String) -> String
@@ -2788,6 +2794,7 @@ pub fn InstanceFolder::projects(Self) -> String
 pub fn InstanceFolder::record(Self) -> String
 pub fn InstanceFolder::release_channels_dir(Self) -> FolderPath
 pub fn InstanceFolder::runs_dir(Self) -> FolderPath
+pub fn InstanceFolder::starters(Self) -> FolderPath
 pub fn InstanceFolder::to_repr(Self) -> @debug.Repr
 pub fn InstanceFolder::workflow_ledger_dir(Self) -> FolderPath
 
@@ -3518,7 +3525,7 @@ pub fn ProjectExtensions::to_repr(Self) -> @debug.Repr
 type ProjectList
 pub fn ProjectList::add(Self, FolderPath, @app.UnixMillis) -> (Self, Entry, @app.Addition)
 pub fn ProjectList::admit(Self, Located, title~ : @app.ProjectTitle, caption~ : @app.ProjectCaption?, @app.UnixMillis) -> (Self, Admission, ReadOnlyArray[DomainEvent])
-pub fn ProjectList::describe(Self, (Entry) -> @app.FolderState) -> Array[@app.Project]
+pub fn ProjectList::describe(Self, (Entry) -> @app.FolderState, demo_area? : FolderPath) -> Array[@app.Project]
 pub fn ProjectList::empty() -> Self
 pub fn ProjectList::entries(Self) -> ReadOnlyArray[Entry]
 pub fn ProjectList::entry(Self, @app.ProjectId) -> Entry raise UnknownProject
@@ -3652,6 +3659,13 @@ pub(all) enum RegistrationOrigin {
 pub fn RegistrationOrigin::equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::not_equal(Self, Self) -> Bool
 pub fn RegistrationOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RepositoryName {
+  value : String
+}
+pub fn RepositoryName::RepositoryName(String) -> Self raise RepositoryNameError
+pub fn RepositoryName::under(Self, FolderPath) -> FolderPath
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ResolveEffortKindsRequest {

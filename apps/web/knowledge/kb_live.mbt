@@ -967,7 +967,7 @@ fn intrinsic_guide() -> @html.Html {
         "Choose Add feedback where you notice a problem. Check the context, choose what needs to change and include only evidence you can share. Save to return to your work.",
       ),
       @html.p(
-        "In Process → Improvements, collect observations in a feedback wave. Propose an outcome and review the evidence. A person accepts a specific learning revision. Link it to an intent for product work, or use Evidence and trials to test a workflow change.",
+        "In Processes → Improvements, collect observations in a feedback wave. Propose an outcome and review the evidence. A person accepts a specific learning revision. Link it to an intent for product work, or use Evidence and trials to test a workflow change.",
       ),
       @html.p(
         "Review the destination, attachments and return steps before authorizing a handoff. A manual handoff still needs someone to send it. Record the receipt and delivered build. Find your checks on Home → Today. Revisit the original task and record the result for each outcome. Still an issue keeps your evidence for another check.",

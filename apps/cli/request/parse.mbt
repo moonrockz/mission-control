@@ -354,24 +354,6 @@ fn parse_workspace_delete(args : ArrayView[String]) -> Request raise UsageError 
 }
 
 ///|
-fn parse_setup(args : ArrayView[String]) -> Request raise UsageError {
-  let r : Reader = { args, i: 0, }
-  let mut status = false
-  let mut instance = None
-  let mut folder = None
-  while r.next() is Some((arg, inline)) {
-    match arg {
-      "--status" if inline is None => status = true
-      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
-      _ if arg.has_prefix("-") => raise UnknownOption(arg)
-      _ if folder is None => folder = Some(arg)
-      _ => raise UnexpectedArgument(arg)
-    }
-  }
-  Setup(folder, status, { instance, format: Text, })
-}
-
-///|
 fn parse_doctor(args : ArrayView[String]) -> Request raise UsageError {
   let r : Reader = { args, i: 0, }
   let mut fix = false

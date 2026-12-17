@@ -45,6 +45,7 @@ fn home_work_sample(
     },
     caption: None,
     name: "demo",
+    demo: false,
     registration: Some({ count: 2, pending: false, revision: "r1", }),
     parent: None,
     backend: @app.BackendId::git(),

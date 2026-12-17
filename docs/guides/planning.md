@@ -114,7 +114,7 @@ first: `shared:streams:/invoices.md`.
 
 ## Read the plan
 
-Press `2` to open **Config DB**, and choose **Roadmap**. You can also press
+Press `6` to open **Linked Data**, and choose **Roadmap**. You can also press
 `Ctrl+K` (`Cmd+K` on a Mac) and type `Products: Roadmap`.
 
 | Status | Meaning |
@@ -149,7 +149,7 @@ Select **Find work with an agent**. The agent starts with the milestone, its
 conditions and the work that Mission Control knows. Press Send, or change the
 question first. You can also select a different agent before you send.
 
-![An agent that suggests two items for a milestone, each with a reason, a source and the controls Link and Not this](/assets/screenshots/roadmap-agent.png)
+![An agent suggests linking the Decision log campaign to Self-serve onboarding and explains why](/assets/screenshots/roadmap-agent.png)
 
 The agent can only read. Mission Control removes a suggestion that is not in your
 list of work, and no link exists until you select **Link**. The link has your

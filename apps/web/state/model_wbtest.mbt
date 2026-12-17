@@ -335,6 +335,19 @@ fn TestApp::record_call(
         },
         failure: msg => send(SetupChanged(Assist(Reply(epoch, Err(msg))))),
       })
+    RepositorySetup(epoch, req) =>
+      self.calls.push({
+        route: @app.wire_name("repository_setup"),
+        request: ToJson::to_json(req).stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(RepositoryChanged(Reply(epoch, Ok(v)))),
+            failed,
+          )
+        },
+        failure: msg => send(RepositoryChanged(Reply(epoch, Err(msg)))),
+      })
     GuidedSetup(epoch, req) =>
       self.calls.push({
         route: @app.wire_name("guided_setup"),
@@ -1426,6 +1439,7 @@ fn project(
     title: @app.ProjectTitle(title_text),
     caption: None,
     name,
+    demo: false,
     registration: None,
     parent: None,
     backend: @app.BackendId::folder(),

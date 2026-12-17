@@ -1198,6 +1198,7 @@ pub(all) enum Request {
   Mcp(McpRequest)
   Dry(ProviderPermit?, OutputFormat)
   Setup(String?, Bool, InstanceRequest)
+  RepositorySetup(@app.RepositoryTarget, @app.RepositoryOptions, ReviewMode, InstanceRequest)
   Doctor(DoctorRequest)
   AgentProviders(AgentProvidersRequest)
   AgentActions(AgentActionsRequest)
@@ -1235,6 +1236,13 @@ pub fn Request::format(Self) -> OutputFormat
 pub fn Request::not_equal(Self, Self) -> Bool
 pub fn Request::parse(@mission-control-contracts.Command, ArrayView[String]) -> Self raise UsageError
 pub fn Request::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewMode {
+  Preview
+  Interactive
+  Confirm(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RuleOptions {

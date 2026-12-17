@@ -5,7 +5,7 @@ order: 3
 ---
 # Agent sessions
 
-Press `6` or select **Agents** in the strip. Check the workspace name above
+Press `3` or select **Agents** in the strip. Check the workspace name above
 **Sessions** before starting work. If there is no workspace, select a project
 first. Sessions with the latest activity appear first. Search by filename,
 action, agent, model, or session ID. The last characters of the ID distinguish

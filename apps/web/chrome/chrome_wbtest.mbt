@@ -25,6 +25,7 @@ fn make_project(
     id: make_id(value),
     path,
     name,
+    demo: false,
     registration: None,
     parent: Some("/code"),
     title: @app.ProjectTitle(name),

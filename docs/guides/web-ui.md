@@ -41,7 +41,7 @@ Press `1` for **Home**. The selected assignment appears beside its details.
 On a narrow screen, select a row to move to the details below the list.
 You can [add a project](#add-a-project) whenever you are ready.
 
-![Home with Today selected, the project filter beside the tabs and the selected Jira assignment linked to its product and capability](/assets/screenshots/home-today.png)
+![Home with Today selected, the project filter beside the tabs and both repository setup actions](/assets/screenshots/home-today.png)
 
 | I want to… | Start here |
 | --- | --- |
@@ -60,53 +60,59 @@ You can [add a project](#add-a-project) whenever you are ready.
 
 ## Find your way with the strip
 
-The strip of icons at the left edge selects what the page shows. Each item has a
-key, and its tooltip shows its name and its key. A key does nothing while a text
-field or a dialog has the focus.
+The strip keeps its width across views. A divider follows **Knowledge**.
+Point at an icon for its name and number. Press the number to switch views
+unless you're typing or using a dialog.
 
 | Key | Area | What you can do |
 | --- | --- | --- |
 | `1` | **Home** | Switch between **Today** and **My reviews**. The badge counts pending requests in your scope. |
-| `2` | **Config DB** | Browse the Product catalog, the capabilities and the roadmap. |
-| `3` | **Intent** | Select a project and open its **Plan** board. |
+| `2` | **Intents** | Select a project and open its **Plan** board. |
+| `3` | **Agents** | Find a session in the current workspace or start a conversation. |
 | `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
-| `6` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `7` | **Process** | Open [Automation](automation.md) to edit triggers, or choose **Workflow** or **Improvements**. |
+| `6` | **Linked Data** | Browse the Product catalog, the capabilities and the roadmap. |
+| `7` | **Processes** | Open [Automation](automation.md), **Workflow** or **Improvements**. Demos start on **Workflow**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
-**Settings** and **Account** are at the bottom of the strip. Home also has
-**Stop Mission Control** just above Account. Account shows
-the initials of your GitHub login when `gh` has one, your Git name or your
-user name. Choosing a profile changes only the initials and profile details.
-Choose **My profile and identities** to [link your own GitHub identity](home.md#connect-your-own-account)
-or **My teams** to manage memberships.
-The [Default persona](home.md#switch-today-personas) picker is in the same menu.
-[**Sign out**](#sign-out) is at the end of the menu.
+At the bottom, **Account** shows initials from your `gh` login, Git name or
+user name. Switching profiles changes only the initials and profile details.
+Use **My profile and identities** to [link GitHub](home.md#connect-your-own-account),
+**My teams** to manage memberships or [Default persona](home.md#switch-today-personas)
+to change your Home view. [**Sign out**](#sign-out) is at the end of the menu.
+Home also has **Stop Mission Control** above Account.
 
-**Delivery** has a switch between **Build** and **Review** in the top bar. The Left
-and Right arrow keys move between the two. Delivery opens the last of the two
-that you used.
+**Delivery** remembers your last view. Focus the switch in the top bar
+and press Left or Right to move between **Build** and **Review**.
+Open [Delivery checks](review-documents.md#delivery-checks) in **Review**
+to see what blocks a change.
 
-Press `6` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
+Press `3` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
 opens the drawer while you work elsewhere. In Agents it focuses the session search.
+
+### Show or hide names in the sidebar
+
+1. Open **Settings** at the bottom of the strip. Scroll inside it if needed.
+2. Under **Application**, choose **Appearance & Layout**.
+3. Under **Sidebar**, preview **Icons only** or restore **Icons and names**.
+   The strip changes immediately.
+4. Press `Esc` to return. Your project list keeps its width.
+
+![Delivery stays selected while the Sidebar examples show Icons and names and Icons only in the dark Halloween scheme](/assets/screenshots/appearance-layout.png)
+
+When you leave Zen or Reading, the strip returns with your chosen layout.
+Your browser remembers it across reloads unless it blocks storage.
 
 ### Change the colors
 
 Open **Settings → Appearance & Layout** or select the Mission Control logo.
-Choose a swatch to preview the colors across the app. With a keyboard, press
-`Tab` to move between swatches and `Space` to choose one. The checkmark
-shows your selection as you move focus.
-
-![Appearance and Layout with a checkmark on Halloween, Dark appearance and Standard contrast](/assets/screenshots/appearance-layout.png)
-
-The browser remembers three choices independently.
+Use `Tab` and `Space` to preview a swatch. A checkmark identifies your
+selection. The browser remembers these choices independently.
 
 - **Color Scheme** offers Moonrockz, Minimal, Halloween, Cobalt, Emerald,
   Monokai, GitHub, VS Code and Claude Code. If you used Warm Editorial,
   you start with Claude Code to keep the warm colors.
-- **Appearance** follows your device with **System**. Choose **Light** or
-  **Dark** to keep the same appearance throughout the day.
+- **Appearance** follows your device with **System** or stays **Light** or **Dark**.
 - **Contrast** starts on **System** and follows changes to your device's
   contrast preference. Choose **Standard** for the usual colors or **High**
   for stronger borders and focus outlines. Windows contrast themes can
@@ -149,7 +155,7 @@ Use **Find** in the Home toolbar or press Ctrl+K (Cmd+K on macOS).
 If you're in Reading, exit it first. Type part of a project name or command,
 then press `Enter`.
 
-![Mission Control command palette open over the Intent board showing the Add project command](/assets/screenshots/command-palette.png)
+![Mission Control command palette open over the Plan board showing the Add project command](/assets/screenshots/command-palette.png)
 
 In the regular workspace layout, press Ctrl+B (Cmd+B on macOS) to hide
 or show the primary sidebar. Home uses the whole canvas. When you return to a workspace, the
@@ -158,7 +164,7 @@ sidebar keeps its width and visibility.
 ## Open a workflow from Plan
 
 **Plan** has three views, **Board**, **Intents** and **Specifications**.
-Select the workflow name above them to [inspect a stage in Process](workflows-and-scoring.md#inspect-a-stage-in-process).
+Select the workflow name above them to [inspect a stage in Processes](workflows-and-scoring.md#inspect-a-stage-in-processes).
 Switch diagrams without changing the selected work. **Navigate Back** returns
 to the view you left.
 
@@ -231,7 +237,7 @@ Registrations made since the upgrade are only in the new file.
 
 ### When data refreshes
 
-Intent opens the board first. Open Build for workflow scores, Review for
+Intents opens the board first. Open Build for workflow scores, Review for
 comments, and Knowledge for its selected collection. A blank count can mean
 the view has yet to load. Returning to a recent checkout can show the previous
 board while Mission Control checks for edits. Return to the browser tab or
@@ -438,13 +444,13 @@ commit- and release-bound attestations against
 `origin/main:.config/mission-control-signers` (keys stay on your host via
 `ssh-keygen -Y sign`, never in browser memory):
 
-![Settings Attestations with signed records and host-signing form](/assets/screenshots/settings-attestations.png)
+![Settings with an empty attestation list and a form to record a host signature](/assets/screenshots/settings-attestations.png)
 
 Open **Settings → Feature Flags** to inspect the resolved runtime channel,
 evaluate flags, enable attestation-backed rollouts, or trigger a **Kill
 Switch** without rebuilding:
 
-![Settings Feature Flags with runtime channel and kill-switch controls](/assets/screenshots/settings-feature-flags.png)
+![Settings with a target channel, a minimum version and an option to require a verified attestation](/assets/screenshots/settings-feature-flags.png)
 
 ## Next steps
 

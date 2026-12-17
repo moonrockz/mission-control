@@ -34,6 +34,7 @@ fn law_decision_model() -> (@state.Model, @app.ProjectId, @app.WorkspaceId) {
     },
     caption: None,
     name: "demo",
+    demo: false,
     registration: Some({ count: 1, pending: false, revision: "r1", }),
     parent: None,
     backend: @app.BackendId::git(),

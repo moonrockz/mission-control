@@ -202,7 +202,12 @@ async fn Host::open_project(
       })
       match self.current_project_target(server, projects) {
         Some((project, ws)) => Some((project.id, ws))
-        None => @core.last_opened(projects).map(project => (project.id, None))
+        // The server owns demo resumption, including a saved exit. A
+        // fallback open here would count as an explicit request to resume.
+        None =>
+          @core.last_opened(projects)
+          .filter(p => !p.demo)
+          .map(project => (project.id, None))
       }
     }
   }

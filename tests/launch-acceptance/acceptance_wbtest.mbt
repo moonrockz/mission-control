@@ -46,6 +46,11 @@ async test "launch acceptance scenarios" {
 }
 
 ///|
+async test "repository setup launch scenarios" {
+  run_launch_features(["launch-acceptance/features/repository_setup.feature"])
+}
+
+///|
 async test "personal Account launch scenario" {
   run_launch_features(["launch-acceptance/features/account.feature"])
 }

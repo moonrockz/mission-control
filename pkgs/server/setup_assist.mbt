@@ -335,6 +335,9 @@ async fn App::setup_assist(
   self : App,
   request : @app.SetupAssistRequest,
 ) -> @app.SetupAssistOffer raise Refusal {
+  if self.setup_project(request.project) is Some({ demo: true, .. }) {
+    raise Refusal(orbit_offline)
+  }
   match request.action {
     Inspect | Recheck(_) => self.setup_snapshot(request)
     CancelSetupAssist(stamp) => {

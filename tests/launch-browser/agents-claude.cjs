@@ -198,7 +198,7 @@ module.exports = ({ test, open, title, stripItem }) => {
     const id = machine.projectId("managed-review");
     await open(page, machine.run("web", "--no-open"), `#/projects/${id}`);
     await title(page, "managed-review");
-    await stripItem(page, "Config DB").click();
+    await stripItem(page, "Linked Data").click();
     await page.locator("#mc-products-new-btn").click();
     await page.getByRole("menuitem", { name: "New Product", exact: true }).click();
     await page.locator("#mc-studio-title").fill("Review");

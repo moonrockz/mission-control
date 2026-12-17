@@ -560,7 +560,7 @@ fn approval_comparison_view(
 
   let entry_ref = entry.ref_key()
   let is_submitting = facts.submit_state is Submitting(_, _)
-  let buttons_disabled = !req.can_respond || is_submitting
+  let buttons_disabled = entry.project.demo || !req.can_respond || is_submitting
   let action_buttons : Array[@html.Html] = match req.raci_role {
     Accountable =>
       [
@@ -681,7 +681,7 @@ fn approval_comparison_view(
       @html.textarea(
         class="mc-review-note-input",
         rows=3,
-        disabled=is_submitting,
+        disabled=is_submitting || entry.project.demo,
         placeholder="Add rationale or conditions for your response…",
         value=facts.draft_note,
         attrs=@html.Attrs::build().data_set("review-note-input", req.id),
@@ -715,6 +715,13 @@ pub fn my_reviews_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let facts = model.home_reviews()
   let body : Array[@html.Html] = [
     reviews_header(model, facts, emit),
+    if model.demo_project() is Some(_) {
+      status_line(
+        "Sample review. You can compare revisions here. Live responses are unavailable.",
+      )
+    } else {
+      @html.nothing
+    },
     reviews_banners(facts),
   ]
   if facts.waiting &&

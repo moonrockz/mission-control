@@ -70,6 +70,10 @@ local:intent-handoff a skos:Concept ;
     skos:prefLabel "Intent handoff"@en ;
     skos:scopeNote "Distinct from trigger Handoff (local:handoff in delivery-model.ttl), which pairs a run observation with matching trigger revisions."@en .
 
+local:journey-step a skos:Concept ;
+    skos:definition "An action a user or system takes toward a goal. It can recur without changing the stage of a work item. A workflow Step is an ordered unit of work inside a stage."@en ;
+    skos:prefLabel "Journey step"@en .
+
 local:milestone a skos:Concept ;
     skos:definition "A target state of a product or a workstream that efforts contribute to, with an owner, the conditions that show it is reached and an optional target date."@en ;
     skos:exactMatch mc:Milestone ;
@@ -121,6 +125,10 @@ local:tool a skos:Concept ;
 local:tool-registry a skos:Concept ;
     skos:definition "The canonical catalog of Mission Control contract commands annotated with parameter schemas, effect classes, workspace scope, and caller exposure."@en ;
     skos:prefLabel "Tool registry"@en .
+
+local:user-journey a skos:Concept ;
+    skos:definition "A sequence of actions a user or system takes toward a goal, including the outcome."@en ;
+    skos:prefLabel "User journey"@en .
 
 local:work-source a skos:Concept ;
     skos:definition "A configured upstream tracker adapter such as GitHub CLI or a workspace-confined Jira fixture that supplies personal work items to Today."@en ;

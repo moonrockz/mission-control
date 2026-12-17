@@ -74,6 +74,9 @@ priv struct App {
   lock : @async.Mutex
   /// Per-workspace locks serializing local dictionary read-modify-write calls.
   dictionary_locks : Map[@app.WorkspaceId, @async.Mutex]
+  /// Canonical location of this instance's local samples.
+  demo_area : @core.FolderPath
+  repository_setup_lock : @async.Mutex
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
   github_vault : GitHubVault
@@ -193,6 +196,7 @@ fn App::App(
   folder : @core.InstanceFolder,
   version : @contracts.Version,
   projects : @core.ProjectList,
+  demo_area? : @core.FolderPath,
   fresh_instance~ : Bool = false,
   states~ : FolderStates,
   machine~ : &Machine,
@@ -285,6 +289,8 @@ fn App::App(
     membership_locks: Map([]),
     lock: @async.Mutex(),
     dictionary_locks: Map([]),
+    demo_area: demo_area.unwrap_or(folder.demos()),
+    repository_setup_lock: @async.Mutex(),
     config_write_lock: @async.Mutex(),
     github_vault,
     sessions: SessionGate(),
@@ -494,6 +500,7 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.app_info, (app, _) => app.info()),
   on(@app.list_projects, (app, _) => app.list_projects()),
   on(@app.guided_setup, App::public_setup),
+  on(@app.repository_setup, App::repository_setup),
   on(@app.setup_assist, App::setup_assist),
   on(@app.issue_plan, App::issue_plan),
   on(@app.claude_preferences, App::claude_preferences),
@@ -888,6 +895,7 @@ async fn App::invoke_operation(
   name : String,
   request : Json,
 ) -> Json {
+  self.guard_demo_operation(name, request)
   let started = (self.diagnostic_now)()
   match operations.iter().find_first(operation => operation.name == name) {
     Some(operation) =>
@@ -1084,7 +1092,9 @@ async fn App::open_project(
   let (next, _) = self.projects.open(id, (self.now)()) catch {
     UnknownProject(id) => raise no_project(id)
   }
-  project_of(self.save(next), id)
+  let project = project_of(self.save(next), id)
+  self.resume_demo(id)
+  project
 }
 
 ///|
@@ -1240,6 +1250,9 @@ async fn App::project_activity(
   folder : @core.FolderPath,
   tips : ReadOnlyArray[(@app.LineName, @app.RevisionId)]?,
 ) -> @app.ProjectRuns noraise {
+  if self.is_demo(id) {
+    return orbit_activity()
+  }
   let now = (self.now)()
   let (derived, live_state) = @async.with_task_group(group => {
     let git_task = group.spawn(() => {
@@ -1322,6 +1335,7 @@ async fn App::open_workspace(
   }
   let (_, domain_ws, _) = updated_entry.reconcile(obs)
   self.save(next_list) |> ignore
+  self.resume_demo(target.project)
   self.publish_workspaces(
     target.project,
     membership_wire(entry, domain_ws, linked),
@@ -1388,7 +1402,7 @@ async fn App::list_workspace_sources(
     @core.load_workspace_mounts(
       Some(target.workspace),
       Some(ws_root),
-      self.host_env,
+      self.workspace_environment(Some(ws_root)),
     ),
     self.machine,
   )
@@ -1398,8 +1412,16 @@ async fn App::list_workspace_sources(
   let (composed, _) = self.in_process_cache.compose_workspace_sources_cached(
     workspace_id=target.workspace,
     ws_root~,
-    adapters=self.source_adapters,
-    providers=self.mount_providers,
+    adapters=if self.is_demo(target.project) {
+      @core.default_source_adapters()
+    } else {
+      self.source_adapters
+    },
+    providers=if self.is_demo(target.project) {
+      @core.default_mount_providers()
+    } else {
+      self.mount_providers
+    },
     mounts=cfg.mounts,
     problems=cfg.source_problems(),
     plan=cfg.plan,
@@ -1418,6 +1440,10 @@ async fn App::list_workspace_work(
   self : App,
   target : @app.WorkspaceRef,
 ) -> @app.WorkspaceWorkReport raise Refusal {
+  if self.is_demo(target.project) {
+    ignore(self.orbit_workspace(target))
+    return orbit_assignment(target.workspace)
+  }
   let ws_root = self.resolve_workspace_root(target)
   answer(@core.inspect_workspace_work(target.workspace, ws_root), self.machine)
 }
@@ -2006,7 +2032,10 @@ async fn App::get_ui_config(
     Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
     None => None
   }
-  answer(@core.resolve_ui_config(ws_root, self.host_env), self.machine).wire
+  answer(
+    @core.resolve_ui_config(ws_root, self.workspace_environment(ws_root)),
+    self.machine,
+  ).wire
 }
 
 ///|
@@ -2187,7 +2216,10 @@ async fn App::list_config_files(
     Some(ws_ref) => Some(self.resolve_workspace_root(ws_ref))
     None => None
   }
-  answer(@core.resolve_config_files(ws_root, self.host_env), self.machine).wire
+  answer(
+    @core.resolve_config_files(ws_root, self.workspace_environment(ws_root)),
+    self.machine,
+  ).wire
 }
 
 ///|
@@ -2328,7 +2360,10 @@ async fn App::save(
 /// The details of each project, with the last known state of its folder. It does
 /// not wait.
 fn App::describe(self : App, list : @core.ProjectList) -> Array[@app.Project] {
-  list.describe(entry => self.states.state_of(entry.check_folder()))
+  list.describe(
+    entry => self.states.state_of(entry.check_folder()),
+    demo_area=self.demo_area,
+  )
 }
 
 ///|

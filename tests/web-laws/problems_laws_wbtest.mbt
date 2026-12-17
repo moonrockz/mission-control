@@ -456,6 +456,7 @@ fn problems_model_for_law(
     name: "demo",
     title: try! @app.ProjectTitle("demo"),
     caption: None,
+    demo: false,
     registration: None,
     parent: None,
     path: "/code/demo",

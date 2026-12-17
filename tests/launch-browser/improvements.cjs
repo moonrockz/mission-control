@@ -210,7 +210,33 @@ async function checkFeedback(page, main, press, field) {
   await expect(dialog.getByLabel("Where you noticed it")).toHaveValue(/Plan/);
   await page.keyboard.press("Escape");
   await expect(card).toBeVisible();
-  await page.getByRole("button", {name: "Return to feedback", exact:true}).press("Enter");
+  const back = page.getByRole("button", { name: "Return to feedback", exact: true });
+  // Find and Reading share the toolbar with the return link on a document.
+  await page.getByRole("button", { name: "Hide primary sidebar" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Delivery" }).click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  await page.getByRole("button", { name: /Resume: Keep review context/ }).click();
+  await expect(page.locator("#mc-enter-reading")).toBeVisible();
+  const bar = page.locator(".mc-shell-bar");
+  for (const surface of ["Review", "Home"]) {
+    if (surface === "Home") {
+      await home.click();
+      await expect(page.locator(".mc-home-bar")).toBeVisible();
+    }
+    for (const width of [320, 420, 600]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(back).toBeVisible();
+      // Compare layout boxes directly. WebKit rounds the intersection ratio of fractional pixels.
+      const clipped = await bar.locator("button:visible").evaluateAll(buttons => buttons.filter(button => {
+        const box = button.getBoundingClientRect();
+        const group = button.closest(".mc-shell-bar > div").getBoundingClientRect();
+        return box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1 ||
+          box.top < -1 || box.bottom > innerHeight + 1;
+      }).map(button => button.getAttribute("aria-label") || button.textContent));
+      expect(clipped, `${surface} toolbar at ${width} px`).toEqual([]);
+    }
+  }
+  await back.press("Enter");
   await expect(detail).toContainText(claim);
   await expect(detail).toContainText("rev-1");
   await page.setViewportSize({ width: 420, height: 800 });

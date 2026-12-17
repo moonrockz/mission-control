@@ -17,6 +17,10 @@ local:default-persona a skos:Concept ;
     skos:definition "The saved persona that sets priorities on Today when you return. It grants no permissions."@en ;
     skos:prefLabel "Default persona"@en .
 
+local:demo-repository a skos:Concept ;
+    skos:definition "A local repository that Mission Control creates with linked sample work. A reset starts a fresh example and keeps the previous files."@en ;
+    skos:prefLabel "Demo repository"@en .
+
 local:department a skos:Concept ;
     skos:definition "A group responsible for an area of work."@en ;
     skos:prefLabel "Department"@en .
@@ -52,6 +56,10 @@ local:perspective a skos:Concept ;
 local:principal a skos:Concept ;
     skos:definition "The actor whose permissions the system evaluates. A Principal can be a person, a service or an agent."@en ;
     skos:prefLabel "Principal"@en .
+
+local:starter-repository a skos:Concept ;
+    skos:definition "A local Git repository that Mission Control creates for real work with the structure the person selects and no sample work."@en ;
+    skos:prefLabel "Starter repository"@en .
 
 local:team a skos:Concept ;
     skos:definition "A group of people working together on shared goals."@en ;

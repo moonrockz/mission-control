@@ -398,6 +398,8 @@ pub let remove_project : @proton_contract.Command[ProjectId, Project]
 
 pub let rename_workspace : @proton_contract.Command[RenameWorkspace, WorkspaceMutation]
 
+pub let repository_setup : @proton_contract.Command[RepositorySetupRequest, RepositorySetupReport]
+
 pub let reserved_product_attribute_keys : ReadOnlyArray[String]
 
 pub let reset_workspace : @proton_contract.Command[ResetWorkspace, WorkspaceMutation]
@@ -6521,6 +6523,7 @@ pub fn ProfilesRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct Project {
+  demo : Bool
   registration : RegistrationSummary?
   id : ProjectId
   name : String
@@ -7220,6 +7223,49 @@ pub(all) struct RepoFactoryStatus {
   gitattributes : RepoFactoryBundleState
 }
 pub impl @json.FromJson for RepoFactoryStatus
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RepositoryOptions {
+  product : Bool
+  knowledge : Bool
+  workflow : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RepositorySetupReport {
+  path : String
+  detected : RepositoryOptions
+  keep : ReadOnlyArray[String]
+  add : ReadOnlyArray[String]
+  conflicts : ReadOnlyArray[String]
+  digest : String
+  demo : Bool
+  applied : Bool
+  open : WorkspaceRef?
+}
+pub impl @json.FromJson for RepositorySetupReport
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RepositorySetupRequest {
+  target : RepositoryTarget
+  options : RepositoryOptions
+  confirm : String?
+}
+pub impl @json.FromJson for RepositorySetupRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepositoryTarget {
+  Starter(String)
+  Demo(String)
+  Existing(String)
+  Registered(ProjectId, WorkspaceId?)
+  DemoCopy(ProjectId, WorkspaceId?)
+  CopyPath(String)
+  ResetDemo(ProjectId)
+  ExitDemo(ProjectId)
+}
+pub impl @json.FromJson for RepositoryTarget
+pub impl @json.ToJson for RepositoryTarget
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RequirementDraft {

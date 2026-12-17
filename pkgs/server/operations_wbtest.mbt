@@ -161,6 +161,7 @@ async test "add_project saves the canonical path and publishes the list one time
       name: "docs",
       title: @app.ProjectTitle::ProjectTitle("docs"),
       caption: None,
+      demo: false,
       registration: None,
       parent: None,
       path: docs,
