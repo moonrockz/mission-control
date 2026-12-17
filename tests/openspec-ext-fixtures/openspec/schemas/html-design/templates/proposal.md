@@ -2,7 +2,7 @@
 
 ## Why
 
-<!-- Explain the observable user or system problem and intended outcome. Add a short concrete example when helpful. Why now? -->
+<!-- Explain the observable user or system problem and intended outcome. If a journey helps, name the goal and the path in scope. Why now? -->
 
 ## What Changes
 

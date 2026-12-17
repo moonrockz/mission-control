@@ -12,6 +12,9 @@ artifacts:
       Ground the motivation in an observable user or system problem and intended
       outcome. Use a short concrete example when it helps; keep the detailed
       journey and technical decisions in the design.
+      If useful, name the goal and the path in scope. For example, a maintainer
+      wants to track an issue once even if the reply is lost. A sentence
+      can suffice. Omit the journey for a pure refactor.
 
       Sections:
       - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
@@ -78,6 +81,12 @@ artifacts:
       put durable explanatory context under Purpose so it survives archive.
       Keep the prescribed delta headings and scenario structure unchanged.
 
+      For a journey step, connect the observable rule to its scenario.
+      For example, after a retry check both the original identity and the
+      unchanged count. An EARS requirement can link to a Gherkin example
+      by a stable tag such as `@issue-delivery.track`. Keep the required
+      scenario and reference an existing feature instead of copying it.
+      Tags and separate feature files are optional.
       Good spec content:
       - Observable behavior users or downstream systems rely on
       - Inputs, outputs, and error conditions
@@ -206,7 +215,10 @@ artifacts:
     instruction: |
       Create the design document that explains HOW to implement the change.
 
-      Use a narrative organized around a concrete user or system journey.
+      When a journey helps, follow one user or system through it. A journey step
+      is an action toward a goal. It can repeat without a workflow transition.
+      Use prose alone or add a Mermaid journey for actors and experience.
+      Leave out the diagram when scores are unknown.
       Carry a consistent worked example through the relevant stages. Introduce
       constraints where they affect a decision, then explain the choice, why it
       fits, and the alternatives considered. Include significant failure and
@@ -293,6 +305,11 @@ artifacts:
     description: Implementation checklist with trackable tasks
     template: tasks.md
     instruction: |
+      For a journey, include a demonstration of the path and its recovery.
+      Mark an unbound example as unverified and plan its missing check.
+      Bind the Gherkin steps or link the rule directly to a property test.
+      Record the result and tested revision. A binding alone or a pass on
+      an earlier revision does not verify the current change.
       Create the task list that breaks down the implementation work.
 
       Before writing tasks, check design.html for Open Questions. If any of them
