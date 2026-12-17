@@ -24,7 +24,7 @@ Use one typed projection for web, CLI, Assist and Linked Data. For each explicit
 
 ### UX-1. Review changes
 
-Implementers and reviewers must follow [Home with the Setup tab](../organize-home-setup/home-setup-comparison-963362b4.html) for Today and the sidebars. Follow [Project setup](home-setup-product-association.html) for the checklist, association and review. Keep both originals unchanged. Use Mission Control controls, themes, appearance, contrast, scaling and accessible interaction. Example data and selections are illustrative only.
+Implementers and reviewers must follow [Home with the Setup tab](../2026-12-17-organize-home-setup/home-setup-comparison-963362b4.html) for Today and the sidebars. Follow [Project setup](home-setup-product-association.html) for the checklist, association and review. Keep both originals unchanged. Use Mission Control controls, themes, appearance, contrast, scaling and accessible interaction. Example data and selections are illustrative only.
 
 Show Personal and Project choices, separate optional status and a required Product association. Search across the three kinds and retain choices when changing kind. Show Direct links and Products with paths before and after save. Finish later leaves registration intact. Keep review separate from confirmation. Use the existing Studio authoring preview and permissions for files. Verify the current target, catalog and prior choices at confirmation. If only files were saved, report them and allow linking on retry. Keep unsaved work on a refusal.
 
