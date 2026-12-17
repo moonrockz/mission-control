@@ -830,7 +830,8 @@ fn check_promotion_eligibility_for_release(
 }
 
 ///|
-/// Dynamically resolves the effective runtime channel and grade for `version`
+/// Fast-track builds keep the channel of their stamp across promotions.
+/// Other builds resolve the effective runtime channel and grade for `version`
 /// from the read-verified `release/ledger` projection, falling back to
 /// `fallback` (default `@contracts.Channel::current()`) when no release record
 /// exists for `version` (`CHAN-1`, P1-4).
@@ -839,6 +840,9 @@ pub fn resolve_effective_channel(
   version~ : @contracts.Version,
   fallback~ : @contracts.Channel = @contracts.Channel::current(),
 ) -> (@contracts.Channel, @contracts.ChannelGrade) {
+  if fallback is (Insiders | Dev) {
+    return (fallback, NonProduction)
+  }
   match projection.versions.get(version) {
     Some(rel) => (rel.effective_channel, rel.effective_grade)
     None => (fallback, fallback.grade())

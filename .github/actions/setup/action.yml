@@ -6,6 +6,10 @@ inputs:
     description: Token for mise to query GitHub releases without rate limits.
     required: false
     default: ''
+  cache-installs:
+    description: Reuse and save tool installations on trusted builds
+    required: false
+    default: 'true'
   include-task-tools:
     description: Also install tools scoped to tasks (such as yamllint for lint jobs).
     required: false
@@ -15,6 +19,7 @@ runs:
   using: composite
   steps:
     - name: Cache mise installs
+      if: inputs.cache-installs == 'true'
       uses: actions/cache@v4
       with:
         path: ~/.local/share/mise/installs

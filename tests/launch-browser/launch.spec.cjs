@@ -6901,7 +6901,9 @@ test("Account refreshes after a CLI disconnect during a browser review", async (
   await expect(setup).not.toContainText("@other");
   expect(operations).toEqual(["start", "disconnect", "confirm"]);
   await press("Disconnect");
-  await expect(setup).toContainText("123");
+  // The identity list already shows ID 123. Let the browser open its review before the CLI changes the account.
+  await expect(setup.getByRole("button", { name: "Disconnect locally", exact: true })).toBeVisible();
+  await expect(setup).toContainText("@sample · ID 123");
   const output = machine.runWithInput("6\n5\n6\n6\ny\n\n", "setup");
   expect(output).toContain("@sample · No saved credential");
   expect(output).not.toContain("Reuse saved credential for @sample");

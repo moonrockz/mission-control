@@ -2037,6 +2037,27 @@ test "synchronous release.yml smoke evidence unlocks direct Stable and Linux pro
       verify_proof=att => proofs.get(att.id()).unwrap_or(None),
     )
     assert_true(ev is Enabled(effective_channel=Stable, ..))
+    let insider = evaluate_feature_flag(
+      key=flag_key,
+      version=v,
+      platform=plat,
+      release_projection=rel_proj,
+      flag_projection=flag_proj,
+      attestations=atts,
+      fallback_channel=Insiders,
+      local_overrides=Map([(flag_key, true)]),
+      now_ms=1_780_272_100_000L,
+      verify_proof=att => proofs.get(att.id()).unwrap_or(None),
+    )
+    assert_true(
+      insider
+      is Enabled(
+        effective_channel=Insiders,
+        effective_grade=NonProduction,
+        source="local-override",
+        ..
+      ),
+    )
   }
 }
 
@@ -2405,6 +2426,10 @@ test "fold_release_ledger authenticates initial ChannelReleasePublished and bloc
     atts,
     now_ms=1_780_272_100_000L,
     verify_proof~,
+  )
+  assert_eq(
+    resolve_effective_channel(rel_proj, version=v, fallback=Dev),
+    (Dev, NonProduction),
   )
   // All 5 forged records MUST be ignored; legitimate Preview MUST win!
   assert_eq(rel_proj.ignored_warnings.length(), 5)
