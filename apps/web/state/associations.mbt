@@ -272,3 +272,11 @@ fn SetupDraft::after_creation(
     },
   }
 }
+
+///|
+fn AssociationDraft::refreshed(
+  self : AssociationDraft,
+  report : @app.SetupReport,
+) -> AssociationDraft {
+  { ..self.unreviewed(), links: report.refresh_selection(self.links), }
+}

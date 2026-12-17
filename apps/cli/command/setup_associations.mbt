@@ -228,6 +228,7 @@ async fn SetupSession::product(
             !contains_source(selected, item) {
             selected = ReadOnlyArray::from_array([..selected, item])
           }
+          selected = self.report.refresh_selection(selected)
         }
         Some(4) =>
           query = self.ask("Name or source (Enter to clear)").to_lower()
@@ -242,9 +243,7 @@ async fn SetupSession::product(
           }
         Some(6) => {
           self.save(Status)
-          selected = selected.map(p => {
-            self.report.associations.node(p).map(n => n.item).unwrap_or(p)
-          })
+          selected = self.report.refresh_selection(selected)
           (self.host.write)(
             Stdout(
               "Current saved links\n" +

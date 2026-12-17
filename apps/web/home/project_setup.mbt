@@ -118,13 +118,15 @@ fn project_setup(
     body.push(@html.p("Register a repository before linking a Product."))
     body.push(setup_button("Choose a repository", send(Go(Repository))))
   }
-  @html.div(class="mc-today mc-setup-scroll", [
-    @html.div(
-      class="mc-setup mc-project-setup",
-      attrs=@html.Attrs::build().aria_busy(s.pending.to_string()),
-      body,
-    ),
-  ])
+  @html.div(
+    class=if links {
+      "mc-setup mc-project-setup"
+    } else {
+      "mc-setup mc-project-setup mc-setup-overview"
+    },
+    attrs=@html.Attrs::build().aria_busy(s.pending.to_string()),
+    body,
+  )
 }
 
 ///|
@@ -173,8 +175,10 @@ fn project_checklist(
         } else {
           @html.nothing
         },
-        @html.small(class="push", value),
-        @assets.decorative_icon(ChevronRight, size=Sm),
+        @html.span(class="mc-checklist-value push", [
+          @html.small(value),
+          @assets.decorative_icon(ChevronRight, size=Sm),
+        ]),
       ],
     )
   }
@@ -192,17 +196,8 @@ fn project_checklist(
       @html.h2("Personal"),
       row(Role),
       row(People),
-      if s.staged.iter().any(a => @state.advice_step(a) is Profile) {
-        row(Profile)
-      } else {
-        @html.nothing
-      },
-      if s.staged.iter().any(a => @state.advice_step(a) is Teams) ||
-        s.edits.iter().any(e => e.0 is Teams) {
-        row(Teams)
-      } else {
-        @html.nothing
-      },
+      row(Profile),
+      row(Teams),
     ]),
     @html.div(class="mc-checklist-block", [
       @html.h2("Project"),
@@ -213,7 +208,15 @@ fn project_checklist(
     repository_actions(model, emit),
     @html.div(class="mc-assoc-footer", [
       if !complete {
-        setup_button("Back to Today", send(Close))
+        setup_button(
+          "Finish later",
+          send(
+            Save(
+              Skip({ project: r.project.map(p => p.id), step: "later", }),
+              None,
+            ),
+          ),
+        )
       } else {
         @html.nothing
       },

@@ -8278,6 +8278,7 @@ pub fn SetupReport::linked_projects(Self, SetupProduct) -> Array[LinkedProject]
 pub fn SetupReport::links(Self) -> ReadOnlyArray[ProductLink]
 pub fn SetupReport::overview(Self, SetupProduct) -> ProductOverview?
 pub fn SetupReport::project_complete(Self) -> Bool
+pub fn SetupReport::refresh_selection(Self, ReadOnlyArray[SetupProduct]) -> ReadOnlyArray[SetupProduct]
 pub fn SetupReport::resolve_products(Self, ReadOnlyArray[SetupProduct]) -> ProductResolution
 pub fn SetupReport::review_links(Self, ReadOnlyArray[SetupProduct]) -> AssociationReview?
 pub impl @json.FromJson for SetupReport

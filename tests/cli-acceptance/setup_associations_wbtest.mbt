@@ -126,9 +126,15 @@ async test "Project setup · refusing a stale review keeps selections through a 
     revision: "updated",
   }
   let suite = { ..prior.nodes[1], targets: [renamed.item], }
-  f.concurrent_catalog = Some({
-    ..prior,
-    nodes: [renamed, suite, prior.nodes[2]],
+  let nodes : ReadOnlyArray[@app.AssociationNode] = [
+    renamed,
+    suite,
+    prior.nodes[2],
+  ]
+  f.concurrent_report = Some({
+    ..f.offer.report,
+    catalog: nodes.map(n => n.item),
+    associations: { ..prior, nodes, },
   })
   f.run(["3", "8", "9", "1", "y", "7", "1", "y"])
   @expect.expect_all(s => {
@@ -140,4 +146,52 @@ async test "Project setup · refusing a stale review keeps selections through a 
     .to_equal([renamed.item, suite.item])
     s.expect(f.requests).to_equal([])
   })
+}
+
+///|
+async test "Project setup · CLI refresh keeps an unavailable link without printing the old source again" {
+  let f = SetupFixture()
+  f.linked_catalog()
+  let report = f.offer.report
+  let visible = report.associations.nodes[0]
+  let old = report.associations.nodes[1].item
+  let link : @app.ProductLink = {
+    project: report.project.map(p => p.id),
+    product: old,
+    component: None,
+  }
+  f.offer = {
+    ..f.offer,
+    report: { ..report, data: { ..report.data, products: [link], }, },
+  }
+  let token = {
+    ..old.source.unwrap(),
+    bundle: "",
+    document: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  }
+  let mask : @app.SetupProduct = {
+    name: "Unavailable source",
+    source: Some(token),
+  }
+  f.concurrent_report = Some({
+    ..report,
+    data: { ..report.data, products: [{ ..link, product: mask, }], },
+    associations: {
+      ..report.associations,
+      unavailable: [token],
+      nodes: [visible],
+    },
+    catalog: [visible.item],
+    overviews: [report.overviews[0]],
+  })
+  f.run(["3", "8", "1", "y", "7", "1", "n", ""])
+  let after = f.output.split("Current saved links").to_array()
+  assert_eq(after.length(), 2)
+  let text = after[1].to_owned()
+  assert_false(text.contains("/suite.md"))
+  assert_true(text.contains("Unavailable source"))
+  assert_true(text.contains("Direct links · 2"))
+  assert_true(text.contains("Moonbase"))
+  assert_false(text.contains("Remove ·"))
+  assert_true(f.actions.is_empty())
 }

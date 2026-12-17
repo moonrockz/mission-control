@@ -9,6 +9,7 @@ fn association_form(
   let fields = [
     setup_field(a.kind.label() + " name", d.product, v => send(Edit(Product(v)))),
   ]
+  let available : Array[@app.ProductRef] = []
   let choices : Array[@app.ProductRef?] = [None]
   let names = ["Choose a Product or Product Suite"]
   if a.kind is Suite {
@@ -33,6 +34,7 @@ fn association_form(
       source.bundle +
       source.document
     if a.kind is Suite && n.kind is Product {
+      available.push(reference)
       fields.push(
         @html.label(class="mc-read-choice", [
           @html.input(
@@ -49,12 +51,45 @@ fn association_form(
       names.push(label)
     }
   }
+  // A refreshed catalog may no longer offer one of the reviewed documents.
+  // Preserve the remaining inputs and let the user remove the old reference.
+  let missing = a.members.filter(choice => !available.contains(choice))
+  if a.kind is Suite {
+    for choice in missing {
+      fields.push(
+        @html.div(class="mc-assoc-warning", [
+          @html.p("Member changed or unavailable · " + choice.title),
+          setup_button(
+            "Remove " +
+            choice.title +
+            " · " +
+            choice.bundle_label +
+            choice.document_path,
+            send(Association(Member(choice))),
+          ),
+        ]),
+      )
+    }
+  }
+  let missing_owner = a.kind is Component && !choices.contains(a.parent)
+  if missing_owner {
+    fields.push(
+      @html.p(
+        class="mc-assoc-warning",
+        "The owner changed or is unavailable. Choose an owner again.",
+      ),
+    )
+  }
   if a.kind is Component {
     fields.push(
       setup_choice(
         "Product or Product Suite",
         choices,
-        a.parent,
+        if missing_owner {
+          None
+        } else {
+          a.parent
+        },
         value => {
           for i, candidate in choices {
             if candidate == value {
@@ -121,7 +156,11 @@ fn association_form(
       @rui.button(
         type_="submit",
         class="primary",
-        disabled=s.pending || needs_selection || !r.associations.writable,
+        disabled=s.pending ||
+          needs_selection ||
+          missing_owner ||
+          (a.kind is Suite && !missing.is_empty()) ||
+          !r.associations.writable,
         "Preview files",
       ),
     ]),

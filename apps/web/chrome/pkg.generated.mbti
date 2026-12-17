@@ -15,6 +15,8 @@ pub let delivery_parked_folder_id : String
 
 pub let delivery_parked_rows_id : String
 
+pub fn home_workbench(@state.Model, @cmd.Emit[@state.Msg], @html.Html, activity~ : @ui.DockPanel?, setup~ : @ui.DockPanel?) -> @html.Html
+
 pub fn screen(@rui.SidebarScope, @state.Model, @cmd.Emit[@state.Msg], mac~ : Bool, perspective_toggle~ : @html.Html, perspective_view~ : (@app.Project) -> @ui.PerspectiveView, people_view? : @html.Html, home_view? : @html.Html, agents_view? : @html.Html, products_view? : @html.Html, settings_view~ : (@state.SettingsTab) -> @html.Html, sessions? : ((@state.Msg) -> @cmd.Cmd) -> @html.Html, agents_drawer? : @html.Html, diagram_overlay~ : @html.Html) -> @html.Html
 
 // Errors

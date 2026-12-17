@@ -261,8 +261,8 @@ fn Model::setup_assist_reply(
     | Returning(_, _, _)) &&
     self.settings is Closed &&
     self.strip is Home &&
-    self.home_view is Today &&
-    s.screen is Some(_) &&
+    self.home_view is Setup &&
+    self.repository is None &&
     s.report is Some(report) else {
     return (self, [])
   }
@@ -428,7 +428,10 @@ fn Model::assist_event(
   guard !s.pending &&
     !s.account_view &&
     !s.draft.github.active() &&
-    s.screen is Some(_) &&
+    self.strip is Home &&
+    self.home_view is Setup &&
+    self.repository is None &&
+    self.demo_project() is None &&
     s.report is Some(report) else {
     return (self, [])
   }

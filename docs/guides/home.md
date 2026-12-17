@@ -1,46 +1,55 @@
 ---
-title: Home, Today and My reviews
-summary: Choose a persona, inspect an assignment, check active runs and respond to a review request.
+title: Work and setup in Home
+summary: Set up a project, choose a persona, inspect an assignment, check active runs and respond to a review request.
 order: 2
 ---
-# Home, Today and My reviews
+# Work and setup in Home
 
 Press `1` or select **Home** in the left strip (`#/home`). **Today** helps you
 choose your next action. **My reviews** shows who needs a response.
-**Delivery** remembers your project and workspace.
+Use **Setup** to start or resume your checklist. With focus on a tab,
+press Left or Right to switch tabs.
 
 For a trial decision, look under **Your improvement work** or
 **Waiting on others**. Choose a plan to [review its evidence and
 compare the results](improvement-workbench.md).
 
-![Today in the Engineer persona with actions to create a repository, set up an existing repository or resume setup](/assets/screenshots/home-today.png)
+![Today with the Engineer question and action items beside Tracked activity and Your setup](/assets/screenshots/home-today.png)
 
 [Set up a repository or explore Orbit Calendar](orbit-calendar.md) from **Today**.
 
 ## Set up from Home
 
-Setup opens on your first visit to Home. Project links still open the project.
-You can start without a repository.
+On your first visit, **Setup** opens automatically. You can start without
+a repository. A direct link to a project still opens that project.
 
-Choose **Skip for now** to skip a question or **Finish later** to return to
-**Today**. Above the question, **Resume setup** reopens your saved checklist.
-Select any entry to revisit it. On a small screen, use **Setup step**.
+Choose **Skip for now** for an optional question. **Finish later** lets you
+return to work. You can browse a registered Project right away. To complete
+setup, [link at least one active Product](products.md#connect-products-and-people)
+directly or through a Product Suite or Component.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
-![The Home setup checklist beside the seven personas and the live preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
+1. Select **Setup**. Check **Project for setup** beside the tabs.
+2. Select a step under **Personal** or **Project**. Switch steps in the
+   checklist beside the form, or use **Setup step** above it on a small
+   screen. **Setup checklist** returns to the overview.
+3. Choose **Back to Today** or **Back to My reviews**. Home keeps your
+   selection, project filter and any draft review note.
+
+![Setup for moonbase with separate Personal and Project steps and a link back to Today](/assets/screenshots/home-setup.png)
 
 | Step | What it makes available | Where it stays |
 | --- | --- | --- |
 | My profile | [Connect your GitHub login](#connect-your-own-account) to your Individual | Account in this instance |
-| My teams | Review the teams you belong to | Config DB in this instance |
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
-| Repository | Browse documents in Knowledge and changes in Intents | The project list on this computer |
-| Skills & factory | Install shared factory skills, agent wrappers, a language profile, an optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
-| Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
+| My teams | Review the teams you belong to | Config DB in this instance |
 | People & teams | [Find owners and team members](people.md) | Config DB in this instance |
+| Repository | Browse documents in Knowledge and changes in Intents | The project list on this computer |
+| Product association | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
+| Skills & factory | Install shared factory skills, agent wrappers, a language profile, an optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
 
-![Skills and factory setup screen for the moonbase repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
+![Skills and factory setup with agent tool choices for a sample repository](/assets/screenshots/setup-skills-factory.png)
 
 A **perspective** groups related actions. Home helps you choose your next task.
 Knowledge helps you read project documents. Your **persona** sets priorities
@@ -175,7 +184,8 @@ removes the incomplete entry on restart. Other links remain independent.
 ## Choose what to work on
 
 1. Use the selector beside the tabs to choose **Entire suite** or one project.
-   The selection applies to both tabs, including the pending review count.
+   The selection applies to **Today**, **My reviews** and the pending review
+   count. On **Setup**, the selector chooses the project to configure.
 2. Select a row in **Action items** with a click, `Enter` or `Space`. The first
    row starts selected. On a narrow screen the detail panel follows the list.
 3. Follow a product, capability or component into **Linked Data**, or open a
@@ -199,6 +209,10 @@ Each pending request counts once. A warning about the run stays in the
 list until its cause clears, even after you answer the question.
 
 ## Switch Today personas
+
+In **Setup**, select **Default persona** to preview the question for each role.
+
+![The seven personas in Setup and the preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
 
 Open **Account** using your initials at the bottom of the strip. With
 the keyboard, press `Enter` on Account and `Tab` to **Default persona**.
@@ -246,7 +260,7 @@ source shows a read-only notice.
 With personal sources configured, **Action items** lists your assignments.
 Otherwise it lists open pull requests that are ready for review. Both lists
 include active **Stuck** and **Off plan** runs. Choose **Show in Delivery**
-to inspect a run.
+to inspect a run. Select a row to see the details directly below it.
 
 The strip under the question counts active branch runs, runs **Off plan**
 and **Open pull requests**. A dash means the pull request count is unknown.
@@ -255,7 +269,7 @@ findings appear when the source reports them.
 
 Select the run count to jump to **Work in flight**.
 
-![Work in flight and Recent above the tracked activity controls for the northwind project](/assets/screenshots/home-activity.png)
+![Work in flight and Recent beside Tracked activity for the northwind project](/assets/screenshots/home-activity.png)
 
 | Section | What to look for |
 | --- | --- |
@@ -263,10 +277,17 @@ Select the run count to jump to **Work in flight**.
 | **Parked (N)** | Expand the folder with `Enter` or `Space` to see the branch, reason and time since the last commit. Parked runs do not count toward active runs. The folder stays open or closed across Home and Delivery. |
 | **Recent** | Up to 10 events, newest first. The list combines merges from the last 24 hours with the latest commits of active runs. |
 
-Below the table, Today shows the time of the last reply and the time since the
-last update of the base, such as `origin/main`. The server does not fetch, so
-run `git fetch` to see new work of other people. Tracked activity refreshes every
-30 seconds while Home is visible and connected. Discovery is a one-time read.
+### Show or hide a Home panel
+
+In the top bar, choose **Show Your setup** or **Show Tracked activity**.
+You can close either panel and still change the filter beside the tabs.
+On a narrow screen, open one panel at a time.
+
+- **Your setup** shows your progress. Choose **Resume setup** to keep going.
+  When the required steps are complete, choose **Manage setup** to revisit
+  an answer or finish an optional step. This panel hides while **Setup** is open.
+- **Tracked activity** shows the projects in your scope. Expand a project
+  and choose **Set up project** to check its repository and workspace.
 
 ### Tracked activity
 
@@ -275,7 +296,12 @@ run `git fetch` to see new work of other people. Tracked activity refreshes ever
 checkout changes what appears on the next refresh. A missing folder, a
 detached HEAD or a branch without a commit contributes no branch activity.
 
-Choose **Discover repository activity** for one project to see other branches,
+Check the time of the last reply and the age of the base, such as
+`origin/main`, in the panel. The server does not fetch, so run `git fetch`
+to see new work from other people. Tracked activity refreshes every
+30 seconds while Home is visible and connected.
+
+Expand a project and choose **Discover** to see other branches,
 changes on the base and runs without a checkout. This loads one report and
 leaves your workspace list alone. **Back to tracked activity** restores the
 usual view. Opening **My reviews** also ends discovery. Delivery has the same

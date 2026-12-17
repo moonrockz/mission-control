@@ -49,16 +49,9 @@ fn Model::github_call(
   // Confirmation can commit even if navigation retires the private channel
   // before its reply arrives. Only a fresh read can restore Account details.
   let report = if intent is Confirm(..) { None } else { s.report }
-  let refresh_context = if intent is Confirm(..) {
-    s.report.map(r => (r.project.map(p => p.id), r.workspace.map(w => w.id)))
-  } else {
-    s.refresh_context
-  }
+  let place = s.report.map(setup_report_place).unwrap_or(s.place)
   (
-    {
-      ..self,
-      setup: { ..s, epoch, draft, report, refresh_context, problem: None, },
-    },
+    { ..self, setup: { ..s, epoch, draft, report, place, problem: None, }, },
     [Call(GitHub(epoch, intent))],
   )
 }

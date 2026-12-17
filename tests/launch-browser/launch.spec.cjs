@@ -712,6 +712,13 @@ test("KB outline aligns formatted and duplicate headings with distinct reading t
   expect(await article.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button",{name:"Reading",exact:true})).toBeFocused();
+  await stripItem(page, "Home").click();
+  const inspector = page.locator("#inspector-pane-control");
+  await expect(inspector).toHaveAccessibleName("Show Tracked activity");
+  await inspector.press("Enter");
+  await expect(page.getByRole("complementary", { name: "Tracked activity" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeFocused();
 });
 
 // Opens the link of a server. The view then has the project of the address.
@@ -1064,9 +1071,10 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Base-only activity requires explicit discovery.
   await expect(page.getByText("Tracked activity", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show in Delivery · demo-change" })).toHaveCount(0);
+  await page.locator(".mc-home-project summary").click();
   await page.getByRole("button", { name: /Discover repository activity/ }).click();
   const actions = page.getByRole("region", { name: "Action items" });
-  await expect(actions.getByRole("button", { name: /demo-change/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(actions.getByRole("button", { name: /demo-change/, pressed: true })).toHaveAttribute("aria-pressed", "true");
   const detail = page.getByRole("region", { name: "Focused work" });
   await expect(detail).toContainText("Each task is done, and the change is not archived.");
   await detail.getByRole("button", { name: "Show in Delivery · demo-change" }).click();
@@ -1185,6 +1193,90 @@ test("Home keeps its toolbar, labels and Account picker usable across themes", a
   }
 });
 
+test("Home panels retain desktop preferences across Setup, Zen and narrow screens", async ({ page, machine }) => {
+  for (const name of ["paper", "ink"]) machine.run("project", "add", machine.gitRepo(name));
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  const activity = page.getByRole("complementary", { name: "Tracked activity" });
+  const setup = page.getByRole("complementary", { name: "Your setup" });
+  const inspector = page.locator("#inspector-pane-control");
+  const secondary = page.locator("#secondary-sidebar-control");
+  const today = page.locator("#mc-home-tab-today");
+  const tab = page.locator("#mc-home-tab-setup");
+  const scope = page.getByRole("combobox", { name: "Home scope" });
+  const project = page.getByRole("combobox", { name: "Project for setup" });
+  const canvas = page.locator(".mc-today");
+  await expect(activity).toBeVisible();
+  await expect(setup).toContainText("Setup progress");
+  await expect(canvas.locator("#mc-open-setup, .mc-home-project")).toHaveCount(0);
+  const resize = page.getByRole("separator", { name: "Resize Inspector" });
+  const width = Number(await resize.getAttribute("aria-valuenow"));
+  await resize.press("ArrowLeft");
+  await expect(resize).toHaveAttribute("aria-valuenow", String(width + 16));
+  await activity.getByRole("button", { name: "Hide Tracked activity" }).press("Enter");
+  await expect(inspector).toBeFocused();
+  await expect(setup).toBeVisible();
+  await secondary.press("Enter");
+  await expect(setup).toHaveCount(0);
+  await scope.selectOption({ label: "ink" });
+  await today.press("End");
+  await expect(tab).toBeFocused();
+  await expect(project).toHaveValue(machine.projectId("ink"));
+  await expect(secondary).toHaveCount(0);
+  await expect(project).toBeEnabled();
+  await project.selectOption({ label: "paper" });
+  await expect(project).toHaveValue(machine.projectId("paper"));
+  await tab.press("Home");
+  await expect(today).toBeFocused();
+  await expect(scope).toHaveValue(machine.projectId("ink"));
+  await expect(setup).toHaveCount(0);
+  await inspector.press("Enter");
+  await expect(activity.locator("summary")).toHaveCount(1);
+  await expect(activity.locator("summary")).toContainText("ink");
+  await page.locator("#mc-zen").press("Enter");
+  await expect(activity).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(activity).toBeVisible();
+  await page.reload();
+  await connected(page);
+  await expect(resize).toHaveAttribute("aria-valuenow", String(width + 16));
+  await expect(setup).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem("mission-control-color-scheme", "halloween");
+    localStorage.setItem("mission-control-contrast", "high");
+    localStorage.setItem("mission-control-appearance", "dark");
+  });
+  await page.reload();
+  await connected(page);
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "halloween");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-contrast", "high");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(activity).toHaveCount(0);
+  await expect.poll(() => page.getByRole("tablist", { name: "Home views" }).evaluate(el => new Set([...el.children].map(tab => tab.offsetTop)).size)).toBe(1);
+  await secondary.press("Enter");
+  await expect(setup.getByRole("button", { name: "Hide Your setup" })).toBeFocused();
+  await expect(setup.locator("#mc-open-setup")).toBeInViewport({ ratio: 0.98 });
+  await inspector.press("Enter");
+  await expect(setup).toHaveCount(0);
+  await expect(activity.getByRole("button", { name: "Hide Tracked activity" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeFocused();
+  await expect(activity).toHaveCount(0);
+  await tab.press("Enter");
+  await expect(page.locator(".mc-setup-overview")).toBeVisible();
+  await expect(project).toBeInViewport();
+  await page.evaluate(() => document.documentElement.style.fontSize = "125%");
+  for (const width of [320, 390, 768, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => canvas.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await page.getByRole("button", { name: "Back to Today" }).press("Enter");
+  await expect(today).toBeFocused();
+  await expect(activity).toBeVisible();
+  await expect(setup).toHaveCount(0);
+});
+
 test("Today scopes repository activity and keeps the picker in sync with the palette", async ({ page, machine }) => {
   for (const name of ["billing", "orders"]) {
     machine.run("project", "add", machine.gitRepo(name));
@@ -1192,18 +1284,21 @@ test("Today scopes repository activity and keeps the picker in sync with the pal
   await open(page, machine.run("web", "--no-open"), "#/home");
   const scope = page.getByRole("combobox", { name: "Home scope" });
   const discover = page.getByRole("button", { name: /Discover repository activity/ });
-  await expect(discover).toHaveCount(2);
+  await expect(page.locator(".mc-home-project")).toHaveCount(2);
   await scope.selectOption({ label: "billing" });
-  await expect(discover).toHaveText(["Discover repository activity · billing"]);
+  await expect(page.locator(".mc-home-project summary")).toHaveCount(1);
+  await page.locator(".mc-home-project summary").press("Enter");
+  await expect(discover).toHaveAccessibleName("Discover repository activity · billing");
   await discover.click();
   await page.getByRole("button", { name: "Back to tracked activity" }).click();
   await expect(scope).toHaveValue(machine.projectId("billing"));
+  await page.locator(".mc-home-project summary").press("Enter");
   await discover.click();
   await page.getByRole("tab", { name: /^My reviews/ }).click();
   await expect(scope).toHaveValue(machine.projectId("billing"));
   await scope.selectOption({ label: "Entire suite" });
   await page.getByRole("tab", { name: "Today" }).click();
-  await expect(discover).toHaveCount(2);
+  await expect(page.locator(".mc-home-project")).toHaveCount(2);
   await scope.selectOption({ label: "billing" });
   await expect(scope).toHaveValue(machine.projectId("billing"));
   await openPalette(page);
@@ -1215,7 +1310,7 @@ test("Today scopes repository activity and keeps the picker in sync with the pal
   await expect(picker).toHaveValue("product-owner");
   await picker.press("Escape");
   await scope.selectOption({ label: "Entire suite" });
-  await expect(discover).toHaveCount(2);
+  await expect(page.locator(".mc-home-project")).toHaveCount(2);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {
@@ -5449,8 +5544,28 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(detail.locator(".mc-today-resource .mc-today-subtitle")).toHaveText(["Product", "Capability", "Component", "Document"]);
   await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
   await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
-  expect((await detail.boundingBox()).x).toBeGreaterThan((await workBtn.boundingBox()).x);
+  // The selected action owns its detail, even when another action follows.
+  const expectInlineDetail = async () => {
+    await expect(workBtn.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+    // Take all three measurements in the same frame while focus scrolls into view.
+    const positions = await workBtn.evaluate(button => {
+      const panel = button.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect();
+      return {
+        selectedEnd: button.getBoundingClientRect().bottom,
+        start: panel.top,
+        end: panel.bottom,
+        next: document.querySelector('[data-today-id="NW-54"]').getBoundingClientRect().top,
+      };
+    });
+    expect(positions.start).toBeGreaterThanOrEqual(positions.selectedEnd - 1);
+    expect(positions.end).toBeLessThanOrEqual(positions.next + 1);
+  };
+  await expectInlineDetail();
+  await other.focus();
+  await expect(other).toBeInViewport();
   await other.press("Enter");
+  await expect(other).toBeFocused();
+  await expect(other).toBeInViewport();
   await expect(detail).toContainText("Verify totals on each statement.");
   await expect(detail.getByRole("link", { name: "Open in Jira · NW-54" })).toHaveAttribute("href", "https://jira.example.test/browse/NW-54");
   await workBtn.click();
@@ -5512,10 +5627,13 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(page.getByRole("button", { name: "Show the project list" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
+  await workBtn.press("Enter");
+  await expectInlineDetail();
   await other.press("Enter");
   await expect(detail).toBeFocused();
   await expect(detail).toBeInViewport({ ratio: 0.8 });
-  expect((await detail.boundingBox()).y).toBeGreaterThan((await other.boundingBox()).y);
+  await expect(other.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+  expect(await other.evaluate(row => row.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1)).toBe(true);
   expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
@@ -6002,6 +6120,14 @@ test("Home My reviews and Approval comparison view route RACI requests, persist 
   await main.locator('[data-open-review-comparison="req-adr-08"]').click();
   const noteInput = main.locator('[data-review-note-input="req-adr-08"]');
   await noteInput.fill("Verified append-only lock and 4 MiB limit.");
+  await myReviewsTab.press("ArrowRight");
+  await expect(main.locator("#mc-home-tab-setup")).toBeFocused();
+  await expect(main.locator(".mc-setup-overview")).toBeVisible();
+  await expect(main.getByRole("complementary", { name: "Your setup" })).toHaveCount(0);
+  await main.getByRole("button", { name: "Back to My reviews" }).press("Enter");
+  await expect(myReviewsTab).toBeFocused();
+  await expect(noteInput).toHaveValue("Verified append-only lock and 4 MiB limit.");
+  await expect(main).toContainText("Does not fulfill v4");
   writeRel("fixtures/reviews.json", JSON.stringify(makeFixture("v5"), null, 2));
 
   await main.locator('[data-review-submit="Approve"]').click();
@@ -6440,8 +6566,9 @@ for (const codexOnly of [true, false]) {
     expect(log).toContain("Install native Claude Code outside the repository");
     expect(log).toContain("Setup checklist");
     await open(page, machine.link(), "#/home");
-    await page.locator("#mc-open-setup").click();
+    await page.locator("#mc-home-tab-setup").click();
     const setup = page.locator(".mc-setup");
+    await setup.locator("#mc-setup-row-product").click();
     await setup.getByRole("button", { name: "Product", exact: true }).click();
     await setup.getByRole("button", { name: "Create product" }).click();
     await setup.getByLabel("Product name").fill("Keep this draft");
@@ -6576,6 +6703,7 @@ test("Assist setup reviews Moonbase without saving and resumes a deliberate link
   const setup = page.locator(".mc-setup");
   const button = name => setup.getByRole("button", { name, exact: true });
   const heading = name => setup.getByRole("heading", { name, exact: true });
+  await expect(button("Assist setup")).toBeEnabled();
   await button("Assist setup").press("Enter");
   await expect(heading("Assist setup")).toBeFocused();
   await expect(setup.getByLabel("Read-only provider")).toHaveValue("claude");
@@ -6746,7 +6874,7 @@ test("guided setup resumes across Home and the terminal and reviews checkout wri
   await expect(setup.getByLabel("Product name")).toHaveValue("");
   await button("Cancel").click();
   await button("Finish later").click();
-  await expect(page.getByRole("button", { name: "Resume setup" })).toBeFocused();
+  await expect(page.locator("#mc-home-tab-today")).toBeFocused();
   expect(fs.readdirSync(second)).toEqual([]);
   expect(machine.run("setup", first, "--status")).toContain("Direct links · 2");
 });
@@ -6828,9 +6956,19 @@ test("Product association defers, rejects stale paths, saves distinct links and 
   await item("Reader").click();
   await button("Review links").click();
   await button("Save links").click();
+  await expect(button("Done")).toBeEnabled();
   await expect(setup).toContainText("Direct links 1");
   await expect(setup).toContainText("Associated Products 2");
   await expect(setup).toContainText("Inherited");
+  await page.locator("#mc-home-tab-today").click();
+  suite(["/a.md"]);
+  await page.locator("#mc-home-tab-setup").click();
+  await expect(setup).toContainText("Associated Products 1");
+  await expect(setup).not.toContainText("Beta");
+  await page.locator("#mc-home-tab-today").click();
+  suite(["/a.md", "/b.md"]);
+  await page.locator("#mc-home-tab-setup").click();
+  await expect(setup).toContainText("Associated Products 2");
   await button("Done").click();
   await expect(setup).toContainText("All required steps are complete.");
   await button("Finish setup").click();
@@ -6842,9 +6980,12 @@ test("Product association defers, rejects stale paths, saves distinct links and 
   await expect(reverse).toContainText("Linked Projects (1)");
   await reverse.locator("summary").press("Enter");
   await expect(reverse).toContainText(/atlas.*Atlas.*Alpha/);
-  suite([]);
   await stripItem(page, "Home").click();
-  await page.locator("#mc-open-setup").click();
+  await expect(page.getByRole("button", { name: "Manage setup" })).toBeEnabled();
+  suite([]);
+  await page.locator("#mc-home-tab-setup").click();
+  await expect(page.locator("#mc-setup-row-product")).toContainText("Required");
+  await page.locator("#mc-setup-row-product").click();
   await expect(setup).toContainText("Product required");
   await expect(setup).toContainText("Direct links 1");
   await expect(setup).toContainText("Associated Products 0");
@@ -6854,6 +6995,8 @@ test("Product association defers, rejects stale paths, saves distinct links and 
 
 test("Product association previews a Suite and writes only its reviewed Studio file before linking", async ({ page, machine }) => {
   const { repo } = associationSetup(machine);
+  const obsolete = path.join(repo, "kb", "obsolete.md");
+  fs.writeFileSync(obsolete, "---\ntype: Product\ntitle: Obsolete\n---\n");
   const file = path.join(machine.instance, "setup.json");
   const prior = fs.readFileSync(file, "utf8");
   const proposed = path.join(repo, "kb", "suites", "tools", "suite.md");
@@ -6866,9 +7009,26 @@ test("Product association previews a Suite and writes only its reviewed Studio f
   await expect(button("Preview files")).toBeDisabled();
   await setup.getByRole("checkbox", { name: /Alpha/ }).check();
   await setup.getByRole("checkbox", { name: /Beta/ }).check();
+  await setup.getByRole("checkbox", { name: /Obsolete/ }).check();
   await button("Preview files").click();
   await expect(setup).toContainText("kb/suites/tools/suite.md");
   expect(fs.existsSync(proposed)).toBe(false);
+  await expect(button("Create files")).toBeEnabled();
+  fs.unlinkSync(obsolete);
+  const alpha = path.join(repo, "kb", "a.md");
+  fs.writeFileSync(alpha, fs.readFileSync(alpha, "utf8").replace("title: Alpha", "title: April"));
+  await button("Create files").click();
+  await expect(setup.getByRole("alert")).toBeVisible();
+  expect(fs.existsSync(proposed)).toBe(false);
+  await button("Refresh and review again").click();
+  await expect(setup.getByLabel("Product Suite name")).toHaveValue("Tools");
+  await expect(button("Preview files")).toBeDisabled();
+  await setup.getByRole("button", { name: /Remove Alpha/ }).click();
+  await expect(button("Preview files")).toBeDisabled();
+  await setup.getByRole("button", { name: /Remove Obsolete/ }).click();
+  await expect(setup.getByRole("checkbox", { name: /Beta/ })).toBeChecked();
+  await setup.getByRole("checkbox", { name: /April/ }).check();
+  await button("Preview files").click();
   const review = await setup.locator("pre").last().textContent();
   await button("Create files").click();
   await expect(setup.locator(".mc-assoc-item").filter({ hasText: "Tools" })).toHaveAttribute("aria-pressed", "true");
@@ -7024,8 +7184,8 @@ test("guided setup refuses to overwrite an unreadable file", async ({ machine, p
   await page.locator("#mc-open-setup").click();
   const setup = page.locator(".mc-setup");
   await expect(setup.getByRole("alert")).toContainText("Cannot read setup.json");
-  await setup.getByRole("button", { name: "Back to Home" }).click();
-  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  await setup.getByRole("button", { name: "Finish later" }).click();
+  await expect(page.locator("#mc-home-tab-today")).toBeFocused();
   expect(fs.readFileSync(file, "utf8")).toBe(invalid);
 });
 
@@ -7035,7 +7195,7 @@ test("guided setup defers once, then resumes from the terminal after restart", a
   await setup.getByRole("button", { name: "Skip for now" }).press("Enter");
   await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeFocused();
   await setup.getByRole("button", { name: "Finish later" }).press("Enter");
-  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  await expect(page.locator("#mc-home-tab-today")).toBeFocused();
   await page.reload();
   await connected(page);
   await expect(page.locator("#mc-open-setup")).toBeEnabled();
@@ -7044,13 +7204,13 @@ test("guided setup defers once, then resumes from the terminal after restart", a
   await page.locator("#mc-open-setup").click();
   await expect(setup.getByLabel("Local folder")).toBeVisible();
   await setup.getByRole("button", { name: "Finish later" }).click();
-  await expect(page.locator("#mc-open-setup")).toBeFocused();
+  await expect(page.locator("#mc-home-tab-today")).toBeFocused();
   machine.run("stop");
   expect(machine.run("setup", "--status")).toContain("architect");
   await open(page, machine.link());
   await expect(page.getByRole("heading", { name: /consistent with our architecture/ })).toBeVisible();
   await page.locator("#mc-open-setup").click();
-  await expect(setup).toContainText("Architect");
+  await expect(setup.locator("button.step").filter({ hasText: "Default persona" })).toContainText("Architect");
 });
 
 test("Account checks issues and discussions separately and returns to focused work", async ({ page, machine }) => {
@@ -7600,7 +7760,7 @@ test("guided setup opens the saved source in Studio", async ({ page, machine }) 
   await expect(page.locator(".mc-setup")).toHaveCount(0);
   await page.locator("#mc-open-setup").click();
   const setup = page.locator(".mc-setup");
-  await setup.locator("aside").getByRole("button", { name: /Product association/ }).click();
+  await page.locator("#mc-setup-row-product").click();
   await setup.getByRole("button", { name: "Open in Studio" }).click();
   await expect(page.getByRole("tablist", { name: "Studio mode" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Edit Observatory" })).toBeVisible();

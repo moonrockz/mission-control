@@ -97,10 +97,19 @@ pub fn SetupProduct::same_product(
 }
 
 ///|
-/// Distinguish equal titles and document names across checkouts.
-pub fn SetupProduct::label(self : SetupProduct) -> String {
+fn SetupProduct::masked_token(self : SetupProduct) -> String? {
   if self.source is Some({ bundle: "", document, .. }) &&
     document.length() == 64 {
+    Some(document)
+  } else {
+    None
+  }
+}
+
+///|
+/// Distinguish equal titles and document names across checkouts.
+pub fn SetupProduct::label(self : SetupProduct) -> String {
+  if self.masked_token() is Some(document) {
     return "Unavailable source · " + document[:8].to_owned()
   }
   self.name +

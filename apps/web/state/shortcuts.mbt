@@ -224,16 +224,19 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.home_panel is Some(panel) && panel.shown(self) {
+          Some(ActionChosen(panel.toggle(self)))
         } else if self.issues.plan is Some(plan) && !(plan.assist is Closed) {
           Some(IssuePlan(EndAssist))
         } else if self.repository is Some(_) {
           Some(RepositoryChanged(Cancel))
         } else if self.strip is Home &&
-          self.home_view is Today &&
-          self.setup.screen is Some(_) &&
+          self.home_view is Setup &&
           (self.setup.panel.visible() || self.setup.panel is Manual(_)) {
           Some(SetupChanged(Assist(Back)))
-        } else if self.strip is Home && self.setup.screen is Some(Catalog) {
+        } else if self.strip is Home &&
+          self.home_view is Setup &&
+          self.setup.screen is Some(Catalog) {
           match self.setup.draft.association.page {
             ReviewFiles(_) => Some(SetupChanged(Association(Revise)))
             ReviewLinks(_) | CreateDocument =>

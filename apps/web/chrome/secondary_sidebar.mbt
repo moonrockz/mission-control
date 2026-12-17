@@ -70,14 +70,40 @@ fn dock_slot_collapse_btn(
     Navigation => PanelLeftClose
     Inspector | Secondary => PanelRightClose
   }
+  let attrs = @html.Attrs::build().aria_label("Hide \{title}")
   @html.button(
     class="mc-pane-toggle-btn",
     type_="button",
     title="Hide \{title}",
-    attrs=@html.Attrs::build().aria_label("Hide \{title}"),
+    attrs=match slot {
+      Inspector => attrs.id(inspector_pane_control_id + "-close")
+      Secondary => attrs.id(secondary_sidebar_control_id + "-close")
+      Navigation => attrs
+    },
     on_click=dock_slot_collapse_cmd(slot, emit),
     @assets.decorative_icon(glyph, size=Sm),
   )
+}
+
+///|
+fn single_panel_header(
+  slot : @app.DockSlot,
+  active_panel : DockPanel,
+  title : String,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  @html.div(class="mc-dock-head single", [
+    @html.div(class="mc-dock-head-label", title=active_panel.title, [
+      @assets.decorative_icon(active_panel.icon, size=Sm),
+      @html.span(class="mc-dock-title mc-cut", active_panel.label),
+      if active_panel.count.is_empty() {
+        @html.nothing
+      } else {
+        @html.span(class="mc-pane-count", active_panel.count)
+      },
+    ]),
+    dock_slot_collapse_btn(slot, title, emit),
+  ])
 }
 
 ///|
@@ -92,18 +118,7 @@ fn dock_slot_header(
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
   if panels.length() == 1 {
-    @html.div(class="mc-dock-head single", [
-      @html.div(class="mc-dock-head-label", title=active_panel.title, [
-        @assets.decorative_icon(active_panel.icon, size=Sm),
-        @html.span(class="mc-dock-title mc-cut", active_panel.label),
-        if active_panel.count.is_empty() {
-          @html.nothing
-        } else {
-          @html.span(class="mc-pane-count", active_panel.count)
-        },
-      ]),
-      dock_slot_collapse_btn(slot, slot.label(), emit),
-    ])
+    single_panel_header(slot, active_panel, slot.label(), emit)
   } else {
     let tab_nodes : Array[(String, @html.Html)] = panels.map(entry => {
       let (role, panel) = entry
@@ -258,6 +273,26 @@ fn append_dock_slot(
     _ => role_panels.get(0)
   }
   guard selected is Some(active_panel) else { return }
+  append_visible_dock(
+    out,
+    slot,
+    active_panel,
+    dock_slot_header(slot, panels, active_role, active_panel, emit),
+    model,
+    emit,
+  )
+}
+
+///|
+/// Both fixed and configurable slots use the same frame and splitter.
+fn append_visible_dock(
+  out : Array[(String, @html.Html)],
+  slot : @app.DockSlot,
+  active_panel : DockPanel,
+  header : @html.Html,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> Unit {
   let slot_class = match slot {
     Navigation => "mc-dock-slot mc-dock-navigation"
     Inspector => "mc-dock-slot mc-dock-inspector"
@@ -270,7 +305,7 @@ fn append_dock_slot(
       .data_set("dock-slot", slot.wire_name())
       .data_set("panel-id", active_panel.id),
     [
-      dock_slot_header(slot, panels, active_role, active_panel, emit),
+      header,
       @html.div(
         class="mc-side-panels",
         Map([
@@ -529,4 +564,71 @@ fn project_panel_content(
     )
   }
   [@html.div(class="mc-side-scroll", sections)]
+}
+
+///|
+/// Home uses fixed slots and leaves the perspective assignments unchanged.
+pub fn home_workbench(
+  model : Model,
+  emit : @cmd.Emit[Msg],
+  canvas : @html.Html,
+  activity~ : DockPanel?,
+  setup~ : DockPanel?,
+) -> @html.Html {
+  let children : Array[(String, @html.Html)] = [("stage", canvas)]
+  if activity is Some(panel) {
+    append_visible_dock(
+      children,
+      Inspector,
+      panel,
+      single_panel_header(Inspector, panel, panel.title, emit),
+      model,
+      emit,
+    )
+  }
+  if setup is Some(panel) {
+    append_visible_dock(
+      children,
+      Secondary,
+      panel,
+      single_panel_header(Secondary, panel, panel.title, emit),
+      model,
+      emit,
+    )
+  }
+  @html.div(class="mc-shell-workbench mc-home-workbench", Map(children))
+}
+
+///|
+fn home_panel_button(
+  panel : @state.HomePanel,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  guard panel.available(model) else { return @html.nothing }
+  let open = panel.shown(model)
+  let (id, title, icon) : (String, String, @assets.Icon) = match panel {
+    Activity => (inspector_pane_control_id, "Tracked activity", Activity)
+    YourSetup =>
+      (
+        secondary_sidebar_control_id,
+        "Your setup",
+        if open {
+          PanelRightClose
+        } else {
+          PanelRightOpen
+        },
+      )
+  }
+  let label = (if open { "Hide " } else { "Show " }) + title
+  @rui.button(
+    variant=Ghost,
+    size=IconSm,
+    id~,
+    class=if open { "mc-dock-toggle active" } else { "mc-dock-toggle" },
+    title=label,
+    attrs=@html.Attrs::build().aria_label(label).aria_expanded(open.to_string()),
+    on_click=emit(ActionChosen(panel.toggle(model))),
+    @assets.decorative_icon(icon),
+  )
 }

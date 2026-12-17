@@ -314,7 +314,14 @@ async test "Project associations use the recorded workspace even when the curren
           ),
         ).to_be_true()
       }
-      let review = restricted.review_links([masked, item]).unwrap()
+      let refreshed = restricted.refresh_selection([external, item])
+      @expect.expect(refreshed).to_equal([item, masked])
+      // The original report represents the same checkout after access returns.
+      @expect.expect(first.refresh_selection(refreshed)).to_equal([
+        item, external,
+      ])
+      @expect.expect(first.refresh_selection([item])).to_equal([item])
+      let review = restricted.review_links(refreshed).unwrap()
       let saved = app.public_setup({ ..request, action: ConfirmLinks(review), })
       @expect.expect(saved.project_complete()).to_be_true()
       @expect.expect(read_setup(path).products[0]).to_equal(link)

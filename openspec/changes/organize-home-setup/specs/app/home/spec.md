@@ -35,6 +35,28 @@ WHILE Home is selected, the UI SHALL show Today, My reviews with the pending cou
 - **WHEN** a user opens Home and uses the arrow keys on the tabs
 - **THEN** focus follows the selected tab, and Account still offers all seven personas
 
+### Requirement: Focused action
+WHILE Today has actions, the UI SHALL show one selected row with its source, identifier, status, title and component or project, and SHALL show its details directly below the selected row before the next action. WHEN no selected action is available, the UI SHALL select the first available row.
+
+#### Scenario: Select another row
+- **WHEN** the user selects a second action with Enter and changes persona
+- **THEN** the second action stays selected and the details and primary action still belong to it
+
+### Requirement: Focused resources
+WHERE a work item supplies links, the UI SHALL show the linked product, capability and component in this order, followed by documents, with direct navigation and a return to the same row. WHERE policy information is available, the UI SHALL show the effective and proposed minima.
+
+#### Scenario: Follow a capability
+- **WHEN** the user opens the capability of NW-42 and selects Back
+- **THEN** Today restores keyboard focus to NW-42
+
+#### Scenario: Narrow screen
+- **WHEN** the user selects an action at a width of 390 pixels
+- **THEN** the details appear directly below that action without horizontal page scrolling and the user can reach the primary action with the keyboard
+
+#### Scenario: No actions
+- **WHEN** the scope has no action items
+- **THEN** Today shows an empty message without stale details and keeps activity controls available
+
 ## ADDED Requirements
 
 ### Requirement: Separate Home panels

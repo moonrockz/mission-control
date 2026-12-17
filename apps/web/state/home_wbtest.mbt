@@ -511,8 +511,14 @@ test "times and ages in the text of Home" {
 
 ///|
 test "scenario Persona view: Today and My reviews are selectable, and Owner and Reviewer placeholders are absent" {
-  assert_eq(HomeView::all().map(HomeView::label), ["Today", "My reviews"])
-  assert_eq(HomeView::all().filter(HomeView::is_ready), [Today, MyReviews])
+  assert_eq(HomeView::all().map(HomeView::label), [
+    "Today", "My reviews", "Setup",
+  ])
+  assert_eq(HomeView::all().filter(HomeView::is_ready), [
+    Today,
+    MyReviews,
+    Setup,
+  ])
 }
 
 ///|

@@ -38,8 +38,7 @@ fn Model::read_event(self : Model, event : ReadEvent) -> (Model, Array[Effect]) 
   let d = s.draft
   if event is FromWork(repo, list) &&
     self.strip is Home &&
-    self.home_view is Today &&
-    s.screen is None {
+    self.home_view is Today {
     let draft = {
       ..Setup::initial().draft,
       role: self.home_persona,
@@ -47,7 +46,15 @@ fn Model::read_event(self : Model, event : ReadEvent) -> (Model, Array[Effect]) 
     }
     let view = {
       ..self,
-      setup: { ..s, draft, account_view: true, studio: None, },
+      home_view: Setup,
+      setup: {
+        ..s,
+        return_view: Today,
+        screen: None,
+        draft,
+        account_view: true,
+        studio: None,
+      },
     }
     return view.request_setup(Status, Some(Profile))
   }

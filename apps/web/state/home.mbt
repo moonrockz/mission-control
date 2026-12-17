@@ -3,13 +3,15 @@
 // draws them.
 
 ///|
-/// A view of Home in its list column and sub-tabs.
+/// A tab in Home.
 #derive(Eq, Debug)
 pub(all) enum HomeView {
   /// The work that needs the person, and the health of the runs in flight.
   Today
   /// Routed review requests and `Informed` notices across workflows.
   MyReviews
+  /// The checklist and its repository and account editors.
+  Setup
 }
 
 ///|
@@ -21,7 +23,7 @@ pub extend HomeView with @debug.Debug::{to_repr}
 ///|
 /// The views of Home in tab order.
 pub fn HomeView::all() -> ReadOnlyArray[HomeView] {
-  [Today, MyReviews]
+  [Today, MyReviews, Setup]
 }
 
 ///|
@@ -30,6 +32,7 @@ pub fn HomeView::label(self : HomeView) -> String {
   match self {
     Today => "Today"
     MyReviews => "My reviews"
+    Setup => "Setup"
   }
 }
 
@@ -39,14 +42,15 @@ pub fn HomeView::key(self : HomeView) -> String {
   match self {
     Today => "today"
     MyReviews => "my-reviews"
+    Setup => "setup"
   }
 }
 
 ///|
-/// Whether the view is selectable. Both `Today` and `My reviews` are live.
+/// Whether the view is selectable.
 pub fn HomeView::is_ready(self : HomeView) -> Bool {
   match self {
-    Today | MyReviews => true
+    Today | MyReviews | Setup => true
   }
 }
 
@@ -1016,7 +1020,7 @@ pub fn Model::today(self : Model) -> TodayFacts {
       waiting = true
       continue
     }
-    if reply.runs is Empty && reply.at == @app.UnixMillis::zero() {
+    if !reply.observed() {
       continue
     }
     replied_at = match replied_at {
@@ -1038,13 +1042,9 @@ pub fn Model::today(self : Model) -> TodayFacts {
         for item in report.parked {
           parked.push({ project, parked: item, at: reply.at, })
         }
-        bases.push({
-          project,
-          base: report.base,
-          updated_at: report.base_updated_at,
-          source: report.base_time_source,
-          at: reply.at,
-        })
+        if reply.base_age(project) is Some(base) {
+          bases.push(base)
+        }
         match report.pull_requests {
           Unknown(reason) => {
             unknown.push((project, reason))
@@ -1579,4 +1579,26 @@ pub fn WorkResource::open(self : WorkResource, work_id : String) -> Msg {
       TodayOpenWorkCapability(project, workspace, work_id, self.path)
     Document => TodayOpenWorkDocument(project, workspace, work_id, self.path)
   }
+}
+
+///|
+/// An empty placeholder has no reply time to show.
+pub fn RunsReply::observed(self : RunsReply) -> Bool {
+  !(self.runs is Empty && self.at == @app.UnixMillis::zero())
+}
+
+///|
+/// Home panels can read freshness without building the Today work lists.
+pub fn RunsReply::base_age(
+  self : RunsReply,
+  project : @app.Project,
+) -> BaseAge? {
+  guard self.runs is Available(report) else { return None }
+  Some({
+    project,
+    base: report.base,
+    updated_at: report.base_updated_at,
+    source: report.base_time_source,
+    at: self.at,
+  })
 }

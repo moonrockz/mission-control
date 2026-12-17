@@ -88,7 +88,7 @@ module.exports = ({ test, expect, open, stripItem }) => {
     test("makes a starter, rejects an occupied destination and preserves a different selected project", async ({ page, machine }) => {
       const hosts = await home(page, machine);
       const repo = machine.gitRepo("planner");
-      await expect(page.locator(".mc-today-trail #mc-open-setup")).toBeVisible();
+      await expect(page.locator("[data-panel-id=home-setup] #mc-open-setup")).toBeVisible();
       await expect(button(page, "Set up existing repository")).toBeVisible();
       await button(page, "New repository").click();
       const name = form(page).getByLabel("Repository name");
@@ -136,6 +136,7 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await stripItem(page, "Home").click();
       const scope = page.getByRole("combobox", { name: "Home scope" });
       await scope.selectOption(starter.id);
+      await page.locator(".mc-home-project summary").press("Enter");
       await expect(button(page, "Set up project")).toHaveAccessibleDescription("my-starter");
       await button(page, "Set up project").press("Enter");
       await expect(form(page).getByRole("combobox", { name: "Project" })).toHaveValue(starter.id);
@@ -169,7 +170,9 @@ module.exports = ({ test, expect, open, stripItem }) => {
       const link = machine.link();
       await open(page, link, `#/projects/${machine.projectId("other")}`);
       await stripItem(page, "Home").click();
-      const setup = button(page, "Set up project").and(page.locator(".mc-repository-actions", { hasText: "multiple" }).locator("button"));
+      const project = page.locator(".mc-home-project", { hasText: "multiple" });
+      await project.locator("summary").press("Enter");
+      const setup = button(project, "Set up project");
       await expect(setup).toHaveAccessibleDescription("multiple");
       await setup.press("Enter");
       const workspace = form(page).getByRole("combobox", { name: "Workspace" });
@@ -236,6 +239,13 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await expect(example).toBeVisible();
       await expect(today.getByText("Orbit Calendar · Local demo", { exact: true })).toHaveCount(1);
       await expect(today.locator("#mc-open-setup")).toHaveCount(0);
+      await page.locator("#mc-account-item").press("Enter");
+      await expect(button(page, "My profile and identities")).toBeDisabled();
+      await expect(button(page, "My teams")).toBeDisabled();
+      await expect(page.getByText("Exit the offline demo to manage your profile and teams.")).toBeVisible();
+      await page.getByRole("combobox", { name: "Default persona" }).press("Escape");
+      await expect(page.locator("#mc-account-item")).toBeFocused();
+      await expect(example).toBeVisible();
       await expect(page.getByRole("button", { name: /OpenSpec.*add-calendar-reminder/ })).toBeVisible();
       await example.click();
       const focused = page.getByRole("region", { name: "Focused work" });

@@ -609,7 +609,7 @@ fn setup_assist_view(
       fields.push(@html.p(attrs=@html.Attrs::build().role("status"), text))
     _ => ()
   }
-  @html.div(class="mc-today mc-setup-scroll", [
+  @html.div(class="mc-setup-scroll", [
     @html.div(class="mc-setup mc-setup-assist", [
       @html.div(class="assist-crumb", [
         @assets.decorative_icon(House, size=Sm),

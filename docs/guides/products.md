@@ -32,6 +32,8 @@ active Product is reachable through the links you saved.
    a saved selection, choose **Edit links**. In **Linked Data**, open a
    catalog entry and check **Linked Projects** to trace the paths back.
 
+![Two direct links reach the same two Products through a Suite and its Component](/assets/screenshots/setup-product-review.png)
+
 A Suite with no active members still has a direct link. If the last
 Product drops out, the next visit shows setup as incomplete. Restore the
 member in Studio or choose another link. If a Product still appears, check

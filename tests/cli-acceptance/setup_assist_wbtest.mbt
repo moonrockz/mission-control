@@ -5,7 +5,7 @@ priv struct SetupFixture {
   mut cancel : Bool
   mut stale : Bool
   mut unavailable : Bool
-  mut concurrent_catalog : @app.AssociationCatalog?
+  mut concurrent_report : @app.SetupReport?
   requests : Array[@app.SetupAssistAction]
   actions : Array[@app.SetupAction]
   mut output : String
@@ -58,7 +58,7 @@ fn SetupFixture::SetupFixture() -> SetupFixture {
     cancel: false,
     stale: false,
     unavailable: false,
-    concurrent_catalog: None,
+    concurrent_report: None,
     requests: [],
     actions: [],
     output: "",
@@ -76,16 +76,9 @@ fn SetupFixture::call(
     let req : @app.SetupRequest = @json.from_json(request) catch {
       _ => raise Refused("Invalid setup request")
     }
-    if req.action is ConfirmLinks(_) && self.concurrent_catalog is Some(catalog) {
-      self.concurrent_catalog = None
-      self.offer = {
-        ..self.offer,
-        report: {
-          ..report,
-          associations: catalog,
-          catalog: catalog.nodes.map(n => n.item),
-        },
-      }
+    if req.action is ConfirmLinks(_) && self.concurrent_report is Some(changed) {
+      self.concurrent_report = None
+      self.offer = { ..self.offer, report: changed, }
       raise Refused("The catalog changed. Review the links again.")
     }
     if !(req.action is Status) {

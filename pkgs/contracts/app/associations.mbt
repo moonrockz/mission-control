@@ -207,6 +207,52 @@ pub impl @json.FromJson for AssociationReview with fn from_json(json, path) {
 }
 
 ///|
+/// Rebind a parked draft to the visible catalog. Never replay cached labels
+/// when access changes. A masked saved link cannot be matched to its old
+/// source, so retain it until the user explicitly removes it in this view.
+pub fn SetupReport::refresh_selection(
+  self : SetupReport,
+  selected : ReadOnlyArray[SetupProduct],
+) -> ReadOnlyArray[SetupProduct] {
+  let saved = self.links()
+  let fresh : Array[SetupProduct] = []
+  let mut lost = false
+  let mut lost_mask = false
+  for item in selected {
+    let current = match self.associations.node(item) {
+      Some(node) => Some(node.item)
+      None =>
+        saved
+        .iter()
+        .find_first(l => l.product.same_product(item))
+        .map(l => l.product)
+    }
+    if current is Some(visible) {
+      if !fresh.iter().any(p => p.same_product(visible)) {
+        fresh.push(visible)
+      }
+    } else {
+      lost = true
+      if item.masked_token() is Some(_) {
+        lost_mask = true
+      }
+    }
+  }
+  if lost {
+    for link in saved {
+      // A restored source cannot be identified by its opaque mask. Keep
+      // saved links for review instead of proposing an implicit removal.
+      guard link.product.source is Some(source) else { continue }
+      if (lost_mask || self.associations.unavailable.contains(source)) &&
+        !fresh.iter().any(p => p.same_product(link.product)) {
+        fresh.push(link.product)
+      }
+    }
+  }
+  ReadOnlyArray::from_array(fresh)
+}
+
+///|
 /// An empty selection deliberately removes the last link.
 pub fn SetupReport::review_links(
   self : SetupReport,
