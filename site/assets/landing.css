@@ -56,6 +56,7 @@
 .mc-button.mc-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .mc-button.mc-primary:hover { text-decoration: underline; }
 
+.mc-home .mc-preview { padding: .65rem 1rem; background: var(--surface); color: var(--page-fg); font-size: .95rem; }
 .mc-shot img { width: 100%; border: 1px solid var(--border); border-radius: .7rem; }
 .mc-home-shot { margin-top: 2.6rem; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: 1rem 1rem 0 0; }
 .mc-home-shot img { border: 0; border-radius: 0; }

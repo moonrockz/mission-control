@@ -59,3 +59,24 @@ A minor-line build must match the root `moon.mod`. Main lives below `/next/`,
 release lines below `/v/<minor>/`, and assembly writes root and `/latest/`
 copies. Release discovery skips drafts, prereleases, `tools-v*` tags and lines
 below `versions.since`.
+
+### What visitors see at the root
+
+The Site workflow publishes the homepage from main on each deployment. The
+assembler puts its styles, scripts, pictures and fonts under `/homepage/`.
+The root guides, API, search index and installation links use the latest stable
+release. The complete release site, including its original homepage, stays at
+`/latest/` and `/v/<minor>/`. With no eligible release, the site shows main
+with a pre-release banner.
+
+Use these commands after you build and check the next tree. Assembly reads the
+published archives with the GitHub CLI. It only writes local files.
+
+```shell
+mise run assemble:site
+mise run check:site
+mise run test:site
+```
+
+The final test opens the root in Chromium. Check that a preview links to its
+development guide and that the version selector still opens each version.
