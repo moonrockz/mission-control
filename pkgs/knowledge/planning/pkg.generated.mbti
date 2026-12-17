@@ -16,7 +16,18 @@ pub fn doc_type(@okf.Document, types? : @types.TypeIndex) -> PlanningDocType?
 
 pub fn document_id(@okf.Document) -> PlanningId?
 
+pub fn edit_mapping(String, add? : ReadOnlyArray[MappedAddress], remove? : ReadOnlyArray[MappedAddress]) -> MappingEdit raise MappingEditError
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror MappingEditError {
+  BrokenDocument(String)
+  EntryIsNotText
+}
+pub fn MappingEditError::equal(Self, Self) -> Bool
+pub fn MappingEditError::message(Self) -> String
+pub fn MappingEditError::not_equal(Self, Self) -> Bool
+pub fn MappingEditError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -32,6 +43,28 @@ pub fn Confidence::not_equal(Self, Self) -> Bool
 pub fn Confidence::of_text(String) -> Self?
 pub fn Confidence::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
+pub struct MappedAddress {
+  // private fields
+}
+pub fn MappedAddress::equal(Self, Self) -> Bool
+pub fn MappedAddress::hash_combine(Self, Hasher) -> Unit
+pub fn MappedAddress::not_equal(Self, Self) -> Bool
+pub fn MappedAddress::parse(String) -> Self?
+pub fn MappedAddress::to_repr(Self) -> @debug.Repr
+pub fn MappedAddress::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct MappingEdit {
+  text : String
+  before : ReadOnlyArray[String]
+  after : ReadOnlyArray[String]
+}
+pub fn MappingEdit::equal(Self, Self) -> Bool
+pub fn MappingEdit::is_changed(Self) -> Bool
+pub fn MappingEdit::not_equal(Self, Self) -> Bool
+pub fn MappingEdit::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Milestone {
   id : PlanningId?
@@ -41,6 +74,7 @@ pub(all) struct Milestone {
   conditions : ReadOnlyArray[String]
   workstream : String?
   products : ReadOnlyArray[String]
+  maps_to : ReadOnlyArray[MappedAddress]
 }
 pub fn Milestone::equal(Self, Self) -> Bool
 pub fn Milestone::not_equal(Self, Self) -> Bool

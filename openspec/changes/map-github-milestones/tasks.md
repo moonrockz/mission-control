@@ -2,10 +2,10 @@
 
 ## 1. Documents and terms
 
-- [ ] 1.1 Add `Counterpart` and `GitHub milestone` to the project dictionary, the second with `skos:closeMatch` to Milestone, and correct the scope note of Milestone. Verify `dictionary show` for each term and the canonical form.
-- [ ] 1.2 Read `maps_to` in `pkgs/knowledge/planning` into typed addresses. Verify one text, a list, an equal address two times, an empty field, an unknown platform and a `Release Gate` on the four targets.
+- [x] 1.1 Add `Counterpart` and `GitHub milestone` to the project dictionary, the second with `skos:closeMatch` to Milestone, and correct the scope note of Milestone. Verify `dictionary show` for each term and the canonical form.
+- [x] 1.2 Read `maps_to` in `pkgs/knowledge/planning` into typed addresses. Verify one text, a list, an equal address two times, an empty field, an unknown platform and a `Release Gate` on the four targets.
 - [ ] 1.3 Add `maps_to` to the vocabulary of the profile and add the rule `milestone-invalid-mapping`. Verify that a correct address gives no finding, also not `frontmatter-unknown-key` (finding 6). Verify each form that the rule refuses, and verify that a milestone with no mapping has no finding in `kb validate` and in the server.
-- [ ] 1.4 Add the pure edit of `maps_to`. Verify with laws in `tests/okf-laws/` that each other byte stays the same for LF, CRLF, a BOM, a block list and comments, and that a second edit with the same list changes nothing.
+- [x] 1.4 Add the pure edit of `maps_to`. Verify with laws in `tests/okf-laws/` that each other byte stays the same for LF, CRLF, a BOM, a block list and comments, and that a second edit with the same list changes nothing.
 
 ## 2. Platforms
 
