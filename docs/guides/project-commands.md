@@ -6,7 +6,7 @@ order: 2
 # Project commands
 
 [Install Mission Control](getting-started.md). The CLI and [web UI](web-ui.md)
-share projects when they use the same [instance and base folder](web-ui.md#separate-copies).
+share projects when they use the same [instance and base folder](instances.md#run-a-separate-copy).
 
 ## Register a checkout without guided setup
 

@@ -88,14 +88,13 @@ Linking alone gives no project permissions and checks no repositories.
 Your Account works without a directory record. Choose one to see your teams and
 responsibilities.
 
-1. In **Account**, select **Choose your Individual**, or **Change** beside the
-   current one.
+1. In **Account**, select **Choose your Individual** or **Change**.
 2. Open your own record. If it is not there, choose **Add a person** first.
 3. Select **This is me**, check the record and confirm.
 
-Your linked identities and both directory records stay as they are. In a
-terminal, run `mission-control setup`, choose **My profile** and then **Choose
-my Individual**.
+Your linked identities and both directory records stay. In a terminal, run
+`mission-control setup`, choose **My profile** and then **Choose my
+Individual**. If that choice is refused, a new record stays in the directory.
 
 ### Approve on GitHub
 
@@ -223,7 +222,7 @@ Press `Enter` on **Account** at the bottom of the strip, then `Tab` to
 **Default persona**. Or open **Find** with Ctrl+K (Cmd+K on macOS) and
 search for **Today persona**.
 
-![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
+![Account menu with the Default persona picker set to Engineer, the local profile choices and Sign out](/assets/screenshots/home-perspective.png)
 
 Your persona appears above the question. Switching changes the question,
 ordering and main button while keeping your selection, profile and permissions.

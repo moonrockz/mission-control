@@ -82,7 +82,7 @@ command uses. A file in a project cannot change them.
 ## What the installation does
 
 The app of an instance is in `desktop/<instance>` below the
-[base folder](web-ui.md#files). On macOS, the app is in `~/Applications`, and that
+[base folder](instances.md#files). On macOS, the app is in `~/Applications`, and that
 folder has a link to it.
 
 The installation checks the size and the SHA-256 of each file. It makes the new app
@@ -202,7 +202,7 @@ in the menu is `Mission Control (dev)`.
 
 | System | Files |
 | --- | --- |
-| Each system | `desktop/stable` and `desktop/stable.lock` below the [base folder](web-ui.md#files) |
+| Each system | `desktop/stable` and `desktop/stable.lock` below the [base folder](instances.md#files) |
 | Windows | the shortcut `Mission Control` in the Start menu |
 | macOS | `Mission Control.app` in `~/Applications` |
 | Linux | `dev.moonrockz.mission-control.stable.desktop` in `~/.local/share/applications`, the icons with that name in `~/.local/share/icons/hicolor`, and `desktop/_engine.<name>` when no other app uses it |
