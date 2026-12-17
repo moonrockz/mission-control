@@ -6243,18 +6243,31 @@ test("Delivery checks shows the results, repeated code and the sources, with the
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
 
   // 4. Each tab has its complete name, and no panel is wider than a phone.
-  for (const width of [390, 320]) {
+  async function checkPhoneTabs(width) {
     await page.setViewportSize({ width, height: 844 });
     for (const key of ["results", "repeated", "compare"]) {
       await tab(key).click();
       await expect(tab(key)).toHaveAttribute("aria-selected", "true");
       for (const other of ["results", "repeated", "compare"])
         await expectNotCut(tab(other), `the tab ${other} at ${width} px`);
-      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing")]
+      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing, .mc-decision-tabs")]
         .filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className || box.tagName));
       expect(wide, `${key} at ${width} px`).toEqual([]);
     }
   }
+  await checkPhoneTabs(390);
+  await checkPhoneTabs(320);
+  // Exercise wider text even on machines with a narrow system font.
+  const spacing = await page.addStyleTag({ content: ".mc-decision-tab { letter-spacing: 0.12em; }" });
+  await checkPhoneTabs(320);
+  await tab("compare").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab("repeated")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("repeated");
+  await page.keyboard.press("ArrowRight");
+  await expect(tab("compare")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("compare");
+  await spacing.evaluate(el => el.remove());
 
   // 5. Return via `< Back · NW-42 in focus` to Today.
   await page.setViewportSize({ width: 1440, height: 900 });

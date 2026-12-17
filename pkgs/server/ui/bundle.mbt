@@ -2052,8 +2052,8 @@ pub let app_js : String =
   #|  .mc-decision-grid, .mc-compare-grid { grid-template-columns:minmax(0, 1fr); }
   #|}
   #|@media (max-width: 480px) {
-  #|  .mc-decision-tabs { gap:0.15rem; }
-  #|  .mc-decision-tab { padding-inline:0.3rem; white-space:normal; }
+  #|  .mc-decision-tabs { flex-wrap:wrap; align-items:stretch; gap:0.15rem; overflow:visible; }
+  #|  .mc-decision-tab { flex:1 1 min-content; max-width:100%; padding-inline:0.125rem; white-space:normal; overflow-wrap:break-word; }
   #|}
   #|
   #|/* Guided setup lives inside the same scroll container as Today. */

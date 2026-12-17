@@ -82,6 +82,8 @@ to change your Home view. Home also has **Stop Mission Control** above Account.
 
 **Delivery** remembers your last view. Focus the switch in the top bar
 and press Left or Right to move between **Build** and **Review**.
+Open [Delivery checks](review-documents.md#delivery-checks) in **Review**
+to see what blocks a change.
 
 Press `3` for [Sessions](agent-sessions.md). The **Agents** button in the top bar
 opens the drawer while you work elsewhere. In Agents it focuses the session search.
