@@ -14,7 +14,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
-  /// Link to an Account that has no Individual.
+  /// Link without an Individual. Only for an Account that has none.
   SelectAccount(remember~ : Bool)
   Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
@@ -123,8 +123,6 @@ pub(all) struct GitHubSelection {
   identity : GitHubIdentity
   account : PersonalAccount?
   records : ReadOnlyArray[PartyLink]
-  /// False for an Account that links without an Individual.
-  needs_individual : Bool
   can_remember : Bool
 }
 
@@ -218,7 +216,6 @@ pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
       "identity": identity,
       "directory": records,
       "account": account,
-      "needs_individual": needs_individual,
       "can_remember": available,
       ..
     } =>
@@ -226,7 +223,6 @@ pub fn GitHubAnswer::parse(json : Json) -> GitHubAnswer raise {
         identity: @json.from_json(identity),
         account: @json.from_json(account),
         records: ReadOnlyArray::from_array(@json.from_json(records)),
-        needs_individual: @json.from_json(needs_individual),
         can_remember: @json.from_json(available),
       })
     {

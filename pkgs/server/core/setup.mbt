@@ -180,6 +180,7 @@ pub fn apply_setup(
         },
       }
     }
+    ChooseIndividual(choice) => choose_individual(data, choice)
     Directory(edit) => apply_directory(data, edit)
     Persona(key) => {
       guard key
@@ -381,12 +382,35 @@ pub fn link_personal_identity(
     )
   }
   if data.account is Some(a) {
-    guard a.person == Some(person) else {
+    guard a.person is None || a.person == Some(person) else {
       raise InvalidSetup("Link only to your own Individual.")
     }
   }
   let updated = apply_setup(data, Record({ party: person, relation: None, }))
   { ..updated, account: Some({ person: Some(person), identities, }), skipped, }
+}
+
+///|
+/// The user confirmed this record. No directory record and no link changes.
+fn choose_individual(
+  data : @app.SetupData,
+  choice : @app.IndividualChoice,
+) -> @app.SetupData raise SetupError {
+  guard data.person() == choice.before else {
+    raise InvalidSetup("Your Individual changed. Reopen Account and review it.")
+  }
+  guard choice.person.kind is Individual && data.has_party(choice.person) else {
+    raise InvalidSetup("Choose an Individual from the directory.")
+  }
+  let identities = match data.account {
+    Some(account) => account.identities
+    None => []
+  }
+  {
+    ..data,
+    account: Some({ person: Some(choice.person), identities, }),
+    skipped: data.skipped.filter(s => s.step != "profile"),
+  }
 }
 
 ///|

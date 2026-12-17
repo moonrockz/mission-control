@@ -85,7 +85,7 @@ async test "Account rechecks the active login, honors cancellation before commit
     entered.get()
     assert_true(
       @json.parse(@utf8.decode(verified.body))
-      is { "needs_individual": false, .. },
+      is { "state": "select", "account": Null, .. },
     )
     let choose = request => site.account_test_call(request, handle~).status
     assert_true(

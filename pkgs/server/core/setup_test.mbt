@@ -394,9 +394,15 @@ test "an Account without an Individual links GitHub and changes no directory rec
   assert_eq(both.records, start.records)
   assert_eq(@core.parse_setup(both), both)
   assert_eq(@json.from_json(ToJson::to_json(both)), both)
-  // The links do not let the Account claim a record.
+  // A later link can name the Individual, and the earlier links stay.
   let named : @app.IdentityLink = { person, identity: id, }
-  assert_true(link(both, ConfirmExisting(named), id) is None)
+  guard link(both, ConfirmExisting(named), id) is Some(joined) else {
+    fail("expected the Individual")
+  }
+  assert_eq(
+    joined.account,
+    Some({ person: Some(person), identities: [other, id], }),
+  )
   assert_true(link(start, LinkAccount(id), other) is None)
   // An Account with an Individual links through that Individual.
   guard link(start, ConfirmExisting(named), id) is Some(owner) else {
@@ -418,4 +424,47 @@ test "an Account without an Individual links GitHub and changes no directory rec
     _ => None
   }
   assert_true(damaged is None)
+}
+
+///|
+test "a user selects and changes their Individual without a change of links or records" {
+  let individual = (name : String) => @app.Party::{
+    kind: Individual,
+    name,
+    identifier: None,
+  }
+  let (sam, lee) = (individual("Sam"), individual("Lee"))
+  let team : @app.Party = { kind: Team, name: "Research", identifier: None, }
+  let mut data = @app.SetupData::empty()
+  for party in [sam, lee, team] {
+    data = @core.apply_setup(data, Record({ party, relation: None, }))
+  }
+  data = @core.apply_setup(data, Skip({ project: None, step: "profile", }))
+  let choose = (data, person, before) => {
+    Some(@core.apply_setup(data, ChooseIndividual({ person, before, }))) catch {
+      _ => None
+    }
+  }
+  guard choose(data, sam, None) is Some(first) else { fail("no Individual") }
+  assert_eq(first.account, Some({ person: Some(sam), identities: [], }))
+  assert_eq(first.records, data.records)
+  assert_true(first.skipped.is_empty())
+  assert_eq(@core.parse_setup(first), first)
+  let identities : ReadOnlyArray[@app.GitHubIdentity] = [
+    { id: "7", login: "sam", },
+    { id: "8", login: "sam-work", },
+  ]
+  for person in [None, Some(sam)] {
+    let linked = { ..data, account: Some({ person, identities, }), }
+    guard choose(linked, lee, person) is Some(changed) else {
+      fail("no change")
+    }
+    assert_eq(changed.account, Some({ person: Some(lee), identities, }))
+    assert_eq(changed.records, data.records)
+  }
+  // A stale review, a group and a person without a record change nothing.
+  assert_true(choose(first, lee, None) is None)
+  assert_true(choose(first, lee, Some(lee)) is None)
+  assert_true(choose(data, team, None) is None)
+  assert_true(choose(data, individual("Ann"), None) is None)
 }

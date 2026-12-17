@@ -16,7 +16,6 @@ async fn account_answers(
   key~ : @command.DevicePromptAction = Cancel,
   expire~ : Bool = false,
   records~ : ReadOnlyArray[@app.PartyLink] = [],
-  needs_individual~ : Bool = true,
 ) -> String {
   let identity : @app.GitHubIdentity = { id: "123", login: "sample", }
   let session : @command.GitHubSession = {
@@ -48,7 +47,6 @@ async fn account_answers(
             identity,
             account: None,
             records,
-            needs_individual,
             can_remember: !(action is Cli),
           })
         Select(person, existing~, remember~) =>
@@ -317,14 +315,10 @@ async test "CLI can choose an existing Individual after a duplicate without reau
 }
 
 ///|
-async test "CLI links an Account without an Individual and asks for no person" {
+async test "CLI links a GitHub user without an Individual" {
   let actions = []
-  let output = account_answers(
-    ["6", "2", "", "y", ""],
-    actions,
-    needs_individual=false,
-  )
-  assert_false(output.contains("My own Individual"))
+  let output = account_answers(["6", "2", "2", "", "y", ""], actions)
+  assert_true(output.contains("Link without a directory record"))
   assert_true(output.contains("@sample · ID 123\n"))
   assert_true(output.contains("Link GitHub to my Account"))
   assert_true(output.contains("Identity linked."))
@@ -333,4 +327,56 @@ async test "CLI links an Account without an Individual and asks for no person" {
     SelectAccount(remember=false),
     Confirm(existing=false, remember=false),
   ])
+}
+
+///|
+async test "CLI selects and changes the Individual only after its own confirmation" {
+  let person = (name : String) => @app.Party::{
+    kind: Individual,
+    name,
+    identifier: None,
+  }
+  let (sam, lee) = (person("Sam"), person("Lee"))
+  let fixture = SetupFixture()
+  let report = fixture.offer.report
+  let research : @app.Party = {
+    kind: Team,
+    name: "Research",
+    identifier: None,
+  }
+  fixture.offer = {
+    ..fixture.offer,
+    report: {
+      ..report,
+      data: {
+        ..report.data,
+        persona: Some("engineer"),
+        records: [
+          { party: research, relation: None, },
+          { party: lee, relation: Some(MemberOf(research)), },
+        ],
+      },
+    },
+  }
+  // My profile, Choose my Individual, a new record, and no confirmation.
+  let create = ["6", "6", "1", "Sam", ""]
+  let is_saved = (action : @app.SetupAction) => {
+    action is (Record(_) | ChooseIndividual(_))
+  }
+  fixture.run([..create, "", ""])
+  assert_false(fixture.actions.iter().any(is_saved))
+  fixture.run([..create, "y", ""])
+  assert_eq(fixture.actions.filter(is_saved), [
+    Record({ party: sam, relation: None, }),
+    ChooseIndividual({ person: sam, before: None, }),
+  ])
+  fixture.actions.clear()
+  fixture.run(["6", "6", "2", "y", ""])
+  assert_eq(fixture.actions.filter(is_saved), [
+    ChooseIndividual({ person: lee, before: Some(sam), }),
+  ])
+  assert_true(fixture.output.contains("Change my Individual"))
+  assert_true(fixture.output.contains("Lee belongs to Research"))
+  assert_true(fixture.output.contains("Replaces · Sam"))
+  assert_true(fixture.output.contains("Account · Individual · Lee"))
 }

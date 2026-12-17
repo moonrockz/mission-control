@@ -403,7 +403,7 @@ fn setup_checklist(
         }
       ReviewReads(_, _) => "Check selected reads"
       Password => "Verify token"
-      Selection(_) if d.phase is (Create | Inspect) => "Review link"
+      Selection(_) if d.phase is (Create | Inspect | Alone) => "Review link"
       ReviewLink(review) => review.confirmation()
       _ => ""
     }
@@ -621,7 +621,7 @@ fn setup_checklist(
             ),
             @html.p(
               if welcome {
-                "Connect your GitHub identity to your own directory record. You can skip any step and return from Home."
+                "Connect your GitHub identity to your Account. You can skip any step and return from Home."
               } else if standalone {
                 "Choose a checkout to create or link a Studio product."
               } else {

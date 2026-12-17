@@ -237,7 +237,6 @@ fn selection_reply(
   {
     "state": "select",
     "can_remember": ToJson::to_json(available),
-    "needs_individual": ToJson::to_json(setup.data.person() is Some(_)),
     "identity": ToJson::to_json(identity),
     "directory": ToJson::to_json(setup.data.records),
     "account": ToJson::to_json(setup.data.account),

@@ -68,7 +68,7 @@ checkout changes. Leaving setup discards unsaved drafts. The command
 ### Checklist choices
 
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
-  and confirm your own Individual. For device approval, keep the terminal
+  and, if you want, choose your own Individual. For device approval, keep the terminal
   open. Press `C` to copy the code or `O` to copy it and open GitHub.
   Clipboard history may retain the code. You can always type it at
   [github.com/login/device](https://github.com/login/device).

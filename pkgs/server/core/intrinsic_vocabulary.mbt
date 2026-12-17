@@ -87,7 +87,7 @@ pub let intrinsic_vocabulary_turtle : String =
   #|
   #|mc:Account a rdfs:Class ;
   #|  rdfs:label "Account" ;
-  #|  rdfs:comment "The record of access to one instance. An Account can link an Individual to verified external identities." .
+  #|  rdfs:comment "The record of one user in one instance. An Account can have verified external identities and can name one Individual. It needs neither." .
   #|
   #|mc:Principal a rdfs:Class ;
   #|  rdfs:label "Principal" ;

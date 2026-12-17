@@ -26,7 +26,6 @@ test "Back requires a different handle and a selection reply" {
     "identity": { "id": "11", "login": "sam" },
     "directory": [],
     "account": null,
-    "needs_individual": true,
     "can_remember": true,
   }
   let unchanged = Some(

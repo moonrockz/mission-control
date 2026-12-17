@@ -129,7 +129,8 @@ pub fn setup_access(
 /// operator. A user links GitHub through the private endpoint of the Account.
 fn setup_action_access(action : @app.SetupAction) -> CommandAccess {
   match action {
-    Status | Unlink(_) | Persona(_) | Skip(_) => OwnAccount
+    Status | Unlink(_) | ChooseIndividual(_) | Persona(_) | Skip(_) =>
+      OwnAccount
     VerifyGitHub
     | LinkNew(_)
     | ConfirmExisting(_)

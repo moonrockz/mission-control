@@ -57,7 +57,12 @@ test "a change to your own setup needs no operator, and work outside it does" {
   @expect.expect(@access.CommandAccess::of("guided_setup")).to_equal(
     Some(Setup),
   )
-  let own : Array[@app.SetupAction] = [Status, Persona("engineer")]
+  let sam : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let own : Array[@app.SetupAction] = [
+    Status,
+    Persona("engineer"),
+    ChooseIndividual({ person: sam, before: None, }),
+  ]
   let identity : @app.GitHubIdentity = { id: "7", login: "sam", }
   // Through this command a link uses the GitHub CLI of the operator.
   let shared : Array[@app.SetupAction] = [

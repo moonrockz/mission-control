@@ -3761,7 +3761,6 @@ pub(all) struct GitHubSelection {
   identity : GitHubIdentity
   account : PersonalAccount?
   records : ReadOnlyArray[PartyLink]
-  needs_individual : Bool
   can_remember : Bool
 }
 pub fn GitHubSelection::people(Self) -> Array[Party]
@@ -3980,6 +3979,13 @@ pub fn InTreeStatus::to_json(Self) -> @json.Json
 pub fn InTreeStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InTreeStatus
 pub impl @json.ToJson for InTreeStatus
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct IndividualChoice {
+  person : Party
+  before : Party?
+}
+pub impl @json.FromJson for IndividualChoice
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InspectWorkflowRequest {
@@ -8018,6 +8024,7 @@ pub(all) enum SetupAction {
   ConfirmExisting(IdentityLink)
   LinkAccount(GitHubIdentity)
   Unlink(GitHubIdentity)
+  ChooseIndividual(IndividualChoice)
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)

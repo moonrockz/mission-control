@@ -121,32 +121,126 @@ test "A lost GitHub confirmation and failed refresh retry status alone" {
 }
 
 ///|
-test "an Account without an Individual goes to the review without a choice of people" {
+test "a GitHub link can go to the review with or without an Individual" {
   let view = connected_view()
   view.send(ActionChosen(SelectStripItem(Home)))
   let (opened, _) = view.model.setup_page(Profile, Setup::initial().draft)
   let (busy, _) = step(opened, SetupChanged(GitHub(Token)))
+  let sam : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
   let selection : @app.GitHubSelection = {
     identity: { id: "20", login: "lee-hub", },
     account: None,
-    records: [],
-    needs_individual: false,
+    records: [{ party: sam, relation: None, }],
     can_remember: false,
   }
-  let answer = (model : Model, selection) => {
-    step(
-      model,
-      SetupChanged(GitHubReply(model.setup.epoch, Some(Select(selection)))),
-    ).0
+  let answer = selection => {
+    let reply = SetupEvent::GitHubReply(
+      busy.setup.epoch,
+      Some(Select(selection)),
+    )
+    step(busy, SetupChanged(reply)).0
   }
-  let (_, sent) = step(
-    answer(busy, selection),
-    SetupChanged(Submit(Profile, None)),
+  let submit = model => step(model, SetupChanged(Submit(Profile, None))).1
+  // A link without an Individual is a choice, and nothing is chosen at first.
+  let others : Array[@app.PersonalAccount?] = [
+    None,
+    Some({ person: None, identities: [{ id: "7", login: "sam", }], }),
+  ]
+  for account in others {
+    let find = answer({ ..selection, account, })
+    assert_true(find.setup.draft.phase is Find)
+    assert_true(submit(find).is_empty())
+    let (alone, _) = step(find, SetupChanged(Phase(Alone)))
+    assert_true(
+      submit(alone)[0] is Call(GitHub(_, SelectAccount(remember=false))),
+    )
+    let (named, _) = step(find, SetupChanged(Choose(sam)))
+    assert_true(
+      submit(named)[0]
+      is Call(GitHub(_, Select(person, existing=true, remember=false))) &&
+      person == sam,
+    )
+  }
+  // An Account with an Individual links through that Individual.
+  let owner = answer({
+    ..selection,
+    account: Some({ person: Some(sam), identities: [], }),
+  })
+  assert_true(owner.setup.draft.phase is Inspect)
+  assert_true(
+    submit(owner)[0] is Call(GitHub(_, Select(person, ..))) && person == sam,
   )
-  assert_true(sent[0] is Call(GitHub(_, SelectAccount(remember=false))))
-  // An Account with an Individual still reviews that record.
-  let owner = answer(busy, { ..selection, needs_individual: true, })
-  assert_true(owner.setup.draft.phase is Find)
-  let (_, none) = step(owner, SetupChanged(Submit(Profile, None)))
-  assert_true(none.is_empty())
+}
+
+///|
+test "a user confirms a directory record as their own Individual" {
+  let view = connected_view()
+  view.send(ActionChosen(SelectStripItem(Home)))
+  let report = view.model.setup.report.unwrap()
+  let sam : @app.Party = { kind: Individual, name: "Sam", identifier: None, }
+  let lee = { ..sam, name: "Lee", }
+  let account : @app.PersonalAccount = {
+    person: Some(sam),
+    identities: [{ id: "7", login: "sam", }],
+  }
+  let data = {
+    ..report.data,
+    account: Some(account),
+    records: ReadOnlyArray::from_array([
+      @app.PartyLink::{ party: sam, relation: None, },
+      { party: lee, relation: None, },
+    ]),
+  }
+  let start = {
+    ..view.model,
+    setup: { ..view.model.setup, report: Some({ ..report, data, }), },
+  }
+  let (account_page, _) = step(start, SetupChanged(Account(Profile)))
+  let (checklist, _) = step(start, SetupChanged(Begin(People)))
+  let current = {
+    ..account_page,
+    setup: {
+      ..account_page.setup,
+      report: Some({ ..report, data, }),
+      pending: false,
+    },
+  }
+  let listed = {
+    ..checklist,
+    setup: {
+      ..checklist.setup,
+      screen: Some(SetupStep::People),
+      report: Some({ ..report, data, }),
+      pending: false,
+    },
+  }
+  let wanted : @app.SetupAction = ChooseIndividual({
+    person: lee,
+    before: Some(sam),
+  })
+  for
+    (model, screen, phase) in (
+      [
+        (current, SetupStep::Profile, SetupPhase::Start),
+        (listed, People, Saved),
+      ] : Array[(Model, SetupStep, SetupPhase)]) {
+    let (people, _) = step(model, SetupChanged(Go(People)))
+    let (record, _) = step(people, SetupChanged(Choose(lee)))
+    let (review, sent) = step(record, SetupChanged(Phase(Own)))
+    // The review alone saves nothing.
+    assert_false(sent.iter().any(e => e is Call(GuidedSetup(_, _))))
+    let (saving, calls) = step(review, SetupChanged(Submit(People, None)))
+    assert_true(
+      calls[0] is Call(GuidedSetup(_, { action, .. })) && action == wanted,
+    )
+    let saved = { ..data, account: Some({ ..account, person: Some(lee), }), }
+    let (done, _) = step(
+      saving,
+      SetupChanged(
+        Loaded(saving.setup.epoch, wanted, Ok({ ..report, data: saved, })),
+      ),
+    )
+    assert_eq(done.setup.screen, Some(screen))
+    assert_eq(done.setup.draft.phase, phase)
+  }
 }

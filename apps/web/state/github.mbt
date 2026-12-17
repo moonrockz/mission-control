@@ -134,7 +134,7 @@ fn Model::github_reply(
       self.setup_page(Profile, {
         ..base,
         github: Selection(v),
-        phase: if v.account is Some(_) || !v.needs_individual {
+        phase: if v.account is Some({ person: Some(_), .. }) {
           Inspect
         } else {
           Find
@@ -222,7 +222,7 @@ fn Model::submit_github(self : Model) -> (Model, Array[Effect]) {
         },
         [],
       )
-    Selection({ needs_individual: false, .. }) =>
+    Selection(_) if draft.phase is Alone =>
       self.github_call(SelectAccount(remember=draft.remember))
     Selection(_) if draft.phase is (Inspect | Create) =>
       self.github_call(

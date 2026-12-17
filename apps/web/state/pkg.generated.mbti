@@ -5601,6 +5601,8 @@ pub(all) enum SetupPhase {
   Inspect
   Configure
   Confirm
+  Alone
+  Own
   Disconnect(@app.GitHubIdentity)
   Saved
 }

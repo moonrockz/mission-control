@@ -110,6 +110,10 @@ pub(all) enum SetupPhase {
   Inspect
   Configure
   Confirm
+  /// A GitHub link without an Individual.
+  Alone
+  /// The user reviews a directory record as their own Individual.
+  Own
   Disconnect(@app.GitHubIdentity)
   Saved
 }
@@ -303,6 +307,8 @@ fn SetupDraft::submission(
         })
       }
     }
+    People if self.phase is Own =>
+      ChooseIndividual({ person: self.person(), before: report.data.person(), })
     People | Teams => Directory(self.directory(report.data))
     Profile => Status
     ReviewSetup =>
@@ -765,7 +771,7 @@ fn Model::update_setup(
         }
         return self.setup_page(step, { ..d, phase: Configure, })
       }
-      if !(d.phase is Confirm) &&
+      if !(d.phase is (Confirm | Own)) &&
         (
           (step is Catalog && d.existing is Some(_)) ||
           step is People ||
@@ -800,6 +806,7 @@ fn Model::update_setup(
           | ApplyFactorySetup(_)
           | Directory(_) => Some(step)
           _ if s.account_view => Some(Profile)
+          ChooseIndividual(_) => Some(step)
           _ => destination
         },
       )
@@ -931,17 +938,19 @@ fn Model::update_setup(
           | CreateReviewed(_)
           | ApplyFactorySetup(_)
           | Directory(_) => Saved
+          ChooseIndividual(_) if !s.account_view => Saved
           _ => Start
         },
         selected: match action {
           Directory(edit) => Some(edit.party)
+          ChooseIndividual(choice) if !s.account_view => Some(choice.person)
           _ if setup.screen is Some(Teams) => report.data.person()
           _ => None
         },
         toggled: [],
       }
       let screen = match (action, setup.screen) {
-        (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.account
+        (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.person()
           is None =>
           if report.project is Some(_) {
             if setup.saved(Factory) is None && !setup.skipped(Factory) {

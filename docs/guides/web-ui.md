@@ -363,7 +363,7 @@ your user can read them.
 | File | Content |
 | --- | --- |
 | `projects.toml` | the project list |
-| `setup.json` | Your Individual, linked GitHub IDs and logins, default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
+| `setup.json` | Your Individual if you chose one, linked GitHub IDs and logins, default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
 | `setup.before-version-4.json` | The setup file from before an upgrade, if you had one. Keep it private. |
 | `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
 | `server.log` | the output of the last start in the background |

@@ -30,7 +30,7 @@ Select any entry to revisit it. On a small screen, use **Setup step**.
 
 | Step | What it makes available | Where it stays |
 | --- | --- | --- |
-| My profile | [Connect your GitHub login](#connect-your-own-account) to your Individual | Account in this instance |
+| My profile | [Connect your GitHub login](#connect-your-own-account) and [choose your Individual](#choose-your-individual) | Account in this instance |
 | My teams | Review the teams you belong to | Config DB in this instance |
 | Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
 | Repository | Browse documents in Knowledge and changes in Intent | The project list on this computer |
@@ -63,9 +63,10 @@ and default persona. Adding a colleague creates only an **Individual** in Config
      token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
      a fine-grained token needs no extra permissions. Leave repository access off.
    - **Approve on GitHub** gives you a [one-time user code](#approve-on-github).
-3. Check the GitHub login and numeric ID. Choose **Create my directory record**
-   or select your own Individual. Check the identifier and memberships if names match.
-   If the GitHub account is wrong, select **Cancel** and verify again.
+3. Check the GitHub login and numeric ID. If the GitHub account is wrong,
+   select **Cancel** and verify again. Then choose **Link without a directory
+   record**, **Create my directory record** or your own Individual. Check the
+   identifier and memberships if names match.
 4. Choose **Use once** or, when available, **Save in this computer’s secure store**.
 5. Select **Review link**. Check the instance, Individual and storage choice.
    **Back** resets storage to **Use once**. Confirmation rechecks the GitHub ID.
@@ -76,6 +77,20 @@ Reopen **Account** to see the linked login and numeric ID even after **Use once*
 Linking alone gives no project permissions and checks no repositories.
 
 ![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
+
+### Choose your Individual
+
+Your Account works without a directory record. Choose one to see your teams and
+responsibilities.
+
+1. In **Account**, select **Choose your Individual**, or **Change** beside the
+   current one.
+2. Open your own record. If it is not there, choose **Add a person** first.
+3. Select **This is me**, check the record and confirm.
+
+Your linked identities and both directory records stay as they are. In a
+terminal, run `mission-control setup`, choose **My profile** and then **Choose
+my Individual**.
 
 ### Approve on GitHub
 

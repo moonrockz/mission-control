@@ -37,6 +37,7 @@ fn setup_back(
         Some(Create)
       }
     (People, Confirm) => Some(Configure)
+    (People, Own) => Some(Inspect)
     (Teams, Confirm) => Some(Start)
     (People, Configure) =>
       if d.selected is Some(_) {
@@ -71,12 +72,17 @@ fn setup_caption(
       )
     (Profile, Find) =>
       (
-        "Find your directory record", "Choose your own Individual or create one.",
+        "Find your directory record", "Choose your own Individual, create one or link without a record.",
         "",
       )
     (Profile, Inspect) =>
       (
         "Is this your Individual?", "Check the identifier and memberships before you continue.",
+        "Review link",
+      )
+    (Profile, Alone) =>
+      (
+        "Link to your Account", "Check the GitHub login and ID before you continue.",
         "Review link",
       )
     (Profile, Create) =>
@@ -86,12 +92,12 @@ fn setup_caption(
       )
     (Profile, Confirm) =>
       (
-        "Confirm your link", "Confirm that this is your own directory record. This choice grants no permissions.",
+        "Confirm your link", "Check that this GitHub login is yours. A link grants no permissions.",
         "This is me · Link identity",
       )
     (Profile, _) if r.data.account is Some(_) =>
       (
-        "My profile", "Your personal directory record and verified identities.",
+        "My profile", "Your verified identities and your own Individual, if you chose one.",
         "",
       )
     (Teams, _) if r.data.person() is None =>
@@ -169,6 +175,11 @@ fn setup_caption(
       )
     (People, Inspect) =>
       (d.person().label(), d.kind.label() + " in Config DB", "")
+    (People, Own) =>
+      (
+        "Is this you?", "Your Account names this record as your Individual. Your linked identities stay. This choice grants no permissions.",
+        "This is me",
+      )
     (People, Configure) =>
       (
         d.person().label(),
@@ -321,7 +332,17 @@ fn profile_fields(
           @html.b(person.label()),
           @html.small("Individual · Confirmed by you"),
           setup_button("View record", send(ViewRecord(person))),
+          setup_button("Change", send(Go(People))),
         ]),
+      )
+    } else {
+      identities.push(
+        setup_option(
+          Layers,
+          "Choose your Individual",
+          "Optional. Shows your teams and responsibilities",
+          send(Go(People)),
+        ),
       )
     }
     fields.push(@html.div(class="sample", identities))
@@ -392,10 +413,11 @@ fn profile_fields(
   } else {
     fields.push(@html.h3("What gets connected?"))
     fields.push(
-      setup_line(
+      setup_option(
         Layers,
-        "Individual",
-        "Choose or create your own Config DB record after verification.",
+        "Choose your Individual",
+        "Optional. Choose your own Config DB record now or later",
+        send(Go(People)),
       ),
     )
     fields.push(
@@ -462,6 +484,11 @@ fn directory_fields(
     Create => fields.append(person_fields(d, send))
     Inspect | Saved => {
       fields.push(relationships(data, p))
+      if data.person() == Some(p) {
+        fields.push(@html.p("This is your Individual."))
+      } else if p.kind is Individual {
+        fields.push(setup_button("This is me", send(Phase(Own))))
+      }
       fields.push(setup_button("Edit relationships", send(Phase(Configure))))
       if standalone {
         return fields
@@ -471,6 +498,12 @@ fn directory_fields(
         fields.push(setup_button("Review setup", send(Go(ReviewSetup))))
       } else {
         fields.push(setup_button("Continue", send(Go(Repository))))
+      }
+    }
+    Own => {
+      fields.push(relationships(data, p))
+      if data.person() is Some(before) {
+        fields.push(setup_line(Layers, "Replaces", before.label()))
       }
     }
     Confirm => {
@@ -817,7 +850,8 @@ fn product_fields(
         ),
       )
     }
-    Disconnect(_) => ()
+    // Only the Account and the directory have these phases.
+    Alone | Own | Disconnect(_) => ()
   }
   fields
 }
