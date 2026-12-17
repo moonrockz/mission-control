@@ -65,7 +65,7 @@ The value is an address that a person can copy from the browser. It says which p
 
 The name does not have `github` or `milestone` in it. Jira calls its equivalent a version and Linear calls it a project milestone. The alternative `github_milestones` needs a new field for each platform, and each rule and view must then know each field.
 
-The profile `planning` checks only the form of the address (`milestone-invalid-mapping`). It does not know the platforms, because the knowledge library has no readers and an unknown platform is not an error.
+The profile `planning` checks only the form of the address (`milestone-invalid-mapping`). It does not know the platforms, because the knowledge library has no readers and an unknown platform is not an error. It removes only equal texts. The server then uses the standard form of the platform, so two forms of one address are one counterpart. For an unknown platform, only equal texts are one.
 
 ### DOC-2. No mapping is a normal state
 
@@ -103,7 +103,9 @@ The existing `WorkSource` of `Today` was considered. It gives the open items of 
 
 The query gives the title, the state, the totals, 100 issues and 100 pull requests. Most milestones need one call. REST needs one call for the milestone and one for each 100 items, and each call is a new process of 3 to 10 seconds here.
 
-A milestone with more items needs more calls with the two cursors, at most 10 in total. The query and its variables are fixed, as in `project_items.mbt`, and `is_work_read` accepts only arguments that the reader makes from a valid owner, name, number and cursor. The call is a `POST` because GraphQL needs it, and the query has no mutation.
+A milestone with more items needs more calls with the two cursors, at most 10 in total. The query and its variables are fixed, as in `project_items.mbt`, and `is_work_read` accepts only arguments that the reader makes from a valid owner, name, number and cursor. The call is a `POST` because GraphQL needs it, and the query has no mutation. `gh` changes the type of a value that it gets with `-F`, and reads a file when the value starts with `@`. The reader thus uses `-F` only for the number, which has only digits, and `-f` for the owner, the name and the cursors. A cursor has only characters of base64.
+
+For a repository that does not exist, `gh` ends with exit code 1 and puts the reason in its output. The function `gh_call` drops that output, so this reader looks at it itself.
 
 The limit of time for this read is 30 seconds for one call, because 5 seconds is shorter than a normal call on this computer. Nobody waits for it (SRV-2).
 
@@ -112,7 +114,7 @@ The reader refuses an answer that is not complete: a missing total, an item with
 | Answer | Text for the person |
 | --- | --- |
 | `gh` is not installed | GitHub work is not counted. Install the GitHub command, then refresh |
-| `gh` has no login | GitHub work is not counted. Run `gh auth login`, then refresh |
+| `gh` has no login (exit code 4) | GitHub work is not counted. Run `gh auth login`, then refresh |
 | `milestone: null` or `NOT_FOUND` | GitHub has no milestone at this address, or your login cannot see it |
 | Time limit or other failure | GitHub did not answer. Refresh to try again |
 
@@ -151,7 +153,9 @@ sequenceDiagram
   end
 ```
 
-The view does this when it opens, after `Refresh` and after a saved mapping. It does nothing on a timer. `planning list` makes the same three calls and prints one time.
+The view does this when it opens, after `Refresh` and after a saved mapping. When it opens, it asks only for facts that are older than one minute. It does nothing on a timer. `planning list` makes the same three calls and prints one time.
+
+A server of an earlier version replies 404 to `refresh_counterparts`. The command then prints the plan and says that this server cannot read counterparts.
 
 #### Facts of one counterpart
 
@@ -169,7 +173,9 @@ stateDiagram-v2
 
 Only `Read` and `ReadWithProblem` add work to the counts. In each other state, the view and the command say that the counts do not have the work of the counterpart.
 
-Each read has a number from the server. An answer with a smaller number than the stored one is ignored, so a slow first read cannot replace a newer one. One refresh has at most 50 addresses and 90 seconds. An address that it does not reach keeps its earlier facts with the reason. The example project makes no outside reads, as now.
+All refreshes of the server share one limit of 4 reads at one time. Each address has at most one read that runs and one that waits. A new request joins the read that waits, and not the one that runs, because the person possibly made a change in GitHub after it started. The answers of one address thus come in order.
+
+One refresh has at most 50 addresses, the ones first that had no read for the longest time, and 45 seconds. An address that it does not reach keeps its earlier facts with the reason. The command waits at most 60 seconds for a reply (`running.mbt:58`), so the refresh must end before that. A read that started continues after the 45 seconds, up to its own limit, and the next request has its facts. The example project makes no outside reads, as now.
 
 The alternative was one command that waits for GitHub. The plan would then open after 4 seconds or more, and each later reload for a ledger change would wait again.
 
@@ -181,14 +187,15 @@ The alternative was one command that waits for GitHub. The plan would then open 
 | A counterpart | The address, the word of the platform if there is one, and one of `Read`, `NotRead`, `NotReadYet`, `NoReader` |
 | `Read` | The title, the current address, open or closed, the four totals, the time, and the problem of a later read if there is one |
 | `refresh_counterparts` | Reads the counterparts of a workspace |
-| `list_counterpart_choices` | The open milestones of a repository |
+| `list_counterpart_choices` | The open counterparts that each platform offers for the project, with the word of the platform |
 | `preview_milestone_mapping` | The file, its fingerprint, the lines before and after, and the check of each new address |
 | `save_milestone_mapping` | Writes the same change when the fingerprint is equal |
-| `undo_milestone_mapping` | Puts back the bytes before the latest save |
 
-The JSONL record `planning.milestone` gets the same optional list and version `0.1.1`. The rule of the schemas permits an optional field with a change of the patch part.
+The JSONL record `planning.milestone` gets the same optional list and version `0.1.1`. The rule of the schemas permits an optional field with a change of the patch part. The field `work` keeps its meaning, the distinct work that contributes to the milestone, and its description says that the work of the counterparts is in it. The list lets a script see which part is from a platform and if it is complete.
 
-The commands are for the internal connection only, as the other ones of the plan. An agent does not get them as tools. A person can start the command with `--yes` from a shell that an agent controls, and Mission Control cannot see that. The same is true for each command that writes.
+The commands are for the internal connection only, as the other ones of the plan. An agent does not get them as tools. An agent that controls a shell can start `mission-control planning map`, and Mission Control cannot see that. The same is true for each command that writes.
+
+The command stays although the conditions of the milestone do not need it, because each operation is in the command and in the view ([decision 0004](../../../kb/mission-control/decisions/0004-each-operation-is-a-contract-command.md)). Its first run only shows the change and a fingerprint. The second run must have that fingerprint, so a person always sees the change first.
 
 ### AUT-1. The save writes one field of one file
 
@@ -204,15 +211,15 @@ A hand-written address can have a `/` at the end or a query. The save writes the
 
 An address that the platform refuses can be saved, because the person can be offline. The preview says that the check failed and why.
 
-`Undo` puts back the earlier bytes and not a new list, because the earlier `maps_to` can be a block list with comments. The server keeps the bytes of the latest save of each document in memory, and it writes them only when the file still has the fingerprint of that save. After a restart there is no `Undo`, and the person can remove the mapping.
+There is no `Undo`. The person confirms an exact change of one line, can remove the mapping in the same place, and has the file in Git. An `Undo` that keeps the earlier bytes must also prove that the latest save is the one of this person, and no condition needs it.
 
 The change is in the working copy of the person. The view says that the team sees it after a commit. Mission Control does not commit.
 
 ### UI-1. The detail of a milestone has the counterparts
 
-The list of milestones shows the counts as now. A row says only when its counts are not complete. The detail has one row for each counterpart below the work: the word of the platform, the title as a link, open or closed, the two totals and the time of the read. With no counterpart, the detail has only the button `Map a GitHub milestone`.
+The list of milestones shows the counts as now. A row says only when its counts are not complete. The detail has one row for each counterpart below the work: the word of the platform, the title as a link, open or closed, the two totals and the time of the read. With no counterpart, the detail has only the button `Map this milestone`.
 
-The panel to map has the list of open milestones, a field for an address and the preview with the lines before and after. The button that writes is available only with a preview. The state of a read and each failure is a text, and a screen reader gets a change of it one time. The owner approves a mockup before the code of the view starts.
+The panel to map has the current counterparts, also the closed ones, then the open ones that each platform offers below the word of the platform, a field for an address and the preview with the lines before and after. The button that writes is available only with a preview. The state of a read and each failure is a text, and a screen reader gets a change of it one time. The owner approves a mockup before the code of the view starts.
 
 ### CRE-1. What the next change uses
 
@@ -237,6 +244,26 @@ A shared bundle can have an address that somebody else wrote. When a user opens 
 ## Migration Plan
 
 No data changes. A document with `maps_to` opens in an earlier version, which keeps the field and does not count the work. To go back, remove the field or use the earlier version.
+
+## Adversarial review
+
+One independent review on 2026-12-17 checked commit `cb51eb5f` and said that the change holds with conditions. This design has the corrections. A finding closes when the tests of its task pass.
+
+| Finding | Decision | Task |
+| --- | --- | --- |
+| 1. A refresh of 90 seconds is longer than the 60 seconds of the command | SRV-2, 45 seconds | 3.2, 5.1 |
+| 2. `Undo` can remove the change of a different person | AUT-1, no `Undo` | None |
+| 3. A newer command fails with an earlier server | SRV-2 | 5.1 |
+| 4. Parallel refreshes have no limit, and the same addresses can always stay unread | SRV-2 | 3.2 |
+| 5. The view and the commands have rules only for GitHub | SRC-1, UI-1 | 3.5, 4.1 |
+| 6. Validation does not know the key `maps_to` | DOC-1 | 1.3 |
+| 7. Two layers compare addresses in different ways | DOC-1 | 1.2, 2.1 |
+| 8. The argument types of `gh` are not named | SRC-2 | 2.3 |
+| 9. The reason for a missing repository is lost | SRC-2 | 2.2 |
+| 10. The meaning of the counts in the JSONL record changes | APP-1 | 5.1 |
+| 11. The list has no closed counterpart, so nobody can remove it | UI-1 | 4.1, 6.3 |
+
+The check of the delivery manager on the same day recommended a smaller scope: no `Undo` and no commands that map. The first part is done. The commands stay because of decision 0004.
 
 ## Open Questions
 

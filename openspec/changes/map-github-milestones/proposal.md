@@ -17,8 +17,8 @@ The mapping is optional. A milestone with no mapping is complete, and a team tha
 - The view `Roadmap` and `mission-control planning list` show each counterpart with its title, its state and its closed and merged items.
 - A refresh reads the platform again. The plan never waits for a platform. When a read fails, the view says which counterpart it is, why, and from when its numbers are.
 - A closed counterpart never reaches a milestone. Only a person records that result, as before.
-- A person adds and removes a counterpart in the view or with `mission-control planning map` and `planning unmap`. Mission Control shows the exact change of the document and writes it only after the person confirms. It can undo the change.
-- `mission-control planning counterparts` and the view list the open GitHub milestones that a person can select.
+- A person adds and removes a counterpart in the view or with `mission-control planning map` and `planning unmap`. Mission Control shows the exact change of the document and writes it only after the person confirms.
+- The view and `mission-control planning counterparts` list the open milestones of the GitHub repository that a person can select.
 
 ### Concepts
 
@@ -31,7 +31,7 @@ The mapping is optional. A milestone with no mapping is complete, and a team tha
 
 A workspace extends Milestone in RDF with no change to the code. A document of the declared type `Release Gate`, a subclass of `Milestone`, can have counterparts, counts their work and accepts a mapping in the view and in the command.
 
-A new platform needs a reader, because a class in RDF cannot say how to read Jira. The reader is one implementation of an open trait. The document, the records, the counts, the view and the commands have no rule that is only for GitHub, and a test with a second platform proves it. An address of a platform that has no reader stays in the document and in the view.
+A new platform needs a reader, because a class in RDF cannot say how to read Jira. The reader is one implementation of an open trait. The document, the contracts, the counts, the view and the commands use only the trait and the words that it gives. A test with a second platform proves it. The GitHub reader alone knows what a repository is. An address of a platform that has no reader stays in the document and in the view.
 
 ### Out of scope
 
@@ -39,6 +39,7 @@ A new platform needs a reader, because a class in RDF cannot say how to read Jir
 - Readers for Jira, Linear and other platforms, and GitHub Enterprise Server.
 - Making a milestone document from a GitHub milestone.
 - Writing to GitHub: no issue, milestone, title or date changes there.
+- An `Undo` of a mapping. A person removes the mapping or uses Git.
 - Copying the title, the text or the due date of a counterpart into the document. The two can differ, and the view shows both titles.
 - Counterparts of a workstream or of a roadmap.
 - A read in the background with no person at the view or at the command.
@@ -84,5 +85,5 @@ The names `maps_to` and `counterpart`, the limits and the commands are proposals
 | --- | --- |
 | Stored data | One optional field in a document. No record of the ledger changes, so `repair-ledger-records` has no conflict with this change |
 | GitHub | One more fixed read with the login of the person. No new permission |
-| Earlier versions | They keep the field and ignore it. Their counts do not have the work of a counterpart |
+| Earlier versions | An earlier server keeps the field and ignores it. An earlier command with a newer server shows counts that have the work of the counterparts, and does not say so. A newer command with an earlier server shows the plan and says that this server cannot read counterparts |
 | Documentation | `docs/guides/planning.md` and the screenshots of the view |

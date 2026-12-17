@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Counterparts of a milestone
-WHERE a milestone has the field `maps_to`, the system SHALL read it as a list of addresses in which each one names a counterpart: the equivalent of the milestone on an outside platform. The system SHALL accept one address with no list, SHALL use an address that is there two times only one time, and SHALL keep an address of a platform that it does not know.
+WHERE a milestone has the field `maps_to`, the system SHALL read it as a list of addresses in which each one names a counterpart: the equivalent of the milestone on an outside platform. The system SHALL accept one address with no list, SHALL use two addresses of one counterpart as one, and SHALL keep an address of a platform that it does not know.
 
 #### Scenario: One address
 - **WHEN** a milestone has `maps_to: https://github.com/acme/billing/milestone/7`
@@ -12,6 +12,14 @@ WHERE a milestone has the field `maps_to`, the system SHALL read it as a list of
 #### Scenario: Two repositories
 - **WHEN** a milestone lists the addresses of one GitHub milestone in each of two repositories
 - **THEN** the milestone has two counterparts, in the order of the document
+
+#### Scenario: Two forms of one address
+- **WHEN** a milestone lists `https://github.com/Acme/Billing/milestone/7` and `https://github.com/acme/billing/milestone/7/`
+- **THEN** each view and command shows one counterpart
+
+#### Scenario: Profile knows the field
+- **WHEN** a workspace uses the profile `planning` and a milestone has a correct address in `maps_to`
+- **THEN** validation reports no finding for the field
 
 #### Scenario: Platform without a reader
 - **WHEN** a milestone has an address of a platform that Mission Control cannot read

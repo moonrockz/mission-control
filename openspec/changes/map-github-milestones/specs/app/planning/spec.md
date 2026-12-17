@@ -107,7 +107,7 @@ The system SHALL show for each counterpart its platform, its title, whether it i
 - **THEN** the counterpart shows its facts with its current address
 
 ### Requirement: Read of the counterparts
-The system SHALL give the plan without a wait for a platform, with the counterparts as they were at the latest read. WHEN a user opens the view with mapped milestones or selects `Refresh`, the system SHALL read the counterparts again and SHALL then show the new counts. The system SHALL NOT read a platform while no user asks for the plan.
+The system SHALL give the plan without a wait for a platform, with the counterparts as they were at the latest read. WHEN a user opens the view, the system SHALL read each counterpart whose facts are older than one minute, and WHEN a user selects `Refresh`, it SHALL read each one. It SHALL then show the new counts. The system SHALL NOT read a platform while no user asks for the plan.
 
 #### Scenario: Change in GitHub
 - **WHEN** a user adds an issue to the GitHub milestone and then selects `Refresh`
@@ -117,9 +117,13 @@ The system SHALL give the plan without a wait for a platform, with the counterpa
 - **WHEN** GitHub does not answer for some seconds
 - **THEN** the view shows the plan and the work of the ledger at once, and says that it reads GitHub
 
-#### Scenario: Late answer
-- **WHEN** a user selects `Refresh` two times and the first answer comes last
-- **THEN** the view keeps the facts of the second read
+#### Scenario: Refresh during a read
+- **WHEN** a user adds an issue in GitHub and selects `Refresh` while an earlier read still runs
+- **THEN** the view ends with the facts of a read that started after the request
+
+#### Scenario: Many requests
+- **WHEN** two views and a command ask for a refresh at the same time
+- **THEN** the server runs at most 4 reads at one time, and reads no counterpart two times for requests that came before its read started
 
 ### Requirement: Counterpart that cannot be read
 IF the system cannot read a counterpart, THEN the system SHALL name it with the reason in plain words and SHALL say that the counts of the milestone do not have all of its work. WHERE an earlier read is known, the system SHALL keep its facts and its counts and SHALL show their time. The system SHALL NOT show the work of that counterpart as zero.
@@ -141,7 +145,11 @@ IF the system cannot read a counterpart, THEN the system SHALL name it with the 
 - **THEN** the view shows the address as a link and says that Mission Control cannot count its work
 
 ### Requirement: Limits of a read
-The system SHALL read at most 1,000 issues and 1,000 pull requests of one counterpart, and at most 50 counterparts in one refresh. IF a counterpart has more items, THEN the system SHALL show the totals that the platform gives, SHALL count none of its items and SHALL say why.
+The system SHALL read at most 1,000 issues and 1,000 pull requests of one counterpart, and at most 50 counterparts in one refresh, with the ones first that it did not read for the longest time. IF a counterpart has more items, THEN the system SHALL show the totals that the platform gives, SHALL count none of its items and SHALL say why.
+
+#### Scenario: More counterparts than the limit
+- **WHEN** a plan has 60 counterparts and a user selects `Refresh` two times
+- **THEN** each counterpart was read one time or more, and after the first refresh the view names the ones that it did not read
 
 #### Scenario: Very large milestone
 - **WHEN** a milestone maps to a GitHub milestone with 5,000 issues
@@ -155,11 +163,15 @@ The system SHALL use the same rules for the counterparts of each platform that i
 - **THEN** a milestone that maps to it counts its work, shows that word and accepts the mapping in the view, with no other change
 
 ### Requirement: Select a counterpart
-WHEN a user starts to map a milestone, the system SHALL give the open GitHub milestones of the repository of the project with their titles and due dates, and SHALL accept an address that the user writes. IF the list is not available, THEN the system SHALL give the reason and SHALL still accept an address.
+WHEN a user starts to map a milestone, the system SHALL give the counterparts that the milestone has and the open ones that each platform offers for the project, with their titles and due dates. The system SHALL accept an address that the user writes. IF the list is not available, THEN the system SHALL give the reason and SHALL still accept an address.
 
 #### Scenario: Select from the list
 - **WHEN** the project has the remote `origin` on GitHub and the user starts to map a milestone
 - **THEN** the list has the open milestones of that repository, and the ones that the milestone has are selected
+
+#### Scenario: Counterpart is closed
+- **WHEN** a milestone maps to a GitHub milestone that is closed and the user starts to change the mapping
+- **THEN** the list has that counterpart, and the user can remove it
 
 #### Scenario: GitHub is not available
 - **WHEN** the GitHub command is not available
@@ -180,13 +192,9 @@ WHEN a user selects or removes counterparts, the system SHALL show the file and 
 - **WHEN** somebody saves the document between the preview and the confirmation
 - **THEN** the system writes nothing and shows the preview for the new text
 
-#### Scenario: Undo
-- **WHEN** a user saves a mapping and selects `Undo`
-- **THEN** the document has the same bytes as before the change, also when its earlier `maps_to` had a different form of YAML
-
-#### Scenario: Undo after a different change
-- **WHEN** somebody changes the document after the save, and the user selects `Undo`
-- **THEN** the system writes nothing and says that the document changed
+#### Scenario: Remove a mapping
+- **WHEN** a user removes the only counterpart of a milestone and confirms
+- **THEN** the document has no field `maps_to`, and the milestone keeps its linked work and its result
 
 #### Scenario: Declared kind of milestone
 - **WHEN** a user maps a document of the declared type `Release Gate`
