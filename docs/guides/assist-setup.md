@@ -49,7 +49,7 @@ No connection available? Keep working manually. You can open settings
 in another terminal, then review your sources again. Mission Control
 never switches to another billing method for you.
 
-![Claude Code settings showing the account default and a separate connection for setup and issue assistance](/assets/screenshots/claude-connections.png)
+![Claude Code settings showing the account default and the option to use a different connection for assistance](/assets/screenshots/claude-connections.png)
 
 ## Request and review suggestions
 
