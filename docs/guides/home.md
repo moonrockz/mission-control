@@ -5,14 +5,12 @@ order: 2
 ---
 # Work and setup in Home
 
-Press `1` or select **Home** in the left strip (`#/home`). **Today** helps you
-choose your next action. **My reviews** shows who needs a response.
-Use **Setup** to start or resume your checklist. With focus on a tab,
-press Left or Right to switch tabs.
+Press `1` or select **Home** (`#/home`). Use **Today** for your next action,
+**My reviews** for requests and **Setup** for your checklist. Press Left or
+Right on a tab to switch views.
 
-For a trial decision, look under **Your improvement work** or
-**Waiting on others**. Choose a plan to [review its evidence and
-compare the results](improvement-workbench.md).
+Under **Your improvement work** or **Waiting on others**, choose a plan
+to [compare trial results](improvement-workbench.md).
 
 ![Today with the Engineer question and action items beside Tracked activity and Your setup](/assets/screenshots/home-today.png)
 
@@ -20,40 +18,36 @@ compare the results](improvement-workbench.md).
 
 ## Set up from Home
 
-On your first visit, **Setup** opens automatically. You can start without
-a repository. A direct link to a project still opens that project.
-
-Choose **Skip for now** for an optional question. **Finish later** lets you
-return to work. You can browse a registered Project right away. To complete
-setup, [link at least one active Product](products.md#connect-products-and-people)
-directly or through a Product Suite or Component.
+**Setup** opens on first use, even without a repository. Direct project links
+still open the project. Choose **Skip for now** for optional questions or
+**Finish later** to browse. To complete a registered Project’s setup,
+[link at least one active Product](products.md#connect-products-and-people) directly
+or through a Product Suite or Component.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
-1. Select **Setup**. Check **Project for setup** beside the tabs.
-2. Select a step under **Personal** or **Project**. Switch steps in the
-   checklist beside the form, or use **Setup step** above it on a small
-   screen. **Setup checklist** returns to the overview.
-3. Choose **Back to Today** or **Back to My reviews**. Home keeps your
-   selection, project filter and any draft review note.
+1. Select **Setup** and check **Project for setup** beside the tabs.
+2. Choose a **Personal** or **Project** step. **Setup checklist** opens the overview.
+   Some forms also list steps beside them or offer **Setup step** on small screens.
+3. **Back to Today** or **Back to My reviews** restores your selection,
+   project filter and draft review note.
 
 ![Setup for moonbase with separate Personal and Project steps and a link back to Today](/assets/screenshots/home-setup.png)
 
-| Step | What it makes available | Where it stays |
+| Step | What you can do | Where it stays |
 | --- | --- | --- |
-| My profile | [Connect your GitHub login](#connect-your-own-account) to your Individual | Account in this instance |
-| Default persona | Preview the question and priorities on Today before saving | Your personal settings in this instance |
-| My teams | Review the teams you belong to | Config DB in this instance |
-| People & teams | [Find owners and team members](people.md) | Config DB in this instance |
-| Repository | Browse documents in Knowledge and changes in Intents | The project list on this computer |
-| Product association | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
-| Skills & factory | Install shared factory skills, agent wrappers, a language profile, an optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
+| My profile | [Link GitHub](#connect-your-own-account) to your Individual | Account in this instance |
+| Default persona | Preview Today’s question and priorities | Your settings in this instance |
+| My teams | Review memberships | Config DB |
+| People & teams | [Find owners and members](people.md) | Config DB |
+| Repository | Browse Knowledge and Intents | Local project list |
+| Product association | [Link or create Products](products.md#connect-products-and-people) | Links in Config DB, reviewed documents in the checkout |
+| Skills & factory | Install skills, agent wrappers, language profile, optional OpenSpec schema and `.gitattributes` LF rules | Managed files and lock files in the checkout after review |
 
 ![Skills and factory setup with agent tool choices for a sample repository](/assets/screenshots/setup-skills-factory.png)
 
-A **perspective** groups related actions. Home helps you choose your next task.
-Knowledge helps you read project documents. Your **persona** sets priorities
-within a perspective. Switching personas keeps your permissions.
+A **perspective** groups related actions. Your **persona** sets priorities
+within it without changing permissions.
 
 You can also [resume in a terminal](project-commands.md#resume-setup).
 To see assignments on Today, [connect a personal work source](#connect-personal-work-sources).
@@ -183,20 +177,16 @@ removes the incomplete entry on restart. Other links remain independent.
 
 ## Choose what to work on
 
-1. Use the selector beside the tabs to choose **Entire suite** or one project.
-   The selection applies to **Today**, **My reviews** and the pending review
-   count. On **Setup**, the selector chooses the project to configure.
-2. Select a row in **Action items** with a click, `Enter` or `Space`. The first
-   row starts selected. On a narrow screen the detail panel follows the list.
+1. Choose **Entire suite** or one project beside the tabs. This filters
+   Today, My reviews and the pending count. On Setup it selects the Project.
+2. The first **Action items** row starts selected. Click another row or press
+   `Enter` or `Space` to show details. On narrow screens they appear below the selected row.
 3. Follow a product, capability or component into **Linked Data**, or open a
-   linked document in **Knowledge**. Choose **< Back · ID in focus** to
-   return to the same row.
+   document in **Knowledge**. **< Back · ID in focus** restores the row.
 
-In the example, **NW-42** belongs to **Billing**. Choose **View capability**
-to follow **Policy Review** into **Linked Data**, where the catalog shows its
-full title, **Review risk policy**. To read the requirements instead, select
-**Policy PRD** in the same panel. The links come from the work item, so
-you can follow them before a run exists.
+For **NW-42** in **Billing**, **View capability** opens **Policy Review**
+in **Linked Data** (full title **Review risk policy**). **Policy PRD** opens its requirements.
+These links work before a run exists.
 
 ## Answer a trigger request
 
@@ -214,16 +204,14 @@ In **Setup**, select **Default persona** to preview the question for each role.
 
 ![The seven personas in Setup and the preview of Today for an Engineer](/assets/screenshots/guided-setup.png)
 
-Open **Account** using your initials at the bottom of the strip. With
-the keyboard, press `Enter` on Account and `Tab` to **Default persona**.
-You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
-**Today persona**.
+Press `Enter` on **Account** at the bottom of the strip, then `Tab` to
+**Default persona**. Or open **Find** with Ctrl+K (Cmd+K on macOS) and
+search for **Today persona**.
 
 ![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
 
-The line above the question shows the current persona. The question, ordering and
-main button change with it. Your selected item, profile and permissions stay
-the same.
+Your persona appears above the question. Switching changes the question,
+ordering and main button while keeping your selection, profile and permissions.
 
 | Persona | Header question | Action items ordering |
 | --- | --- | --- |
@@ -235,25 +223,23 @@ the same.
 | **Team Lead** | Where does the team need help or coordination? | Stuck runs, assignments, off-plan runs and pull requests |
 | **Engineer** | What should I work on, and what can I reuse? | Assignments or pull requests first, then stuck and off-plan runs |
 
-When the links are available, the main button opens a capability for
-engineers, a product for product owners and directors of product, and a component for architects.
-Directors of engineering can inspect a capability with policy details. Leads go to the
-source first. The other links stay in the panel. An item without a
-destination shows only its details.
+When available, the main button opens a capability for engineers, a product
+for product owners and product directors, a component for architects or
+the source for leads. Engineering directors can inspect a capability with policy details.
+Other links remain available. Items without destinations show details only.
 
 ## Connect personal work sources
 
-Add an optional `[work]` table to `mission-control.toml` or
-`mission-control.local.toml` (kept separate from `.mission-control/workflow.toml`
-so saving workflow presets never overwrites work settings). Setting
-`github_assignments = true` lists open GitHub issues and pull requests assigned
-to you. It excludes pull requests that only await your review.
-`jira_fixture` reads a local JSON fixture in the workspace. See [Configure work sources, capabilities, and risk policies](capabilities-and-policy.md)
-for the complete `[work]` and JSON fixture format.
+Configure [work sources](capabilities-and-policy.md) under `[work]` in
+`mission-control.toml` or `mission-control.local.toml`. Workflow presets
+use a separate file, `.mission-control/workflow.toml`.
 
-If a source is unavailable, Today shows the reason and keeps the other
-sources visible. If Mission Control cannot verify your identity, the
-source shows a read-only notice.
+- `github_assignments = true` lists open issues and pull requests assigned
+  to you, excluding review-only requests.
+- `jira_fixture` reads a local JSON fixture in the workspace.
+
+Today explains unavailable sources and keeps others visible. Unverified
+identities get a read-only notice.
 
 ## Read the Today panels
 
@@ -310,25 +296,20 @@ workspace…** to review its checkout or local branch before adding it.
 
 ### Parked runs
 
-The server parks two kinds of runs to keep active work easy to find.
-
-- a branch whose pull request merged, and that has no open pull request. GitHub
-  merges a pull request with a squash, so Git still finds the commits of its
-  branch. The row says `merged #96`.
-- a branch with no commit in the last 3 days, or a change on the base with the
-  health **Idle**. The row says `idle`.
+- **Merged** (for example, `merged #96`) means the branch’s pull request
+  merged and none remains open. A squash merge can leave the original
+  branch commits outside the base history.
+- **Idle** means a branch has no commit in three days or a change on the
+  base has **Idle** health.
 
 ### Runs in Delivery
 
-In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home. Each run shows its name, its kind and its health. It also
-shows its branch if the branch has a different name, or **On the base** if the
-change has no branch. The folder **Parked (N)** comes after the runs.
+**Delivery** lists the open project’s runs in Home order, then **Parked (N)**.
+Each row shows name, kind, health and a distinct branch name or **On the base**.
+Use branches to distinguish runs of the same change.
 
-Two runs of one change have the same name, and their branches tell them apart.
-Select a run to open the peer workspace of its branch. When no workspace has the
-branch, the page marks the run and shows its numbers above the view, and the open
-workspace does not change.
+Select a run to open its branch’s workspace. If none exists, Delivery marks
+the run and shows its numbers above the current workspace.
 
 ## My reviews and Approval
 
