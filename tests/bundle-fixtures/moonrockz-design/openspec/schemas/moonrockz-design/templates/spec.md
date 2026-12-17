@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: <!-- requirement name -->
-<!-- requirement text -->
+<!-- State the observable rule. Link the journey step or Gherkin example when useful. -->
 
 #### Scenario: <!-- scenario name -->
 - **WHEN** <!-- condition -->
