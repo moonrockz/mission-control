@@ -449,6 +449,19 @@ pub fn Request::parse(
       }
     }
     Config(Show) => ConfigShow(no_paths(args))
+    Config(Claude) => {
+      let reader : Reader = { args, i: 0, }
+      let mut instance = None
+      while reader.next() is Some((arg, inline)) {
+        match arg {
+          "--instance" if instance is None =>
+            instance = Some(parse_instance(arg, reader.value(arg, inline)))
+          _ if arg.has_prefix("-") => raise UnknownOption(arg)
+          _ => raise UnexpectedArgument(arg)
+        }
+      }
+      ConfigClaude({ instance, format: Text, })
+    }
     Project(Add) => parse_project_add(args)
     Project(Remove) => parse_project_remove(args)
     Project(List) => ProjectList(parse_instance_only(args))
@@ -474,6 +487,7 @@ pub fn Request::parse(
     Run(RecordStep) => parse_run_record_step(args)
     Run(Show) => parse_run_show(args)
     Trigger(_) | Approval(_) | Action(_) => parse_automation(command, args)
+    Improve => parse_improvement(args)
     Run(Audit) => parse_run_audit(args)
     Product(List) => parse_product_list(args)
     Product(Create) => parse_product_create(args)
@@ -483,6 +497,7 @@ pub fn Request::parse(
     Product(Bin) => parse_product_bin(args)
     Product(Trash) => parse_product_trash(args)
     Product(Purge) => parse_product_purge(args)
+    Planning(List) => parse_planning_list(args)
     Workflow(List) => parse_workflow_list(args)
     Workflow(Show) => parse_workflow_show(args)
     Workflow(Validate) => parse_workflow_validate(args)
@@ -491,6 +506,7 @@ pub fn Request::parse(
     Intent(Adopt) => parse_intent_adopt(args)
     Intent(Materialize) => parse_intent_materialize(args)
     Intent(Reconcile) => parse_intent_reconcile(args)
+    Work(verb) => parse_work(verb, args)
     Ledger(Discover) => parse_ledger_discover(args)
     Ledger(Revise) => parse_ledger_revise(args)
     Ledger(Defer) => parse_ledger_disposition(args, withdraw=false)
@@ -498,6 +514,28 @@ pub fn Request::parse(
     Ledger(Handoff) => parse_ledger_handoff(args)
     Ledger(Show) => parse_ledger_show(args)
     Ledger(List) => parse_ledger_list(args)
+    Ledger(Effort) => parse_ledger_effort(args)
+    Ledger(Link) => parse_ledger_link(args)
+    Ledger(Unlink) => parse_ledger_unlink(args)
+    Ledger(Observe) => parse_ledger_observe(args)
+    Ledger(Correct) => parse_ledger_correct(args)
+    Ledger(Links) => parse_ledger_links(args)
+    Ledger(Publish(Preview)) => parse_ledger_publish_preview(args)
+    Ledger(Publish(Confirm)) => parse_ledger_publish_confirm(args)
+    Ledger(Publish(Sync)) => parse_ledger_publish_sync(args)
+    Ledger(Publish(Status)) => parse_ledger_publish_status(args)
+    Ledger(Report(Handoffs)) => parse_ledger_report_handoffs(args)
+    Ledger(Report(Progress)) => parse_ledger_report_progress(args)
+    Ledger(Report(Outcomes)) => parse_ledger_report_outcomes(args)
+    Ledger(Report(History)) => parse_ledger_report_history(args)
+    Ledger(Report(RebuildIndex)) => parse_ledger_report_rebuild_index(args)
+    Ledger(Archive(Complete)) => parse_ledger_archive_complete(args)
+    Ledger(Archive(Hold)) => parse_ledger_archive_hold(args)
+    Ledger(Archive(Preview)) => parse_ledger_archive_preview(args)
+    Ledger(Archive(Confirm)) => parse_ledger_archive_confirm(args)
+    Ledger(Archive(Compact)) => parse_ledger_archive_compact(args)
+    Ledger(Archive(Show)) => parse_ledger_archive_show(args)
+    Ledger(Archive(Restore)) => parse_ledger_archive_restore(args)
     Dictionary(Show) => parse_dictionary_show(args)
     Dictionary(Add) => parse_dictionary_add(args)
     Dictionary(Alias) => parse_dictionary_alias(args)
@@ -529,6 +567,23 @@ pub fn Request::parse(
     Tool(Call) => parse_tool_call(args)
     Decision(Evaluate) => parse_decision_evaluate(args)
     Decision(Replay) => parse_decision_replay(args)
+    Attest(Record) => parse_attest_record(args)
+    Attest(List) => parse_attest_list(args)
+    Attest(Show) => parse_attest_show(args)
+    Attest(Verify) => parse_attest_verify(args)
+    Attest(Revoke) => parse_attest_revoke(args)
+    Attest(Publish(sub)) => parse_attest_publish(sub, args)
+    Release(Status) => parse_release_status(args)
+    Release(Channels) => parse_release_channels(args)
+    Release(Promote) => parse_release_promote(args)
+    Release(VerifyPostRelease) => parse_release_verify_post_release(args)
+    Flag(List) => parse_flag_list(args)
+    Flag(Show) => parse_flag_show(args)
+    Flag(Set) => parse_flag_set_or_enable(false, args)
+    Flag(Enable) => parse_flag_set_or_enable(true, args)
+    Flag(Disable) => parse_flag_disable(args)
+    Flag(Evaluate) => parse_flag_evaluate(args)
+    Flag(Publish(sub)) => parse_flag_publish(sub, args)
   }
 }
 

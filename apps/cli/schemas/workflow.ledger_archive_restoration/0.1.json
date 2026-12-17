@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_restoration/0.1.json",
+  "title": "workflow.ledger_archive_restoration record, version 0.1",
+  "description": "Result of restoring locally compacted workflow ledger detail from a verified retained source emitted by ledger archive restore. The object under the key \"workflow.ledger_archive_restoration\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "archive_id",
+    "subject",
+    "restored_attempts_count",
+    "verified_source",
+    "restored_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "archive_id": {
+      "description": "Sealed archive identifier whose local detail was restored.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "Restored discovery or effort subject.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "restored_attempts_count": {
+      "description": "Number of execution attempts restored to local detail.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "verified_source": {
+      "description": "Retained source verified before restoring local detail.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "restored_at": {
+      "description": "Unix epoch milliseconds when restoration completed.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

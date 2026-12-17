@@ -33,6 +33,7 @@ fn trigger_status(attempt : @execution.Attempt) -> String {
         InvalidResponse => "invalid-response"
         Failed(_) | Check(false, _) => "failed"
         Check(true, _) => "passed"
+        Draft(_) => "drafted"
         Role(_, Continue(_)) => "continue"
         Role(_, CutScope(_)) => "cut-scope"
         Role(_, AskOwner(_, _)) =>

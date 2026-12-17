@@ -201,6 +201,11 @@ fn CliWorld::result(self : CliWorld) -> @command.Outcome? raise {
 /// In-memory launcher backed by the scenario's files and folders so `workspace
 /// sources` runs the real 4-target config loader and source composer in memory.
 struct AcceptanceLauncher {
+  issue_fixture : IssueFixture?
+  setup_fixture : SetupFixture?
+  device_io : DeviceIO?
+  github_session : @command.GitHubSession?
+  linked_account : @app.PersonalAccount?
   files : Map[String, String]
   folders : Map[String, Bool]
   env_vars : ReadOnlyArray[(String, String)]
@@ -398,6 +403,14 @@ fn AcceptanceLauncher::workflow_files(
 }
 
 ///|
+impl @command.Launcher for AcceptanceLauncher with fn github(self, _) {
+  guard self.github_session is Some(session) else {
+    raise Refused("No GitHub fixture.")
+  }
+  session
+}
+
+///|
 impl @command.Launcher for AcceptanceLauncher with fn call(
   self,
   _,
@@ -407,6 +420,34 @@ impl @command.Launcher for AcceptanceLauncher with fn call(
   let (proj, set, root) = acceptance_project()
   let ws = set.default_workspace()
   match (name, request) {
+    ("issue_plan", _) if self.issue_fixture is Some(f) => f.call(request)
+    ("list_workspace_work", _) if self.issue_fixture is Some(f) =>
+      f.assignments(ws.id)
+    ("claude_preferences", _) if self.issue_fixture is Some(f) =>
+      f.preferences_call(request)
+    ("guided_setup" | "setup_assist", _) if self.setup_fixture is Some(f) =>
+      f.call(name, request)
+    ("guided_setup", _) if self.github_session is Some(_) => {
+      let report : @app.SetupReport = {
+        data: {
+          ..@app.SetupData::empty(),
+          persona: Some("engineer"),
+          account: self.linked_account,
+        },
+        first_use: false,
+        verified: None,
+        creation: None,
+        project: None,
+        workspace: None,
+        notice: None,
+        overviews: [],
+        catalog: [],
+        repo_setup: None,
+        factory_preview: None,
+        discovery: "",
+      }
+      ToJson::to_json(report)
+    }
     ("app_info", _) => {
       let version = match self.server_version {
         Some(raw) =>
@@ -631,7 +672,11 @@ impl @command.Launcher for AcceptanceLauncher with fn serve(
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn open_browser(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn open_browser(self, url) {
+  if self.device_io is Some(io) {
+    io.opened.push(url)
+    return io.browser
+  }
   NotOpened("this suite has no browser")
 }
 
@@ -641,7 +686,14 @@ impl @command.Launcher for AcceptanceLauncher with fn code(_, _, _) {
 }
 
 ///|
-impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
+impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(
+  self,
+  text,
+) {
+  if self.device_io is Some(io) {
+    io.writes.push(text)
+    return io.clipboard
+  }
   Skipped("this suite has no clipboard")
 }
 
@@ -649,7 +701,14 @@ impl @command.Launcher for AcceptanceLauncher with fn copy_to_clipboard(_, _) {
 /// A host over an in-memory file system, working in `/w`. The second value counts each read
 /// of a file through the document store, and the third value is the extension host of the
 /// program, which keeps each module that it gets.
-fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
+fn host_of(
+  inputs : Inputs,
+  issue_fixture? : IssueFixture,
+  setup_fixture? : SetupFixture,
+  device_io? : DeviceIO,
+  github_session? : @command.GitHubSession,
+  linked_account? : @app.PersonalAccount,
+) -> (@command.Host, CountingStore, CountingHost) {
   let machine = inputs.machine
   let store = @memory.MemoryStore()
   let double = MachineDouble::new(store, machine)
@@ -678,6 +737,18 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
   for folder in inputs.folders {
     folder_map[folder] = true
   }
+  // The inquiries of the core read the same files as the document store.
+  let workspace_files = @command.MemoryFiles::new()
+  for given in inputs.files {
+    let text = machine.store_text(given.0)
+    let (native, platform) : (String, @core.Platform) = if machine.windows {
+      (text.replace_all(old="/", new="\\"), Windows)
+    } else {
+      ("/" + text, Linux)
+    }
+    let path = @core.FolderPath(native, platform) catch { _ => continue }
+    workspace_files.add_file(path, given.1)
+  }
   let env_map : Map[String, String] = Map([])
   for pair in inputs.env_vars {
     env_map[pair.0] = pair.1
@@ -697,6 +768,11 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     read_stdin_line: None,
     clock: @okf.FixedClock(@okf.Instant::of_millis(inputs.now)),
     launcher: AcceptanceLauncher::{
+      issue_fixture,
+      setup_fixture,
+      device_io,
+      github_session,
+      linked_account,
       files: file_map,
       folders: folder_map,
       env_vars: ReadOnlyArray::from_array(inputs.env_vars),
@@ -717,7 +793,7 @@ fn host_of(inputs : Inputs) -> (@command.Host, CountingStore, CountingHost) {
     write: fn(_) noraise {  },
     stderr_is_terminal: false,
     extension_host: Some(extension_host),
-    workspace_files: @command.MemoryFiles::new(),
+    workspace_files,
     repo_setup: @command.NoopRepoSetupHost::{ },
   }
   (host, counting, extension_host)

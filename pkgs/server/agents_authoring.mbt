@@ -586,6 +586,16 @@ priv struct AuthoringTurnSnapshot {
   had_worktree_binding : Bool
   is_isolated_worktree : Bool
   workspace_eval : FrozenWorkspaceEvalSnapshot?
+  /// The milestone and the list of work of a `link-work` turn.
+  link_work : LinkWorkSnapshot?
+}
+
+///|
+/// What a `link-work` turn can suggest. The list is from the start of the turn.
+priv struct LinkWorkSnapshot {
+  milestone_id : @app.WireMilestoneId
+  title : String
+  listed : ReadOnlyArray[@app.LinkCandidate]
 }
 
 ///|
@@ -835,10 +845,33 @@ async fn App::freeze_workspace_eval_snapshot(
     @core.inspect_workspace_intent(ws_id, ws_folder, adapters~),
     self.machine,
   )
-  let dict = self.read_dictionary_for_folder(ws_id, ws_folder, intent)
+  let loaded_dict = self.read_dictionary_for_folder(ws_id, ws_folder, intent)
+  let dict = loaded_dict.dictionary
   let workflow = read_workspace_workflow(paths, listings)
   let dictionary = @core.DictionaryProfile::of_workspace(dict, intent)
-  let loaded = loaded_base.with_dictionary(dictionary)
+  let planning = if loaded_base.uses_planning() {
+    let sources = self.sources_for_folder(ws_id, ws_folder)
+    let products = answer(
+      @core.load_workspace_product_bundles(
+        ws_folder,
+        sources,
+        types=loaded_dict.types,
+      ),
+      self.machine,
+    )
+    Some(
+      products.planning_workspace(run_dir=folder => {
+        @core.workspace_run_dir(ws_folder, folder)
+      }),
+    )
+  } else {
+    None
+  }
+  let loaded = loaded_base.with_dictionary(
+    dictionary,
+    types=loaded_dict.types,
+    planning?,
+  )
   let overlay_bundles : Array[@core.OverlayBundleSnapshot] = []
   for b in loaded.bundles {
     let files : Array[(String, String)] = []
@@ -866,20 +899,17 @@ async fn App::freeze_workspace_eval_snapshot(
 }
 
 ///|
-/// Reads workspace dictionary graphs directly from `ws_folder` (works for both
-/// registered project workspaces and standalone CLI folder paths), including
-/// configured mounts so mounted/read-only graph identities are accurately known.
-async fn App::read_dictionary_for_folder(
+/// The sources that the server finds for a folder.
+async fn App::sources_for_folder(
   self : App,
   ws_id : @app.WorkspaceId,
   ws_folder : @core.FolderPath,
-  intent : @app.WorkspaceIntent,
-) -> @app.WorkspaceDictionary noraise {
+) -> @core.DomainWorkspaceSources noraise {
   let cfg = answer(
     @core.load_workspace_mounts(Some(ws_id), Some(ws_folder), self.host_env),
     self.machine,
   )
-  let composed = answer(
+  answer(
     @core.compose_workspace_sources(
       ws_id,
       ws_folder,
@@ -891,8 +921,21 @@ async fn App::read_dictionary_for_folder(
     ),
     self.machine,
   )
+}
+
+///|
+/// Reads workspace dictionary graphs directly from `ws_folder` (works for both
+/// registered project workspaces and standalone CLI folder paths), including
+/// configured mounts so mounted/read-only graph identities are accurately known.
+async fn App::read_dictionary_for_folder(
+  self : App,
+  ws_id : @app.WorkspaceId,
+  ws_folder : @core.FolderPath,
+  intent : @app.WorkspaceIntent,
+) -> @core.LoadedDictionary noraise {
+  let composed = self.sources_for_folder(ws_id, ws_folder)
   answer(
-    @core.inspect_workspace_dictionary(ws_id, ws_folder, composed, intent),
+    @core.load_workspace_dictionary(ws_id, ws_folder, composed, intent),
     self.machine,
   )
 }
@@ -1011,12 +1054,40 @@ async fn App::prepare_authoring_turn(
         had_worktree_binding: worktree_binding is Some(_),
         is_isolated_worktree: mutation_policy == IsolatedWorktree,
         workspace_eval: None,
+        link_work: None,
       },
     )
   }
   if !action.supports_target(target_dto) {
     raise Refusal(
       "Action '\{action.as_id()}' does not support target kind \{@debug.to_string(@core.agent_action_target_kind(target_dto))}.",
+    )
+  }
+  if action == LinkWork {
+    if mutation_policy != ReadOnly {
+      raise Refusal(
+        "The action 'link-work' is read-only. Start it with the policy ReadOnly.",
+      )
+    }
+    let (context, link_work) = self.prepare_link_work_turn(
+      target, prompt, workspace_id_str,
+    )
+    return (
+      context,
+      {
+        action,
+        workspace_id: ws_id,
+        ws_folder,
+        ws_real_root,
+        authorized_target_rel: None,
+        base_fingerprint: None,
+        before_text: None,
+        pre_manifest: None,
+        had_worktree_binding: false,
+        is_isolated_worktree: false,
+        workspace_eval: None,
+        link_work: Some(link_work),
+      },
     )
   }
   let raw_rel = match resolve_authorized_rel_path_of_subject(target) {
@@ -1261,7 +1332,8 @@ async fn App::prepare_authoring_turn(
         err => raise Refusal(err.message())
       }
     }
-    General | AssistForm => abort("General/AssistForm handled above")
+    General | AssistForm | LinkWork =>
+      abort("General, AssistForm and LinkWork are handled above")
   }
   let action_id = @agents_core.ActionId(action.as_id()) catch {
     err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
@@ -1289,6 +1361,7 @@ async fn App::prepare_authoring_turn(
       had_worktree_binding: worktree_binding is Some(_),
       is_isolated_worktree: mutation_policy == IsolatedWorktree,
       workspace_eval: Some(frozen_eval),
+      link_work: None,
     },
   )
 }
@@ -1446,7 +1519,7 @@ async fn run_single_file_domain_verifier(
         eval_real_root,
         snapshot.workspace_eval,
       )
-    General | AssistForm => {
+    General | AssistForm | LinkWork => {
       let msg = "Action 'general' does not have a ReadOnly proposal domain verifier."
       {
         report: {

@@ -71,6 +71,20 @@ const isolatedGitConfig = folder => {
   ].join("\n");
 };
 
+// Resolve Git before reducing PATH. Scoop and portable Git can live outside
+// Program Files. Keep the installation's own tools, never the shim directory.
+function fixtureTools(runGit, cwd) {
+  if (process.platform !== "win32") return ["/usr/bin", "/bin"];
+  const helpers = runGit(cwd, "--exec-path");
+  if (!path.isAbsolute(helpers)) {
+    throw new Error("Cannot locate the test Git installation.");
+  }
+  const candidates = [path.resolve(helpers, "../../../cmd"), path.resolve(helpers, "../../bin"), helpers];
+  const git = candidates.find(dir => fs.existsSync(path.join(dir, "git.exe")));
+  if (!git) throw new Error("Cannot find git.exe in the test Git installation.");
+  return [path.join(process.env.SystemRoot, "System32"), git];
+}
+
 const test = base.extend({
   // The command, and folders for projects.
   machine: async ({}, use, testInfo) => {
@@ -118,6 +132,8 @@ const test = base.extend({
     const machine = {
       root,
       env,
+      fixtureTools: () => fixtureTools(runGit, root),
+      isolateProviderHome: home => isolateProviderHome(machine, home),
       setEnv: (key, value) => { env[key] = value; },
       run,
       runWithInput,
@@ -218,6 +234,26 @@ const cardRemove = (page, name) =>
     .getByRole("group", { name: `Actions for ${name}`, exact: true })
     .getByRole("button", { name: "Remove project from list" });
 
+// Playwright calls an element visible when a parent with hidden overflow cuts it off. This check
+// compares its box with the box of each parent that cuts, and with the window.
+async function expectNotCut(locator, what, { vertical = true } = {}) {
+  const cut = await locator.evaluate((el, vertical) => {
+    const box = el.getBoundingClientRect();
+    const out = (outer, name) => {
+      if (box.left < outer.left - 1 || box.right > outer.right + 1) return name;
+      return vertical && (box.top < outer.top - 1 || box.bottom > outer.bottom + 1) ? name : null;
+    };
+    if (box.width === 0 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible") return "itself";
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === "visible") continue;
+      const by = out(parent.getBoundingClientRect(), parent.className || parent.tagName);
+      if (by) return by;
+    }
+    return out({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }, "the window");
+  }, vertical);
+  expect(cut, `${what} is cut`).toBeNull();
+}
+
 test("Test Voice replaces active speech and reports the browser error code", async ({ page, machine }) => {
   await page.addInitScript(() => {
     const calls = [];
@@ -297,9 +333,14 @@ test("Review reader shows reading time, toggles section times, narrates sections
       "## What Changes",
       "",
       "Second section prose describes the implementation.",
+      "Long line ".repeat(100),
+      ...Array.from({ length: 48 }, (_, i) => "Detail " + i),
+      "",
+      "[View example](demo.html)",
       "",
     ].join("\n"),
   );
+  fs.writeFileSync(path.join(changeDir, "demo.html"), "<h1>Example</h1>");
   await page.addInitScript(() => {
     const spoken = [];
     let canceledCount = 0;
@@ -365,6 +406,76 @@ test("Review reader shows reading time, toggles section times, narrates sections
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Demo Reading Proposal/ }).click();
   await expect(page.locator(".mc-section-time-badge")).toHaveCount(2);
+
+  // Reading is a layout over the original format, with its own focus and speech controls.
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Source").click();
+  const source = page.locator(".mc-review-canvas .mc-code-viewer-body");
+  const position = el => [el.scrollLeft, el.scrollTop, el.closest(".mc-review-canvas").scrollTop];
+  await source.evaluate(el => {
+    el.scrollTo(65, 115);
+    el.closest(".mc-review-canvas").scrollTop = 115;
+  });
+  const offset = await source.evaluate(position);
+  expect(offset[0]).toBeGreaterThan(0);
+  expect(offset[1] + offset[2]).toBeGreaterThan(0);
+  await button("Reading").click();
+  await page.keyboard.press("Escape");
+  await expect(button("Reading")).toBeFocused();
+  expect(await source.evaluate(position)).toEqual(offset);
+  await button("Zen").click();
+  await expect(page.locator(".mc-strip")).toBeHidden();
+  await expect(page.locator(".mc-dock-slot:visible")).toHaveCount(0);
+  await button("Reading").click();
+  await expect(page.locator("#mc-reading-scroll")).toBeFocused();
+  expect(await page.evaluate(() => window.readingSpeechFixture.spoken)).toEqual([]);
+  await button("Contents").press("Enter");
+  await expect(page.getByRole("dialog", { name: "Contents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Contents")).toBeFocused();
+  await button("Reading preferences").click();
+  await button("Larger text").click();
+  await expect(page.locator("#mc-reading-scroll")).toHaveCSS("font-size", "19px");
+  await page.keyboard.press("Escape");
+  await button("Playback speed 1x").click();
+  await expect(button("Playback speed 1.25x")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("mission-control-speech-rate"))).toBe("1.25");
+  await page.setViewportSize({ width: 390, height: 740 });
+  await button("Read aloud").click();
+  await expect(page.locator(".mc-spoken")).toHaveText("Why");
+  await button("Pause").click();
+  await button("Resume").click();
+  await button("Next section").click();
+  await expect(page.locator(".mc-spoken")).toHaveText("What Changes");
+  await expect(button("Stop reading")).toBeInViewport();
+  await button("Stop reading").click();
+  await page.keyboard.press("Escape");
+  await expect(button("Reading")).toBeFocused();
+  await expect(button("Exit Zen")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Zen")).toBeFocused();
+  await page.setViewportSize({width:1100,height:700});
+  await expect(button("Source")).toHaveAttribute("aria-pressed","true");
+  await button("Structured").click();
+
+  // Opening an attachment hides the reader and must also cancel speech.
+  await button("Reading").click();
+  await button("Read aloud").click();
+  await expect(button("Pause")).toBeVisible();
+  const beforeAttachment = await page.evaluate(() => window.readingSpeechFixture.canceledCount());
+  const exampleLink = button("View example");
+  await exampleLink.scrollIntoViewIfNeeded();
+  const readerScroll = page.locator("#mc-reading-scroll");
+  const linkOffset = await readerScroll.evaluate(el => el.scrollTop);
+  expect(linkOffset).toBeGreaterThan(0);
+  await exampleLink.click();
+  await expect(page.locator("#mc-review-example")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.readingSpeechFixture.canceledCount())).toBeGreaterThan(beforeAttachment);
+  await button("Back to document").click();
+  await expect(exampleLink).toBeFocused();
+  await expect(button("Read aloud")).toBeVisible();
+  expect(await readerScroll.evaluate(el => el.scrollTop)).toBe(linkOffset);
+  await page.keyboard.press("Escape");
 
   // Listen speaks section 0 and Next section highlights section 1.
   await page.getByRole("button", { name: "Read document aloud" }).click();
@@ -571,6 +682,7 @@ test("KB outline aligns formatted and duplicate headings with distinct reading t
     ].join("\n"),
   );
   machine.run("project", "add", repo);
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
   const projId = machine.projectId("reading-align-kb");
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${projId}`);
@@ -581,6 +693,25 @@ test("KB outline aligns formatted and duplicate headings with distinct reading t
   await page.getByRole("button", { name: /Incident Runbook/ }).click();
   await page.getByRole("button", { name: "Section times" }).click();
   await expect(page.locator(".mc-outline-time-chip")).toHaveText(["2 min", "1 min", "< 1 min"]);
+  await page.getByRole("button",{name:"Reading",exact:true}).click();
+  await page.setViewportSize({width:360,height:640});
+  const article = page.locator("#mc-reading-scroll");
+  await expect(article.locator("h2 strong")).toHaveText("Runbook");
+  await expect(page.locator(".mc-narration-notice")).toContainText("not supported");
+  await page.getByRole("button", { name: "Contents" }).click();
+  await expect(page.locator(".mc-toc-section").first()).toHaveText("Runbook");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Exit reading" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(article).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => article.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await article.evaluate(el => el.scrollTop = el.scrollHeight);
+  await expect(page.getByRole("progressbar",{name:"Reading progress"})).toHaveAttribute("aria-valuenow","100");
+  await expect(page.getByRole("group",{name:"Read aloud controls"})).toBeInViewport({ratio:1});
+  expect(await article.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Reading",exact:true})).toBeFocused();
 });
 
 // Opens the link of a server. The view then has the project of the address.
@@ -855,6 +986,9 @@ test("Automation keeps a report draft through keyboard corrections and narrow la
   await expect(delay).toBeFocused();
   await expect(main.getByText(/needs a positive whole number/)).toBeVisible();
   await delay.fill("2s");
+  await main.getByRole("button", { name: "Workflow", exact: true }).press("Enter");
+  await expect(main.locator(".mc-flow-track")).toBeVisible();
+  await main.getByRole("button", { name: "Automation", exact: true }).press("Enter");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(patterns).toHaveValue("**/*.json");
   await expect(delay).toHaveValue("2s");
@@ -959,17 +1093,78 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
+test("Appearance swatches, system contrast and independent preferences", async ({ page, machine, browserName }) => {
+  await open(page, machine.link("example"), "#/home");
+  const root = page.locator(".mc-shell-root");
+  const restore = async (scheme, appearance) => {
+    await page.evaluate(([s, a]) => {
+      localStorage.setItem("mission-control-color-scheme",s);
+      localStorage.setItem("mission-control-appearance",a);
+    }, [scheme, appearance]);
+    await page.reload();
+    await connected(page);
+  };
+  await restore("cobalt", "invalid");
+  await expect(root).toHaveAttribute("data-scheme","cobalt");
+  await expect(root).toHaveAttribute("data-appearance","system");
+  await restore("invalid", "dark");
+  await expect(root).toHaveAttribute("data-scheme","moonrockz");
+  await expect(root).toHaveAttribute("data-appearance","dark");
+  await page.evaluate(() => localStorage.setItem("mission-control-contrast", "invalid"));
+  await restore("warm-editorial", "dark");
+  await expect(root).toHaveAttribute("data-scheme","claude-code");
+  expect(await page.evaluate(() => localStorage.getItem("mission-control-color-scheme"))).toBe("claude-code");
+  await expect(root).toHaveAttribute("data-contrast","system");
+  await page.getByRole("button",{name:/Customize appearance and branding/}).click();
+  const swatches = page.getByRole("group",{name:"Color scheme"});
+  await expect(swatches.getByRole("button")).toHaveCount(9);
+  const minimal = swatches.getByRole("button", { name: "Minimal" });
+  await minimal.click();
+  await expect(minimal.locator(".mc-swatch-dot")).toHaveCount(3);
+  await expect(minimal.locator(".mc-swatch-sample > :not(.mc-swatch-dot) svg")).toBeVisible();
+  const halloween = swatches.getByRole("button",{name:"Halloween"});
+  await halloween.focus();
+  await halloween.press("Space");
+  await expect(halloween).toBeFocused();
+  await expect(halloween).toHaveAttribute("aria-pressed","true");
+  await expect(halloween.locator("svg")).toBeVisible();
+  await expect(root).toHaveCSS("background-color","rgb(0, 0, 0)");
+  const contrast = page.getByRole("group",{name:"Contrast",exact:true});
+  if (browserName === "chromium") {
+    await page.emulateMedia({contrast:"more"});
+    await expect(root).toHaveCSS("--mc-focus-width","3px");
+    await contrast.getByRole("button", { name: "Standard" }).click();
+    await expect(root).toHaveCSS("--mc-focus-width", "2px");
+    await contrast.getByRole("button", { name: "System" }).click();
+    await expect(root).toHaveCSS("--mc-focus-width", "3px");
+    await page.emulateMedia({ contrast: "no-preference" });
+    await expect(root).toHaveCSS("--mc-focus-width","2px");
+    await page.emulateMedia({forcedColors:"active"});
+    await expect(halloween).toHaveCSS("border-top-width","2px");
+    await page.emulateMedia({forcedColors:"none"});
+  }
+  await contrast.getByRole("button",{name:"High"}).click();
+  await expect(root).toHaveCSS("--mc-focus-width","3px");
+  await page.setViewportSize({width:360,height:740});
+  expect(await swatches.evaluate(el => el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await connected(page);
+  await expect(root).toHaveAttribute("data-scheme","halloween");
+  await expect(root).toHaveAttribute("data-appearance","dark");
+  await expect(root).toHaveAttribute("data-contrast","high");
+});
+
 test("Home keeps its toolbar, labels and Account picker usable across themes", async ({ page, machine }) => {
   await open(page, machine.link("alpha"), "#/home");
   const root = page.locator(".mc-shell-root");
   const account = page.locator("#mc-account-item");
   const rail = page.getByRole("navigation", { name: "Main" });
   const scope = page.getByRole("combobox", { name: "Home scope" });
-  for (const name of ["Moonrockz", "Minimal", "Warm Editorial", "Cobalt"]) {
+  for (const name of ["Moonrockz","Minimal","Halloween","Cobalt","Emerald","Monokai","GitHub","VS Code","Claude Code"]) {
     await page.setViewportSize({ width: 1200, height: 850 });
     await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
     const settings = page.getByRole("region", { name: "Settings" });
-    const schemes = settings.locator(".mc-seg").filter({ hasText: "Warm Editorial" });
+    const schemes = settings.getByRole("group", { name: "Color scheme" });
     await schemes.getByRole("button", { name, exact: true }).click();
     await settings.getByRole("button", { name: "Light", exact: true }).click();
     await page.keyboard.press("Escape");
@@ -1102,13 +1297,25 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await expect(page.getByText("pci-vault-bootstrap")).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("No Active Changes");
 
-  // Plan perspective switches State Machine and BPMN 2.0 diagrams using live counts (0 items, no fake mask-card-numbers-in-logs).
-  await page.getByRole("button", { name: "State Machine", exact: true }).click();
-  await expect(page.getByText("Active: none")).toBeVisible();
+  await page.locator("#mc-zen").click();
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await expect(page.locator("#mc-enter-reading")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Plan view" }).getByRole("button")).toHaveCount(3);
+  await page.getByRole("button", { name: /View workflow in Process/ }).click();
+  await page.locator("#mc-zen").click();
+  await expect(page.getByRole("button", { name: "State Machine", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+
+  // A real empty workspace has neither item counts nor demonstration work.
+  await expect(page.locator(".mc-flow-stage").first()).toBeVisible();
+  await expect(page.locator(".mc-flow-count")).toHaveCount(0);
   await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
-  await expect(page.getByText("moonrockz/bpmn + diagrams-svg")).toBeVisible();
-  await expect(page.getByText("Active: none")).toBeVisible();
+  await expect(page.locator(".mc-flow-track.bpmn")).toBeVisible();
+  await expect(page.locator(".mc-flow-contract")).toHaveCount(0);
 
   // Review perspective remains usable on a narrow 375px viewport with clean empty state.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1171,7 +1378,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Clicking the sidebar brand emblem opens Appearance & Branding directly.
   await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Warm Editorial", exact: true }).click();
+  await page.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Claude Code", exact: true }).click();
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.getByRole("button", { name: "Monogram", exact: true }).click();
   await page.getByRole("textbox", { name: "Brand monogram" }).fill("ac");
@@ -1186,7 +1393,7 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   // Persisted scheme, appearance, and custom branding survive reload.
   await page.reload();
   await connected(page);
-  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "warm-editorial");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-scheme", "claude-code");
   await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-appearance", "dark");
   await expect(page.getByRole("button", { name: /Acme Control — Customize appearance and branding/ })).toBeVisible();
   await expect(page.locator(".mc-brand-mark.monogram").first()).toHaveText("AC");
@@ -1225,21 +1432,22 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
   await expect(billingCard).toBeVisible();
   await expect(billingCard).toHaveAttribute("title", /payments-billing/);
   await billingCard.click();
-  await expect(billingCard.locator(".mc-grade")).toHaveCount(0);
   await expect(billingCard.locator(".mc-ws-row-context")).toHaveText("billing-ledger");
 
 
-  // State Machine and BPMN 2.0 diagrams reflect the live feat/billing change rather than mockup items.
-  await page.getByRole("button", { name: "State Machine", exact: true }).click();
+  // Workflow follows the active checkout and returns to its Plan board.
+  const workflow = page.getByRole("button", { name: /View workflow in Process/ });
   await expect(billingCard.locator(".mc-grade")).toBeVisible();
   await expect(billingCard.locator(".mc-ws-row-metrics")).toContainText("1 active");
-  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
+  await workflow.click();
+  const verify = page.getByRole("button", { name: "Verify Gate (1)", exact: true });
+  await expect(verify).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("mask-card-numbers-in-logs")).toHaveCount(0);
   await page.getByRole("button", { name: "BPMN 2.0", exact: true }).click();
-  await expect(page.getByText(/Active: Billing Ledger \(Verify Gate\)/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Verify Gate (1)", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await expect(verify).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(workflow).toBeFocused();
+  await expect(page.locator(".mc-zen-card.selected")).toContainText("Billing Ledger");
 
   // Top-bar workspace switcher shows the live grade badge without overlapping the Delivery switch.
   await page.setViewportSize({ width: 1000, height: 800 });
@@ -1322,10 +1530,27 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
   const bar = page.locator(".mc-shell-bar");
   const switcher = bar.getByRole("button", { name: /Switch project or workspace/ });
   const tabs = bar.getByRole("tablist", { name: "Delivery view" });
+  // The top bar has the grade with its score, so the project header does not repeat it.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const view of ["Build", "Review"]) {
+    await tabs.getByRole("tab", { name: `Switch to ${view}` }).click();
+    await expect(switcher.locator(".mc-grade")).toHaveText(/^[A-F] · \d+(\.\d+)?$/);
+    await expect(page.locator(".mc-project-strip")).toContainText("Score floor");
+    await expect(page.locator(".mc-project-strip .mc-grade")).toHaveCount(0);
+  }
+  // A long decimal score must fit too.
+  await switcher.locator(".mc-grade-score").evaluate(el => (el.textContent = " · 99.5"));
   for (const width of [320, 390, 1000, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(tabs).toBeVisible();
     await expect(switcher.locator(".mc-grade")).toBeVisible();
+    await expectNotCut(switcher.locator(".mc-grade"), `the grade at ${width} px`);
+    // The title keeps the space of a short word, and a narrow bar hides the branch first.
+    const shown = await switcher.locator(".mc-cut").first().evaluate(el => Math.min(el.clientWidth, el.parentElement.clientWidth));
+    expect(shown, `the width of the title at ${width} px`).toBeGreaterThan(40);
+    await expect(switcher.locator(".mc-ws-pill")).toBeVisible({ visible: width >= 1000 });
+    for (const button of await bar.locator(".mc-shell-bar-left button, .mc-shell-bar-right button").all())
+      if (await button.isVisible()) await expectNotCut(button, `a button of the top bar at ${width} px`);
     // The title and the branch end with an ellipsis when they do not fit.
     const cuts = await switcher.locator(".mc-cut").evaluateAll(els => els.map(el => getComputedStyle(el).textOverflow));
     expect(cuts.length).toBeGreaterThanOrEqual(2);
@@ -1335,6 +1560,14 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
     const b = await tabs.boundingBox();
     const apart = a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
     expect(apart, `the switcher overlaps the Delivery switch at ${width} px`).toBe(true);
+    // It also keeps apart from each button of the first line.
+    const covered = await bar.locator("button").evaluateAll((els, a) =>
+      els
+        .filter(el => el.getClientRects().length > 0 && !el.querySelector(".mc-grade"))
+        .map(el => ({ name: el.getAttribute("aria-label") || el.textContent, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.left < a.x + a.width - 1 && box.right > a.x + 1 && box.top < a.y + a.height - 1 && box.bottom > a.y + 1)
+        .map(({ name }) => name), a);
+    expect(covered, `buttons below the switcher at ${width} px`).toEqual([]);
     // Each control of the top bar is inside the viewport.
     const outside = await bar.locator("button").evaluateAll((els, viewport) =>
       els
@@ -1344,6 +1577,68 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
         .map(({ name }) => name), width);
     expect(outside, `controls outside the viewport at ${width} px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("Review of a requirement is complete on a phone and in the default inspector", async ({ page, machine }) => {
+  const repo = machine.gitRepo("field-manuals");
+  const change = path.join(repo, "openspec", "changes", "search-without-a-signal");
+  fs.mkdirSync(path.join(change, "specs", "search"), { recursive: true });
+  fs.writeFileSync(path.join(change, "proposal.md"), "# Search without a signal\n\n## Why\nField engineers lose signal.\n");
+  fs.writeFileSync(
+    path.join(change, "specs", "search", "spec.md"),
+    "# Search\n\n## ADDED Requirements\n\n### Requirement: Results without a signal\nWHEN a device has no signal, the search SHALL show results from the device.\n\n#### Scenario: Saved manual\n- **WHEN** an engineer searches underground\n- **THEN** the search shows the saved manual\n",
+  );
+  machine.run("project", "add", repo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, machine.run("web", "--no-open"), `#/projects/${machine.projectId("field-manuals")}`);
+  await title(page, "field-manuals");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Search without a signal/ }).click();
+  await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "1 req" }).click();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Requirements specification · Proposed");
+
+  // An open thread adds its count to the tab, and each name of a tab is complete.
+  await page.getByRole("button", { name: "Comments of the document" }).click();
+  await page.getByLabel("New comment on this document").fill("Which manuals are saved?");
+  await page.locator(".mc-comment-new button").click();
+  const names = page.locator(".mc-dock-inspector .mc-side-tab");
+  await expect(names).toHaveText(["Metadata", "Comments1", "Scoring"]);
+  async function checkInspectorTabs() {
+    for (const name of await names.all()) {
+      await expectNotCut(name, "an inspector tab");
+      for (const part of await name.locator("span").filter({ hasText: /./ }).all()) await expectNotCut(part, "the name of an inspector tab");
+    }
+  }
+  await checkInspectorTabs();
+  // Exercise wider text even on machines with a narrow system font.
+  const style = await page.addStyleTag({ content: ".mc-dock-inspector .mc-side-tab { letter-spacing: 0.12em; }" });
+  await checkInspectorTabs();
+  await style.evaluate(el => el.remove());
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const card = page.locator(".mc-spec-req");
+    await card.scrollIntoViewIfNeeded();
+    for (const part of await page.locator(".mc-doc-head button, .mc-doc-head h2, .mc-reading-strip > *, .mc-spec-req-head *").all())
+      if (await part.isVisible()) await expectNotCut(part, `a part of the document at ${width} px`, { vertical: false });
+    // No word of the title is on two lines, and the badges do not overlap the title.
+    const heading = card.locator(".mc-spec-req-title");
+    const broken = await heading.evaluate(el => {
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+      return [...text.data.matchAll(/\S+/g)]
+        .filter(word => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        })
+        .map(word => word[0]);
+    });
+    expect(broken, `words on two lines at ${width} px`).toEqual([]);
+    const top = await heading.boundingBox();
+    const badges = await card.locator(".mc-spec-req-meta").boundingBox();
+    expect(badges.y).toBeGreaterThanOrEqual(top.y + top.height - 1);
   }
 });
 
@@ -1683,9 +1978,22 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   await title(page, "audit-svc");
 
   // Plan renders the live OpenSpec change card.
-  await expect(page.getByText("Live OpenSpec adapter")).toBeVisible();
+  await expect(page.locator(".mc-zen-card", { hasText: "Live Audit Trail" })).toContainText("openspec");
   await expect(page.getByText("Live Audit Trail")).toBeVisible();
   await expect(page.getByText("1/2 tasks")).toBeVisible();
+
+  // The board can shrink in Zen, but its earlier scroll position survives.
+  await page.setViewportSize({ width: 1100, height: 420 });
+  const board = page.locator(".mc-plan-scroll");
+  const y = await board.evaluate(el => {
+    el.scrollTop = 100;
+    return el.scrollTop;
+  });
+  expect(y).toBeGreaterThan(0);
+  await page.locator("#mc-zen").click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => board.evaluate(el => el.scrollTop)).toBe(y);
+  await page.setViewportSize({ width: 1100, height: 700 });
 
   // Build renders the live OpenSpec delivery pipeline.
   await page.keyboard.press("4");
@@ -1695,12 +2003,19 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
   // Review opens the landing page first; clicking the active change enters its live reading packet.
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Live Audit Trail/ }).click();
-  await expect(page.getByText("Live OpenSpec", { exact: true })).toBeVisible();
+  await expect(page.locator(".mc-doc-head .mc-document-meta")).toHaveText("Review/Proposal");
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Audit Spec" }).click();
   await expect(page.getByText("Emit audit event")).toBeVisible();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Tasks" }).click();
   await expect(page.getByText("Define audit DTO")).toBeVisible();
   await expect(page.getByText("Wire server handler")).toBeVisible();
+  await page.locator("#mc-enter-reading").click();
+  const current = page.locator(".mc-focused-prose h1");
+  const titleBefore = await current.innerText();
+  await page.getByRole("button",{name:"Previous document"}).click();
+  await expect(current).not.toHaveText(titleBefore);
+  await page.getByRole("button",{name:"Next document"}).click();
+  await expect(current).toHaveText(titleBefore);
 });
 
 test("HTML review keeps local images, static designs and keyboard return in the packet", async ({ page, machine }) => {
@@ -1730,6 +2045,12 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   await title(page, "reading-room");
   await showPerspective(page, "Review");
   await page.getByRole("button", { name: /Resume: Reading Room/ }).click();
+  await page.locator("#mc-enter-reading").click();
+  await expect(page.getByRole("button", { name: "Next document" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "Contents" }).click();
+  await expect(page.locator("#mc-reading-toc")).not.toContainText("Design");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   const origin = page.locator("#mc-review-origin");
   const trigger = origin.getByRole("button", { name: "the example" });
   await expect(origin.getByRole("img", { name: "Reader queue" })).toBeVisible();
@@ -1750,6 +2071,7 @@ test("HTML review keeps local images, static designs and keyboard return in the 
   await example.getByRole("button", { name: "Back to document" }).press("Enter");
   await expect(trigger).toBeFocused();
   await page.locator(".mc-dock-navigation .mc-out-item", { hasText: "Design" }).click();
+  await expect(page.locator("#mc-enter-reading")).toHaveCount(0);
   const frame = page.frameLocator("#mc-example-frame iframe");
   await expect(frame.getByRole("heading", { name: "Reader design" })).toHaveCSS("color", "rgb(31, 43, 57)");
   await expect(frame.locator("figure svg circle")).toBeVisible();
@@ -2037,7 +2359,7 @@ test("Live scorecards, Rego gates, and persistent workflow.toml work end to end"
   // Status bar no longer renders a Mockup chip.
   await expect(page.getByRole("contentinfo").getByText("Mockup", { exact: true })).toHaveCount(0);
 
-  // The board requests grades only after the user opens a gate inspector.
+  // The board and the gate inspector use the same evaluation.
   await page.locator(".mc-zen-card", {hasText:"Add Payments Gate"}).click();
   await expect(page.getByText("Rego Gates Passed")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -2140,10 +2462,11 @@ test("Review reading packet keeps docs visible with many active changes and show
   const outline = page.getByRole("complementary", { name: "Reading Packet" });
   await expect(outline).toBeVisible();
 
-  // Active change switcher shows humanized title and slug, NOT generic "Proposal".
+  // Active change switcher shows humanized title, with the slug in its tooltip, NOT generic "Proposal".
   const trigger = outline.getByRole("button", { name: /Switch active change: Review Orders Scale \(1 of 5\)/ });
   await expect(trigger).toBeVisible();
-  await expect(trigger).toContainText("review-orders-scale");
+  await expect(trigger).toContainText("Review Orders Scale");
+  await expect(trigger).toHaveAttribute("title", /review-orders-scale/);
 
   // Reading packet docs are immediately visible in canonical order with meaningful context.
   const docItems = outline.locator(".mc-out-item");
@@ -2275,6 +2598,12 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
       "",
     ].join("\n"),
   );
+  // The specification filter appears at six documents.
+  for (let i = 1; i <= 5; i++) {
+    const folder = path.join(repo, "openspec", "specs", "report-" + i);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "spec.md"), "# Report " + i + "\n\n## Purpose\n\nDescribe the report.\n");
+  }
   const chgDir = path.join(repo, "openspec", "changes", "add-settlement-flow");
   fs.mkdirSync(chgDir, { recursive: true });
   fs.writeFileSync(
@@ -2447,6 +2776,15 @@ test("Spec structured view includes Purpose and renders fenced diagrams in Struc
   await expect(reqCard).toBeVisible();
   await expect(reqCard.locator(".mc-spec-req-num")).toHaveText("R1");
   await expect(reqCard.locator(".mc-ears-modal")).toContainText("SHALL");
+
+  await page.getByLabel("Filter current specifications").fill("no matching document");
+  await page.getByRole("button",{name:"Reading",exact:true}).click();
+  await expect(page.locator(".mc-reader .mc-diagram-img").first()).toBeVisible();
+  for (const name of ["Previous document","Next document"]) {
+    await expect(page.getByRole("button",{name})).toHaveAttribute("aria-disabled","true");
+  }
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Filter current specifications").fill("");
 
   // Plan -> Specifications exposes Cards, Grid, and Panels (1/2/3) with domain glyphs.
   await showPerspective(page, "Plan");
@@ -2760,7 +3098,7 @@ test("Rules and Problems open a governed stray file in read-only source", async 
   await expect(source).toContainText("Read only");
 });
 
-test("the Problems tab shows workflow problems and opens the Plan State Machine view", async ({ page, machine }) => {
+test("the Problems tab opens Workflow and returns to Knowledge with its selection", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
   const repo = machine.gitRepo("problems-workflow-demo");
@@ -2796,7 +3134,7 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
   await expect(trigger).toHaveAccessibleName("Problems");
 
   // Switch away from Plan to Knowledge so we prove activating a workflow
-  // problem switches back to Plan and selects State Machine.
+  // problem opens Process and selects State Machine.
   const nav = page.getByRole("navigation", { name: "Main" });
   await nav.getByRole("button", { name: "Knowledge" }).click();
   await expect(page.getByRole("group", { name: "Plan view" })).toHaveCount(0);
@@ -2811,14 +3149,20 @@ test("the Problems tab shows workflow problems and opens the Plan State Machine 
   await expect(packRow).toBeVisible();
   await expect(overrideRow).toBeVisible();
 
-  // Clicking the workflow pack error opens Plan -> State Machine with the
+  // Clicking the workflow pack error opens Process → Workflow with the
   // Workflow problems card visible, keeping the drawer open and row selected.
   await packRow.click();
   await expect(packRow).toHaveAttribute("aria-selected", "true");
   await expect(
-    page.getByRole("group", { name: "Plan view" }).getByRole("button", { name: "State Machine" }),
+    page.getByRole("group", { name: "Diagram" }).getByRole("button", { name: "State Machine" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/Workflow problems: 2 problems/)).toBeVisible();
+  await expect(stripItem(page, "Process")).toHaveAttribute("aria-current", "page");
+  await expect(packRow).toBeFocused();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(stripItem(page, "Knowledge")).toHaveAttribute("aria-current", "page");
+  await expect(packRow).toHaveAttribute("aria-selected", "true");
+  await expect(packRow).toBeFocused();
   await expect(drawer).toBeVisible();
 });
 
@@ -3452,6 +3796,8 @@ test("Rules view opens from the palette, navigates a refused replacement with ke
 });
 
 
+require("./agents-claude.cjs")({ test, open, title, stripItem });
+
 test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles streamed reconnect, handles StaleConflict, and invalidates Rules cache on apply", async ({ page, context, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
   const repo = machine.gitRepo("agent-ui-demo");
@@ -3616,6 +3962,17 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
+  // A saved drawer must not leave an inert page or a backdrop over Zen.
+  await page.locator("#mc-agent-drawer-toggle").click();
+  await page.locator("#mc-zen").click();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect(drawer).toBeHidden();
+  await page.getByRole("button", { name: "Exit Zen" }).click();
+  await expect(page.locator(".mc-agent-drawer-sheet")).toBeVisible();
+  await expect(page.locator("#mc-agent-drawer-heading")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
   // Narrow-viewport sheet renders as modal dialog, Escape closes & restores focus to toggle button.
   await page.setViewportSize({ width: 640, height: 800 });
   const toggleBtn = page.locator("#mc-agent-drawer-toggle");
@@ -3633,6 +3990,7 @@ test("AI Agent Sessions drawer enforces effective_allowed_mutations, reconciles 
   //    Verify Escape restores focus to the contextual button, then re-open it.
   const enlistRuleBtn = page.locator('[data-enlist-rule-pack="rules/decisions.yaml"]');
   await expect(enlistRuleBtn).toBeVisible();
+  await page.locator("#mc-zen").click();
   await enlistRuleBtn.click();
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
@@ -3960,6 +4318,33 @@ test("Products strip view renders Landscape Graph, suites, component interaction
   await expect(main.locator("img.mc-diagram-img").first()).toBeVisible();
   await expect(main.locator("img.mc-diagram-img").first()).toHaveAttribute("src", /^data:image\/svg\+xml/);
   await expect(main.getByRole("table", { name: "Connections" })).toContainText("Writes journal entries");
+
+  // 5. The team declares its own type of suite. After a refresh, without a
+  // restart, the list and the detail view show the label of that type.
+  fs.mkdirSync(path.join(repo, ".mission-control", "dictionary"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo, ".mission-control", "dictionary", "types.ttl"),
+    [
+      "@prefix mc: <urn:mc:vocab#> .",
+      "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+      "@prefix acme: <https://acme.example/terms#> .",
+      "acme:EnterpriseSuite rdfs:label \"Enterprise Suite\" ; rdfs:subClassOf mc:ProductSuite .",
+      "",
+    ].join("\n"),
+  );
+  const suiteFile = path.join(repo, "kb", "office", "suite.md");
+  fs.writeFileSync(
+    suiteFile,
+    fs.readFileSync(suiteFile, "utf8").replace("type: Product Suite", "type: Enterprise Suite"),
+  );
+  await page.locator("#mc-products-refresh").click();
+  const suiteRow = sidebar.getByRole("button", { name: /Microsoft Office/ });
+  await expect(suiteRow).toContainText("Enterprise Suite", { timeout: 15_000 });
+  await suiteRow.click();
+  await page.locator("#mc-product-tab-overview").click();
+  await expect(main.getByText("Enterprise Suite", { exact: true })).toBeVisible();
+  await expect(main.getByText("Suite", { exact: true })).toBeVisible();
+  await expect(main).toContainText("Member Products (1)");
 });
 
 test("Rules header does not wrap vertically, New rule pack opens Author Rego Rule picker, and external links open on normal click", async ({ page, context, machine }) => {
@@ -4781,7 +5166,7 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator("#mc-studio-assist-btn")).toBeFocused();
   await expect(page.locator("#mc-studio-owner")).toHaveValue("temp-owner");
 
-  // 4. Sessions view shows distinct target_label values, provenance pills on list + transcript, and >= 4.5:1 contrast across all 8 theme/appearance combos.
+  // 4. Sessions view shows distinct target_label values, provenance pills on list + transcript, and >= 4.5:1 contrast across all 36 scheme, appearance and contrast combos.
   await stripItem(page, "Agents").click();
   const createCard = page.locator(".mc-agent-session-card", { hasText: "New Product" }).first();
   const editCard = page.locator(".mc-agent-session-card", { hasText: "Edit Product:" }).first();
@@ -4800,65 +5185,68 @@ test("Products Studio Assist form reviews create and edit suggestions inline wit
   await expect(page.locator('.mc-agent-session-bar-meta [data-provenance-model="claude-sonnet-4-6"]')).toContainText("Sonnet 4.6");
   await expect(page.locator(".mc-agent-session-bar-meta")).not.toContainText("host:fresh:");
 
-  // Measure rendered WCAG contrast >= 4.5:1 on provenance pills across all 8 themes/appearances (selected, normal, hover, transcript header).
-  for (const scheme of ["moonrockz", "minimal", "warm-editorial", "cobalt"]) {
-    for (const appearance of ["light", "dark"]) {
-      await page.evaluate(({ s, a }) => {
-        const root = document.querySelector(".mc-shell-root");
-        root.setAttribute("data-scheme", s);
-        root.setAttribute("data-appearance", a);
-      }, { s: scheme, a: appearance });
-      await editCard.hover();
-      const ratios = await page.evaluate(() => {
-        const parseRgba = (css) => {
-          const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
-          if (!m) return [0, 0, 0, 1];
-          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
-        };
-        const composite = (fg, bg) => {
-          const a = fg[3];
-          return [
-            fg[0] * a + bg[0] * (1 - a),
-            fg[1] * a + bg[1] * (1 - a),
-            fg[2] * a + bg[2] * (1 - a),
-            1,
-          ];
-        };
-        const effectiveBg = (el) => {
-          const stack = [];
-          let cur = el;
-          while (cur && cur.nodeType === 1) {
-            stack.push(parseRgba(getComputedStyle(cur).backgroundColor));
-            cur = cur.parentElement;
-          }
-          let bg = [255, 255, 255, 1];
-          for (let i = stack.length - 1; i >= 0; i--) {
-            bg = composite(stack[i], bg);
-          }
-          return bg;
-        };
-        const lum = (rgb) => {
-          const ch = rgb.slice(0, 3).map((v) => {
-            const s = v / 255;
-            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-          });
-          return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-        };
-        const pills = Array.from(document.querySelectorAll(".mc-agent-provenance-pill"));
-        return pills.map((el) => {
-          const bg = effectiveBg(el);
-          const fg = composite(parseRgba(getComputedStyle(el).color), bg);
-          const l1 = lum(fg);
-          const l2 = lum(bg);
-          return {
-            text: el.textContent.trim(),
-            ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+  // Measure rendered WCAG contrast >= 4.5:1 on provenance pills across all 36 scheme, appearance and contrast (selected, normal, hover, transcript header).
+  for (const scheme of ["moonrockz","minimal","halloween","cobalt","emerald","monokai","github","vs-code","claude-code"]) {
+    for (const contrast of ["standard","high"]) {
+      await page.locator(".mc-shell-root").evaluate((el, value) => el.setAttribute("data-contrast", value), contrast);
+      for (const appearance of ["light", "dark"]) {
+        await page.evaluate(({ s, a }) => {
+          const root = document.querySelector(".mc-shell-root");
+          root.setAttribute("data-scheme", s);
+          root.setAttribute("data-appearance", a);
+        }, { s: scheme, a: appearance });
+        await editCard.hover();
+        const ratios = await page.evaluate(() => {
+          const parseRgba = (css) => {
+            const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+            if (!m) return [0, 0, 0, 1];
+            return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
           };
+          const composite = (fg, bg) => {
+            const a = fg[3];
+            return [
+              fg[0] * a + bg[0] * (1 - a),
+              fg[1] * a + bg[1] * (1 - a),
+              fg[2] * a + bg[2] * (1 - a),
+              1,
+            ];
+          };
+          const effectiveBg = (el) => {
+            const stack = [];
+            let cur = el;
+            while (cur && cur.nodeType === 1) {
+              stack.push(parseRgba(getComputedStyle(cur).backgroundColor));
+              cur = cur.parentElement;
+            }
+            let bg = [255, 255, 255, 1];
+            for (let i = stack.length - 1; i >= 0; i--) {
+              bg = composite(stack[i], bg);
+            }
+            return bg;
+          };
+          const lum = (rgb) => {
+            const ch = rgb.slice(0, 3).map((v) => {
+              const s = v / 255;
+              return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+          };
+          const pills = Array.from(document.querySelectorAll(".mc-agent-provenance-pill"));
+          return pills.map((el) => {
+            const bg = effectiveBg(el);
+            const fg = composite(parseRgba(getComputedStyle(el).color), bg);
+            const l1 = lum(fg);
+            const l2 = lum(bg);
+            return {
+              text: el.textContent.trim(),
+              ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+            };
+          });
         });
-      });
-      expect(ratios.length).toBeGreaterThanOrEqual(4);
-      for (const r of ratios) {
-        expect(r.ratio, `${scheme}/${appearance} pill "${r.text}" contrast`).toBeGreaterThanOrEqual(4.5);
+        expect(ratios.length).toBeGreaterThanOrEqual(4);
+        for (const r of ratios) {
+          expect(r.ratio, `${scheme}/${appearance}/${contrast} pill "${r.text}" contrast`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   }
@@ -5099,6 +5487,204 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
+});
+
+test("the Roadmap view links work, takes suggestions of an agent and records a result", async ({ page, machine }) => {
+  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
+  const repo = machine.gitRepo("northwind");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "  - milestone: /plans/onboarding.md",
+    "    confidence: low",
+    "---",
+    "",
+  ].join("\n"));
+  const milestone = (title, id, target, condition) => [
+    "---",
+    "type: Milestone",
+    `title: ${title}`,
+    `id: ${id}`,
+    "owner: Risk team",
+    `target: ${target}`,
+    "---",
+    "",
+    "## Conditions",
+    "",
+    `- ${condition}`,
+    "",
+  ].join("\n");
+  writeRel("kb/plans/risk.md", milestone("Traceable risk decisions", "traceable-risk", "2020-01", "Each decision has a reason."));
+  writeRel("kb/plans/onboarding.md", milestone("Self-serve onboarding", "onboarding", "2999-06", "A customer starts with no call."));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add the plan");
+
+  const binDir = path.join(machine.root, "fake-bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const replyFile = path.join(machine.root, "claude-reply.json");
+  fs.writeFileSync(path.join(binDir, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "claude"), [
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "claude 2.1.339-browser"; exit 0; fi',
+    'if [ "$1" = "--help" ]; then',
+    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
+    "  exit 0",
+    "fi",
+    'echo \'{"type":"system","subtype":"init","session_id":"ext-roadmap-1","cwd":"\'$(pwd)\'"}\'',
+    `cat "${replyFile}"`,
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const suggestions = [
+    { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
+    { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
+  ];
+  isolateProviderHome(machine, machine.folder("roadmap-home"));
+  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
+
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind")}`);
+  await title(page, "northwind");
+  await openPalette(page);
+  await palette(page).fill("Products: Roadmap");
+  await page.keyboard.press("Enter");
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  // 1. The plan is in the order of the document. The status has a word, and each milestone without
+  // work has the way to link some.
+  await title(page, "Billing 2027");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Traceable risk decisions");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Overdue");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("Self-serve onboarding");
+  await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("No work linked");
+
+  // 2. A new campaign becomes the work of the first milestone, with the keyboard only.
+  await at("mc-rm-open-kb:/plans/risk.md").press("Enter");
+  await title(page, "Traceable risk decisions");
+  await at("mc-rm-link").press("Enter");
+  await expect(at("mc-rm-work-search")).toBeFocused();
+  await main.getByRole("button", { name: "New campaign…" }).press("Enter");
+  await expect(at("mc-rm-campaign")).toBeFocused();
+  await page.keyboard.type("Decision log");
+  await expect(at("mc-rm-links-save")).toBeEnabled();
+  // A link without a reason is refused, and the selection stays.
+  const why = await at("mc-rm-why").inputValue();
+  await at("mc-rm-why").fill("");
+  await at("mc-rm-links-save").press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Say in one sentence why");
+  await expect(at("mc-rm-campaign")).toHaveValue("Decision log");
+  await at("mc-rm-why").fill(why);
+  await at("mc-rm-links-save").press("Enter");
+  await expect(main).toContainText("1 link added.");
+  await expect(main.locator(".mc-rm-efforts")).toContainText("Decision log");
+
+  // 3. Undo removes the link, and the campaign stays for a later link.
+  await expect(at("mc-rm-undo")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The links are as they were before.");
+  await expect(main).toContainText("No work is linked");
+  await expect(at("mc-rm-link")).toBeFocused();
+
+  // 4. A document opens, and Back shows the same milestone.
+  await main.getByRole("button", { name: "Open document" }).click();
+  await expect(main.getByText("risk.md").first()).toBeVisible();
+  await expect(at("mc-rm-back")).toHaveCount(0);
+  await page.getByRole("button", { name: "Navigate Back" }).click();
+  await expect(at("mc-rm-back")).toBeVisible();
+  await title(page, "Traceable risk decisions");
+
+  // 5. The result form needs a text. Then the milestone is reached, and the name of the person is there.
+  await at("mc-rm-result").press("Enter");
+  await expect(at("mc-rm-result-achieved")).toBeFocused();
+  await at("mc-rm-result-save").press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Say how you checked the conditions.");
+  await at("mc-rm-result-summary").fill("The audit of one month has a reason for each decision.");
+  await at("mc-rm-result-save").press("Enter");
+  await expect(main).toContainText("Reached");
+  await expect(main).toContainText("test@example.com");
+  await expect(main).toContainText("The audit of one month has a reason for each decision.");
+
+  // 6. The agent of the second milestone suggests work. The server drops the work that the agent
+  // invented, and only the person makes the link.
+  await at("mc-rm-back").press("Enter");
+  await expect(at("mc-rm-open-kb:/plans/risk.md")).toBeFocused();
+  await at("mc-rm-open-kb:/plans/onboarding.md").press("Enter");
+  await title(page, "Self-serve onboarding");
+  await at("mc-rm-link").press("Enter");
+  await expect(main.locator(".mc-rm-pick")).toContainText("Decision log");
+  await main.getByRole("button", { name: "Cancel" }).press("Enter");
+  const efforts = JSON.parse(
+    machine.runIn(repo, "ledger", "links", "--format", "jsonl").stdout.split("\n").filter(Boolean)[0],
+  );
+  const campaign = JSON.stringify(efforts).match(/"effort_id":"([^"]+)"/)[1];
+  fs.writeFileSync(replyFile, JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    session_id: "ext-roadmap-1",
+    result: `One campaign moves this milestone.\n\n\`\`\`links\n${JSON.stringify(suggestions).replace("CAMPAIGN", campaign)}\n\`\`\`\n`,
+    usage: { input_tokens: 42, output_tokens: 18 },
+  }) + "\n");
+  await at("mc-rm-agent").press("Enter");
+  const drawer = page.locator('[data-agent-drawer="open"]');
+  await expect(drawer.locator("#mc-agent-composer-prompt")).toBeFocused();
+  await expect(drawer).toContainText("Milestone: Self-serve onboarding");
+  await expect(drawer).toContainText("Read-only");
+  await drawer.locator('[data-agent-submit="start"]').click();
+  await expect(drawer).toContainText("It removes the call.");
+  await expect(drawer).toContainText("1 suggestion was removed");
+  await expect(main).toContainText("No work is linked");
+  await drawer.getByRole("button", { name: "Link Decision log", exact: true }).press("Enter");
+  const undo = drawer.getByRole("button", { name: "Undo the link of Decision log" });
+  await expect(undo).toBeFocused();
+  await expect(main.locator(".mc-rm-efforts")).toContainText("Decision log");
+  await undo.press("Enter");
+  await expect(drawer.getByRole("button", { name: "Link Decision log", exact: true })).toBeFocused();
+  await expect(main).toContainText("No work is linked");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  // 7. A damaged record makes the work unknown, and nobody can write until it is good again.
+  const streams = [];
+  const find = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) find(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  find(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const good = fs.readFileSync(streams[0], "utf8");
+  const lines = good.split("\n");
+  fs.writeFileSync(streams[0], [lines[0], lines[1].slice(0, 40), ...lines.slice(2)].join("\n"));
+  await at("mc-roadmap-refresh").press("Enter");
+  await expect(main).toContainText("The result is unknown.");
+  await expect(main).toContainText("damaged");
+  await expect(at("mc-rm-link")).toHaveCount(0);
+  fs.writeFileSync(streams[0], good);
+  await at("mc-roadmap-refresh").press("Enter");
+  await expect(at("mc-rm-link")).toBeVisible();
+
+  // 8. No part of the view is wider than a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await at("mc-rm-back").click();
+  await title(page, "Billing 2027");
+  expect(await overflow()).toBeLessThanOrEqual(2);
 });
 
 test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
@@ -5469,7 +6055,7 @@ test("discarding a page closes its hub without starting a new session check", as
   await connected(page);
 });
 
-test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring rules, keyboard roving focus, Today shortcuts with Back, high-score hold, and fits 390px", async ({ page, machine }) => {
+test("Delivery checks shows the results, repeated code and the sources, with the keyboard, the actions of Today, and on a phone", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
     const full = path.join(repo, rel);
@@ -5580,50 +6166,62 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   }, null, 2));
 
   machine.git(repo, "add", ".");
-  machine.git(repo, "commit", "-m", "Seed Decision and DRY fixture");
+  machine.git(repo, "commit", "-m", "Seed the delivery checks fixture");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, link, "#/home");
   const main = page.getByRole("main");
 
-  // 1. Focus NW-42 on Today and jump straight into Delivery -> Review Finding via shortcut.
+  // 1. Focus NW-42 on Today and open the repeated code from there.
   const workBtn = main.getByRole("button", { name: /NW-42/ });
   await expect(workBtn).toBeVisible();
   await workBtn.click();
   await main.getByRole("button", { name: "Find reusable code", exact: true }).click();
 
-  // 2. Verify Finding shows high advisory DRY score (90/100) alongside mandatory Hold for pending approval.
-  await expect(main.locator('[data-decision-tab="finding"]')).toHaveAttribute("aria-selected", "true");
-  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90");
+  // 2. A high score is advice: it stays beside the hold of the missing approval.
+  const tab = key => main.locator(`[data-decision-tab="${key}"]`);
+  const expectFocused = key =>
+    expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-decision-tab-" + key);
+  await expect(main.getByText("Can this change be delivered, and does it repeat existing code?")).toBeVisible();
+  await expect(tab("repeated")).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-decision-summary="true"]')).toContainText("90 out of 100");
   await expect(main.locator('[data-decision-summary="true"]')).toContainText("Hold");
   await expect(main).toContainText("compute_bill_fee");
   await expect(main).toContainText("compute_fee");
+  await expect(main.locator('[data-analyzer-factors="true"]')).toContainText("60 / 60");
   await expect(main).toContainText("NW-42 in focus");
 
-  // 3. Keyboard roving focus moves from Finding -> Compare source -> Scoring rules.
-  const findingTab = main.locator('[data-decision-tab="finding"]');
-  await findingTab.focus();
+  // 3. The arrow keys move the focus and the selection: Repeated code, Compare source, Results.
+  await tab("repeated").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="compare"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-compare");
+  await expect(tab("compare")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("compare");
   await expect(main.locator('[data-compare-side="candidate"]')).toContainText("src/billing.mbt");
   await expect(main.locator('[data-compare-side="target"]')).toContainText("src/shared.mbt");
 
   await page.keyboard.press("ArrowRight");
-  await expect(main.locator('[data-decision-tab="rules"]')).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mc-decision-tab-rules");
+  await expect(tab("results")).toHaveAttribute("aria-selected", "true");
+  await expectFocused("results");
+  const required = main.locator('[data-required-checks="true"]');
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Review Approvals");
+  await expect(required.locator(".mc-decision-check-row").first()).toContainText("Hold");
   await expect(main.locator('[data-rubric-scorecard="true"]')).toBeVisible();
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("fnv1a64:");
 
-  // 4. Verify 390px mobile layout has zero horizontal overflow across all three tabs.
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const key of ["finding", "compare", "rules"]) {
-    await main.locator(`[data-decision-tab="${key}"]`).click();
-    await expect(main.locator(`[data-decision-tab="${key}"]`)).toHaveAttribute("aria-selected", "true");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(2);
+  // 4. Each tab has its complete name, and no panel is wider than a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const key of ["results", "repeated", "compare"]) {
+      await tab(key).click();
+      await expect(tab(key)).toHaveAttribute("aria-selected", "true");
+      for (const other of ["results", "repeated", "compare"])
+        await expectNotCut(tab(other), `the tab ${other} at ${width} px`);
+      const wide = await main.evaluate(element => [document.documentElement, element, ...element.querySelectorAll(".mc-kb-landing")]
+        .filter(box => box.scrollWidth > box.clientWidth + 1).map(box => box.className || box.tagName));
+      expect(wide, `${key} at ${width} px`).toEqual([]);
+    }
   }
 
   // 5. Return via `< Back · NW-42 in focus` to Today.
@@ -5632,28 +6230,378 @@ test("Delivery -> Review Decision & DRY shows Finding, Compare source, Scoring r
   await expect(main.getByRole("button", { name: "Compare source", exact: true })).toBeVisible();
 });
 
-test("Delivery -> Review Decision & DRY degrades cleanly when [dry] is unconfigured while preserving Rego replay", async ({ page, machine }) => {
+test("Delivery checks opens for the change of the open document and goes back to it", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-two");
+  const longTitle = "Keep each saved manual readable underground when the signal of the station is not there";
+  for (const [slug, title, files] of [
+    ["add-allowed", "Add allowed", ["proposal.md", "design.md"]],
+    // One document is below the minimum of the gate, so this change is on hold.
+    ["add-held", longTitle, ["proposal.md"]],
+  ]) {
+    const folder = path.join(repo, "openspec", "changes", slug);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const file of files)
+      fs.writeFileSync(path.join(folder, file), `# ${file === "proposal.md" ? title : "Design of " + title}\n\n## Why\n\nText.\n\n## What Changes\n\n- Text.\n`);
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Add two changes");
+  machine.run("project", "add", repo);
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind-two")}`);
+  await stripItem(page, "Delivery").click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const main = page.getByRole("main");
+  const title = page.locator("#mc-delivery-checks-title");
+
+  // The first page of Review has the two changes in full on a phone.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const button of await main.getByRole("button", { name: "Review packet" }).all()) {
+      await button.scrollIntoViewIfNeeded();
+      await expectNotCut(button, `the button of a change at ${width} px`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await main.locator(".mc-kb-bundle-card", { hasText: longTitle }).getByRole("button", { name: "Review packet" }).click();
+  await main.getByRole("button", { name: "Delivery checks" }).click();
+  await expect(title).toHaveText(longTitle);
+  await expect(title).toBeFocused();
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Hold");
+  const picker = main.getByRole("group", { name: "Select a change" });
+  await picker.getByRole("button", { name: /Add allowed/ }).click();
+  await expect(title).toHaveText("Add allowed");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
+
+  await main.locator(".mc-decision-crumbs").getByRole("button", { name: longTitle }).click();
+  await expect(main.locator(".mc-doc-head h2")).toHaveText(longTitle);
+
+  // The landing entry counts the results, because it does not know which change the user means.
+  await main.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(main.locator('[data-review-entry="delivery-checks"]')).toContainText("1 of 2 changes on hold");
+});
+
+test("Delivery checks has complete results without a [dry] section", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind-nodry");
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await page.setViewportSize({ width: 1280, height: 860 });
   await open(page, link, "#/home");
 
-  // Open the project in Delivery -> Review -> Decision & DRY entry (available with zero OpenSpec changes).
+  // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
-  const entry = page.getByRole("main").locator('[data-review-entry="decision-dry"]');
+  const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
   await expect(entry).toBeVisible();
-  await entry.click();
+  await expect(page.getByRole("group", { name: "Reading mode" })).toHaveCount(0);
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-delivery-checks-title");
 
   const main = page.getByRole("main");
-  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
-  await main.locator('[data-decision-tab="rules"]').click();
+  await expect(main.locator('[data-decision-tab="results"]')).toHaveAttribute("aria-selected", "true");
+  await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
-  await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("Allow");
+  await expect(main.locator('[data-rubric-scorecard="true"]')).toHaveCount(0);
+  await main.locator('[data-decision-tab="repeated"]').click();
+  await expect(main.locator('[data-dry-unconfigured="true"]')).toBeVisible();
 });
 
+
+// The server reads both system and user configuration before searching
+// PATH. Keep every root inside this fixture, including Windows case aliases.
+function isolateProviderHome(machine, home) {
+  const tools = machine.fixtureTools();
+  for (const key of Object.keys(machine.env)) {
+    if (!/^(GIT_.*|GH_CONFIG_DIR|MISSION_CONTROL_(HOME|INSTANCE|BACKGROUND)|USER|USERNAME|SystemRoot|WINDIR|ComSpec|PATHEXT)$/i.test(key)) {
+      delete machine.env[key];
+    }
+  }
+  Object.assign(machine.env, {
+    HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"),
+    APPDATA: path.join(home, "Roaming"), LOCALAPPDATA: path.join(home, "Local"),
+    PROGRAMDATA: path.join(home, "ProgramData"), TMPDIR: home, TEMP: home, TMP: home,
+    PATH: tools.join(path.delimiter),
+  });
+  if (process.platform === "linux" && /microsoft|wsl/i.test(os.release())) {
+    machine.env.WSL_DISTRO_NAME = "fixture-provider";
+  }
+  return tools;
+}
+
+function conflictingProviderHome(machine) {
+  const outside = machine.folder("unselected-config");
+  const dir = path.join(outside, "mission-control");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "mission-control.toml"), "[agents.providers.claude]\nenabled = false\n");
+  for (const name of ["AppData", "LOCALAPPDATA", "ProgramData", "XDG_CONFIG_HOME"]) {
+    machine.env[name] = outside;
+  }
+  return () => expect(Object.values(machine.env)).not.toContain(outside);
+}
+
+// Compile a native offline double for the same process contract on every OS.
+// The test never gives the server credentials or settings from the developer.
+const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
+function setupProvider(machine) {
+  const bin = path.join(machine.root, "assist-bin");
+  const home = path.join(machine.root, "assist-home");
+  const exe = setupExecutable(machine.root);
+  fs.mkdirSync(bin);
+  fs.mkdirSync(home);
+  const tools = isolateProviderHome(machine, home);
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
+  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  return exe + ".stdin";
+}
+
+function moonbaseSetup(machine) {
+  const repo = machine.gitRepo("moonbase");
+  const bundle = path.join(repo, "kb");
+  fs.mkdirSync(path.join(bundle, "products", "moonbase"), { recursive: true });
+  const charter = "products/moonbase/product.md";
+  fs.writeFileSync(path.join(bundle, "index.md"), '---\nokf_version: "0.3"\ntitle: Library\n---\n* [Moonbase](/' + charter + ') - Product charter\n');
+  fs.writeFileSync(path.join(bundle, charter), [
+    "---", "type: Product", "title: Moonbase",
+    "description: Public knowledge and reusable resources for Moonrockz.",
+    "owner: moonrockz", "---", "# Moonbase", "private-charter-body", "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(repo, "README.md"), "[Charter](kb/" + charter + ")\nprivate-readme-body\n");
+  machine.runWithInput("1\n\n", "setup", repo);
+  const saved = machine.runWithInput("1\napi key\nsave\n\n", "config", "claude");
+  expect(saved).toContain("Account default · API key");
+  return repo;
+}
+
+for (const codexOnly of [true, false]) {
+  test("Assist setup keeps manual answers with " + (codexOnly ? "only Codex" : "no provider"), async ({ page, machine }) => {
+    const calls = setupProvider(machine);
+    const exe = setupExecutable(machine.root);
+    if (codexOnly) {
+      fs.renameSync(exe, path.join(path.dirname(exe), process.platform === "win32" ? "codex.exe" : "codex"));
+    } else {
+      fs.unlinkSync(exe);
+    }
+    const repo = moonbaseSetup(machine);
+    const file = path.join(machine.instance, "setup.json");
+    const before = fs.readFileSync(file, "utf8");
+    const log = machine.runWithInput("9\n1\n", "setup");
+    expect(log).toContain("Install native Claude Code outside the repository");
+    expect(log).toContain("Setup checklist");
+    await open(page, machine.link(), "#/home");
+    await page.locator("#mc-open-setup").click();
+    const setup = page.locator(".mc-setup");
+    await setup.locator("aside").getByRole("button", { name: /Product catalog/ }).click();
+    await setup.getByRole("button", { name: /Create a product/ }).click();
+    await setup.getByLabel("Product name").fill("Keep this draft");
+    await setup.getByRole("button", { name: "Assist setup" }).click();
+    await setup.getByRole("button", { name: "Suggest answers" }).click();
+    await expect(setup).toContainText("Install native Claude Code outside the repository");
+    await expect(setup.getByRole("button", { name: "Open Claude Code settings" })).toBeVisible();
+    await setup.getByRole("button", { name: "Continue manually" }).click();
+    await expect(setup.getByLabel("Product name")).toHaveValue("Keep this draft");
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+    expect(fs.existsSync(calls)).toBe(false);
+    expect(machine.run("setup", repo, "--status")).toContain("Moonbase");
+  });
+}
+
+test("Assist setup refuses a failed process and cancels a pending web request without saving", async ({ page, machine }) => {
+  const calls = setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".exit", "");
+  const log = machine.runWithInput("9\n1\n", "setup");
+  expect(log).toContain("continue manually");
+  expect(log).not.toMatch(/Discard this reply|Private provider diagnostic|Review setup suggestions/);
+  expect(fs.existsSync(calls)).toBe(true);
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Assist setup").click();
+  await expect(setup).toContainText("Provider host");
+  await button("Suggest answers").click();
+  await expect(setup).toContainText("could not finish");
+  await expect(setup).not.toContainText("Discard this reply");
+  await button("Continue manually").click();
+  fs.unlinkSync(exe + ".exit");
+  fs.writeFileSync(exe + ".wait", "");
+  await button("Assist setup").click();
+  await button("Suggest answers").click();
+  await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+  await button("Cancel").click();
+  await expect(setup).toContainText("Request cancelled");
+  await button("Continue manually").click();
+  await expect(setup).not.toContainText("Review setup suggestions");
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+});
+
+test("Assist setup cancels a pending provider from an interactive terminal", async ({ machine }) => {
+  test.skip(process.platform === "win32", "The console test needs a POSIX pseudo-terminal. Windows runs the same provider and cancellation through the server.");
+  setupProvider(machine);
+  const exe = setupExecutable(machine.root);
+  moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(exe + ".wait", "");
+  const term = require("node:child_process").spawn("bun", [path.join(__dirname, "fixtures", "assist-terminal.js"), cli], {
+    cwd: machine.root, env: { ...machine.env, SETUP_PATH: machine.env.PATH, PATH: process.env.PATH },
+  });
+  let output = "";
+  term.stdout.on("data", chunk => { output += chunk.toString(); });
+  term.stderr.resume();
+  try {
+    await expect.poll(() => output.includes("waiting")).toBe(true);
+    await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+    term.stdin.write("\n");
+    await expect.poll(() => output.includes("cancelled")).toBe(true);
+    await expect.poll(() => term.exitCode).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  } finally {
+    term.stdin.end();
+  }
+});
+
+test("Assist setup rejects an oversized guided return before reviewing a corrected response", async ({ page, machine }) => {
+  const calls = setupProvider(machine);
+  moonbaseSetup(machine);
+  const saved = machine.runWithInput("6\nsubscription\nsave\n\n", "config", "claude");
+  expect(saved).toContain("Assistance override · Subscription");
+  const file = path.join(machine.instance, "setup.json");
+  const before = fs.readFileSync(file, "utf8");
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  await button("Assist setup").click();
+  await button("Prepare handoff").click();
+  const request = JSON.parse(await setup.getByLabel("Request for Claude Code").inputValue());
+  expect(JSON.stringify(request)).not.toMatch(/private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  const returned = JSON.stringify({ stamp: request.stamp, picks: ["product-0"] });
+  await setup.getByLabel("Returned JSON").fill(returned.padEnd(65536, " ") + "x");
+  await button("Validate response").click();
+  await expect(setup.getByRole("alert")).toContainText("Check the complete JSON");
+  await setup.getByLabel("Returned JSON").fill(returned);
+  await button("Validate response").click();
+  await expect(setup.getByRole("heading", { name: "Review setup suggestions" })).toBeFocused();
+  await button("Review draft").click();
+  await button("Apply to draft").click();
+  await expect(setup.getByRole("heading", { name: "Your setup draft" })).toBeFocused();
+  expect(fs.readFileSync(file, "utf8")).toBe(before);
+  expect(fs.existsSync(calls)).toBe(false);
+});
+
+test("Assist setup in the CLI reviews only permitted sources and keeps a draft across manual return", async ({ machine }) => {
+  const calls = setupProvider(machine);
+  const repo = moonbaseSetup(machine);
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  const before = machine.git(repo, "status", "--porcelain");
+  // Deselect README, ask once, accept only the link, then return via the checklist.
+  const log = machine.runWithInput("9\n6\n1\n1\n1\n\n9\n", "setup");
+  expect(log).toContain("Some suggestions did not match the selected sources");
+  expect(log.split("Your setup draft").length).toBeGreaterThanOrEqual(3);
+  const sent = JSON.parse(fs.readFileSync(calls, "utf8"));
+  expect(sent.candidates.map(c => c.id)).toEqual(["product-0", "owner-0"]);
+  expect(JSON.stringify(sent)).not.toMatch(/README|private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  expect(machine.git(repo, "status", "--porcelain")).toBe(before);
+});
+
+test("Assist setup reviews Moonbase without saving and resumes a deliberate link in the CLI", async ({ page, machine }) => {
+  const checkRoots = conflictingProviderHome(machine);
+  const calls = setupProvider(machine);
+  checkRoots();
+  const repo = moonbaseSetup(machine);
+  const before = machine.git(repo, "status", "--porcelain");
+  const file = path.join(machine.instance, "setup.json");
+  const prior = fs.readFileSync(file, "utf8");
+  await open(page, machine.link(), "#/home");
+  await page.locator("#mc-open-setup").click();
+  const setup = page.locator(".mc-setup");
+  const button = name => setup.getByRole("button", { name, exact: true });
+  const heading = name => setup.getByRole("heading", { name, exact: true });
+  await button("Assist setup").press("Enter");
+  await expect(heading("Assist setup")).toBeFocused();
+  await expect(setup.getByLabel("Read-only provider")).toHaveValue("claude");
+  await expect(setup).toContainText("kb/products/moonbase/product.md");
+  expect(fs.existsSync(calls)).toBe(false);
+  await button("Suggest answers").press("Enter");
+  await expect(heading("Review setup suggestions")).toBeFocused();
+  const input = fs.readFileSync(calls, "utf8");
+  expect(input).not.toMatch(/private-|moonbase|moonrockz|synthetic-for-offline-test/i);
+  expect(input).toContain("README.md");
+  await expect(setup).toContainText("Public knowledge and reusable resources for Moonrockz.");
+  await expect(setup).toContainText("moonrockz");
+  await expect(setup).not.toContainText("foreign");
+  const citation = setup.locator("summary").filter({ hasText: "product.md" }).first();
+  await citation.press("Enter");
+  await expect(setup.locator("details[open]")).toContainText("README.md");
+  await citation.press("Enter");
+  await button("Component").click();
+  await expect(button("Review draft")).toBeDisabled();
+  await setup.getByLabel("Component name").fill("Reader");
+  await button("Whole product").click();
+  await expect(setup.getByLabel("Component name")).toHaveCount(0);
+  await button("Component").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Sources (2)").click();
+  await expect(button("Review sources again")).toBeEnabled();
+  await expect(button("Suggest answers")).toHaveCount(0);
+  await button("Back to suggestions").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Team").click();
+  await setup.getByLabel("Team name").fill("");
+  await expect(button("Review draft")).toBeDisabled();
+  await setup.getByLabel("Team name").fill("Research");
+  const includeLink = setup.getByLabel("Include Moonbase product link");
+  await includeLink.uncheck();
+  await button("Review draft").click();
+  await expect(setup).toContainText("Look up Research as Team");
+  await expect(setup).not.toContainText("Reader");
+  await page.keyboard.press("Escape");
+  await includeLink.check();
+  await button("Review draft").click();
+  await expect(heading("Review draft")).toBeFocused();
+  await expect(setup).toContainText("Research");
+  await page.keyboard.press("Escape");
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Decide later").click();
+  await button("Continue manually").click();
+  await button("Back to suggestions").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.emulateMedia({ colorScheme: "dark", contrast: "more" });
+  await expect(button("Review draft")).toBeVisible();
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await button("Review draft").press("Enter");
+  await expect(setup).toContainText("Reader");
+  await expect(setup).not.toContainText("Research");
+  await button("Apply to draft").click();
+  await expect(heading("Your setup draft")).toBeFocused();
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  expect(fs.readFileSync(calls, "utf8")).toBe(input);
+  await button("Edit").click();
+  await button("Review draft").click();
+  await button("Apply to draft").click();
+  await button("Continue setup").click();
+  await expect(setup.getByLabel("Component name")).toHaveValue("Reader");
+  await button("Review link").click();
+  expect(fs.readFileSync(file, "utf8")).toBe(prior);
+  await button("Link product").click();
+  await expect(button("Open in Studio")).toBeVisible();
+  expect(machine.run("setup", repo, "--status")).toContain("Reader");
+  expect(machine.git(repo, "status", "--porcelain")).toBe(before);
+});
 
 test("guided setup resumes across Home and the terminal and reviews checkout writes", async ({ page, machine }) => {
   await open(page, machine.link());
@@ -5863,6 +6811,436 @@ test("guided setup defers once, then resumes from the terminal after restart", a
   await expect(setup).toContainText("Architect");
 });
 
+test("Account checks issues and discussions separately and returns to focused work", async ({ page, machine }) => {
+  const repo = machine.gitRepo("intent-demo");
+  fs.writeFileSync(path.join(repo, "mission-control.toml"), '[work]\njira_fixture = "work.json"\n');
+  fs.writeFileSync(path.join(repo, "work.json"), JSON.stringify({ items: [
+    { id: "INT-1", title: "Earlier work", unassigned_visible: true, status: "open" },
+    { id: "INT-2", title: "Explore intent", url: "https://github.com/org/demo/issues/12", unassigned_visible: true, status: "open" },
+  ] }));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "Seed product intent");
+  machine.run("project", "add", repo);
+  const file = path.join(machine.instance, "setup.json");
+  const person = { kind: "Individual", name: "Sam Lee" };
+  const identity = { id: "123", login: "sample" };
+  const before = JSON.stringify({ version: 2, persona: "product-director", skipped: [], products: [],
+    records: [{ party: person }], account: { person, identities: [identity] } });
+  fs.writeFileSync(file, before);
+  const operations = [];
+  const marker = "synthetic-read-only-marker";
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    if (body.operation !== "prepare_reads") expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        return route.fulfill({ json: { handle: "q".repeat(43) } });
+      case "prepare_reads":
+        expect(body.token === marker).toBe(true);
+        expect(body.plan).toEqual({ id: "123", repository: "org/demo", lists: ["Issues","Discussions"], credential: "Pat" });
+        return route.fulfill({ json: { state: "read_review", identity, plan: body.plan } });
+      case "check_reads":
+        expect(Object.keys(body)).toEqual(["operation"]);
+        return route.fulfill({ json: { state: "read_result", report: { identity, repository: "org/demo",
+          checked: "1797336000000", issues: "PublicRead", discussions: "Disabled", pulls: "Omitted" } } });
+      default: throw new Error("Unexpected Account operation");
+    }
+  });
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  const row = page.locator('[data-today-id="INT-2"]');
+  await row.click();
+  await page.getByRole("button", { name: /Check repository access/ }).click();
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).click();
+  await press("Check a repository");
+  await expect(setup.getByLabel("GitHub repository (owner/name)")).toHaveValue("org/demo");
+  await expect(setup.getByLabel("Issues", { exact: true })).toBeChecked();
+  await expect(setup.getByLabel("Pull requests", { exact: true })).not.toBeChecked();
+  await setup.getByLabel("Discussions", { exact: true }).check();
+  await press("Enter token");
+  await setup.getByLabel("GitHub personal access token").fill(marker);
+  await press("Verify token");
+  await expect(setup).toContainText("Issues, Discussions");
+  expect(operations).toEqual(["start", "prepare_reads"]);
+  await press("Check selected reads");
+  await expect(setup).toContainText("Readable · Public repository");
+  await expect(setup).toContainText("Disabled");
+  await expect(setup).toContainText("Not checked");
+  await press("Review and retry");
+  await expect(setup).not.toContainText("Readable");
+  await press("Return to work");
+  await expect(page.getByRole("region", { name: "Focused work" })).toContainText("Explore intent");
+  expect(operations).toEqual(["start", "prepare_reads", "check_reads"]);
+  expect(fs.readFileSync(file, "utf8")).toBe(before);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
+});
+
+test("Account refreshes after a CLI disconnect during a browser review", async ({ page, machine }) => {
+  machine.run("setup", "--status");
+  const file = path.join(machine.instance, "setup.json");
+  const person = { kind: "Individual", name: "Sam Lee" };
+  fs.writeFileSync(file, JSON.stringify({
+    version: 2, persona: "engineer", skipped: [], products: [],
+    records: [{ party: person }],
+    account: { person, identities: [{ id: "456", login: "other" }, { id: "123", login: "sample" }] },
+  }));
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await page.locator("#mc-account-item").click();
+  await page.getByRole("button", { name: "My profile and identities" }).click();
+  await expect(setup).toContainText("@sample");
+  const operations = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/account/github")) operations.push(request.postDataJSON().operation);
+  });
+  await setup.getByRole("button", { name: "Disconnect", exact: true }).first().click();
+  await press("Disconnect locally");
+  await expect(setup).toContainText("Identity disconnected locally");
+  await expect(setup).not.toContainText("@other");
+  expect(operations).toEqual(["start", "disconnect", "confirm"]);
+  await press("Disconnect");
+  // The identity list already shows ID 123. Let the browser open its review before the CLI changes the account.
+  await expect(setup.getByRole("button", { name: "Disconnect locally", exact: true })).toBeVisible();
+  await expect(setup).toContainText("@sample · ID 123");
+  const output = machine.runWithInput("6\n5\n6\n6\ny\n\n", "setup");
+  expect(output).toContain("@sample · No saved credential");
+  expect(output).not.toContain("Reuse saved credential for @sample");
+  expect(output).toContain("Identity disconnected locally");
+  await press("Disconnect locally");
+  await expect(setup.getByRole("alert")).toContainText("changed");
+  await expect(setup).not.toContainText("@sample");
+  await expect(setup).toContainText("Sam Lee");
+  const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+  expect(saved.setup.account.identities).toEqual([]);
+  expect(saved.setup.records).toHaveLength(1);
+  machine.run("stop");
+  expect(machine.run("setup", "--status")).not.toContain("@sample");
+});
+
+test("Account rejects redirected protected input and never echoes it", async ({ machine }) => {
+  const marker = "synthetic-input-only-125";
+  const result = machine.runWithInput("1\n6\n2\n\n" + marker + "\n", "setup");
+  expect(result).toContain("interactive terminal");
+  expect(result).not.toContain(marker);
+  expect(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).not.toContain(marker);
+});
+
+test("Account retries protected token entry and distinguishes a link from a failed credential save", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const marker = "synthetic-token-account-retry";
+  const identity = { id: "9007199254740993", login: "sample" };
+  const person = { kind: "Individual", name: "Sam Lee" };
+  const selection = { state: "select", account: null, directory: [], identity, can_remember: true };
+  const operations = [];
+  let tries = 0;
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    if (body.operation !== "verify") expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        return route.fulfill({ json: { handle: "b".repeat(43) } });
+      case "cancel":
+        return route.fulfill({ status: 204 });
+      case "verify":
+        expect(body.method).toBe("pat");
+        expect(body.token === marker).toBe(true);
+        if (++tries === 1) return route.fulfill({ status: 403 });
+        return route.fulfill({ json: selection });
+      case "reselect":
+        return route.fulfill({ json: { handle: "c".repeat(43), selection } });
+      case "select":
+        expect(body.person.name).toBe(operations.includes("reselect") ? person.name : "Wrong record");
+        expect(body.remember).toBe(true);
+        return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+          remember: true, disconnect: false, link: { identity, person: body.person } } });
+      case "confirm":
+        expect(route.request().headers()["x-mission-control-review"]).toBe("c".repeat(43));
+        expect(body.remember).toBe(true);
+        return route.fulfill({ json: { state: "saved", storage: "failed", cleanup_pending: false } });
+      default:
+        throw new Error("Unexpected Account operation");
+    }
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  const field = setup.getByLabel("GitHub personal access token");
+  for (const first of [true, false]) {
+    await press("Enter a personal access token");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("");
+    await expect(field).toHaveAccessibleDescription(/Saving the token is optional/);
+    await field.fill(marker);
+    await press("Verify token");
+    if (first) await expect(setup.getByRole("alert")).toContainText("Could not verify the token");
+  }
+  await expect(setup).toContainText("@sample · ID 9007199254740993");
+  for (const name of ["Wrong record", person.name]) {
+    await setup.getByRole("button", { name: /Create my directory record/ }).press("Enter");
+    await setup.getByLabel("Name", { exact: true }).fill(name);
+    const choice = setup.getByLabel("Credential");
+    await expect(choice).toHaveValue("0");
+    await choice.selectOption("1");
+    await press("Review link");
+    await expect(setup).toContainText(name);
+    if (name !== person.name) await press("Back");
+  }
+  expect(operations.slice(operations.lastIndexOf("verify"))).toEqual(["verify", "select", "reselect", "select"]);
+  await expect(setup.getByText("review-42", { exact: true })).toBeVisible();
+  await expect(setup).toContainText("@sample · ID 9007199254740993");
+  await expect(setup).toContainText(person.name);
+  await expect(setup).toContainText("Save this credential");
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(operations).not.toContain("confirm");
+  await press("Create my Individual and link GitHub");
+  await expect(setup).toContainText("Identity linked. Credential save failed.");
+  expect(operations.filter(op => op === "confirm")).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
+});
+
+test("Account returns from device approval to review and ignores an abandoned login", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const operations = [];
+  const person = { kind: "Individual", name: "Sam Lee" };
+  let attempt = 0;
+  let release;
+  const late = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    operations.push(body.operation);
+    expect(body).not.toHaveProperty("token");
+    switch (body.operation) {
+      case "start":
+        attempt++;
+        return route.fulfill({ json: { handle: String(attempt).repeat(43) } });
+      case "verify":
+        expect(body.method).toBe("device");
+        return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+          remaining_ms: 60000, verification_uri: "https://github.com/login/device" } });
+      case "poll": {
+        const current = attempt;
+        if (current === 1) return route.fulfill({ status: 403 });
+        if (current === 2) await late;
+        return route.fulfill({ json: { state: "select", account: null, directory: [],
+          identity: { id: String(current), login: current === 4 ? "sample" : "other" }, can_remember: true } });
+      }
+      case "cancel":
+        return route.fulfill({ status: 204 });
+      case "select":
+        expect(body.remember).toBe(false);
+        expect(body.person).toMatchObject(person);
+        return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+          remember: false, disconnect: false, link: { identity: { id: "4", login: "sample" }, person } } });
+      case "confirm":
+        return route.fulfill({ json: { state: "saved", storage: "temporary", cleanup_pending: false } });
+      default:
+        throw new Error("Unexpected device operation");
+    }
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await press("Approve on GitHub");
+  await expect(setup.getByRole("alert")).toContainText("new code");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await press("Approve on GitHub");
+  await expect.poll(() => operations.filter(op => op === "poll").length).toBe(2);
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  release();
+  await expect(setup).toContainText("@other · ID 3");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await expect(setup).toContainText("switch accounts");
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("@sample · ID 4");
+  await setup.getByRole("button", { name: /Create my directory record/ }).press("Enter");
+  await setup.getByLabel("Name", { exact: true }).fill(person.name);
+  await press("Review link");
+  await expect(setup).toContainText(person.name);
+  expect(operations).not.toContain("confirm");
+  await press("Create my Individual and link GitHub");
+  await expect(setup).toContainText("Identity linked.");
+  expect(operations.filter(op => op === "confirm")).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("DEMO-TEST");
+});
+
+test("Account copies only the pending user code and opens only the fixed device page", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.addInitScript(() => {
+    const io = window.deviceTest = { writes: [], visits: [], mode: "ok" };
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: value => {
+        io.writes.push(value);
+        if (io.mode === "deny") return Promise.reject(new Error("Denied"));
+        if (io.mode === "wait") return new Promise(resolve => { io.finish = resolve; });
+        return Promise.resolve();
+      },
+    } });
+    window.open = (...args) => { io.visits.push(args); return null; };
+  });
+  let polls = 0;
+  await page.route("**/api/account/github", route => {
+    const { operation } = route.request().postDataJSON();
+    if (operation === "start") return route.fulfill({ json: { handle: "v".repeat(43) } });
+    if (operation === "cancel") return route.fulfill({ status: 204 });
+    if (operation === "poll") polls++;
+    return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+      remaining_ms: 60000, verification_uri: "https://github.com/login/device" } });
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  const status = setup.locator("#mc-github-copy-status");
+  const both = "Copy code and open GitHub";
+  const visits = () => page.evaluate(() => window.deviceTest.visits);
+  const writes = () => page.evaluate(() => window.deviceTest.writes);
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("Clipboard history");
+  expect(await writes()).toEqual([]);
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await press("Copy code");
+  await expect(status).toHaveText("Copied.");
+  expect(await writes()).toEqual(["DEMO-TEST"]);
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "deny"; });
+  await press(both);
+  await expect(status).toContainText("Enter the code manually");
+  expect(await visits()).toEqual([]);
+  await page.evaluate(() => { window.deviceTest.mode = "wait"; });
+  await press(both);
+  await expect(status).toContainText("Copying");
+  const before = polls;
+  await expect.poll(() => polls).toBeGreaterThan(before);
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toContainText("Copied.");
+  const target = [["https://github.com/login/device", "_blank", "noopener,noreferrer"]];
+  expect(await visits()).toEqual(target);
+  await press(both);
+  await expect(status).toContainText("Copying");
+  await press("Cancel");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  await page.evaluate(() => window.deviceTest.finish());
+  await expect(status).toHaveText("");
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(4).fill("DEMO-TEST"));
+  await press(both);
+  await expect(status).toContainText("Copying");
+  // Resolve the write after Cancel but before the browser repaints the panel.
+  await setup.getByRole("button", { name: "Cancel", exact: true }).evaluate(button => {
+    button.click();
+    window.deviceTest.finish();
+  });
+  await expect(status).toHaveCount(0);
+  expect(await visits()).toEqual(target);
+  expect(await writes()).toEqual(Array(5).fill("DEMO-TEST"));
+});
+
+test("Account protects token entry, cancels device approval and keeps setup local", async ({ page, machine, browserName }) => {
+  const marker = "synthetic-input-only-125";
+  const operations = [];
+  let received = false;
+  let expires = false;
+  await page.route("**/api/account/github", async route => {
+    const request = route.request();
+    const { operation, method, token } = request.postDataJSON();
+    operations.push(operation);
+    expect(request.method()).toBe("POST");
+    expect(request.headers()["x-mission-control-client"]).toMatch(/^[a-f0-9]{64}$/);
+    if (operation === "start") return route.fulfill({ json: { handle: "a".repeat(43) } });
+    expect(request.headers()["x-mission-control-review"]).toBe("a".repeat(43));
+    if (operation === "cancel") return route.fulfill({ status: 204 });
+    if (method === "pat") {
+      received = token === marker;
+      return route.fulfill({ json: { state: "select", account: null,
+        directory: [{ party: { kind: "Individual", name: "Sam" } }],
+        identity: { id: "123", login: "sample" }, can_remember: true } });
+    }
+    if (operation === "select") {
+      const { person } = request.postDataJSON();
+      expect(person.identifier).toBe("sam-2");
+      return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+        remember: false, disconnect: false, link: { identity: { id: "123", login: "sample" }, person } } });
+    }
+    if (operation === "poll" && expires) return route.fulfill({ status: 403 });
+    return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
+      remaining_ms: expires ? 500 : 30000, verification_uri: "https://github.com/login/device" } });
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await press("Approve on GitHub");
+  await expect(setup).toContainText("DEMO-TEST");
+  // macOS WebKit uses Option-Tab to include links and buttons.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const approval = setup.getByRole("group", { name: /Open .*DEMO-TEST/ });
+  await expect(approval).toBeFocused();
+  await expect(approval).toHaveAccessibleDescription(
+    /Clipboard history may keep a copy of this code\. Return here to review your GitHub login and ID/,
+  );
+  await expect(setup).toContainText("Moonrockz Mission Control");
+  await expect(setup).toContainText("Return here to review your GitHub login and ID");
+  const device = setup.getByRole("link", { name: "github.com/login/device" });
+  await expect(device).toHaveAttribute("href", "https://github.com/login/device");
+  await expect(device).toHaveAttribute("target", "_blank");
+  await expect(device).toHaveAttribute("rel", "noopener noreferrer");
+  await page.keyboard.press(tab);
+  await expect(device).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(setup.getByRole("button", { name: "Copy code and open GitHub", exact: true })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(setup.getByRole("button", { name: "Copy code", exact: true })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(setup.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => operations.includes("cancel")).toBe(true);
+  await expect(setup).not.toContainText("DEMO-TEST");
+  expires = true;
+  await press("Approve on GitHub");
+  await expect(setup.getByRole("alert")).toContainText("expired");
+  expect(operations).not.toContain("poll");
+  await expect(setup).not.toContainText("DEMO-TEST");
+  await press("Enter a personal access token");
+  const field = setup.getByLabel("GitHub personal access token");
+  await expect(field).toHaveAttribute("type", "password");
+  await field.fill(marker);
+  await press("Verify token");
+  await expect(setup).toContainText("@sample");
+  expect(received).toBe(true);
+  await setup.getByRole("button", { name: /Create my directory record/ }).click();
+  await expect(setup.getByLabel("Credential")).toHaveValue("0");
+  const name = setup.getByLabel("Name", { exact: true });
+  await name.fill("Sam");
+  await press("Review link");
+  await expect(setup.getByRole("alert")).toContainText("distinct identifier");
+  await expect(name).toHaveValue("Sam");
+  expect(operations).not.toContain("select");
+  await setup.getByLabel("Identifier (optional)").fill("sam-2");
+  await press("Review link");
+  await expect(setup).toContainText("sam-2");
+  expect(operations.filter(operation => operation === "select")).toHaveLength(1);
+  expect(operations.filter(operation => operation === "start")).toHaveLength(3);
+  await press("Cancel");
+  await press("Enter a personal access token");
+  await expect(field).toHaveValue("");
+  await field.fill(marker);
+  await page.reload();
+  await connected(page);
+  await expect(field).toHaveCount(0);
+  const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(storage).not.toContain(marker);
+  expect(storage).not.toContain("DEMO-TEST");
+  expect(operations).not.toContain("confirm");
+  await press("Continue locally");
+  await expect(setup).toContainText("How do you usually work?");
+  expect(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).not.toContain(marker);
+});
+
 test("guided setup verifies the active user twice and keeps the Individual on disconnect", async ({ page, machine }) => {
   test.skip(process.platform === "win32", "The test executable uses a POSIX interpreter line.");
   const bin = machine.folder("fixture-tools");
@@ -5879,32 +7257,42 @@ test("guided setup verifies the active user twice and keeps the Individual on di
   await open(page, machine.link());
   const setup = page.locator(".mc-setup");
   const button = name => setup.getByRole("button", { name, exact: true });
-  await button("Verify with GitHub").click();
+  await button("Use active GitHub CLI login").click();
   await setup.getByRole("button", { name: /Create my directory record/ }).click();
   await setup.getByLabel("Name", { exact: true }).fill("Sam");
   await button("Review link").click();
   changeUser("456", "alternate");
-  await button("This is me · Link identity").click();
+  await button("Create my Individual and link GitHub").click();
   await expect(setup.getByRole("alert")).toContainText("changed");
   expect(fs.existsSync(path.join(machine.instance, "setup.json"))).toBe(false);
   changeUser("123", "sample");
-  await button("This is me · Link identity").click();
+  await button("Use active GitHub CLI login").click();
+  await setup.getByRole("button", { name: /Create my directory record/ }).click();
+  await setup.getByLabel("Name", { exact: true }).fill("Sam");
+  await button("Review link").click();
+  await button("Create my Individual and link GitHub").click();
+  await expect(setup).toContainText("Identity linked");
+  await button("Continue").click();
   await expect(setup.getByRole("heading", { name: "How do you usually work?" })).toBeVisible();
   await button("Finish later").click();
   await page.locator("#mc-account-item").click();
   await page.getByRole("button", { name: "My profile and identities" }).click();
   await expect(setup).toContainText("@sample");
   changeUser("456", "alternate");
-  await button("Link another GitHub identity").click();
-  await button("This is me · Link identity").click();
+  await button("Use active GitHub CLI login").click();
+  await button("Review link").click();
+  await button("This is me · Link GitHub").click();
+  await expect(setup).toContainText("Identity linked");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("@sample");
   await button("Disconnect").first().click();
-  await button("Disconnect identity").click();
+  await button("Disconnect locally").click();
   await expect(setup).not.toContainText("@sample");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("Sam");
-  expect(JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).records).toHaveLength(1);
+  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).setup;
+  expect(persisted.records).toHaveLength(1);
+  expect(persisted.skipped.some(item => item.step === "profile")).toBe(false);
 });
 
 test("guided setup shares memberships in both directions and keeps same-name colleagues separate", async ({ page, machine }) => {
@@ -6055,4 +7443,485 @@ test("People manages scoped leadership before a project exists", async ({ page, 
   await people.getByLabel("Search the directory").fill("Platform");
   await expect(people).toContainText("Sarah Chen");
   expect(await people.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("Process keeps the Plan change while inspecting populated, empty and terminal stages", async ({ page, machine }) => {
+  const repo = machine.gitRepo("resource-library");
+  const review = "Check examples, links and suitability for public use";
+  const file = (name, text) => {
+    const target = path.join(repo, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  };
+  file(".mission-control/workflow.toml", 'preset = "share-resource"\n');
+  file(".mission-control/workflows/share.yaml", `workflow: share-resource
+title: Share a resource
+initial: propose
+stages:
+  - id: propose
+    label: Describe the need and intended readers
+    requires: [{kind: proposal}]
+    produces: [{kind: task-list}]
+  - id: verify
+    label: ${review}
+    requires: [{kind: proposal}]
+    produces: [{kind: check-result}, {kind: review-verdict}]
+  - id: publish
+    label: Publish the reviewed resource
+    requires: [{kind: review-verdict}]
+    produces: [{kind: pull-request}]
+  - id: published
+    label: Published
+    requires: [{kind: pull-request}]
+transitions:
+  - {from: propose, to: verify}
+  - {from: verify, to: publish}
+  - {from: publish, to: published}
+`);
+  seedBilling(repo);
+  file("openspec/changes/share-guide/proposal.md", "# Share a guide\n\n## Why\nHelp readers find the guide.\n");
+  file("openspec/changes/share-guide/design.md", "# Design\n\nLink to the guide.\n");
+  const link = machine.link("resource-library");
+  await open(page, link, `#/projects/${machine.projectId("resource-library")}`);
+  const main = page.getByRole("main");
+  const button = name => main.getByRole("button", { name, exact: true });
+  const workflow = button("Share a resource — View workflow in Process");
+  const card = main.locator(".mc-zen-card", { hasText: "Share a guide" });
+  await expect(workflow).toBeVisible();
+  await card.press("Enter");
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  // The card keeps focus while its inspector is open. Wait for the close, which
+  // focuses the card again and could otherwise take the next key.
+  await expect(card).toHaveAttribute("aria-expanded", "false");
+  await expect(card).toBeFocused();
+  const route = new URL(page.url()).hash;
+  await workflow.press("Enter");
+  await expect(button("Workflow")).toBeFocused();
+  const stages = main.getByRole("group", { name: "Share a resource stages" });
+  const details = main.getByRole("region", { name: "Stage details" });
+  await expect(stages.getByRole("button")).toHaveCount(4);
+  await expect(details).toContainText("Present");
+  await expect(details).toContainText("Missing");
+  await expect(main.locator(".mc-chip-btn")).toHaveCount(0);
+  await expect(main).not.toContainText("moonrockz/");
+  const other = button(review + " (1)");
+  await other.press("Enter");
+  await expect(details.getByRole("heading", { name: review })).toBeVisible();
+  await expect(details).toContainText("Proposal");
+  await expect(details).toContainText("Review verdict");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  const capture = page.locator("#capture-feedback");
+  const context = page.getByLabel("Where you noticed it");
+  const source = "resource-library · Process · Workflow · Share a resource";
+  await capture.press("Enter");
+  await expect(context).toHaveValue(source + " · " + review);
+  await context.fill("My own description");
+  await page.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
+  await expect(capture).toBeFocused();
+  await button("BPMN 2.0").press("Space");
+  await expect(button("BPMN 2.0")).toHaveAttribute("aria-pressed", "true");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Find/ }).click();
+  const palette = page.locator("#palette-field");
+  await palette.fill("Add feedback");
+  await expect(page.getByRole("option", { name: /Add feedback/ })).toBeVisible();
+  await palette.press("Enter");
+  await expect(context).toHaveValue(source + " · " + review);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 820 });
+  await expect(context).toBeVisible();
+  expect(await context.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize(size);
+  await page.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  const empty = button("Publish the reviewed resource");
+  await empty.press("Enter");
+  await button("State Machine").press("Enter");
+  await expect(empty).toHaveAttribute("aria-pressed", "true");
+  await expect(details).toContainText("Pull request");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  await page.keyboard.press("Escape");
+  await expect(empty).toBeFocused();
+  await expect(details).toHaveCount(0);
+  await button("Published").press("Enter");
+  await expect(details).toContainText("Pull request");
+  await button("Close stage details").press("Enter");
+  await expect(button("Published")).toBeFocused();
+  await other.press("Enter");
+  // Keep the same selection through appearance changes and high contrast.
+  await page.getByRole("button", { name: /Customize appearance and branding/ }).click();
+  const settings = page.getByRole("region", { name: "Settings" });
+  await settings.getByRole("group", { name: "Color scheme" }).getByRole("button", { name: "Cobalt" }).click();
+  await settings.getByRole("button", { name: "Dark", exact: true }).click();
+  await settings.getByRole("group", { name: "Contrast", exact: true }).getByRole("button", { name: "High" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".mc-shell-root")).toHaveAttribute("data-contrast", "high");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const diagram of ["State Machine", "BPMN 2.0"]) {
+      await button(diagram).press("Enter");
+      for (let i = 0; i < 3; i++) await button("Zoom in").click();
+      await expect(button("Zoom in")).toBeDisabled();
+      await stages.getByRole("button").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(other).toBeFocused();
+      await expect(other).toBeInViewport({ ratio: 0.99 });
+      await expect(other).toHaveAttribute("aria-pressed", "true");
+      expect(await other.evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe("none");
+      expect(await stages.getByRole("button").evaluateAll(nodes => nodes.every((node, i) =>
+        node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1 &&
+        (!i || node.getBoundingClientRect().top >= nodes[i - 1].getBoundingClientRect().bottom)
+      ))).toBe(true);
+      expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(button("Navigate Back")).toBeInViewport();
+      await button("Fit diagram").click();
+    }
+  }
+  await button("Navigate Back").click();
+  await expect(workflow).toBeFocused();
+  await expect(card).toHaveClass(/selected/);
+  await expect(button("Board")).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).hash).toBe(route);
+  const lane = button(review + " — View stage in Process");
+  await lane.press("Enter");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(details).not.toContainText(/Present|Missing|Not tracked|Stale/);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(lane).toBeFocused();
+  await expect(card).toHaveClass(/selected/);
+});
+
+for (const cycle of [false, true]) {
+  test(`Process keeps both ends of a long ${cycle ? "cyclic" : "reversed"} workflow reachable`, async ({ page, machine }) => {
+    const repo = machine.gitRepo("long-resource");
+    const dir = path.join(repo, ".mission-control");
+    fs.mkdirSync(path.join(dir, "workflows"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "workflow.toml"), 'preset = "long-resource"\n');
+    const ids = ["propose", ...Array.from({ length: 10 }, (_, i) => "review-" + i), "published"];
+    const stages = ids.map(id => "  - {id: " + id + ", label: Inspect the full stage name for " + id + "}");
+    const edges = ids.slice(1).map((to, i) => "  - {from: " + ids[i] + ", to: " + to + "}");
+    if (cycle) edges.push("  - {from: published, to: propose}");
+    else stages.reverse();
+    fs.writeFileSync(path.join(dir, "workflows", "long.yaml"),
+      ["workflow: long-resource", "title: Long resource", "initial: propose", "stages:", ...stages,
+       "transitions:", ...edges, ""].join("\n"));
+    seedBilling(repo);
+    await page.setViewportSize({ width: 1024, height: 820 });
+    await open(page, machine.link("long-resource"), `#/projects/${machine.projectId("long-resource")}`);
+    const main = page.getByRole("main");
+    const button = name => main.getByRole("button", { name, exact: true });
+    await button("Long resource — View workflow in Process").click();
+    const nodes = main.locator(".mc-flow-stage");
+    await expect(nodes).toHaveCount(ids.length);
+    await expect(nodes.first()).toContainText(cycle ? "propose" : "published");
+    for (const diagram of ["State Machine", "BPMN 2.0"]) {
+      await button(diagram).click();
+      await expect(main.locator(".mc-flow-start")).toHaveCount(0);
+      for (const zoom of [100, 175]) {
+        if (zoom === 175) for (let n = 0; n < 3; n++) await button("Zoom in").click();
+        await nodes.nth(5).focus();
+        for (const [key, boundary] of [["End", nodes.last()], ["Home", nodes.first()]]) {
+          await page.keyboard.press(key);
+          await expect(boundary).toBeFocused();
+          await expect(boundary).toBeInViewport({ ratio: 0.99 });
+        }
+      }
+      await button("Reset zoom").click();
+    }
+  });
+}
+
+function calendarWorkspace(machine, withProvider = false) {
+  const repo = machine.gitRepo("calendar");
+  const bundle = path.join(repo, "kb", "calendar");
+  fs.mkdirSync(bundle, { recursive: true });
+  fs.writeFileSync(path.join(bundle, "index.md"), '---\nokf_version: "0.3"\ntitle: Calendar\n---\n');
+  const bin = machine.folder("calendar-tools");
+  const home = machine.folder("calendar-home");
+  const tools = isolateProviderHome(machine, home);
+  const exe = path.join(bin, process.platform === "win32" ? "gh.exe" : "gh");
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "calendar-issue.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline GitHub fixture. " + build.stderr);
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  if (withProvider) {
+    setupProvider(machine);
+    machine.setEnv("PATH", [bin, machine.env.PATH].join(path.delimiter));
+  }
+  machine.run("project", "add", repo);
+  return repo;
+}
+
+const calendarURL = "https://github.com/example/calendar/issues/42";
+function planIssue(machine, repo, ref, answers) {
+  const result = spawnSync(cli, ["work", "plan", ref], {
+    cwd: repo, env: machine.env, input: answers.join("\n") + "\n",
+    windowsHide: true, encoding: "utf8", timeout: 40_000,
+  });
+  if (result.status !== 0) throw new Error(hideSecrets(result.stderr || "Issue planning stopped."));
+  return result.stdout;
+}
+
+test("Issue planning in the CLI keeps manual fields and saves only an edited, reviewed response", async ({ machine }) => {
+  const repo = calendarWorkspace(machine, true);
+  const input = setupExecutable(machine.root) + ".stdin";
+  const file = path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md");
+  const first = planIssue(machine, repo, calendarURL, [
+    "Track and continue", "New change", "calendar-reminders", "Why", "My first reason",
+    "Draft with AI", "", "What changes", "Keep the alert", "Preview before saving", "", "", "yes", "",
+  ]);
+  expect(first).toContain("mission-control config claude");
+  expect(first).toContain("My first reason");
+  expect(fs.existsSync(input)).toBe(false);
+  expect(fs.existsSync(file)).toBe(false);
+  const item = first.match(/Tracked · (work-\S+)/)[1];
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const reviewed = planIssue(machine, repo, item, [
+    "New change", "calendar-reminders", "What changes", "My manual scope",
+    "Draft with AI", "", "yes", "Edit and use", "My revised reason", "yes",
+    "Preview before saving", "yes", "Import to Knowledge", "1", "Producer reference",
+    "pm:maya", "Preview before saving", "yes", "Follow privately on Today", "",
+  ]);
+  expect(reviewed).toContain("People miss reminders.");
+  expect(reviewed).toContain("Following privately");
+  const sent = fs.readFileSync(input, "utf8");
+  expect(JSON.parse(sent).sources).toHaveLength(1);
+  expect(sent).not.toMatch(/I_PRIVATE_42|My manual scope|github\.com|calendar-reminders/);
+  const proposal = fs.readFileSync(file, "utf8");
+  expect(proposal).toContain("My revised reason");
+  expect(proposal).toContain("My manual scope");
+  expect(proposal).not.toMatch(/People miss reminders|I_PRIVATE_42/);
+  const draft = fs.readFileSync(path.join(repo, "kb", "calendar", "calendar-reminders.md"), "utf8");
+  expect(draft).toContain("My manual scope");
+  expect(draft).toContain("status: Draft");
+  expect(draft).not.toContain("I_PRIVATE_42");
+  expect(reviewed).not.toContain("Mark reviewed Draft Ready");
+  const handoff = planIssue(machine, repo, item, [
+    "Request handoff review", "pm:maya", "yes", "Mark reviewed Draft Ready", "pm:maya", "yes",
+    "Request handoff review", "pm:maya", "yes", "Hand off the reviewed revision",
+    "pm:maya", "review:calendar", "test,lint", "yes", "",
+  ]);
+  expect(handoff).toContain("Handoff · Recorded");
+  expect(handoff).toContain("Change calendar-reminders from revision");
+  expect(fs.readFileSync(file, "utf8")).toBe(proposal);
+  expect(fs.readFileSync(input, "utf8")).toBe(sent);
+});
+
+test("Issue planning in the CLI cancels a real pending turn without losing the unsaved draft", async ({ machine }) => {
+  test.skip(process.platform === "win32", "A POSIX pseudo-terminal is required for this cancellation check.");
+  const repo = calendarWorkspace(machine, true);
+  const first = planIssue(machine, repo, calendarURL, ["Track only"]);
+  const item = first.match(/Tracked · (work-\S+)/)[1];
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const exe = setupExecutable(machine.root);
+  fs.writeFileSync(exe + ".wait", "");
+  const term = require("node:child_process").spawn("bun", [path.join(__dirname, "fixtures", "issue-terminal.js"), cli, item], {
+    cwd: repo, env: { ...machine.env, SETUP_PATH: machine.env.PATH, PATH: process.env.PATH },
+  });
+  let result = "";
+  term.stdout.on("data", chunk => { result += chunk.toString(); });
+  term.stderr.resume();
+  try {
+    await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+    term.stdin.write("\n");
+    await expect.poll(() => result.includes("preserved")).toBe(true);
+    await expect.poll(() => term.exitCode).toBe(0);
+    expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md"))).toBe(false);
+  } finally {
+    term.stdin.end();
+  }
+});
+
+test("Issue planning preserves edits through Claude Code settings and returns to the followed row", async ({ page, machine }) => {
+  const repo = calendarWorkspace(machine);
+  const bundle = path.join(repo, "kb", "calendar");
+  await open(page, machine.link(), "#/home");
+  const pressButton = async name => {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeEnabled();
+    await button.press("Enter");
+  };
+  await pressButton("Track issue");
+  const editor = page.locator(".mc-issue-scroll");
+  const heading = name => editor.getByRole("heading", { name, exact: true });
+  const field = name => editor.getByRole("textbox", { name, exact: true });
+  await expect(heading("Track a GitHub issue")).toBeFocused();
+  await field("Issue URL").fill("https://github.com/example/calendar/issues/42");
+  await pressButton("Inspect issue");
+  await pressButton("Track & continue");
+  await field("Change name").fill("calendar-reminders");
+  await field("Why").fill("Preserve my edits");
+  await pressButton("Today");
+  await expect(page.getByRole("button", { name: /Keep reminders when events move.*Following privately/ })).toHaveCount(0);
+  await pressButton("Track issue");
+  await pressButton("example/calendar #42 · Keep reminders when events move");
+  await pressButton("Choose OpenSpec change");
+  await expect(field("Why")).toHaveValue("Preserve my edits");
+  await pressButton("Draft with AI");
+  await field("Temporary issue excerpt (optional)").fill("Omit this temporary excerpt");
+  await pressButton("Review sources");
+  await pressButton("Open Claude Code settings");
+  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  await expect(settings.getByRole("heading", { name: "Claude Code", exact: true })).toBeVisible();
+  await pressButton("Change default");
+  const connection = settings.getByRole("combobox", { name: "Default connection" });
+  await expect(connection).toBeFocused();
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(connection).toBeFocused();
+  expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize(originalViewport);
+  await connection.selectOption("api-key");
+  await expect(settings).toContainText("Credits or charges may apply");
+  await pressButton("Cancel");
+  await expect(settings.getByRole("button", { name: "Change default" })).toBeFocused();
+  await pressButton("Change default");
+  await connection.selectOption("subscription");
+  await pressButton("Save default");
+  await expect(settings).toContainText("Default saved for new requests.");
+  await pressButton("Use a different connection for assistance");
+  await settings.getByRole("combobox", { name: "Assistance connection" }).selectOption("api-key");
+  await pressButton("Save override");
+  await expect(settings).toContainText("Override saved. Agents and Studio are unchanged.");
+  await pressButton("Use account default");
+  await pressButton("Restore default");
+  await expect(settings).toContainText("Assistance now follows your account default.");
+  await pressButton("Review diagnostics");
+  await settings.getByLabel("Stage").selectOption("Agent follow-up");
+  const summary = settings.getByLabel("Diagnostic summary");
+  await expect(summary).toHaveValue(/agent_followup/);
+  await expect(summary).not.toHaveValue(/Preserve my edits|Omit this temporary|I_PRIVATE_42|github\.com/);
+  await summary.fill("Reviewed locally");
+  await pressButton("Discard summary");
+  await expect(summary).toHaveCount(0);
+  await pressButton("Back to Workspace");
+  await pressButton("Review sources");
+  await pressButton("Prepare handoff");
+  const request = JSON.parse(await field("Request for Claude Code").inputValue());
+  expect.soft(JSON.stringify(request)).not.toMatch(/Preserve my edits|Omit this temporary|I_PRIVATE_42|github\.com/);
+  expect(request.sources).toHaveLength(1);
+  const returned = JSON.stringify({ stamp: request.stamp, suggestions: [
+    { field: "why", text: "Do not replace the manual explanation", evidence: request.sources[0].reference },
+    { field: "changes", text: "Preserve reminders when rescheduling", evidence: request.sources[0].reference },
+  ] });
+  await field("Returned JSON").fill(returned.padEnd(65536, " ") + "x");
+  await pressButton("Validate response");
+  await expect(editor.getByRole("alert")).toContainText("does not match");
+  await field("Returned JSON").fill(returned);
+  await pressButton("Validate response");
+  await expect(editor.getByRole("checkbox", { name: "Why" })).not.toBeChecked();
+  await pressButton("Apply to draft");
+  await expect(field("Why")).toHaveValue("Preserve my edits");
+  await expect(field("What changes")).toHaveValue("Preserve reminders when rescheduling");
+  const proposal = path.join(repo, "openspec", "changes", "calendar-reminders", "proposal.md");
+  expect(fs.existsSync(proposal)).toBe(false);
+  await pressButton("Preview proposal");
+  await expect(editor).toContainText("Preserve my edits");
+  expect(fs.existsSync(proposal)).toBe(false);
+  await pressButton("Create draft");
+  await pressButton("Import to Knowledge");
+  await pressButton("Check scope");
+  await field("Temporary Knowledge excerpt (optional)").fill("Only one-time reminders are in scope.");
+  await editor.getByRole("checkbox", { name: "Include this excerpt" }).check();
+  await pressButton("Review sources");
+  await expect(editor).toContainText("Only one-time reminders are in scope.");
+  await expect(editor).toContainText("Provider host");
+  await pressButton("Continue manually");
+  await expect(editor.getByRole("button", { name: "Check scope" })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark", contrast: "more" });
+  await field("Producer").fill("pm:maya");
+  expect.soft(await editor.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await pressButton("Preview import");
+  await pressButton("Create KB draft & link");
+  await expect(heading("Product intent")).toBeVisible();
+  const product = fs.readFileSync(path.join(bundle, "calendar-reminders.md"), "utf8");
+  expect.soft(product).not.toMatch(/I_PRIVATE_42|Omit this temporary/);
+  expect.soft(fs.readFileSync(proposal, "utf8")).not.toMatch(/I_PRIVATE_42|Omit this temporary/);
+  await pressButton("Issue");
+  await pressButton("Follow privately on Today");
+  await expect(editor.getByRole("button", { name: "Stop following" })).toBeVisible();
+  await pressButton("Today");
+  const selected = page.getByRole("button", { name: /Keep reminders when events move.*Following privately/ });
+  await expect(selected).toBeFocused();
+  await page.getByRole("button", { name: /Knowledge · Draft/ }).press("Enter");
+  await expect(heading("Product intent")).toBeFocused();
+  const original = fs.readFileSync(proposal, "utf8");
+  await field("Producer").fill("pm:maya");
+  await pressButton("Preview handoff review");
+  await pressButton("Request handoff review");
+  await pressButton("Preview Ready status");
+  await pressButton("Mark Ready");
+  await expect(editor).toContainText("The Ready revision has not been recorded");
+  await expect(editor.getByRole("button", { name: "Preview handoff", exact: true })).toHaveCount(0);
+  await pressButton("Review Ready revision");
+  await pressButton("Request handoff review");
+  await field("Review evidence").fill("review:calendar");
+  await field("Required checks (comma separated)").fill("test,lint");
+  await pressButton("Preview handoff");
+  await pressButton("Confirm handoff");
+  await expect(heading("Delivery evidence")).toBeFocused();
+  await expect(editor).toContainText("No merge recorded");
+  expect(fs.readFileSync(proposal, "utf8")).toBe(original);
+  await pressButton("Today");
+  await expect(selected).toBeFocused();
+  await pressButton("Manage following");
+  await pressButton("Stop following");
+  await expect(editor.getByRole("button", { name: "Follow privately on Today" })).toBeVisible();
+  await pressButton("Today");
+  await expect(selected).toHaveCount(0);
+  expect(fs.readFileSync(proposal, "utf8")).toBe(original);
+});
+
+test("Issue planning in the web client cancels, retries and edits an isolated request before saving", async ({ page, machine }) => {
+  const checkRoots = conflictingProviderHome(machine);
+  const repo = calendarWorkspace(machine, true);
+  checkRoots();
+  machine.runWithInput("6\napi key\nsave\n\n", "config", "claude");
+  const exe = setupExecutable(machine.root);
+  await open(page, machine.link(), "#/home");
+  const press = name => page.getByRole("button", { name, exact: true }).press("Enter");
+  const editor = page.locator(".mc-issue-scroll");
+  const field = name => editor.getByRole("textbox", { name, exact: true });
+  await press("Track issue");
+  await field("Issue URL").fill(calendarURL);
+  await press("Inspect issue");
+  await press("Track & continue");
+  await field("Change name").fill("calendar-reminders");
+  await field("What changes").fill("Keep the time");
+  await press("Draft with AI");
+  await press("Review sources");
+  await expect(editor).toContainText("Provider host");
+  expect(fs.existsSync(exe + ".stdin")).toBe(false);
+  fs.writeFileSync(exe + ".wait", "");
+  await press("Get suggestions");
+  await expect.poll(() => fs.existsSync(exe + ".started")).toBe(true);
+  await press("Cancel");
+  await expect(field("What changes")).toHaveValue("Keep the time");
+  fs.unlinkSync(exe + ".wait");
+  await press("Draft with AI");
+  await press("Review sources");
+  fs.writeFileSync(exe + ".exit", "");
+  await press("Get suggestions");
+  await expect(editor.getByRole("alert")).toBeVisible();
+  await expect(editor).not.toContainText("Private provider diagnostic");
+  fs.unlinkSync(exe + ".exit");
+  await press("Review sources");
+  await press("Get suggestions");
+  await expect(field("Why")).toHaveValue("People miss reminders.");
+  await field("Why").fill("Revised explanation");
+  await press("Apply to draft");
+  await expect(field("Why")).toHaveValue("Revised explanation");
+  await expect(field("What changes")).toHaveValue("Keep the time");
+  expect(fs.readFileSync(exe + ".stdin", "utf8")).not.toMatch(/Keep the time|I_PRIVATE_42|github\.com/);
+  expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders"))).toBe(false);
 });

@@ -30,7 +30,7 @@ pub fn overlay(
           @html.nothing
         } else {
           @html.span(
-            style=["font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75"],
+            style=["font-family:var(--mc-mono);font-size:0.625rem"],
             badge,
           )
         },
@@ -54,7 +54,20 @@ pub fn overlay(
         Idle => "—"
       }
   }
+  let attest_badge = match model.governance().attestations {
+    GovReady(reply) => "\{reply.items.length()}"
+    GovLoading => "Loading…"
+    GovFailed(_) => "Error"
+    GovIdle => "SSH"
+  }
+  let flags_badge = match model.governance().flags {
+    GovReady(reply) => "\{reply.flags.length()}"
+    GovLoading => "Loading…"
+    GovFailed(_) => "Error"
+    GovIdle => "Flags"
+  }
   let body = match tab {
+    ClaudeCode => claude_settings_tab(model.claude, emit)
     Workflow =>
       settings_workflow_tab(
         project_name,
@@ -72,6 +85,10 @@ pub fn overlay(
         live_intent=model.active_live_intent(),
         emit,
       )
+    Attestations =>
+      settings_attestations_tab(model, project_name, has_project~, emit)
+    FeatureFlags =>
+      settings_feature_flags_tab(model, project_name, has_project~, emit)
     Appearance => settings_appearance_tab(model, emit)
     Dictionary => settings_dictionary_tab(model, emit)
     Reading => settings_reading_tab(model, emit)
@@ -103,6 +120,8 @@ pub fn overlay(
             "Scorecards & Rego",
             ">=\{ws.min_scorecard().value()}",
           ),
+          rail_item(Attestations, "Attestations", attest_badge),
+          rail_item(FeatureFlags, "Feature Flags", flags_badge),
           rail_item(Mounts, "Mounts & Workspaces", mounts_badge),
           @html.span(
             class="mc-kicker",
@@ -114,6 +133,7 @@ pub fn overlay(
             "Appearance & Layout",
             model.color_scheme.label(),
           ),
+          rail_item(ClaudeCode, "Claude Code", ""),
           rail_item(
             Dictionary,
             "Data Dictionary",
@@ -152,9 +172,7 @@ pub fn overlay(
             [
               @html.span("Open Config Editor"),
               @html.span(
-                style=[
-                  "font-family:var(--mc-mono);font-size:0.625rem;opacity:0.75",
-                ],
+                style=["font-family:var(--mc-mono);font-size:0.625rem"],
                 "TOML ↗",
               ),
             ],
@@ -171,11 +189,14 @@ pub fn overlay(
               Studio => "settings-studio"
               Adapters => "settings-adapters"
               Scorecards => "settings-scorecards"
+              Attestations => "settings-attestations"
+              FeatureFlags => "settings-feature-flags"
               Mounts => "settings-mounts"
               Appearance => "settings-appearance"
               Dictionary => "settings-dictionary"
               Reading => "settings-reading"
               Perspectives => "settings-perspectives"
+              ClaudeCode => "settings-claude"
             },
             body,
           ),
@@ -968,10 +989,50 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
     .map(scheme => {
       let active = model.color_scheme == scheme
       @html.button(
+        class="mc-swatch",
+        attrs=@html.Attrs::build()
+          .aria_pressed(active.to_string())
+          .data_set("palette", scheme.stored()),
+        on_click=emit(ColorSchemeChosen(scheme)),
+        [
+          @html.span(
+            class="mc-swatch-sample",
+            attrs=@html.Attrs::build().aria_hidden("true"),
+            [
+              @html.span(class="mc-swatch-dot", ""),
+              @html.span(class="mc-swatch-dot", ""),
+              @html.span(class="mc-swatch-dot", ""),
+              if scheme is Monokai {
+                @html.span(class="mc-swatch-dot", "")
+              } else {
+                @html.nothing
+              },
+              if scheme is Monokai {
+                @html.span(class="mc-swatch-dot", "")
+              } else {
+                @html.nothing
+              },
+              if active {
+                @assets.decorative_icon(Check)
+              } else {
+                @html.nothing
+              },
+            ],
+          ),
+          @html.span(scheme.label()),
+        ],
+      )
+    })
+    .to_array()
+  let contrast_btns = [@state.Contrast::System, Standard, High]
+    .iter()
+    .map(choice => {
+      let active = model.contrast == choice
+      @html.button(
         class=if active { "mc-seg-btn active" } else { "mc-seg-btn" },
         attrs=@html.Attrs::build().aria_pressed(active.to_string()),
-        on_click=emit(ColorSchemeChosen(scheme)),
-        scheme.label(),
+        on_click=emit(ContrastChosen(choice)),
+        choice.label(),
       )
     })
     .to_array()
@@ -1083,7 +1144,6 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         style=["margin:0;font-size:1.125rem;font-weight:700"],
         "Appearance & Branding",
       ),
-      settings_workbench_layout_card(model, emit),
       @html.div(
         class="mc-surface-card",
         style=["padding:1rem;display:flex;flex-direction:column;gap:0.75rem"],
@@ -1097,27 +1157,52 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
                 @html.strong("Color Scheme"),
                 @html.p(
                   style=[text_style, "font-size:0.75rem"],
-                  "Kept in this browser for the next page.",
+                  "Choose a palette for the entire workspace.",
                 ),
               ]),
-              @html.div(class="mc-seg", scheme_btns),
+              @html.strong(
+                attrs=@html.Attrs::build().attribute("aria-live", "polite"),
+                model.color_scheme.label(),
+              ),
             ],
           ),
           @html.div(
-            style=[
-              "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
-            ],
-            [
-              @html.div([
-                @html.strong("Appearance"),
-                @html.p(
-                  style=[text_style, "font-size:0.75rem"],
-                  "System follows the operating system light or dark setting.",
-                ),
-              ]),
-              @html.div(class="mc-seg", app_btns),
-            ],
+            class="mc-swatches",
+            attrs=@html.Attrs::build().role("group").aria_label("Color scheme"),
+            scheme_btns,
           ),
+          @html.div(class="mc-pref-row", [
+            @html.div([
+              @html.strong("Appearance"),
+              @html.p(
+                style=[text_style, "font-size:0.75rem"],
+                "System follows the operating system light or dark setting.",
+              ),
+            ]),
+            @html.div(
+              class="mc-seg",
+              attrs=@html.Attrs::build().role("group").aria_label("Appearance"),
+              app_btns,
+            ),
+          ]),
+          @html.div(class="mc-pref-row", [
+            @html.div([
+              @html.strong("Contrast"),
+              @html.p(
+                style=[text_style, "font-size:0.75rem"],
+                match model.contrast {
+                  System => "Follow the contrast setting on this device."
+                  Standard => "Use the original contrast of each color scheme."
+                  High => "Use stronger text, borders and focus indicators."
+                },
+              ),
+            ]),
+            @html.div(
+              class="mc-seg",
+              attrs=@html.Attrs::build().role("group").aria_label("Contrast"),
+              contrast_btns,
+            ),
+          ]),
           @html.div(
             style=[
               "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;padding-top:0.75rem;border-top:1px solid var(--rui-border)",
@@ -1133,8 +1218,18 @@ fn settings_appearance_tab(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
               @html.div(class="mc-seg", wrap_btns),
             ],
           ),
+          code_viewer(
+            "scheme: \{model.color_scheme.stored()}\nappearance: \{model.appearance.stored()}\ncontrast: \{model.contrast.stored()}",
+            lang=Yaml,
+            label="Code preview",
+            copy_id="mc-appearance-code",
+            word_wrap=model.word_wrap,
+            on_toggle_wrap=emit(WordWrapToggled),
+            emit,
+          ),
         ],
       ),
+      settings_workbench_layout_card(model, emit),
       @html.div(
         class="mc-surface-card",
         style=["padding:1rem;display:flex;flex-direction:column;gap:0.875rem"],
@@ -2127,7 +2222,15 @@ fn settings_summary_tab(
     Adapters => "Intent & SDD Adapter"
     Scorecards => "Scorecards & Rego"
     Perspectives => "Perspectives & Keyboard Shortcuts"
-    Workflow | Studio | Mounts | Appearance | Dictionary | Reading => "Settings"
+    Workflow
+    | Studio
+    | Attestations
+    | FeatureFlags
+    | Mounts
+    | Appearance
+    | Dictionary
+    | Reading
+    | ClaudeCode => "Settings"
   }
   @html.div(
     style=["display:flex;flex-direction:column;gap:0.875rem;max-width:46rem"],

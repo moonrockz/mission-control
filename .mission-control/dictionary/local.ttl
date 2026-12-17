@@ -1,9 +1,32 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix local: <https://mission-control.local/dict/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix mc: <urn:mc:vocab#> .
+
+local:account-default a skos:Concept ;
+    skos:definition "The Claude Code connection inherited by new requests for one Account on one provider host. It preserves the trusted connection until explicitly changed."@en ;
+    skos:prefLabel "Account default"@en .
+
+local:assistance-override a skos:Concept ;
+    skos:definition "A saved reference to one Claude Code connection for setup and issue assistance. It remains pinned when the Account default changes until the person resets it."@en ;
+    skos:prefLabel "Assistance override"@en .
 
 local:assurance-tier a skos:Concept ;
     skos:definition "A monotone verification floor requiring separate actors (tier 1), independent review (tier 2), or independent human approval (tier 3)."@en ;
     skos:prefLabel "Assurance tier"@en .
+
+local:channel a skos:Concept ;
+    skos:definition "A named release distribution track (dev, nightly, insiders, preview, or stable) with an assigned channel grade governing release verification and promotion rules."@en ;
+    skos:prefLabel "Channel"@en ;
+    skos:scopeNote "Distinct from standards bundle archive channels."@en .
+
+local:channel-grade a skos:Concept ;
+    skos:definition "The stability classification of a release channel as Non-Production (fast release path with asynchronous post-release verification) or Production (strict verification gate or attestation-backed promotion)."@en ;
+    skos:prefLabel "Channel grade"@en .
+
+local:claude-code-preference a skos:Concept ;
+    skos:definition "The Account default and optional Assistance override for Claude Code on one provider host. Each selects an existing connection, isolated API use or a Subscription handoff. It contains no credential and grants no consent to send a request."@en ;
+    skos:prefLabel "Claude Code preference"@en .
 
 local:decision-replay a skos:Concept ;
     skos:definition "Deterministic re-evaluation of recorded canonical decision inputs and policy digests to verify that delivery verdicts and checks have not drifted."@en ;
@@ -18,9 +41,29 @@ local:effort a skos:Concept ;
     skos:prefLabel "Effort"@en ;
     skos:scopeNote "Distinct from Work item (delivery:WorkItem), Campaign (factory:campaign), and Live run (delivery:LiveRun); an existing campaign retains its own identity when linked to an effort."@en .
 
+local:fast-track-build a skos:Concept ;
+    skos:altLabel "insiders build"@en ;
+    skos:definition "A build of the channel insiders or dev that users can download before its checks are complete, with the list of the checks that did not pass. It never becomes a stable release."@en ;
+    skos:prefLabel "Fast-track build"@en .
+
+local:feature a skos:Concept ;
+    owl:differentFrom <https://mission-control.local/ns/framework/spec-kit#Feature> ;
+    skos:definition "A part of a product that a team ships as one unit and that enables one or more product capabilities."@en ;
+    skos:prefLabel "Feature"@en ;
+    skos:related local:product-capability ;
+    skos:scopeNote "An effort delivers a feature. The effort is the work and the feature is the result. A Feature of Spec Kit is a unit of work."@en .
+
+local:feature-flag a skos:Concept ;
+    skos:definition "An out-of-band named runtime capability toggle stored outside main in the state journal, governed by channel, platform, verified release evidence, or owner attestation."@en ;
+    skos:prefLabel "Feature flag"@en .
+
 local:finding-exception a skos:Concept ;
     skos:definition "An independently approved, scope-bound and optionally time-bounded exception recorded in the verification ledger that temporarily waives a finding while preserving full invalidation history."@en ;
     skos:prefLabel "Finding exception"@en .
+
+local:following a skos:Concept ;
+    skos:definition "A private choice by a person to see a tracked issue in Today for one workspace. It creates no assignment or Action item."@en ;
+    skos:prefLabel "Following"@en .
 
 local:intent-handoff a skos:Concept ;
     skos:definition "A workflow ledger decision offering a Ready intent revision for delivery, bound to the exact source digest, effective workflow digest, and required gate evidence, without replacing the intent document or authorizing a live run."@en ;
@@ -31,6 +74,13 @@ local:journey-step a skos:Concept ;
     skos:definition "An action a user or system takes toward a goal. It can recur without changing the stage of a work item. A workflow Step is an ordered unit of work inside a stage."@en ;
     skos:prefLabel "Journey step"@en .
 
+local:milestone a skos:Concept ;
+    skos:definition "A target state of a product or a workstream that efforts contribute to, with an owner, the conditions that show it is reached and an optional target date."@en ;
+    skos:exactMatch mc:Milestone ;
+    skos:prefLabel "Milestone"@en ;
+    skos:related local:effort ;
+    skos:scopeNote "An effort is a group of work. A milestone is a target, so an effort can end without reaching it. A GitHub milestone is one source of a milestone, and its issues are links to work, not the milestone."@en .
+
 local:participation-rule a skos:Concept ;
     skos:definition "The rule (Designated, AnyMember, AllMembers, Quorum, or RoleCombination) determining which eligible distinct actors and principals satisfy a review request."@en ;
     skos:prefLabel "Participation rule"@en .
@@ -39,9 +89,33 @@ local:product-capability a skos:Concept ;
     skos:definition "A user-facing outcome declared in a product catalog that spans one or more components and inherits their effective assurance policy."@en ;
     skos:prefLabel "Product capability"@en .
 
+local:release-promotion a skos:Concept ;
+    skos:definition "An attestation-backed transition that elevates an existing verified release from a Non-Production channel to a Production channel without rebuilding artifacts."@en ;
+    skos:prefLabel "Release promotion"@en ;
+    skos:scopeNote "Distinct from Workflow promotion (local:workflow-promotion in delivery-model.ttl), which merges a workflow trial into workflow source."@en .
+
 local:review-request a skos:Concept ;
     skos:definition "A revision-bound workflow request assigning a participant target (Responsible, Accountable, Consulted, or Informed) to an artifact and workflow activity."@en ;
     skos:prefLabel "Review request"@en .
+
+local:roadmap a skos:Concept ;
+    skos:definition "An ordered view of the milestones that a team expects to reach, with the confidence of each. It arranges milestones and does not own them."@en ;
+    skos:exactMatch mc:Roadmap ;
+    skos:prefLabel "Roadmap"@en ;
+    skos:related local:milestone ;
+    skos:scopeNote "One milestone can be on more than one roadmap."@en .
+
+local:set-aside-marker a skos:Concept ;
+    skos:definition "A workflow ledger record that stands at the position of a damaged record that a person set aside. It keeps the positions of the other records and says that a record is missing."@en ;
+    skos:prefLabel "Set-aside marker"@en .
+
+local:state-journal a skos:Concept ;
+    skos:definition "The single consolidated eventing-git orphan branch (__mission-control__) holding namespaced out-of-band Mission Control streams (wf/, attest/, flags/, release/, factory/) outside working branches."@en ;
+    skos:prefLabel "State journal"@en .
+
+local:subscription-handoff a skos:Concept ;
+    skos:definition "A person transfers reviewed assistance input to their own signed-in Claude Code session and returns structured suggestions for validation and draft review."@en ;
+    skos:prefLabel "Subscription handoff"@en .
 
 local:tool a skos:Concept ;
     skos:definition "A Mission Control contract command registered with a typed tool specification whose exposure policy controls programmatic or agent invocation."@en ;
@@ -63,3 +137,9 @@ local:work-source a skos:Concept ;
 local:workflow-ledger a skos:Concept ;
     skos:definition "An append-only event-sourced ledger of discovery, intent revisions, intent handoffs, typed relationships, delivery observations, and publication state that never authorizes workflow transitions or alters live runs."@en ;
     skos:prefLabel "Workflow ledger"@en .
+
+local:workstream a skos:Concept ;
+    skos:broader local:effort ;
+    skos:definition "An effort that continues with no planned end, with an owner and one area of work."@en ;
+    skos:exactMatch mc:Workstream ;
+    skos:prefLabel "Workstream"@en .

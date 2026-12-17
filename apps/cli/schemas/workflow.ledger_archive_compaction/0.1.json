@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_compaction/0.1.json",
+  "title": "workflow.ledger_archive_compaction record, version 0.1",
+  "description": "Scope report emitted by ledger archive compact after verifying retained sources and trial report rebuilds. The object under the key \"workflow.ledger_archive_compaction\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "archive_id",
+    "subject",
+    "detail_class",
+    "local_detail_removed",
+    "retained_sources_verified",
+    "trial_rebuild_verified",
+    "remote_storage_reclaimed",
+    "scope_note",
+    "compacted_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "archive_id": {
+      "description": "Sealed archive identifier compacted locally.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "subject": {
+      "description": "Compacted discovery or effort subject.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "detail_class": {
+      "description": "Recoverable local detail class removed.",
+      "type": "string",
+      "enum": ["SummaryOnly", "LocalAttemptDetail", "LocalDetailMirror"],
+      "x-since": "0.1.0"
+    },
+    "local_detail_removed": {
+      "description": "Explicit paths or labels of recoverable local detail removed.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "retained_sources_verified": {
+      "description": "Retained sources verified outside the eviction set before removal.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "trial_rebuild_verified": {
+      "description": "True when all four supported reports matched in the pre-eviction trial rebuild.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "remote_storage_reclaimed": {
+      "description": "Always false: local compaction makes no claim of reclaiming remote or Git storage.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "scope_note": {
+      "description": "Plain-English scope summary of what was removed and what remained intact.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "compacted_at": {
+      "description": "Unix epoch milliseconds when local compaction completed.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

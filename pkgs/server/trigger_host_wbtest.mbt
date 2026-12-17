@@ -78,6 +78,8 @@ fn ControlledChecks::configure(
   run : @app.LiveRunId,
   sibling~ : Bool = false,
   audit_worker~ : Bool = false,
+  improvements~ : Bool = false,
+  workflow~ : String = "host-flow",
 ) -> Unit raise {
   let tenant = @host_auth.Tenant::parse("tenant")
   let issuer = @host_auth.Issuer::parse("test-host")
@@ -103,7 +105,7 @@ fn ControlledChecks::configure(
   let identity = fn(name : String) raise {
     @workflows.TriggerIdentity(
       @rdf.Iri(project.to_string()),
-      @workflows.WorkflowName("host-flow"),
+      @workflows.WorkflowName(workflow),
       @workflows.Trigger::parse(
         "{id: \{name}, on: {event: run.started}, action: {kind: run_check, check: lint}, policy: automatic}",
       ).id,
@@ -140,20 +142,83 @@ fn ControlledChecks::configure(
   }
   let keys = []
   let grants = []
+  if improvements {
+    for
+      target in [
+        @evidence.Subject::Run(run),
+        Product(@app.RunProductRef("editor")),
+      ] {
+      resources.push(
+        (improvement_resource(tenant, project, Plan(target)), Some(root)),
+      )
+    }
+    for
+      source in [
+        @evidence.Source::RunLog,
+        Delivery(@evidence.Reference("health")),
+        Delivery(@evidence.Reference("budget")),
+        Ci(@evidence.Reference("pull-request")),
+        Automation(@evidence.Reference(identity("start").to_string())),
+      ] {
+      resources.push(
+        (
+          improvement_resource(tenant, project, Source(source, Run(run))),
+          Some(root),
+        ),
+      )
+    }
+    for op in [ImprovementOperation::Read, Collect, Draft, Propose, Review] {
+      let entitlement = @host_auth.Entitlement::parse(op.name())
+      keys.push(entitlement)
+      if op is Read {
+        grants.push(
+          @host_auth.Grant::new(
+            @host_auth.GrantId::parse("worker-read"),
+            actor=worker,
+            entitlement~,
+            resource=root,
+            extent=Subtree,
+          ),
+        )
+      }
+      grants.push(
+        @host_auth.Grant::new(
+          @host_auth.GrantId::parse(op.name()),
+          actor=if op is (Read | Propose | Review) { owner } else { worker },
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
+  }
   for
     operation in [
       @trigger_auth.Operation::Inspect,
       ReadAudit,
       Approve,
+      Delegate,
       Observe,
       RunCheck,
+      DraftImprovement,
       Pause,
       Resume,
       Evaluate,
     ] {
     let entitlement = @host_auth.Entitlement::parse(operation.name())
     keys.push(entitlement)
-    let agent = operation is (Observe | RunCheck)
+    let agent = operation is (Observe | RunCheck | DraftImprovement)
+    if operation is DraftImprovement {
+      grants.push(
+        @host_auth.Grant::new(
+          @host_auth.GrantId::parse("owner-draft"),
+          actor=owner,
+          entitlement~,
+          resource=root,
+          extent=Subtree,
+        ),
+      )
+    }
     if audit_worker && operation is ReadAudit {
       grants.push(
         @host_auth.Grant::new(

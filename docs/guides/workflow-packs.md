@@ -1,6 +1,6 @@
 ---
 title: Workflow packs
-summary: Describe how your team delivers work as a YAML workflow pack with stages, transitions and a contract for each stage, make a preset stricter for one workspace, set the workflow of an organization from the policy root, and read the State Contract panel of Plan.
+summary: Describe how your team delivers work as a YAML workflow pack with stages, transitions and a contract for each stage, make a preset stricter for one workspace, set the workflow of an organization from the policy root, and inspect a stage in Process.
 order: 12
 ---
 # Workflow packs
@@ -10,9 +10,9 @@ the transitions between them and, for each stage, a **contract**. A contract
 names the artifact kinds that the stage requires and the kinds that it produces.
 
 Mission Control merges the packs of a workspace into one **effective workflow**.
-The `State Machine` and `BPMN 2.0` views of `Plan` draw its stages, and the
-`State Contract` panel shows the contract of the stage of the selected item,
-with a status for each entry.
+Select its name in **Plan** to open **Process → Workflow**. Choose **State
+Machine** or **BPMN 2.0**, then select a stage to inspect its contract.
+Entries show a status only for the selected change in its own stage.
 
 A pack is not bound to one method. OpenSpec is one example. Linked-Intent
 Development (`lid-v1`) is a second example.
@@ -360,7 +360,7 @@ score-floor:
 ```
 
 With only this pack, a workspace that sets `min_scorecard = 60` gets the score
-floor 60: the top bar shows `Floor >= 60`, and the view shows no problem. With
+floor 60: the project header shows `Score floor 60`, and the view shows no problem. With
 `overridable: false` below `value: 90`, the score floor stays 90, and the view
 shows one `workflow-override-refused` problem.
 
@@ -385,7 +385,7 @@ So put each base of a policy pack in the list `use`.
 ## Problems of a workflow
 
 Mission Control always gives an effective workflow. A file or a change that it
-cannot use becomes a problem, which `Plan` shows with its message and its source.
+cannot use becomes a problem, which **Process → Workflow** shows with its message and its source.
 
 | Problem | When |
 | --- | --- |
@@ -512,6 +512,12 @@ For `run_check`, name a registered `check`. For `enlist_agent`, name a
 For `open_issue`, also supply a configured `repository` name. A check
 name cannot contain a shell command.
 
+Use `draft_improvement` to [draft an improvement plan](improvement-workbench.md).
+Supply the accepted revision IDs in `learnings`, the proposed `change`
+and a `measure`. Choose `mode: child` with `target: current` for the
+current run or `mode: independent` with a target such as `{work: task-1}`
+or `{product: editor}`. The owner approves any trial separately.
+
 ### Restrict an inherited trigger
 
 This workspace requires approval for the review and disables the report check.
@@ -557,7 +563,7 @@ See [Manage live workflow runs](project-commands.md#manage-live-workflow-runs) f
 
 ## Next steps
 
-- [Workflows and scoring](workflows-and-scoring.md#see-the-workflow-and-its-contracts-in-plan)
-  shows how the effective workflow and State Contract panel appear in `Plan`.
+- [Workflows and scoring](workflows-and-scoring.md#inspect-a-stage-in-process)
+  shows how to inspect the effective workflow and its contracts in **Process**.
 - [Record and audit domain terms](domain-terms.md) shows how to define
   preferred labels for artifact kinds in the workspace data dictionary.

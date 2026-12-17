@@ -172,6 +172,12 @@ pub fn InstanceFolder::path(self : InstanceFolder) -> String {
 }
 
 ///|
+/// Stable folder identity for instance-local state outside the folder.
+pub fn InstanceFolder::canonical_key(self : InstanceFolder) -> String {
+  self.folder.canonical_key()
+}
+
+///|
 /// `server.lock`: empty; the server holds a lock on it.
 pub fn InstanceFolder::lock(self : InstanceFolder) -> String {
   self.folder.join(["server.lock"]).to_string()
@@ -222,6 +228,29 @@ pub fn InstanceFolder::runs_dir(self : InstanceFolder) -> FolderPath {
 /// store directory (`add-workflow-ledger` PUB-1).
 pub fn InstanceFolder::workflow_ledger_dir(self : InstanceFolder) -> FolderPath {
   self.folder.join(["workflow-ledger"])
+}
+
+///|
+/// `attestations/`: the private outside-Git local JSONL store for draft and
+/// published attestations (`ATT-1`).
+pub fn InstanceFolder::attestations_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["attestations"])
+}
+
+///|
+/// `release-channels/`: the private outside-Git local store for cached release
+/// channel state (`CHAN-1`).
+pub fn InstanceFolder::release_channels_dir(
+  self : InstanceFolder,
+) -> FolderPath {
+  self.folder.join(["release-channels"])
+}
+
+///|
+/// `feature-flags/`: the private outside-Git local store for draft and cached
+/// feature flag rules (`FLAG-1`).
+pub fn InstanceFolder::feature_flags_dir(self : InstanceFolder) -> FolderPath {
+  self.folder.join(["feature-flags"])
 }
 
 ///|

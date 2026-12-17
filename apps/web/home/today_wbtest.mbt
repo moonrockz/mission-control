@@ -156,9 +156,11 @@ test "scenario First page: Today displays the current perspective and question" 
   assert_true(html.contains("Entire suite"))
   assert_true(
     text_of(html).contains(
-      "TodayEngineerWhat should I work on, and what can I reuse?",
+      "EngineerWhat should I work on, and what can I reuse?",
     ),
   )
+  // The tab has the name of the view, so nothing else repeats it.
+  assert_eq(html.split(">Today<").count() - 1, 1)
   assert_true(html.contains("<h1"))
 }
 
@@ -636,6 +638,7 @@ test "Today shows the active perspective, connected work, focused card, outages,
         revision: Some("rev-42"),
         updated_at: Some("2026-12-12T10:00:00Z"),
         read_only: true,
+        github_node: None,
         linked_sources: [
           {
             source_kind: JiraFixture,
@@ -697,6 +700,7 @@ test "Today shows the active perspective, connected work, focused card, outages,
   let merged : @app.WorkItem = {
     ..work_report.items[0],
     url: Some(url),
+    github_node: None,
     linked_sources: [
       { source_kind: JiraFixture, external_id: "DEMO-42", url: None, },
       { source_kind: GitHub, external_id: "#42", url: Some(url), },

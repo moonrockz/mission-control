@@ -640,3 +640,12 @@ IF a native concept has the type `Specification` or the type `Spec Delta`, THEN 
 #### Scenario: Export of a concept with an earlier type name
 - **WHEN** a caller exports a native bundle that has a concept with the frontmatter `type: Spec Delta`, `change: add-thing` and `capability: app/gates`
 - **THEN** the export fails with an error that names the path of the concept, `Spec Delta`, `Requirements Specification` and `baseline: proposed`, and the caller gets no plan
+
+### Requirement: Mockups travel with the change
+
+WHEN a caller loads, imports or exports an OpenSpec change, the OpenSpec profile SHALL preserve files in its `mockups/` directory as assets, including Markdown handoffs, for active and archived changes.
+
+#### Scenario: A handoff links to a local preview
+
+- **WHEN** a change contains a Markdown handoff beside an HTML mockup
+- **THEN** import and export keep both files byte for byte with their relative link intact

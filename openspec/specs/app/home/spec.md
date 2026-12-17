@@ -6,7 +6,7 @@ Give the person one place that shows the work that needs them and the health of 
 
 ```text
 Home     Today   My reviews (3)                 [Entire suite]
-         Today > Engineer
+         Engineer
          What should I work on, and what can I reuse?
          Runs in flight   Off plan   Open pull requests
          ----------------------------------------------------
@@ -21,12 +21,12 @@ Account  Tracked activity and discovery
 
 ### Requirement: Home opens on Today
 
-WHEN the page opens with no route or with the route `#/home`, the UI SHALL select Home and show Today with the setup checklist on first use and the saved persona question on return.
+WHEN the page opens with no route or with the route `#/home`, the UI SHALL select Home and show Today with the setup checklist on first use and the saved persona question on return. The UI SHALL offer a way to resume setup even when no project exists.
 
 #### Scenario: First page
 
 - **WHEN** a returning user opens Mission Control with no route
-- **THEN** the strip marks Home and the main area shows Today and My reviews tabs, the Today breadcrumb and the current question as the main heading
+- **THEN** the strip marks Home and the main area shows Today and My reviews tabs, the Today breadcrumb with the current persona and the current question as the main heading
 
 ### Requirement: Runs of each project
 WHILE Home is visible, the UI SHALL show tracked activity for each available project by default, and SHALL name the project of each run WHERE the list has more than one project.
@@ -140,7 +140,7 @@ WHILE Home is selected, the UI SHALL provide Today and My reviews with its pendi
 
 #### Scenario: Persona view
 - **WHEN** a user opens Home and uses the arrow keys on the tabs
-- **THEN** Today and My reviews switch with a single focus target per view, and Account still offers all five perspectives
+- **THEN** Today and My reviews switch with a single focus target per view, and Account still offers all seven personas
 
 ### Requirement: Discover repository activity
 WHEN a user selects Discover repository activity for a Git project, the UI SHALL show a labelled repository-wide result for that project on request only, keep it separate from tracked data and offer a return to tracked activity. WHEN the user leaves discovery or reloads the page, the UI SHALL return to tracked scope without changing membership.
@@ -181,11 +181,11 @@ WHEN a client invokes `list_workspace_work`, the server SHALL read `[work]` from
 - **THEN** the server marks the Jira fixture source `Unavailable` with a containment reason and reads no file outside the workspace
 
 ### Requirement: Home persona perspectives preserving work context
-WHILE Home is visible on `Today` or `My reviews`, the UI SHALL provide a keyboard-accessible perspective picker through the Account button and the Command Palette for `Product owner`, `Engineering director`, `Architect`, `Engineering lead`, and `Engineer` with each perspective's starting question and relevant emphasis. WHEN a user switches perspective, the UI SHALL preserve the selected work item, selected review and revision, linked resource focus, and actor permissions.
+WHILE Home is visible on `Today` or `My reviews`, the UI SHALL offer a keyboard-accessible picker in Account and the Command Palette for `Product owner`, `Director of Engineering`, `Director of Product`, `Architect`, `Engineering Lead`, `Team Lead`, and `Engineer` with distinct questions and priorities. WHEN the persona changes, the UI SHALL preserve the selected work item, selected review and revision, linked resource focus, and actor permissions.
 
 #### Scenario: Switch perspective while keeping selected work and permissions
-- **WHEN** a user selects a work item in `Today` and switches perspective from `Engineer` to `Architect`
-- **THEN** the header updates to `Are our implementations consistent with our architecture?`, the same work item stays selected in focus even if the new perspective reorders items, and actor permissions remain unchanged
+- **WHEN** a user selects a work item in `Today` and switches persona from `Engineer` to `Architect`
+- **THEN** the header updates to `Are our implementations consistent with our architecture?`, the same work item stays selected in focus even if the new persona reorders items, and actor permissions remain unchanged
 
 #### Scenario: Open a PRD or ADR before a delivery run exists
 - **WHEN** a selected work item or product links a PRD, ADR, or charter resource in a workspace with zero delivery runs
@@ -193,7 +193,15 @@ WHILE Home is visible on `Today` or `My reviews`, the UI SHALL provide a keyboar
 
 #### Scenario: Change perspective from Account
 - **WHEN** the user opens Account and selects Architect with the keyboard
-- **THEN** the Home perspective changes to Architect and the active profile stays the same
+- **THEN** the Home persona changes to Architect and the active profile stays the same
+
+#### Scenario: Saved leadership choices
+- **WHEN** a user saves Team Lead or Director of Product in setup and returns to Today
+- **THEN** Team Lead prioritizes blockers and assignments and Director of Product prioritizes work linked to products and delivery risk
+
+#### Scenario: Existing director
+- **WHEN** setup loads the saved key `engineering-director`
+- **THEN** the picker shows Director of Engineering with the same priority order
 
 ### Requirement: Reviews across workflows in My reviews
 WHEN a user opens `Home / My reviews`, the UI SHALL load per-project review reports via `list_workspace_reviews` guarded by a per-project sequence epoch (preserving the last report across refresh failures without retry loops), SHALL list pending requests with artifact, revision, workflow trail, RACI role, assignment reason, details disclosure, progress effect, and distinct action (`Advise`, `Review`, `Decide`), and SHALL display `Informed` notices under `Recent` with zero pending actions.
@@ -240,7 +248,7 @@ WHEN a user selects a project, the UI SHALL scope all Today facts and controls, 
 WHILE Today has actions, the UI SHALL show one selected row with its source, identifier, status, title and component or project, and SHALL show its details beside the list above the activity sections. WHEN no selected action is available, the UI SHALL select the first available row.
 
 #### Scenario: Select another row
-- **WHEN** the user selects a second action with Enter and changes perspective
+- **WHEN** the user selects a second action with Enter and changes persona
 - **THEN** the second action stays selected and the details and primary action still belong to it
 
 ### Requirement: Focused resources
@@ -325,3 +333,12 @@ WHEN a user edits an Individual or a Team, the system SHALL support selecting ex
 
 - **WHEN** the user searches for an unknown team name
 - **THEN** no Team exists until the user explicitly creates it
+
+### Requirement: Personal feedback checks
+
+The UI SHALL surface only the current person’s accessible pending feedback decisions and return checks on Today.
+
+#### Scenario: A delivered outcome needs a check
+
+- **WHEN** a delivered outcome needs a check
+- **THEN** the person can return to the journey and record success or a linked follow-up. Waiting work and another person’s checks do not appear as personal actions.

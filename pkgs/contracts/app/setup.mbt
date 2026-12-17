@@ -4,11 +4,11 @@ pub let perspective_guide : String = "A perspective is a part of Mission Control
 
 ///|
 /// Account and directory vocabulary for the built-in Knowledge article.
-pub let account_guide : String = "Account shows your personal settings for this instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the GitHub user verified at link time. You confirm your own Individual separately. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
+pub let account_guide : String = "An Account records your access to one instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the provider and the stable user ID verified at link time. You confirm your own Individual separately. A Principal is the actor whose permissions the system evaluates. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
 
 ///|
 /// An instance record kind. A group can exist without a parent.
-#derive(Eq, Debug)
+#derive(Eq, Debug, Hash)
 pub(all) enum PartyKind {
   Team
   Individual
@@ -68,7 +68,7 @@ pub impl @json.FromJson for PartyKind with fn from_json(json, path) {
 
 ///|
 /// A reference to an existing OKF document, independent of display title.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson, FromJson, Hash)
 pub(all) struct CatalogSource {
   target : WorkspaceRef
   bundle : String
@@ -136,7 +136,7 @@ pub(all) struct ProductLink {
 
 ///|
 /// A reusable party. The identifier distinguishes people with the same name.
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson, FromJson, Hash)
 pub(all) struct Party {
   kind : PartyKind
   name : String
@@ -377,6 +377,7 @@ pub(all) struct ProductOverview {
   description : String
   owner : String?
   components : ReadOnlyArray[String]
+  github_repositories : ReadOnlyArray[WireRepositorySlug]
 }
 
 ///|
@@ -385,6 +386,9 @@ pub impl @json.FromJson for ProductOverview with fn from_json(json, path) {
     source: required_field(json, path, "source"),
     description: required_field(json, path, "description"),
     owner: optional_field(json, path, "owner"),
+    github_repositories: ReadOnlyArray::from_array(
+      optional_field(json, path, "github_repositories").unwrap_or([]),
+    ),
     components: ReadOnlyArray::from_array(
       required_field(json, path, "components"),
     ),

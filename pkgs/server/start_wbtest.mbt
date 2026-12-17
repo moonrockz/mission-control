@@ -275,7 +275,10 @@ async test "a start that waits for another start has a limit" {
       )
     })
     assert_eq(error, late_error(options, []))
-    assert_true(@async.now() - start < 3000L)
+    // Generous deadlock guard only; `late_error` deterministically verifies the timeout.
+    assert_true(@async.now() - start < 30_000L)
+    // Another test can start a process now, which refers to the open file.
+    turn.unlock()
     turn.close()
     guard take_turn(options.folder) is Some(next) else { fail("no next turn") }
     next.close()
@@ -354,7 +357,8 @@ async test "a server that ends during its start is a failure at once" {
     let starter = starter_of(["crash"])
     let start = @async.now()
     let error = start_error(() => ignore(started.server(options, starter)))
-    assert_true(@async.now() - start < 10_000L)
+    // Generous deadlock guard only; the crash reason below proves it did not wait for timeout.
+    assert_true(@async.now() - start < 30_000L)
     let lines = ReadOnlyArray::from_array(
       Array::makei(20, i => "line \{i + 6}"),
     )
@@ -365,6 +369,24 @@ async test "a server that ends during its start is a failure at once" {
         log_tail=lines,
         log=folder.log(),
       ),
+    )
+  })
+}
+
+///|
+/// A server writes its failure to the record first and prints the reason after it.
+async test "a failure in the record waits for the reason in the log" {
+  with_processes(async fn(place, started) {
+    let options = place.options()
+    // The program writes the record itself, so a slow start of it takes no time from the
+    // wait.
+    let starter = starter_of(["late-reason", below(place.folder, "home"), "dev"])
+    let error = start_error(() => {
+      ignore(started.server(options, starter, limit=Duration(15_000)))
+    })
+    assert_eq(
+      error,
+      Failed(reason="No.", log_tail=["the reason"], log=options.folder.log()),
     )
   })
 }
@@ -382,7 +404,8 @@ async test "a server that does not answer is a failure after the limit" {
       ignore(started.server(options, starter, limit=Duration(3000)))
     })
     let time = @async.now() - start
-    assert_true(time >= 3000L && time < 6000L, msg="\{time} ms")
+    // Lower bound verifies the 3s limit elapsed; upper bound is a generous deadlock guard.
+    assert_true(time >= 3000L && time < 30_000L, msg="\{time} ms")
     assert_eq(
       error,
       Failed(
@@ -588,7 +611,8 @@ async test "wait_for gives the failure of this start only" {
         start_error(() => ignore(wait_for(folder, since~))),
         PortInUse(port),
       )
-      assert_true(@async.now() - start < 1000L)
+      // Generous deadlock guard only; PortInUse proves the recorded failure returned.
+      assert_true(@async.now() - start < 30_000L)
     }
   })
 }

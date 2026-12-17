@@ -1260,6 +1260,7 @@ pub fn format_product_authoring_error(
 pub fn check_editable_product_document(
   existing_text : String,
   document_path : String,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> Result[Unit, (@app.ProductMutationRefusalCode, String)] {
   let bp = @okf.BundlePath(document_path) catch {
     _ =>
@@ -1285,7 +1286,7 @@ pub fn check_editable_product_document(
       )
   }
   let doc = @okf.Document(bp, sp, existing_text)
-  match @product.doc_type(doc) {
+  match @product.doc_type(doc, types~) {
     Some(Product | ProductSuite | Component) => Ok(())
     Some(Capability) =>
       Err(
@@ -1437,7 +1438,12 @@ fn preview_product_overlay(
             "Product document '\{patch.bundle_label}:\{norm_doc}' was not found.",
           )
       }
-      match check_editable_product_document(existing_text, norm_doc) {
+      match
+        check_editable_product_document(
+          existing_text,
+          norm_doc,
+          types=loaded.types,
+        ) {
         Ok(_) => ()
         Err((_, msg)) => return Unavailable(msg)
       }
@@ -1565,7 +1571,9 @@ fn preview_product_overlay(
     target_okf_label = Some(syn_label)
   }
   let knowledge = @okf.Knowledge(overlay_bundles)
-  let profile : &@knowledge.Profile = @product.ProductProfile()
+  let profile : &@knowledge.Profile = @product.ProductProfile(
+    types=loaded.types,
+  )
   let val_cfg = @knowledge.ValidationConfig::ValidationConfig(
     overrides=loaded.severity_overrides[:],
     disabled=loaded.disabled_rules[:],

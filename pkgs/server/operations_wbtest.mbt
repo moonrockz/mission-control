@@ -34,8 +34,9 @@ fn millis(value : Int64) -> @app.UnixMillis raise {
 async fn with_case(
   run : async (Case) -> Unit,
   limit~ : Duration = Duration(60_000),
+  fixture_timeout_ms? : Int32,
 ) -> Unit {
-  with_limited_folder("mc-app-", async fn(folder) {
+  let run_in_folder = async fn(folder : String) {
     let platform = test_platform()
     let home = { "MISSION_CONTROL_HOME": below(folder, "home") }
     let instance = @core.BaseFolder::of_env(platform, home).instance(
@@ -74,7 +75,8 @@ async fn with_case(
         checks,
       })
     })
-  })
+  }
+  with_limited_folder("mc-app-", run_in_folder, fixture_timeout_ms?)
 }
 
 ///|
@@ -2769,5 +2771,66 @@ async test "registration tolerates Git configuration edits and rejects a replace
       fail("Missing replacement")
     }
     assert_false(matching_store(initial, other))
+  })
+}
+
+///|
+async test "state_store_status reports consolidated branch, governance quota, and branch conflicts" {
+  with_workspace_app(
+    "state-store-proj",
+    async fn(ws_dir) {
+      write_workspace_file(ws_dir, "README.md", "# state-store\n")
+    },
+    async fn(app, ws, ws_dir) {
+      let disabled : @app.WireStateStoreStatus = @json.from_json(
+        app.call(@app.state_store_status.name(), ws.to_json()),
+      )
+      assert_false(disabled.enabled)
+      assert_eq(disabled.branch, None)
+      assert_eq(disabled.problems, [])
+      assert_eq(disabled.limits.max_files, 1024)
+      assert_eq(disabled.limits.governance_reserved_files, 64)
+      assert_eq(disabled.limits.non_governance_max_files, 960)
+      assert_eq(disabled.namespaces.iter().collect(), [
+        "wf/", "attest/", "flags/", "release/", "factory/",
+      ])
+
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[state_store]\nenabled = true\n",
+      )
+      let enabled : @app.WireStateStoreStatus = @json.from_json(
+        app.call(@app.state_store_status.name(), ws.to_json()),
+      )
+      assert_true(enabled.enabled)
+      assert_eq(
+        enabled.branch.map(b => b.to_string()),
+        Some("__mission-control__"),
+      )
+      assert_eq(enabled.problems, [])
+
+      write_workspace_file(
+        ws_dir, "mission-control.toml", "[state_store]\nenabled = true\n\n[workflow_ledger]\nenabled = true\nbranch = \"workflow-ledger\"\n",
+      )
+      let conflicted : @app.WireStateStoreStatus = @json.from_json(
+        app.call(@app.state_store_status.name(), ws.to_json()),
+      )
+      assert_false(conflicted.enabled)
+      assert_eq(conflicted.branch, None)
+      assert_true(
+        conflicted.problems
+        .iter()
+        .any(p => p.contains("ConflictingJournalBranchConfig")),
+      )
+    },
+  )
+}
+
+///|
+async test "ordinary app calls cannot contribute as a worker" {
+  with_case(async fn(case) {
+    let reason = refusal_of(async fn() {
+      ignore(case.app.call(@app.contribute_feedback.name(), {}))
+    })
+    assert_eq(reason, "Use a permitted feedback tool call.")
   })
 }

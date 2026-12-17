@@ -972,6 +972,30 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "projects",
     ["projects", "admin"],
   ),
+  internal_spec(
+    setup_assist.name(),
+    "Inspect setup sources or request advice from a read-only provider.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  internal_spec(
+    issue_plan.name(),
+    "Inspect and review an issue plan in the selected workspace.",
+    AdminOrControl,
+    WorkspaceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
+  internal_spec(
+    claude_preferences.name(),
+    "Manage the account's Claude Code connections on this host.",
+    AdminOrControl,
+    InstanceScoped,
+    "projects",
+    ["projects", "admin"],
+  ),
   // 3. add_project
   internal_spec(
     add_project.name(),
@@ -1170,6 +1194,66 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
   },
   // These operations require a peer-bound trigger session.
   internal_spec(
+    improvements.name(),
+    "Inspect and decide improvement work with verified project access.",
+    AdminOrControl,
+    ProjectScoped,
+    "improvements",
+    ["improvements", "decide"],
+  ),
+  {
+    id: contribute_feedback.name(),
+    description: "Record an improvement observation with the host's verified agent identity. Returns only its ID.",
+    effect: WorkspaceMutation,
+    scope: WorkspaceScoped,
+    exposure: HostedAndExternal,
+    namespace_name: "improvements",
+    tags: ["improvements", "write"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Report feedback without deciding or dispatching work.",
+      [
+        workspace_field(),
+        ParamField::required(
+          "request",
+          param_string("Stable request ID for this report.", format=NonEmpty),
+        ),
+        ParamField::required(
+          "target",
+          param_string(
+            "general or kind:value for the affected subject.",
+            format=NonEmpty,
+          ),
+        ),
+        ParamField::required(
+          "text",
+          param_string("Original wording.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "context",
+          param_string("Journey where the problem occurred.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "scope",
+          param_string("Project ID of the affected subject.", format=ProjectUrn),
+        ),
+        ParamField::optional(
+          "build",
+          param_string("Observed build.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "environment",
+          param_string("Observed environment.", format=NonEmpty),
+        ),
+        ParamField::optional(
+          "links",
+          param_string("Comma-separated evidence references.", format=NonEmpty),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  internal_spec(
     read_triggers.name(),
     "Read authorized trigger definitions and activity.",
     ReadOnly,
@@ -1240,6 +1324,40 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ),
     output_schema: None,
   },
+  // The planning data has records of the workflow ledger, which no external tool
+  // can read.
+  internal_spec(
+    list_planning.name(),
+    "List the roadmaps, milestones and workstreams of a workspace with their work and results.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "knowledge"],
+  ),
+  internal_spec(
+    read_milestone_work.name(),
+    "List the efforts, work items and pull requests that a person can link to one milestone.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read", "ledger"],
+  ),
+  internal_spec(
+    change_milestone_work.name(),
+    "Add and remove links of one milestone in the private workflow ledger, in one step.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
+  internal_spec(
+    record_milestone_result.name(),
+    "Record the result of one milestone in the private workflow ledger.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write", "ledger"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),
@@ -2421,6 +2539,566 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     ProjectScoped,
     "ledger",
     ["ledger", "read"],
+  ),
+  // 100. register_ledger_effort
+  internal_spec(
+    register_ledger_effort.name(),
+    "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind).",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 101. add_ledger_link
+  internal_spec(
+    add_ledger_link.name(),
+    "Add a typed relationship link between two project-qualified workflow ledger entities.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 102. remove_ledger_link
+  internal_spec(
+    remove_ledger_link.name(),
+    "Remove an active workflow ledger relationship link while preserving its history.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 103. record_ledger_observation
+  internal_spec(
+    record_ledger_observation.name(),
+    "Record a delivery, run outcome, release, goal assessment, or post-release feedback observation.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 104. correct_ledger_fact
+  internal_spec(
+    correct_ledger_fact.name(),
+    "Record a correction or dispute against an earlier workflow ledger fact.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "write"],
+  ),
+  // 105. show_ledger_links
+  internal_spec(
+    show_ledger_links.name(),
+    "Read a project's workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "read"],
+  ),
+  // 106. preview_ledger_publication
+  internal_spec(
+    preview_ledger_publication.name(),
+    "Preview shareable workflow ledger facts, exclusions, target branch, and confirmation digest without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
+  // 107. confirm_ledger_publication
+  internal_spec(
+    confirm_ledger_publication.name(),
+    "Confirm a digest-bound workflow ledger publication selection and queue or synchronize it to the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 108. sync_ledger_publication
+  internal_spec(
+    sync_ledger_publication.name(),
+    "Synchronize queued workflow ledger publication batches with the configured journal branch.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "write"],
+  ),
+  // 109. show_ledger_publication_status
+  internal_spec(
+    show_ledger_publication_status.name(),
+    "Inspect workflow ledger publication configuration, published commit, pending queue, receipts, and conflicts without publishing.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "publish", "read"],
+  ),
+  // 110. query_ledger_handoffs_report
+  internal_spec(
+    query_ledger_handoffs_report.name(),
+    "Query the workflow ledger Ready backlog, handed-off revisions, delivery links, and unresolved decisions.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 111. query_ledger_progress_report
+  internal_spec(
+    query_ledger_progress_report.name(),
+    "Query workflow ledger effort progress with deduplicated cross-group pull request, run, and artifact counts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 112. query_ledger_outcomes_report
+  internal_spec(
+    query_ledger_outcomes_report.name(),
+    "Query workflow ledger release and effort outcomes, missing evidence, and post-release feedback.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 113. query_ledger_history_report
+  internal_spec(
+    query_ledger_history_report.name(),
+    "Query the workflow ledger historical provenance report across discoveries, efforts, and ordered facts.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "read"],
+  ),
+  // 114. rebuild_ledger_report_index
+  internal_spec(
+    rebuild_ledger_report_index.name(),
+    "Rebuild and verify the disposable local SQLite workflow ledger report index for a project scope.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "report", "write"],
+  ),
+  // 115. record_ledger_completion
+  internal_spec(
+    record_ledger_completion.name(),
+    "Record an explicit completion disposition for a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 116. manage_ledger_retention_hold
+  internal_spec(
+    manage_ledger_retention_hold.name(),
+    "Place or release a named retention hold on a workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 117. preview_ledger_retention
+  internal_spec(
+    preview_ledger_retention.name(),
+    "Evaluate retention eligibility, blockers, and digest-bound proposed archive summaries without mutating data.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 118. confirm_ledger_archive
+  internal_spec(
+    confirm_ledger_archive.name(),
+    "Seal an immutable verified archive summary for an eligible workflow ledger discovery or effort.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 119. compact_ledger_detail
+  internal_spec(
+    compact_ledger_detail.name(),
+    "Verify retained sources and trial report rebuilds before compacting recoverable local detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 120. show_ledger_archive_detail
+  internal_spec(
+    show_ledger_archive_detail.name(),
+    "Inspect sealed workflow ledger archive summaries, late-correction overlays, and local detail availability.",
+    ReadOnly,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "read"],
+  ),
+  // 121. restore_ledger_detail
+  internal_spec(
+    restore_ledger_detail.name(),
+    "Verify a retained source digest and restore locally compacted workflow ledger detail.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "ledger",
+    ["ledger", "archive", "write"],
+  ),
+  // 122. state_store_status
+  {
+    id: state_store_status.name(),
+    description: "Inspect consolidated state store configuration, disjoint namespaces, reserved governance capacity quotas, and branch conflict diagnostics without writing Git refs.",
+    effect: ReadOnly,
+    scope: WorkspaceScoped,
+    exposure: ExternalOnly,
+    namespace_name: "state_store",
+    tags: ["state-store", "governance", "read"],
+    adapter: Identity,
+    input_schema: root_workspace_schema(
+      "Workspace whose consolidated state store status should be read.",
+    ),
+    output_schema: None,
+  },
+  // 123. attest_list
+  {
+    id: attest_list.name(),
+    description: "List local and optionally published attestations with their verification status for a project.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing project attestations.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::optional(
+        "include_published",
+        param_bool(
+          "When true, merge published attestations from the consolidated state store journal.",
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 124. attest_show
+  {
+    id: attest_show.name(),
+    description: "Show one attestation with its canonical digest, signing payload, source, and verification status.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for showing one attestation.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "id",
+        param_string("Attestation identifier to inspect.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 125. attest_verify
+  {
+    id: attest_verify.name(),
+    description: "Verify an attestation's canonical digest, signature against origin/main signers, expiry, and revocation status.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "attest",
+    tags: ["attestation", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for verifying one attestation.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "id",
+        param_string("Attestation identifier to verify.", format=NonEmpty),
+      ),
+      ParamField::optional(
+        "now_ms",
+        param_int64_string(
+          "Optional Unix epoch milliseconds for expiry evaluation.",
+          min=Some(0L),
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 126. attest_record
+  internal_spec(
+    attest_record.name(),
+    "Record an immutable attestation locally with optional host-side SSH signing.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "write"],
+  ),
+  // 127. attest_revoke
+  internal_spec(
+    attest_revoke.name(),
+    "Append an immutable Revoked attestation superseding an existing attestation.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "write"],
+  ),
+  // 128. attest_publish
+  internal_spec(
+    attest_publish.name(),
+    "Preview, confirm, sync, or inspect publication of attestations to attest/<YYYY> on the consolidated state store branch.",
+    AdminOrControl,
+    ProjectScoped,
+    "attest",
+    ["attestation", "governance", "publish"],
+  ),
+  // 129. release_status
+  {
+    id: release_status.name(),
+    description: "Inspect read-verified release channel state, post-release verifications, and dynamically resolved effective runtime channel for a version.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "release",
+    tags: ["release", "channels", "read"],
+    adapter: Identity,
+    input_schema: param_object(
+      "Arguments for inspecting release channel status.",
+      [
+        ParamField::required(
+          "project",
+          param_string("Registered project URN identifier.", format=ProjectUrn),
+        ),
+        ParamField::optional(
+          "version",
+          param_string(
+            "Optional semantic version (major.minor.patch) to query; defaults to current binary version.",
+            format=Semver,
+          ),
+        ),
+      ],
+    ),
+    output_schema: None,
+  },
+  // 130. release_channels
+  {
+    id: release_channels.name(),
+    description: "List Mission Control release channels and their Non-Production or Production grades.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "release",
+    tags: ["release", "channels", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing release channels.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 131. release_promote
+  internal_spec(
+    release_promote.name(),
+    "Promote a verified Non-Production release to Production (Stable) without rebuilding binaries.",
+    AdminOrControl,
+    ProjectScoped,
+    "release",
+    ["release", "channels", "write"],
+  ),
+  // 132. release_verify_post_release
+  internal_spec(
+    release_verify_post_release.name(),
+    "Record a release publication or asynchronous post-release verification event in release/ledger.",
+    AdminOrControl,
+    ProjectScoped,
+    "release",
+    ["release", "channels", "write"],
+  ),
+  // 133. flag_list
+  {
+    id: flag_list.name(),
+    description: "List read-verified out-of-band feature flags and their active rules.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for listing feature flags.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 134. flag_show
+  {
+    id: flag_show.name(),
+    description: "Show one read-verified out-of-band feature flag and its rule.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for showing one feature flag.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "key",
+        param_string("Lowercase feature flag key.", format=NonEmpty),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 135. flag_evaluate
+  {
+    id: flag_evaluate.name(),
+    description: "Evaluate an out-of-band feature flag for a runtime platform, version, and dynamically resolved effective channel.",
+    effect: ReadOnly,
+    scope: ProjectScoped,
+    exposure: ExternalOnly,
+    namespace_name: "flag",
+    tags: ["feature-flags", "governance", "read"],
+    adapter: Identity,
+    input_schema: param_object("Arguments for evaluating a feature flag.", [
+      ParamField::required(
+        "project",
+        param_string("Registered project URN identifier.", format=ProjectUrn),
+      ),
+      ParamField::required(
+        "key",
+        param_string("Lowercase feature flag key.", format=NonEmpty),
+      ),
+      ParamField::required(
+        "platform",
+        param_string("Target runtime platform.", enum_values=[
+          "LinuxX64", "LinuxArm64", "DarwinArm64", "DarwinX64", "WindowsX64", "WindowsArm64",
+        ]),
+      ),
+      ParamField::optional(
+        "version",
+        param_string(
+          "Optional semantic version (major.minor.patch); defaults to current binary version.",
+          format=Semver,
+        ),
+      ),
+      ParamField::optional(
+        "allow_local_overrides",
+        param_bool(
+          "Explicitly allow mission-control.local.toml overrides on Production channels for local testing.",
+        ),
+      ),
+    ]),
+    output_schema: None,
+  },
+  // 136. flag_set
+  internal_spec(
+    flag_set.name(),
+    "Create or update a scoped feature flag rule locally.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 137. flag_enable
+  internal_spec(
+    flag_enable.name(),
+    "Enable a feature flag for specified channels and verification requirements.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 138. flag_disable
+  internal_spec(
+    flag_disable.name(),
+    "Disable a feature flag immediately with a kill-switch reason.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "write"],
+  ),
+  // 139. flag_publish
+  internal_spec(
+    flag_publish.name(),
+    "Preview, confirm, sync, or inspect publication of feature flag events to flags/ledger.",
+    AdminOrControl,
+    ProjectScoped,
+    "flag",
+    ["feature-flags", "governance", "publish"],
+  ),
+  internal_spec(
+    query_intake.name(),
+    "Inspect a source or read tracked work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_intake.name(),
+    "Track or promote a workspace item.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_work.name(),
+    "Inspect a source or read tracked work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_work.name(),
+    "Track or promote a workspace item.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_mixed_work.name(),
+    "Inspect GitHub sources or read mixed work.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    change_mixed_work.name(),
+    "Track a GitHub source or promote reviewed work.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
+  ),
+  internal_spec(
+    query_work_projects.name(),
+    "Inspect or list projects for a tracked issue.",
+    ReadOnly,
+    ProjectScoped,
+    "work",
+    ["work", "read"],
+  ),
+  internal_spec(
+    link_work_project.name(),
+    "Confirm a project for a tracked issue.",
+    WorkspaceMutation,
+    ProjectScoped,
+    "work",
+    ["work", "write"],
   ),
 ]
 

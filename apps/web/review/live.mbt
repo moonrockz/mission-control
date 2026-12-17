@@ -17,7 +17,7 @@ fn review_enlist_button(
       let ok = act.enabled(model)
       @rui.button(
         id=trigger_id,
-        variant=Outline,
+        variant=Ghost,
         size=Sm,
         title="Enlist agent on \{path}",
         attrs=@ui.enabled_attrs(ok).data_set("enlist-review-doc", path),
@@ -66,7 +66,6 @@ fn clean_packet_snippet(raw : String) -> String {
 /// Visual category metadata for a Reading Packet document row.
 priv struct PacketRoleStyle {
   css_mod : String
-  chip_label : String
   task_percent : Int32?
   tasks_complete : Bool
 }
@@ -75,39 +74,11 @@ priv struct PacketRoleStyle {
 fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
   match doc.role {
     Proposal =>
-      {
-        css_mod: "role-proposal",
-        chip_label: "Intent",
-        task_percent: None,
-        tasks_complete: false,
-      }
+      { css_mod: "role-proposal", task_percent: None, tasks_complete: false, }
     Design =>
-      {
-        css_mod: "role-design",
-        chip_label: "Arch",
-        task_percent: None,
-        tasks_complete: false,
-      }
-    RequirementsSpecification(Proposed) => {
-      let reqs = doc.requirements.length()
-      let chip_label = if reqs > 0 { "Spec · \{reqs}" } else { "Spec" }
-      {
-        css_mod: "role-spec",
-        chip_label,
-        task_percent: None,
-        tasks_complete: false,
-      }
-    }
-    RequirementsSpecification(Current) => {
-      let reqs = doc.requirements.length()
-      let chip_label = if reqs > 0 { "\{reqs} req" } else { "Spec" }
-      {
-        css_mod: "role-spec",
-        chip_label,
-        task_percent: None,
-        tasks_complete: false,
-      }
-    }
+      { css_mod: "role-design", task_percent: None, tasks_complete: false, }
+    RequirementsSpecification(_) =>
+      { css_mod: "role-spec", task_percent: None, tasks_complete: false, }
     Tasks => {
       let total = doc.tasks.length()
       if total > 0 {
@@ -120,48 +91,79 @@ fn packet_role_style(doc : @app.WirePacketDocument) -> PacketRoleStyle {
           } else {
             "role-tasks"
           },
-          chip_label: "\{done}/\{total}",
           task_percent: Some(pct),
           tasks_complete: complete,
         }
       } else {
-        {
-          css_mod: "role-tasks",
-          chip_label: "Checklist",
-          task_percent: None,
-          tasks_complete: false,
-        }
+        { css_mod: "role-tasks", task_percent: None, tasks_complete: false, }
       }
     }
     Custom(_) =>
-      {
-        css_mod: "role-custom",
-        chip_label: "Doc",
-        task_percent: None,
-        tasks_complete: false,
-      }
+      { css_mod: "role-custom", task_percent: None, tasks_complete: false, }
   }
 }
 
 ///|
-/// The chip with the baseline of a requirements specification, `Proposed` or
-/// `Current`, and nothing for each other role.
-fn baseline_chip(role : @app.WireArtifactRole) -> @html.Html {
-  match role.baseline() {
-    Some(baseline) => @html.span(class="mc-pill-muted", baseline.label())
-    None => @html.nothing
-  }
-}
-
-///|
-/// The details row with the baseline of a requirements specification, and
-/// nothing for each other role.
-fn baseline_detail_row(role : @app.WireArtifactRole) -> @html.Html {
-  match role.baseline() {
+/// The header of a document in Review: where it belongs, its kind with its
+/// baseline, its title and the actions on it. The path is in `Metadata`.
+fn document_header(
+  doc : @app.WirePacketDocument,
+  model : Model,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let kind = match doc.role.baseline() {
     Some(baseline) =>
-      @html.div([@html.strong("Baseline: "), @html.span(baseline.label())])
-    None => @html.nothing
+      [
+        @html.span(doc.role.label()),
+        @html.text(" · "),
+        @html.span(baseline.label()),
+      ]
+    None => [@html.span(doc.role.label())]
   }
+  @html.header(class="mc-doc-head", [
+    @html.div(class="mc-doc-head-row", [
+      @html.div(class="mc-document-meta", [
+        @html.button(
+          type_="button",
+          class="mc-kb-crumb-btn",
+          on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
+          "Review",
+        ),
+        @html.span(attrs=@html.Attrs::build().aria_hidden("true"), "/"),
+        @html.span(kind),
+      ]),
+      @html.div(class="mc-doc-head-actions", [
+        @rui.button(
+          variant=Ghost,
+          size=Sm,
+          on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
+          [
+            @assets.decorative_icon(Shield, size=Xs),
+            @html.span("Delivery checks"),
+          ],
+        ),
+        review_enlist_button(model, doc.path, doc.title, emit),
+      ]),
+    ]),
+    @html.h2(doc.title),
+  ])
+}
+
+///|
+/// One fact in the `Metadata` card: its name and its value.
+fn metadata_row(
+  name : String,
+  value : String,
+  style~ : Array[String] = [],
+  title? : String,
+) -> @html.Html {
+  @html.div([@html.strong("\{name}: "), @html.span(style~, title?, value)])
+}
+
+///|
+/// The `Metadata` row with the path of a document.
+fn path_row(doc : @app.WirePacketDocument) -> @html.Html {
+  metadata_row("Path", doc.path, style=["font-family:var(--mc-mono)"])
 }
 
 ///|
@@ -190,8 +192,8 @@ fn packet_doc_presentation(
     }
     Design => {
       let default_design = "Design: \{item_title}"
-      let label = if doc.title == default_design ||
-        doc.title.to_lower() == "design" {
+      let title = doc.title.to_lower()
+      let label = if title == default_design.to_lower() || title == "design" {
         "Design"
       } else {
         doc.title
@@ -237,15 +239,13 @@ fn packet_doc_presentation(
 }
 
 ///|
-/// Formats a compact stage + task/doc context string for a live intent item.
+/// Formats a compact stage and task context string for a live intent item.
 fn live_change_context_line(item : @app.WireIntentItem) -> String {
   let stage = live_stage_of(item.stage).label()
-  let docs = item.packet.documents.length()
-  let doc_word = if docs == 1 { "1 doc" } else { "\{docs} docs" }
   if item.task_progress.total > 0 {
-    "\{stage} · \{item.task_progress.completed}/\{item.task_progress.total} tasks · \{doc_word}"
+    "\{stage} · \{item.task_progress.completed}/\{item.task_progress.total} tasks"
   } else {
-    "\{stage} · \{doc_word}"
+    stage
   }
 }
 
@@ -277,6 +277,7 @@ fn live_current_specs_review(
     return PerspectiveView::of_canvas(@html.nothing)
   }
   let q = model.review_change_query.trim().to_owned().to_lower()
+  let reader_entries : Array[@reader.Entry] = []
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
@@ -288,6 +289,12 @@ fn live_current_specs_review(
       continue
     }
     let active = idx == doc_idx
+    if model.focus_mode is Reading(_) {
+      reader_entries.push(
+        @reader.Entry(d.title, active, emit(LiveDocSelected(idx))),
+      )
+      continue
+    }
     let role_style = packet_role_style(d)
     let item_cls = if active {
       "mc-out-item mc-packet-item active \{role_style.css_mod}"
@@ -311,14 +318,11 @@ fn live_current_specs_review(
         [
           @html.span(class="mc-out-num \{role_style.css_mod}", "\{idx + 1}"),
           @html.span(class="mc-out-body", [
-            @html.span(class="mc-out-top", [
-              @html.span(class="mc-cut mc-out-title", d.title),
-              @html.span(
-                class="mc-doc-role-chip \{role_style.css_mod}",
-                role_style.chip_label,
-              ),
-            ]),
-            @html.span(class="mc-cut mc-out-meta-mono", domain),
+            @html.span(class="mc-cut mc-out-title", d.title),
+            @html.span(
+              class="mc-cut mc-out-meta-mono",
+              packet_doc_presentation(d, d.title).1,
+            ),
           ]),
         ],
       ),
@@ -332,7 +336,11 @@ fn live_current_specs_review(
     lines=doc.source_lines,
     has_frontmatter=true,
   )
-  let doc_estimate = reading.estimate()
+  if model.focus_mode is Reading(_) {
+    return focused_review(
+      model, doc, reading, reader_entries, emit, diagram_host,
+    )
+  }
   let reading_controls = review_reading_controls(reading, model, emit)
   let doc_narration = review_section_narration(reading, model, emit)
   let doc_body : @html.Html = match read_mode {
@@ -433,7 +441,7 @@ fn live_current_specs_review(
     id: "metadata",
     icon: Layers,
     label: "Metadata",
-    title: "Specification Metadata",
+    title: "Document metadata",
     count: "",
     content: [
       @html.div(class="mc-companion-body", [
@@ -443,31 +451,12 @@ fn live_current_specs_review(
             "padding:0.75rem;display:flex;flex-direction:column;gap:0.45rem;font-size:0.75rem",
           ],
           [
-            @html.div([@html.strong("Role: "), @html.span(doc.role.label())]),
-            baseline_detail_row(doc.role),
-            @html.div([
-              @html.strong("Path: "),
-              @html.span(style=["font-family:var(--mc-mono)"], doc.path),
-            ]),
-            @html.div([
-              @html.strong("Requirements: "),
-              @html.span("\{doc.requirements.length()}"),
-            ]),
-            @html.div([
-              @html.strong("Scenarios: "),
-              @html.span("\{count_spec_scenarios(doc.requirements)}"),
-            ]),
-            @html.div([
-              @html.strong("Lines: "),
-              @html.span("\{doc.source_lines.length()}"),
-            ]),
-            @html.div([
-              @html.strong("Reading time: "),
-              @html.span(
-                title=doc_estimate.detail_tooltip(),
-                doc_estimate.duration().document_label(),
-              ),
-            ]),
+            path_row(doc),
+            metadata_row("Requirements", "\{doc.requirements.length()}"),
+            metadata_row(
+              "Scenarios",
+              "\{count_spec_scenarios(doc.requirements)}",
+            ),
           ],
         ),
         match model.structured_view_state() {
@@ -483,59 +472,7 @@ fn live_current_specs_review(
     } else {
       "mc-review-canvas"
     },
-    [
-      @html.div(
-        style=[
-          "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
-        ],
-        [
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.button(
-              type_="button",
-              class="mc-kb-crumb-btn",
-              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
-              "Review",
-            ),
-            @html.span(
-              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-              "/",
-            ),
-            @html.span(
-              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-              doc.role.label(),
-            ),
-            baseline_chip(doc.role),
-            @html.span(class="mc-pill-good", "Live OpenSpec"),
-          ]),
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.span(
-              style=[
-                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
-              ],
-              doc.path,
-            ),
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
-              [
-                @assets.decorative_icon(Shield, size=Xs),
-                @html.span("Decision & DRY"),
-              ],
-            ),
-            review_enlist_button(model, doc.path, doc.title, emit),
-          ]),
-        ],
-      ),
-      @html.h2(
-        style=[
-          "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
-        ],
-        doc.title,
-      ),
-      reading_controls,
-      doc_body,
-    ],
+    [document_header(doc, model, emit), reading_controls, doc_body],
   )
   {
     navigation: Some(navigation),
@@ -591,45 +528,39 @@ pub fn live_view(
       break
     }
   }
-  let change_step_controls = if total_changes > 1 {
+  let change_steps = if total_changes > 1 {
     let prev_idx = if active_change_idx == 0 {
       total_changes - 1
     } else {
       active_change_idx - 1
     }
     let next_idx = (active_change_idx + 1) % total_changes
-    @html.fragment([
-      @html.button(
-        type_="button",
-        class="mc-pane-toggle-btn",
-        title="Previous active change",
-        attrs=@html.Attrs::build().aria_label("Previous active change"),
-        on_click=emit(LiveIntentSelected(intent.items[prev_idx].id)),
-        @assets.decorative_icon(ChevronLeft),
+    @html.div(class="mc-pane-head-row", [
+      @html.span(
+        class="mc-pane-title",
+        "Change \{active_change_idx + 1} of \{total_changes}",
       ),
-      @html.button(
-        type_="button",
-        class="mc-pane-toggle-btn",
-        title="Next active change",
-        attrs=@html.Attrs::build().aria_label("Next active change"),
-        on_click=emit(LiveIntentSelected(intent.items[next_idx].id)),
-        @assets.decorative_icon(ChevronRight),
-      ),
+      @html.div(style=["display:flex;align-items:center;gap:0.125rem"], [
+        @html.button(
+          type_="button",
+          class="mc-pane-toggle-btn",
+          title="Previous active change",
+          attrs=@html.Attrs::build().aria_label("Previous active change"),
+          on_click=emit(LiveIntentSelected(intent.items[prev_idx].id)),
+          @assets.decorative_icon(ChevronLeft),
+        ),
+        @html.button(
+          type_="button",
+          class="mc-pane-toggle-btn",
+          title="Next active change",
+          attrs=@html.Attrs::build().aria_label("Next active change"),
+          on_click=emit(LiveIntentSelected(intent.items[next_idx].id)),
+          @assets.decorative_icon(ChevronRight),
+        ),
+      ]),
     ])
   } else {
     @html.nothing
-  }
-  let active_grade_badge = match item_eval {
-    Some(ev) =>
-      match ev.outcome {
-        Scored(grade~, ..) =>
-          @html.span(
-            class=live_grade_class(grade.to_string()),
-            grade.to_string(),
-          )
-        Unscored => @html.span(class="mc-pill-muted", "No score")
-      }
-    None => @html.nothing
   }
   let trigger_content = [
     @html.div(
@@ -645,7 +576,6 @@ pub fn live_view(
         @html.span(
           style=["display:inline-flex;align-items:center;gap:0.25rem;flex:none"],
           [
-            active_grade_badge,
             if total_changes > 1 {
               @assets.decorative_icon(
                 if model.review_change_picker_open {
@@ -660,13 +590,6 @@ pub fn live_view(
           ],
         ),
       ],
-    ),
-    @html.span(
-      class="mc-cut",
-      style=[
-        "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);width:100%",
-      ],
-      active_item.slug,
     ),
     @html.span(
       class="mc-cut",
@@ -792,10 +715,20 @@ pub fn live_view(
     @html.nothing
   }
 
+  let reader_entries : Array[@reader.Entry] = []
   let outline_rows : Array[@html.Html] = []
   for idx = 0; idx < docs.length(); idx = idx + 1 {
     let d = docs[idx]
     let active = idx == doc_idx
+    if model.focus_mode is Reading(_) {
+      if d.path.has_suffix("/design.html") {
+        continue
+      }
+      reader_entries.push(
+        @reader.Entry(d.title, active, emit(LiveDocSelected(idx))),
+      )
+      continue
+    }
     let (doc_label, doc_meta) = packet_doc_presentation(d, active_item.title)
     let role_style = packet_role_style(d)
     let item_cls = if active {
@@ -843,13 +776,7 @@ pub fn live_view(
         [
           @html.span(class="mc-out-num \{role_style.css_mod}", "\{d.step}"),
           @html.span(class="mc-out-body", [
-            @html.span(class="mc-out-top", [
-              @html.span(class="mc-cut mc-out-title", doc_label),
-              @html.span(
-                class="mc-doc-role-chip \{role_style.css_mod}",
-                role_style.chip_label,
-              ),
-            ]),
+            @html.span(class="mc-cut mc-out-title", doc_label),
             @html.span(class=meta_cls, doc_meta),
             progress_bar,
           ]),
@@ -867,6 +794,11 @@ pub fn live_view(
     lines=doc.source_lines,
     has_frontmatter=true,
   )
+  if model.focus_mode is Reading(_) {
+    return focused_review(
+      model, doc, reading, reader_entries, emit, diagram_host,
+    )
+  }
   let doc_estimate = reading.estimate()
   let reading_controls = review_reading_controls(reading, model, emit)
   let doc_narration = review_section_narration(reading, model, emit)
@@ -919,11 +851,6 @@ pub fn live_view(
   }
 
   let (status_text, status_color) = live_status_label(active_item.status)
-  let header_title = if total_changes > 1 {
-    "Change \{active_change_idx + 1} of \{total_changes}"
-  } else {
-    "Active Change"
-  }
   let doc_count_label = if docs.length() == 1 {
     "1 doc"
   } else {
@@ -938,12 +865,7 @@ pub fn live_view(
     count: doc_count_label,
     content: [
       @html.div(class="mc-pane-header", [
-        @html.div(class="mc-pane-head-row", [
-          @html.span(class="mc-pane-title", header_title),
-          @html.div(style=["display:flex;align-items:center;gap:0.125rem"], [
-            change_step_controls,
-          ]),
-        ]),
+        change_steps,
         @ui.nav_back_link(
           "All reviews",
           on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
@@ -998,7 +920,11 @@ pub fn live_view(
                 [
                   @html.span(g.name),
                   @html.span(
-                    class=if g.passed { "mc-pill-good" } else { "mc-pill-warn" },
+                    class=if g.passed {
+                      "mc-gate-passed"
+                    } else {
+                      "mc-pill-warn"
+                    },
                     if g.passed {
                       "Pass"
                     } else {
@@ -1018,7 +944,7 @@ pub fn live_view(
     id: "metadata",
     icon: Layers,
     label: "Metadata",
-    title: "Live OpenSpec Metadata",
+    title: "Document metadata",
     count: "",
     content: [
       @html.div(class="mc-companion-body", [
@@ -1028,40 +954,18 @@ pub fn live_view(
             "padding:0.75rem;display:flex;flex-direction:column;gap:0.45rem;font-size:0.75rem",
           ],
           [
-            @html.div([
-              @html.strong("Stage: "),
-              @html.span(live_stage_of(active_item.stage).label()),
-            ]),
-            @html.div([
-              @html.strong("Status: "),
-              @html.span(style=["color:\{status_color}"], status_text),
-            ]),
-            @html.div([
-              @html.strong("Origin: "),
-              @html.span(
-                style=["font-family:var(--mc-mono)"],
-                active_item.origin_path,
-              ),
-            ]),
-            @html.div([
-              @html.strong("Tasks: "),
-              @html.span(
-                "\{active_item.task_progress.completed}/\{active_item.task_progress.total}",
-              ),
-            ]),
-            @html.div([@html.strong("Role: "), @html.span(doc.role.label())]),
-            baseline_detail_row(doc.role),
-            @html.div([
-              @html.strong("Current specifications: "),
-              @html.span("\{intent.specs.length()}"),
-            ]),
-            @html.div([
-              @html.strong("Reading time: "),
-              @html.span(
-                title=doc_estimate.detail_tooltip(),
+            metadata_row("Status", status_text, style=["color:\{status_color}"]),
+            path_row(doc),
+            // A design in HTML has no reading controls in its header.
+            if html_design {
+              metadata_row(
+                "Reading time",
                 doc_estimate.duration().document_label(),
-              ),
-            ]),
+                title=doc_estimate.detail_tooltip(),
+              )
+            } else {
+              @html.nothing
+            },
           ],
         ),
         rego_gate_card,
@@ -1103,55 +1007,7 @@ pub fn live_view(
       "mc-review-canvas"
     },
     [
-      @html.div(
-        style=[
-          "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap",
-        ],
-        [
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.button(
-              type_="button",
-              class="mc-kb-crumb-btn",
-              on_click=emit(ReviewSurfaceChosen(ReviewLanding)),
-              "Review",
-            ),
-            @html.span(
-              style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-              "/",
-            ),
-            @html.span(
-              class="mc-doc-role-chip \{packet_role_style(doc).css_mod}",
-              doc.role.label(),
-            ),
-            baseline_chip(doc.role),
-            @html.span(class="mc-pill-good", "Live OpenSpec"),
-          ]),
-          @html.div(style=["display:flex;align-items:center;gap:0.375rem"], [
-            @html.span(
-              style=[
-                "font-family:var(--mc-mono);font-size:0.7rem;color:var(--rui-muted-foreground)",
-              ],
-              doc.path,
-            ),
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              on_click=emit(ReviewSurfaceChosen(ReviewDecision)),
-              [
-                @assets.decorative_icon(Shield, size=Xs),
-                @html.span("Decision & DRY"),
-              ],
-            ),
-            review_enlist_button(model, doc.path, doc.title, emit),
-          ]),
-        ],
-      ),
-      @html.h2(
-        style=[
-          "margin:0;font-size:1.35rem;font-weight:700;letter-spacing:-0.02em",
-        ],
-        doc.title,
-      ),
+      document_header(doc, model, emit),
       review_file_notice(model, emit),
       if html_design {
         if model.review_files.attachment is None {
@@ -1182,4 +1038,39 @@ pub fn live_view(
     canvas,
     inspector: with_comments_panel(model, emit, inspector),
   }
+}
+
+///|
+/// Keep the invoking link mounted for the same return path as Preview.
+fn focused_review(
+  model : Model,
+  doc : @app.WirePacketDocument,
+  reading : @ui.DocumentReading,
+  reader_entries : Array[@reader.Entry],
+  emit : @cmd.Emit[Msg],
+  diagram_host : @diagrams.DiagramHost,
+) -> PerspectiveView {
+  let attached = model.review_files.attachment is Some(_)
+  PerspectiveView::of_canvas(
+    @html.div(style=["display:contents"], [
+      @html.div(
+        id="mc-review-origin",
+        style=if attached { ["display:none"] } else { ["display:contents"] },
+        @reader.view(
+          model,
+          reading,
+          reader_entries,
+          emit,
+          diagram_host~,
+          on_link=href => review_link(model, href, emit),
+          image_source=href => review_image(model, href),
+        ),
+      ),
+      if attached {
+        @html.div(class="mc-review-canvas", review_example(model, doc, emit))
+      } else {
+        @html.nothing
+      },
+    ]),
+  )
 }

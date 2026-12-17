@@ -10,6 +10,14 @@
 /// `WorkflowLedgerStore` with the pure `@workflow_ledger` decider.
 pub struct WorkflowLedgerService {
   priv store : Ref[&WorkflowLedgerStore]
+  priv git_journal : Ref[&WorkflowLedgerGitJournal]
+  priv report_index : Ref[&WorkflowLedgerReportIndex]
+  priv before_compaction_commit_hook : Ref[
+    (() -> Unit raise WorkflowLedgerStoreError)?,
+  ]
+  priv tamper_compaction_trial_hook : Ref[
+    ((@workflow_ledger.MaterializedReportBundle) -> @workflow_ledger.MaterializedReportBundle)?,
+  ]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
 }
@@ -19,8 +27,19 @@ pub struct WorkflowLedgerService {
 pub fn WorkflowLedgerService::WorkflowLedgerService(
   store~ : &WorkflowLedgerStore,
   now~ : () -> @app.UnixMillis,
+  git_journal~ : &WorkflowLedgerGitJournal = default_workflow_ledger_git_journal(),
+  report_index~ : &WorkflowLedgerReportIndex = PortableWorkflowLedgerReportIndex()
+    as &WorkflowLedgerReportIndex,
 ) -> WorkflowLedgerService {
-  { store: Ref(store), now, fact_counter: 0L, }
+  {
+    store: Ref(store),
+    git_journal: Ref(git_journal),
+    report_index: Ref(report_index),
+    before_compaction_commit_hook: Ref(None),
+    tamper_compaction_trial_hook: Ref(None),
+    now,
+    fact_counter: 0L,
+  }
 }
 
 ///|
@@ -33,11 +52,50 @@ pub fn WorkflowLedgerService::set_store(
 }
 
 ///|
-/// Closes the underlying `WorkflowLedgerStore`.
+/// Replaces the underlying `WorkflowLedgerGitJournal` adapter (for testing
+/// unsupported targets or simulated transport failures).
+pub fn WorkflowLedgerService::set_git_journal(
+  self : WorkflowLedgerService,
+  git_journal : &WorkflowLedgerGitJournal,
+) -> Unit {
+  self.git_journal.val = git_journal
+}
+
+///|
+/// Returns the active `WorkflowLedgerGitJournal` adapter.
+pub fn WorkflowLedgerService::git_journal(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerGitJournal {
+  self.git_journal.val
+}
+
+///|
+/// Replaces the underlying `WorkflowLedgerReportIndex` (for testing portable
+/// fallback, mid-refresh interruption, or rebuild verification failures).
+pub fn WorkflowLedgerService::set_report_index(
+  self : WorkflowLedgerService,
+  report_index : &WorkflowLedgerReportIndex,
+) -> Unit {
+  self.report_index.val = report_index
+}
+
+///|
+/// Returns the active `WorkflowLedgerReportIndex`.
+pub fn WorkflowLedgerService::report_index(
+  self : WorkflowLedgerService,
+) -> &WorkflowLedgerReportIndex {
+  self.report_index.val
+}
+
+///|
+/// Closes the underlying `WorkflowLedgerStore` and `WorkflowLedgerReportIndex`.
 pub async fn WorkflowLedgerService::close(
   self : WorkflowLedgerService,
 ) -> Unit noraise {
   self.store.val.close() catch {
+    _ => ()
+  }
+  self.report_index.val.close() catch {
     _ => ()
   }
 }
@@ -765,7 +823,22 @@ async fn App::record_ledger_handoff(
           }
           let workflow_digest = @runs.workflow_digest(ws_wf.effective)
           let gate_name = @workflow_ledger.GateName::ready()
-          let gate_check : @workflow_ledger.GateEvidenceStatus = if !ws_wf.file_problems.is_empty() {
+          let links_state = self.workflow_ledger.load_links_state(
+            request.project,
+          )
+          let mut disputed_evidence_reason : String? = None
+          for ev in caller_evidence {
+            if links_state.references_disputed_fact(ev) is Some(fid) {
+              disputed_evidence_reason = Some(
+                "Evidence '\{ev.as_str()}' cites disputed or retracted ledger fact '\{fid.as_str()}'; a discrepancy or dispute cannot authorize a workflow gate.",
+              )
+              break
+            }
+          }
+          let gate_check : @workflow_ledger.GateEvidenceStatus = if disputed_evidence_reason
+            is Some(reason) {
+            Unsatisfied(gate=gate_name, unmet_condition=reason)
+          } else if !ws_wf.file_problems.is_empty() {
             let first_problem = ws_wf.file_problems[0].message
             Unsatisfied(
               gate=gate_name,
@@ -849,6 +922,7 @@ async fn App::record_ledger_handoff(
           let fact_id = self.workflow_ledger.next_fact_id("handoff")
           let recorded_at = (self.now)()
           let cmd : @workflow_ledger.WorkflowLedgerCommand = RecordIntentHandoff(
+            workspace=Some(ws.ws_ref),
             fact_id~,
             revision~,
             intent_uri=@intent.PortableIntentUri::build(
@@ -940,9 +1014,17 @@ async fn App::show_ledger_discovery(
   let state = self.workflow_ledger.load_state(request.project, discovery_id) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
+    request.project,
+  )
+  let publication_state = pub_snap.stream_state(
+    @workflow_ledger.published_discovery_stream_id(discovery_id),
+  )
   let projected = @workflow_ledger.state_to_wire_detail(
     state,
     verified_at=(self.now)(),
+    journal_configured=pub_snap.journal_configured,
+    publication_state~,
   ) catch {
     err => return Refused(code=StorageFailure, reason=err.message())
   }
@@ -967,6 +1049,7 @@ async fn App::list_ledger_discoveries(
     err => return Refused(code=StorageFailure, reason=err.message())
   }
   let now = (self.now)()
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(project)
   let summaries : Array[@app.WireLedgerDiscoverySummary] = []
   let mut max_seq : Int64 = 0L
   for id in ids {
@@ -976,9 +1059,14 @@ async fn App::list_ledger_discoveries(
     if state.last_sequence() > max_seq {
       max_seq = state.last_sequence()
     }
+    let item_pub_state = pub_snap.stream_state(
+      @workflow_ledger.published_discovery_stream_id(id),
+    )
     let summary_opt = @workflow_ledger.state_to_wire_summary(
       state,
       verified_at=now,
+      journal_configured=pub_snap.journal_configured,
+      publication_state=item_pub_state,
     ) catch {
       err => return Refused(code=StorageFailure, reason=err.message())
     }
@@ -988,8 +1076,611 @@ async fn App::list_ledger_discoveries(
   }
   Ready(project~, discoveries=ReadOnlyArray::from_array(summaries), freshness={
     local_sequence: max_seq,
-    journal_configured: false,
-    publication_state: LocalOnly,
+    journal_configured: pub_snap.journal_configured,
+    publication_state: pub_snap.aggregate_state(),
     verified_at: now,
   })
+}
+
+///|
+async fn WorkflowLedgerService::load_links_state(
+  self : WorkflowLedgerService,
+  project : @app.ProjectId,
+) -> @workflow_ledger.LedgerLinkState raise WorkflowLedgerStoreError {
+  let stored = self.store.val.read_links_stream(project)
+  @workflow_ledger.LedgerLinkState::fold_checked(project, stored[:]) catch {
+    InvalidEventOrder(sequence~, reason~) =>
+      raise LedgerCorruptEvent(
+        stream=@workflow_ledger.project_links_stream_name,
+        sequence~,
+        reason~,
+      )
+    err =>
+      raise LedgerCorruptEvent(
+        stream=@workflow_ledger.project_links_stream_name,
+        sequence=0L,
+        reason=err.message(),
+      )
+  }
+}
+
+///|
+fn domain_link_relation(
+  r : @app.WireLinkRelation,
+) -> @workflow_ledger.LinkRelation {
+  match r {
+    ContributesTo => ContributesTo
+    DeliversRevision => DeliversRevision
+    ExecutesFor => ExecutesFor
+    ProducesArtifact => ProducesArtifact
+    FeedbackFrom => FeedbackFrom
+    Corrects => Corrects
+  }
+}
+
+///|
+fn domain_pr_state(
+  s : @app.WirePullRequestObservedState,
+) -> @workflow_ledger.PullRequestObservedState {
+  match s {
+    Open => Open
+    Merged => Merged
+    ClosedUnmerged => ClosedUnmerged
+  }
+}
+
+///|
+fn domain_run_outcome(
+  o : @app.WireRunObservedOutcome,
+) -> @workflow_ledger.RunObservedOutcome {
+  match o {
+    Running => Running
+    Succeeded => Succeeded
+    Failed => Failed
+    Cancelled => Cancelled
+    Unknown => Unknown
+  }
+}
+
+///|
+fn domain_goal_outcome(
+  g : @app.WireGoalOutcomeStatus,
+) -> @workflow_ledger.GoalOutcomeStatus {
+  match g {
+    Unknown => Unknown
+    Achieved => Achieved
+    PartiallyAchieved => PartiallyAchieved
+    NotAchieved => NotAchieved
+  }
+}
+
+///|
+fn domain_entity_ref(
+  entity : @app.WireLedgerEntityRef,
+) -> @workflow_ledger.LedgerEntityRef raise @workflow_ledger.WorkflowLedgerError {
+  match entity {
+    Effort(project~, effort_id~, effort_kind~) =>
+      Effort(
+        project~,
+        effort_id=@workflow_ledger.EffortId(effort_id.to_string()),
+        kind=@workflow_ledger.EffortKind::of_wire(effort_kind),
+      )
+    DiscoveryRevision(project~, discovery_id~, revision~) =>
+      DiscoveryRevision(
+        project~,
+        discovery_id=domain_discovery_id(discovery_id),
+        revision=domain_revision_number(revision),
+      )
+    WorkItem(project~, work_item_id~) =>
+      WorkItem(
+        project~,
+        work_item_id=@workflow_ledger.WorkItemKey(work_item_id.to_string()),
+      )
+    LiveRun(project~, run_id~) => LiveRun(project~, run_id~)
+    PullRequest(project~, forge~, repository~, number~) =>
+      PullRequest(
+        project~,
+        forge=@workflow_ledger.ForgeHost(forge.to_string()),
+        repository=@workflow_ledger.RepositorySlug(repository.to_string()),
+        number=@workflow_ledger.PullRequestNumber(number.to_int()),
+      )
+    Release(project~, forge~, repository~, tag~) =>
+      Release(
+        project~,
+        forge=@workflow_ledger.ForgeHost(forge.to_string()),
+        repository=@workflow_ledger.RepositorySlug(repository.to_string()),
+        tag=@workflow_ledger.ReleaseTag(tag.to_string()),
+      )
+    Artifact(project~, source~, source_ref~) =>
+      Artifact(
+        project~,
+        source=@workflow_ledger.SourceAuthorityId(source.to_string()),
+        source_ref=domain_source_ref(source_ref),
+      )
+    Milestone(project~, milestone_id~) =>
+      Milestone(
+        project~,
+        milestone_id=@workflow_ledger.MilestoneId(milestone_id.to_string()),
+      )
+  }
+}
+
+///|
+fn domain_pr_ref(
+  pr : @app.WirePullRequestRef,
+) -> @workflow_ledger.PullRequestRef raise @workflow_ledger.WorkflowLedgerError {
+  @workflow_ledger.PullRequestRef(
+    project=pr.project,
+    forge=@workflow_ledger.ForgeHost(pr.forge.to_string()),
+    repository=@workflow_ledger.RepositorySlug(pr.repository.to_string()),
+    number=@workflow_ledger.PullRequestNumber(pr.number.to_int()),
+  )
+}
+
+///|
+fn domain_release_ref(
+  rel : @app.WireReleaseRef,
+) -> @workflow_ledger.ReleaseRef raise @workflow_ledger.WorkflowLedgerError {
+  @workflow_ledger.ReleaseRef(
+    project=rel.project,
+    forge=@workflow_ledger.ForgeHost(rel.forge.to_string()),
+    repository=@workflow_ledger.RepositorySlug(rel.repository.to_string()),
+    tag=@workflow_ledger.ReleaseTag(rel.tag.to_string()),
+  )
+}
+
+///|
+fn domain_discovery_rev_ref(
+  rev : @app.WireDiscoveryRevisionRef,
+) -> @workflow_ledger.DiscoveryRevisionRef raise @workflow_ledger.WorkflowLedgerError {
+  @workflow_ledger.DiscoveryRevisionRef(
+    project=rev.project,
+    discovery_id=domain_discovery_id(rev.discovery_id),
+    revision=domain_revision_number(rev.revision),
+  )
+}
+
+///|
+fn domain_live_run_ref(
+  run : @app.WireLiveRunRef,
+) -> @workflow_ledger.LiveRunRef {
+  @workflow_ledger.LiveRunRef(project=run.project, run_id=run.run_id)
+}
+
+///|
+fn domain_observation_payload(
+  obs : @app.WireLedgerObservationPayload,
+) -> @workflow_ledger.LedgerObservationPayload raise @workflow_ledger.WorkflowLedgerError {
+  match obs {
+    PullRequestStateObserved(pr~, state~, authoritative~) =>
+      PullRequestStateObserved(
+        pr=domain_pr_ref(pr),
+        state=domain_pr_state(state),
+        authoritative~,
+      )
+    RunOutcomeObserved(run~, outcome~) =>
+      RunOutcomeObserved(
+        run=domain_live_run_ref(run),
+        outcome=domain_run_outcome(outcome),
+      )
+    ReleasePublished(release~, delivered_revision~) => {
+      let deliv : @workflow_ledger.DiscoveryRevisionRef? = match
+        delivered_revision {
+        Some(r) => Some(domain_discovery_rev_ref(r))
+        None => None
+      }
+      ReleasePublished(
+        release=domain_release_ref(release),
+        delivered_revision=deliv,
+      )
+    }
+    OutcomeAssessed(subject~, status~, summary~) =>
+      OutcomeAssessed(
+        subject=domain_entity_ref(subject),
+        status=domain_goal_outcome(status),
+        summary=domain_rationale(summary),
+      )
+    ReleaseFeedbackRecorded(
+      release~,
+      origin_discovery~,
+      origin_revision~,
+      followup_discovery~,
+      summary~,
+    ) =>
+      ReleaseFeedbackRecorded(
+        release=domain_release_ref(release),
+        origin_discovery=domain_discovery_id(origin_discovery),
+        origin_revision=domain_revision_number(origin_revision),
+        followup_discovery=domain_discovery_id(followup_discovery),
+        summary=domain_rationale(summary),
+      )
+  }
+}
+
+///|
+fn domain_correction_resolution(
+  res : @app.WireCorrectionResolution,
+) -> @workflow_ledger.CorrectionResolution raise @workflow_ledger.WorkflowLedgerError {
+  match res {
+    Superseded => Superseded
+    Retracted => Retracted
+    Disputed(authoritative_fact~) => {
+      let auth : @workflow_ledger.FactId? = match authoritative_fact {
+        Some(fid) => Some(@workflow_ledger.FactId(fid.to_string()))
+        None => None
+      }
+      Disputed(authoritative_fact=auth)
+    }
+  }
+}
+
+///|
+fn domain_provenance(
+  producer : @app.WireProducerRef,
+  source : @app.WireSourceAuthorityId,
+  source_revision : @app.WireSourceRevision,
+  observed_at : @app.UnixMillis,
+  effective_at : @app.UnixMillis?,
+  rationale : @app.WireRationale,
+) -> @workflow_ledger.ObservationProvenance raise @workflow_ledger.WorkflowLedgerError {
+  @workflow_ledger.ObservationProvenance(
+    producer=domain_producer(producer),
+    source=@workflow_ledger.SourceAuthorityId(source.to_string()),
+    source_revision=@workflow_ledger.SourceRevision(source_revision.to_string()),
+    observed_at~,
+    effective_at~,
+    rationale=domain_rationale(rationale),
+  )
+}
+
+///|
+/// Reads what the dictionary of the main folder of the project says about the
+/// kinds of effort with these names. A command with only built-in kinds has no
+/// name to resolve. When the dictionary is not available, a command for a
+/// registered effort still has an effect.
+async fn App::read_effort_kinds(
+  self : App,
+  project : @app.ProjectId,
+  names : ReadOnlyArray[String],
+) -> @workflow_ledger.EffortKinds noraise {
+  if names.is_empty() {
+    return @workflow_ledger.EffortKinds()
+  }
+  let workspace = match self.resolve_ledger_workspace(project, None) {
+    Ok(main) => main.ws_ref
+    Err(reason) => return @workflow_ledger.EffortKinds(unavailable=reason)
+  }
+  let found = self
+    .analysis_executor()
+    .resolve_effort_kinds({ workspace, names, }) catch {
+      Refusal(reason) => return @workflow_ledger.EffortKinds(unavailable=reason)
+    }
+  let answers : Map[String, Result[@workflow_ledger.EffortKind, String]] = Map([])
+  for answer in found.answers {
+    match (answer.kind, answer.reason) {
+      (Some(kind), _) =>
+        answers[answer.name] = Ok(@workflow_ledger.EffortKind::of_wire(kind))
+      (None, Some(reason)) => answers[answer.name] = Err(reason)
+      (None, None) => ()
+    }
+  }
+  @workflow_ledger.EffortKinds(
+    answers~,
+    declared=found.declared,
+    more_declared=found.more_declared,
+  )
+}
+
+///|
+/// Reads the milestone documents of the main folder of the project. The profile
+/// `planning` has no effect on this answer.
+async fn App::read_milestone_documents(
+  self : App,
+  project : @app.ProjectId,
+) -> @workflow_ledger.MilestoneDocuments noraise {
+  let workspace = match self.resolve_ledger_workspace(project, None) {
+    Ok(main) => main.ws_ref
+    Err(reason) => return @workflow_ledger.MilestoneDocuments(unread=reason)
+  }
+  let found = self.analysis_executor().list_planning_documents(workspace) catch {
+      Refusal(reason) =>
+        return @workflow_ledger.MilestoneDocuments(unread=reason)
+    }
+  let milestones : Array[@workflow_ledger.MilestoneDocument] = []
+  for milestone in found.milestones {
+    if milestone.id is Some(id) {
+      milestones.push({
+        // The document and the ledger have the same rule for an identifier.
+        id: @workflow_ledger.MilestoneId(id.to_string()) catch {
+          _ => continue
+        },
+        name: milestone.document.name,
+        archived: milestone.archived,
+      })
+    }
+  }
+  @workflow_ledger.MilestoneDocuments(
+    documents=ReadOnlyArray::from_array(milestones),
+    unread?=if found.problems.is_empty() {
+      None
+    } else {
+      Some(found.problems.iter().join(" "))
+    },
+  )
+}
+
+///|
+async fn App::apply_ledger_link_command(
+  self : App,
+  project : @app.ProjectId,
+  build_command : () -> @workflow_ledger.LedgerLinkCommand raise @workflow_ledger.WorkflowLedgerError,
+) -> @app.LedgerLinksReply noraise {
+  match self.ensure_project_registered(project) {
+    Err(reason) => return Refused(code=InvalidInput, reason~)
+    Ok(_) => ()
+  }
+  let cmd = build_command() catch {
+    err => return Refused(code=InvalidInput, reason=err.message())
+  }
+  // The analysis can take some time, so it ends before the ledger takes the
+  // lock. The decision in the lock compares the answers with the registration.
+  let kinds = self.read_effort_kinds(project, cmd.effort_kind_names())
+  let milestones = if cmd.milestone() is Some(_) {
+    self.read_milestone_documents(project)
+  } else {
+    @workflow_ledger.MilestoneDocuments()
+  }
+  let updated = match
+    self.commit_ledger_links(project, kinds~, milestones~, _ => Ok([cmd])) {
+    Ok(updated) => updated
+    Err((code, reason)) => return Refused(code~, reason~)
+  }
+  let view = @workflow_ledger.link_state_to_wire_view(
+    updated,
+    verified_at=(self.now)(),
+  ) catch {
+    err => return Refused(code=StorageFailure, reason=err.message())
+  }
+  Ready(view~)
+}
+
+///|
+/// Why the ledger has no new record.
+type LedgerRefusal = (@app.WireLedgerRefusalCode, String)
+
+///|
+/// Records the events of all the commands, or no event. `commands` gets the
+/// links as they are under the lock of the project. The answer is the state
+/// after the change.
+async fn App::commit_ledger_links(
+  self : App,
+  project : @app.ProjectId,
+  kinds~ : @workflow_ledger.EffortKinds,
+  milestones~ : @workflow_ledger.MilestoneDocuments,
+  commands : (@workflow_ledger.LedgerLinkState) -> Result[
+    ReadOnlyArray[@workflow_ledger.LedgerLinkCommand],
+    LedgerRefusal,
+  ],
+) -> Result[@workflow_ledger.LedgerLinkState, LedgerRefusal] noraise {
+  let outcome : Ref[Result[@workflow_ledger.LedgerLinkState, LedgerRefusal]] = Ref(
+    Err((StorageFailure, "uninitialized")),
+  )
+  let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
+    self.workflow_ledger.store.val.with_project_lock(project, () => {
+      let current = self.workflow_ledger.load_links_state(project)
+      let commands = match commands(current) {
+        Ok(commands) => commands
+        Err(refusal) => {
+          outcome.val = Err(refusal)
+          return
+        }
+      }
+      match
+        @workflow_ledger.decide_all_links(
+          current,
+          commands,
+          kinds~,
+          milestones~,
+        ) {
+        Err(rejection) =>
+          outcome.val = Err(
+            (
+              @workflow_ledger.link_rejection_to_wire_code(rejection),
+              rejection.message(),
+            ),
+          )
+        Ok(new_events) => {
+          if !new_events.is_empty() {
+            let expected = expected_version_of(current.last_sequence())
+            let _ = self.workflow_ledger.store.val.append_links(
+              project, expected, new_events,
+            )
+          }
+          // The records are saved now. A second read could fail, and the person
+          // would then repeat a change that is in the ledger.
+          let mut state = current
+          for event in new_events {
+            state = state.apply_event(state.last_sequence() + 1L, event)
+          }
+          outcome.val = Ok(state)
+        }
+      }
+    })
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match lock_res {
+    Ok(_) => outcome.val
+    Err(err) => Err((StorageFailure, err.message()))
+  }
+}
+
+///|
+/// `register_ledger_effort`: registers an epic, sprint, spree, campaign,
+/// workstream, or an effort of a kind that the project declares in the project's
+/// single owning link stream (`g_links`).
+async fn App::register_ledger_effort(
+  self : App,
+  request : @app.RegisterLedgerEffortRequest,
+) -> @app.LedgerLinksReply noraise {
+  self.apply_ledger_link_command(request.project, () => {
+    let prov = domain_provenance(
+      request.producer,
+      request.source,
+      request.source_revision,
+      (self.now)(),
+      request.effective_at,
+      request.rationale,
+    )
+    RegisterEffort(
+      fact_id=self.workflow_ledger.next_fact_id("effort"),
+      project=request.project,
+      effort_id=@workflow_ledger.EffortId(request.effort_id.to_string()),
+      kind=@workflow_ledger.EffortKind::of_wire(request.effort_kind),
+      title=domain_title(request.title),
+      provenance=prov,
+    )
+  })
+}
+
+///|
+/// `add_ledger_link`: records a typed relationship link between two qualified
+/// entities in the same project.
+async fn App::add_ledger_link(
+  self : App,
+  request : @app.AddLedgerLinkRequest,
+) -> @app.LedgerLinksReply noraise {
+  self.apply_ledger_link_command(request.project, () => {
+    let prov = domain_provenance(
+      request.producer,
+      request.source,
+      request.source_revision,
+      (self.now)(),
+      request.effective_at,
+      request.rationale,
+    )
+    AddLink(
+      fact_id=self.workflow_ledger.next_fact_id("link"),
+      link_id=@workflow_ledger.LinkId(request.link_id.to_string()),
+      from_ref=domain_entity_ref(request.from_ref),
+      to_ref=domain_entity_ref(request.to_ref),
+      relation=domain_link_relation(request.relation),
+      provenance=prov,
+    )
+  })
+}
+
+///|
+/// `remove_ledger_link`: removes an active relationship link while preserving
+/// its earlier history.
+async fn App::remove_ledger_link(
+  self : App,
+  request : @app.RemoveLedgerLinkRequest,
+) -> @app.LedgerLinksReply noraise {
+  self.apply_ledger_link_command(request.project, () => {
+    let prov = domain_provenance(
+      request.producer,
+      request.source,
+      request.source_revision,
+      (self.now)(),
+      request.effective_at,
+      request.rationale,
+    )
+    RemoveLink(
+      fact_id=self.workflow_ledger.next_fact_id("unlink"),
+      link_id=@workflow_ledger.LinkId(request.link_id.to_string()),
+      provenance=prov,
+    )
+  })
+}
+
+///|
+/// `record_ledger_observation`: records a PR state, live run outcome, release
+/// publication, explicit goal outcome assessment, or post-release feedback.
+async fn App::record_ledger_observation(
+  self : App,
+  request : @app.RecordLedgerObservationRequest,
+) -> @app.LedgerLinksReply noraise {
+  self.apply_ledger_link_command(request.project, () => {
+    let prov = domain_provenance(
+      request.producer,
+      request.source,
+      request.source_revision,
+      (self.now)(),
+      request.effective_at,
+      request.rationale,
+    )
+    RecordObservation(
+      fact_id=self.workflow_ledger.next_fact_id("obs"),
+      observation=domain_observation_payload(request.observation),
+      provenance=prov,
+    )
+  })
+}
+
+///|
+/// `correct_ledger_fact`: records a superseding, retracting, or disputing
+/// correction against an earlier fact in the project's link stream.
+async fn App::correct_ledger_fact(
+  self : App,
+  request : @app.CorrectLedgerFactRequest,
+) -> @app.LedgerLinksReply noraise {
+  self.apply_ledger_link_command(request.project, () => {
+    let prov = domain_provenance(
+      request.producer,
+      request.source,
+      request.source_revision,
+      (self.now)(),
+      request.effective_at,
+      request.rationale,
+    )
+    CorrectFact(
+      fact_id=self.workflow_ledger.next_fact_id("corr"),
+      corrects_fact=@workflow_ledger.FactId(request.corrects_fact.to_string()),
+      resolution=domain_correction_resolution(request.resolution),
+      provenance=prov,
+    )
+  })
+}
+
+///|
+/// `show_ledger_links`: read-only project-scoped query returning efforts,
+/// active and historical links, distinct counts, release outcomes, and
+/// discrepancies with no implicit publication.
+async fn App::show_ledger_links(
+  self : App,
+  request : @app.ShowLedgerLinksRequest,
+) -> @app.LedgerLinksReply noraise {
+  match self.ensure_project_registered(request.project) {
+    Err(reason) => return Refused(code=InvalidInput, reason~)
+    Ok(_) => ()
+  }
+  let filter_effort : @workflow_ledger.EffortId? = match request.effort_id {
+    Some(eid) =>
+      Some(
+        @workflow_ledger.EffortId(eid.to_string()) catch {
+          err => return Refused(code=InvalidInput, reason=err.message())
+        },
+      )
+    None => None
+  }
+  let state = self.workflow_ledger.load_links_state(request.project) catch {
+    err => return Refused(code=StorageFailure, reason=err.message())
+  }
+  let pub_snap = self.read_ledger_publication_freshness_snapshot(
+    request.project,
+  )
+  let view = @workflow_ledger.link_state_to_wire_view(
+    state,
+    effort_filter=filter_effort,
+    verified_at=(self.now)(),
+    journal_configured=pub_snap.journal_configured,
+    publication_state=pub_snap.stream_state(
+      @workflow_ledger.published_links_stream_id(),
+    ),
+  ) catch {
+    err => return Refused(code=StorageFailure, reason=err.message())
+  }
+  Ready(view~)
 }

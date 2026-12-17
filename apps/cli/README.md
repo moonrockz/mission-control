@@ -45,12 +45,19 @@ mission-control ledger revise offline-search --source kb/search/offline-search.m
 mission-control ledger handoff offline-search --revision 1 --producer pm:alex --rationale "Offer revision 1 for delivery"
 mission-control ledger show offline-search --format jsonl
 mission-control ledger list --format jsonl
+mission-control ledger effort camp-offline --effort-kind campaign --title "Offline Search Campaign" --producer pm:alex --rationale "Group delivery work"
+mission-control ledger link l-run1-pr --from run:run-1 --to pr:github.com/acme/search-lib#12 --relation produces-artifact --producer ci:github --source github.com --rationale "Link PR #12"
+mission-control ledger unlink l-run1-pr --producer pm:alex --rationale "Preserve removal history"
+mission-control ledger observe --observation release --release release:github.com/acme/search-cli@v1.4.0 --delivered discovery:offline-search@r3 --producer release:bot --source github.com --rationale "Record release"
+mission-control ledger correct obs-1 --resolution disputed --authoritative-fact obs-0 --producer forge:github --rationale "Forge shows Open"
+mission-control ledger links --format jsonl
 ```
 
 `ledger` records private outside-Git discoveries, revisions, deferrals,
-withdrawals, and verified Ready intent handoffs without requiring a branch or
-live run, and queries them in text or versioned `workflow.ledger_discovery`
-JSONL with source freshness and no implicit publication. See
+withdrawals, verified Ready intent handoffs, effort groups, relationship links,
+delivery/release observations, and corrections without requiring a branch or
+live run, and queries them in text or versioned `workflow.ledger_discovery` and
+`workflow.ledger_links` JSONL with source freshness and no implicit publication. See
 [Trace an idea in the workflow ledger](../../docs/guides/workflow-ledger.md).
 
 ## Open Mission Control

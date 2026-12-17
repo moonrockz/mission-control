@@ -144,7 +144,14 @@ fn shell_top_bar(
                 @html.span(
                   class=live_grade_class(grade.to_string()),
                   title="Workspace rollup scorecard: Grade \{grade} (\{@state.format_shown_score(score)}/100)",
-                  grade.to_string(),
+                  [
+                    @html.text(grade.to_string()),
+                    // A narrow top bar shows the grade only.
+                    @html.span(
+                      class="mc-grade-score",
+                      " · \{@state.format_shown_score(score)}",
+                    ),
+                  ],
                 )
               Unscored =>
                 @html.span(
@@ -196,6 +203,18 @@ fn shell_top_bar(
       "mc-shell-bar"
     },
     [
+      @html.strong(
+        class="mc-zen-title mc-cut",
+        if model.shows_perspective() {
+          if model.perspective is Knowledge {
+            model.knowledge_view.label()
+          } else {
+            model.perspective.label()
+          }
+        } else {
+          model.strip.label()
+        },
+      ),
       @html.div(class="mc-shell-bar-left", [
         if model.strip is Home {
           brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance)))
@@ -205,11 +224,86 @@ fn shell_top_bar(
         nav_btn,
         back_btn,
         fwd_btn,
-        crumb,
       ]),
+      @html.div(class="mc-shell-bar-crumb", crumb),
       @html.div(class="mc-shell-bar-persp", perspectives),
       @html.div(class="mc-shell-bar-right", [
-        find_btn, agents_btn, appearance_btn, inspector_btn, secondary_btn,
+        if model.can_read() {
+          @html.button(
+            id="mc-enter-reading",
+            class="mc-layout-button",
+            attrs=@html.Attrs::build().aria_label("Reading"),
+            title="Reading",
+            on_click=emit(FocusChanged(EnterReading)),
+            [@assets.decorative_icon(BookOpen), @html.span("Reading")],
+          )
+        } else {
+          @html.nothing
+        },
+        @html.button(
+          id="mc-zen",
+          class="mc-layout-button",
+          title=if model.focus_mode is Work(Zen) { "Exit Zen" } else { "Zen" },
+          attrs=@html.Attrs::build().aria_label(
+            if model.focus_mode is Work(Zen) {
+              "Exit Zen"
+            } else {
+              "Zen"
+            },
+          ),
+          on_click=emit(
+            FocusChanged(
+              if model.focus_mode is Work(Zen) {
+                Leave
+              } else {
+                EnterZen
+              },
+            ),
+          ),
+          [
+            @assets.decorative_icon(
+              if model.focus_mode is Work(Zen) {
+                Minimize
+              } else {
+                Maximize
+              },
+            ),
+            @html.span(
+              if model.focus_mode is Work(Zen) {
+                "Exit Zen"
+              } else {
+                "Zen"
+              },
+            ),
+          ],
+        ),
+        if model.feedback_return is Some(link) &&
+          Some(link.target) == model.open_id() {
+          @rui.button(
+            variant=Outline,
+            on_click=emit(Improvements(OpenFeedback(link.source, link.outcome))),
+            "Return to feedback",
+          )
+        } else {
+          @html.nothing
+        },
+        if Action::CaptureFeedback.enabled(model) {
+          @html.button(
+            id="capture-feedback",
+            class="mc-layout-button",
+            title="Add feedback",
+            attrs=@html.Attrs::build().aria_label("Add feedback"),
+            on_click=emit(ActionChosen(CaptureFeedback)),
+            [@assets.decorative_icon(MessageSquare)],
+          )
+        } else {
+          @html.nothing
+        },
+        find_btn,
+        agents_btn,
+        appearance_btn,
+        inspector_btn,
+        secondary_btn,
       ]),
     ],
   )
@@ -265,12 +359,11 @@ fn project_header_button(
 }
 
 ///|
-/// The header between the top bar and the perspective. Its first line has the gate
-/// chips (grade with score, workflow, floor) and the view control, at the same place in
-/// the two states. `HeaderExpanded` adds the name, and a second line with the
+/// The header between the top bar and the perspective. Its first line has the workflow,
+/// its score floor and the view control, at the same place in the two states. `HeaderExpanded` adds the name, and a second line with the
 /// repository and the path. `HeaderCollapsed` shows the first line only. The top bar
 /// always has the name, the workspace and the grade, so the header does not show the
-/// workspace again.
+/// workspace or the grade again.
 fn project_header(
   project : @app.Project,
   model : Model,
@@ -293,41 +386,29 @@ fn project_header(
   }
   let chips : Array[@html.Html] = []
   if model.active_live_sdlc() is Some(sdlc) {
-    if !sdlc.evaluations.is_empty() {
-      chips.push(
-        match sdlc.rollup_outcome {
-          Scored(score~, grade~) =>
-            @html.span(
-              class=live_grade_class(grade.to_string()),
-              title="Workspace rollup scorecard",
-              "Grade \{grade} · \{@state.format_shown_score(score)}",
-            )
-          Unscored =>
-            @html.span(
-              class="mc-pill-muted",
-              title="Workspace rollup scorecard",
-              "No score",
-            )
-        },
-      )
-    }
     // The title and the score floor of the effective workflow: the floor is
     // the value that the gates use.
+    let workflow = sdlc.effective_workflow
     chips.push(
-      @html.span(
-        class="mc-pill-brand",
-        attrs=@html.Attrs::build().title(
-          "Workflow \{sdlc.effective_workflow.name}",
-        ),
-        sdlc.effective_workflow.title,
-      ),
+      if model.perspective is Plan {
+        workflow_link(workflow.title, emit)
+      } else {
+        @html.span(
+          class="mc-project-strip-fact",
+          title="Workflow \{workflow.name}",
+          workflow.title,
+        )
+      },
     )
     chips.push(
       @html.span(
-        class="mc-pill-warn",
-        "Floor >= \{sdlc.effective_workflow.score_floor.value.to_int()}",
+        class="mc-project-strip-fact",
+        "Score floor \{sdlc.effective_workflow.score_floor.value.to_int()}",
       ),
     )
+  } else if model.perspective is Plan &&
+    model.active_workspace_value() is Some(_) {
+    chips.push(workflow_link("Workflow", emit))
   }
   // The collapsed header keeps the element, so that the control always has a target.
   let details : Array[(String, @html.Html)] = []
@@ -1148,6 +1229,17 @@ fn live_change_inspector(
                 ],
               ),
               @html.strong(style=["font-size:0.875rem"], item.title),
+              if model.open_id() is Some(project) {
+                @rui.button(
+                  variant=Ghost,
+                  on_click=emit(
+                    Improvements(Related(project, "intent:" + item.slug)),
+                  ),
+                  "Related feedback",
+                )
+              } else {
+                @html.nothing
+              },
               @html.span(
                 style=[
                   "font-family:var(--mc-mono);font-size:0.6875rem;color:var(--rui-muted-foreground);overflow-wrap:anywhere",
@@ -1233,6 +1325,25 @@ fn live_change_inspector(
           ),
         ],
       ),
+    ],
+  )
+}
+
+///|
+/// Keep the same control while the effective title loads.
+fn workflow_link(title : String, emit : @cmd.Emit[Msg]) -> @html.Html {
+  @html.button(
+    id=@state.workflow_trigger_id,
+    class="mc-workflow-link",
+    type_="button",
+    attrs=@html.Attrs::build()
+      .title("View workflow in Process")
+      .aria_label("\{title} — View workflow in Process"),
+    on_click=emit(WorkflowOpened(None)),
+    [
+      @assets.decorative_icon(Workflow, size=Lg),
+      @html.span(title),
+      @assets.decorative_icon(ChevronRight, size=Md),
     ],
   )
 }

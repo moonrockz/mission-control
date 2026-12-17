@@ -1,10 +1,19 @@
 import {
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-knowledge/planning",
   "moonrockz/mission-control-server/workflow_ledger",
+  "moonrockz/mission-control-server/runs",
+  "moonrockz/eventing",
+  "moonrockz/eventing-git/core" @journal,
   "moonrockz/intent",
   "moonrockz/expect",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/quickcheck/shrink",
 } for "wbtest"
+
+options(
+  supported_targets: "wasm+wasm-gc+js+native",
+)

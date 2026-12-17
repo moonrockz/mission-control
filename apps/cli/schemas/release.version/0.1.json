@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/release.version/0.1.json",
+  "title": "release.version record, version 0.1",
+  "description": "Single read-verified release version record emitted by release promote and release verify-post-release. The object under the key \"release.version\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "version",
+    "initial_channel",
+    "effective_channel",
+    "effective_grade",
+    "commit_sha",
+    "artifact_digest",
+    "mooncakes_published",
+    "verifications",
+    "promotion_attestation_ids"
+  ],
+  "properties": {
+    "version": { "type": "string", "x-since": "0.1.0" },
+    "initial_channel": { "type": "string", "x-since": "0.1.0" },
+    "effective_channel": { "type": "string", "x-since": "0.1.0" },
+    "effective_grade": {
+      "type": "string",
+      "enum": ["NonProduction", "Production"],
+      "x-since": "0.1.0"
+    },
+    "commit_sha": { "type": "string", "x-since": "0.1.0" },
+    "artifact_digest": { "type": "string", "x-since": "0.1.0" },
+    "mooncakes_published": { "type": "boolean", "x-since": "0.1.0" },
+    "verifications": { "type": "array", "items": { "type": "object" }, "x-since": "0.1.0" },
+    "promotion_attestation_ids": { "type": "array", "items": { "type": "string" }, "x-since": "0.1.0" }
+  }
+}

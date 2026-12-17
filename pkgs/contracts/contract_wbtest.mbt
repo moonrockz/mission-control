@@ -179,9 +179,10 @@ test "the help lists each noun and each command without a noun" {
   }
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
-    "product", "workflow", "intent", "ledger", "dictionary", "agent", "tool", "decision",
-    "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor", "setup",
-    "dry", "help", "version",
+    "product", "planning", "workflow", "intent", "work", "ledger", "dictionary",
+    "agent", "tool", "decision", "attest", "release", "flag", "improve", "web", "token",
+    "desktop", "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help",
+    "version",
   ])
 }
 
@@ -194,8 +195,8 @@ test "the commands without a noun end the help" {
     .map(command => command.path_text())
     .collect(),
     [
-      "web", "token", "desktop", "desktop install", "desktop update", "status", "stop",
-      "serve", "mcp", "doctor", "setup", "dry", "help", "version",
+      "improve", "web", "token", "desktop", "desktop install", "desktop update",
+      "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help", "version",
     ],
   )
 }
@@ -336,13 +337,18 @@ test "nouns list their commands in help order" {
     Noun::Approval,
     Noun::Action,
     Noun::Product,
+    Noun::Planning,
     Noun::Workflow,
     Noun::Intent,
+    Noun::Work,
     Noun::Ledger,
     Noun::Dictionary,
     Noun::Agent,
     Noun::Tool,
     Noun::Decision,
+    Noun::Attest,
+    Noun::Release,
+    Noun::Flag,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [
@@ -351,7 +357,7 @@ test "nouns list their commands in help order" {
     Kb(Rules(Check)),
     Kb(Rules(Test)),
   ])
-  assert_eq(Noun::Config.commands(), [Config(Show)])
+  assert_eq(Noun::Config.commands(), [Config(Show), Config(Claude)])
   for command in commands {
     match command.noun() {
       Some(noun) => assert_true(noun.commands().contains(command))
@@ -363,7 +369,7 @@ test "nouns list their commands in help order" {
 
 ///|
 test "version is the workspace version" {
-  inspect(version(), content="0.17.0")
+  inspect(version(), content="0.19.0")
 }
 
 ///|
@@ -392,20 +398,26 @@ test "the channel of a build from the repository is stable" {
 }
 
 ///|
-test "channel names and their JSON" {
+test "channel names, grades, and their JSON" {
   for
     item in [
-      (Channel::Stable, "stable", "Stable"),
-      (Insiders, "insiders", "Insiders"),
-      (Nightly, "nightly", "Nightly"),
+      (Channel::Dev, "dev", "Dev", ChannelGrade::NonProduction, "NonProduction"),
+      (Nightly, "nightly", "Nightly", NonProduction, "NonProduction"),
+      (Insiders, "insiders", "Insiders", NonProduction, "NonProduction"),
+      (Preview, "preview", "Preview", NonProduction, "NonProduction"),
+      (Stable, "stable", "Stable", Production, "Production"),
     ] {
-    let (channel, name, ctor) = item
+    let (channel, name, ctor, grade, grade_ctor) = item
     assert_eq(channel.name(), name)
+    assert_eq(channel.grade(), grade)
     assert_eq(channel.to_json(), Json::string(ctor))
     let read : Channel = @json.from_json(Json::string(ctor))
     assert_eq(read, channel)
+    assert_eq(grade.to_json(), Json::string(grade_ctor))
+    let read_grade : ChannelGrade = @json.from_json(Json::string(grade_ctor))
+    assert_eq(read_grade, grade)
   }
-  for legacy in ["stable", "insiders", "nightly", "other"] {
+  for legacy in ["dev", "preview", "stable", "insiders", "nightly", "other"] {
     let refused = try {
       let _ : Channel = @json.from_json(Json::string(legacy))
     } catch {
@@ -415,6 +427,58 @@ test "channel names and their JSON" {
     }
     assert_true(refused)
   }
+}
+
+///|
+test "attest, release, and flag commands parse with canonical Proton IDs" {
+  for
+    item in [
+      (
+        "attest record",
+        Command::Attest(Record),
+        "mission-control.attest.record",
+      ),
+      (
+        "attest verify",
+        Command::Attest(Verify),
+        "mission-control.attest.verify",
+      ),
+      (
+        "attest publish preview",
+        Command::Attest(Publish(Preview)),
+        "mission-control.attest.publish.preview",
+      ),
+      (
+        "release promote",
+        Command::Release(Promote),
+        "mission-control.release.promote",
+      ),
+      (
+        "release verify-post-release",
+        Command::Release(VerifyPostRelease),
+        "mission-control.release.verify-post-release",
+      ),
+      (
+        "flag evaluate",
+        Command::Flag(Evaluate),
+        "mission-control.flag.evaluate",
+      ),
+      (
+        "flag publish status",
+        Command::Flag(Publish(Status)),
+        "mission-control.flag.publish.status",
+      ),
+    ] {
+    let (path, expected, proton) = item
+    let cmd = Command::Command(path)
+    assert_eq(cmd, expected)
+    assert_eq(cmd.proton_id(), proton)
+  }
+  assert_eq(refusal("attest"), Some(MissingVerb(Attest)))
+  assert_eq(refusal("attest publish"), Some(MissingVerb(AttestPublish)))
+  assert_eq(refusal("release"), Some(MissingVerb(Release)))
+  assert_eq(refusal("flag"), Some(MissingVerb(Flag)))
+  assert_eq(refusal("flag publish"), Some(MissingVerb(FlagPublish)))
 }
 
 ///|
@@ -596,6 +660,19 @@ test "product is a noun with eight verbs" {
   assert_eq(rest.iter().collect(), ["billing"])
   assert_eq(refusal("product"), Some(MissingVerb(Product)))
   assert_eq(refusal("product nope"), Some(UnknownCommand("product nope")))
+}
+
+///|
+test "planning is a noun with one verb" {
+  let (command, rest) = Command::parse(["planning", "list", "billing"])
+  assert_eq(command, Planning(List))
+  assert_eq(rest.iter().collect(), ["billing"])
+  assert_eq(Noun::Planning.commands(), [command])
+  assert_eq(command.noun(), Some(Noun::Planning))
+  inspect(command.path_text(), content="planning list")
+  inspect(command.proton_id(), content="mission-control.planning.list")
+  assert_eq(refusal("planning"), Some(MissingVerb(Planning)))
+  assert_eq(refusal("planning nope"), Some(UnknownCommand("planning nope")))
 }
 
 ///|

@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_archive_detail/0.1.json",
+  "title": "workflow.ledger_archive_detail record, version 0.1",
+  "description": "Sealed archive summary paired with late-correction overlays and local attempt-detail availability emitted by ledger archive show. The object under the key \"workflow.ledger_archive_detail\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "summary",
+    "late_corrections",
+    "detail_availability"
+  ],
+  "properties": {
+    "summary": {
+      "description": "Immutable verified archive summary record.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "late_corrections": {
+      "description": "Late corrections arriving after the sealed prefix watermark, overlaid once.",
+      "type": "array",
+      "x-since": "0.1.0"
+    },
+    "detail_availability": {
+      "description": "\"NotRequested\", {\"Available\": ...}, or {\"DetailUnavailable\": ...} with verified retained source locators.",
+      "oneOf": [
+        { "type": "string", "enum": ["NotRequested"] },
+        { "type": "object" }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

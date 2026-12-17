@@ -288,7 +288,7 @@ pub(all) enum ReviewSurface {
   ReviewReader
   /// The comments of the workspace. It needs no open document.
   ReviewComments
-  /// Decision & DRY explanation (`Finding`, `Compare source`, `Scoring rules`).
+  /// `Delivery checks` (`Results`, `Repeated code`, `Compare source`).
   ReviewDecision
 }
 
@@ -920,6 +920,7 @@ pub fn ConceptIri::as_str(self : ConceptIri) -> String {
 ///|
 pub using @theme {
   type ColorScheme,
+  type Contrast,
   type Appearance,
   color_scheme_key,
   appearance_key,
@@ -1311,10 +1312,13 @@ pub fn BrandConfig::of_stored(text : String) -> BrandConfig {
 /// A section of the full-page Settings overlay.
 #derive(Eq, Debug)
 pub(all) enum SettingsTab {
+  ClaudeCode
   Workflow
   Studio
   Adapters
   Scorecards
+  Attestations
+  FeatureFlags
   Mounts
   Appearance
   Dictionary
@@ -1374,6 +1378,7 @@ pub struct NavTarget {
   strip : StripItem
   perspective : Perspective
   plan_view : PlanView
+  process_view : ProcessView
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
@@ -1392,6 +1397,7 @@ pub fn NavTarget::NavTarget(
   strip? : StripItem,
   perspective~ : Perspective,
   plan_view~ : PlanView,
+  process_view~ : ProcessView = Automation,
   review_doc~ : ReviewDocId,
   knowledge_view~ : KnowledgeView = Dictionary,
 ) -> NavTarget {
@@ -1399,7 +1405,15 @@ pub fn NavTarget::NavTarget(
     Some(item) => item
     None => StripItem::of_perspective(perspective)
   }
-  { route, strip, perspective, plan_view, review_doc, knowledge_view, }
+  {
+    route,
+    strip,
+    perspective,
+    plan_view,
+    process_view,
+    review_doc,
+    knowledge_view,
+  }
 }
 
 ///|

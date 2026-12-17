@@ -26,6 +26,10 @@ fn ExitCode::to_int(self : ExitCode) -> Int32 {
 /// nothing can cancel it, so the group `reads` would wait for it.
 async fn main {
   link_windows_subsystem()
+  if @env.args()[1:] is ["--build-identity"] {
+    println(@contracts.build_description())
+    return
+  }
   @async.with_task_group(reads => {
     let exit = run(@env.args()[1:], reads)
     @env.exit(exit.to_int())

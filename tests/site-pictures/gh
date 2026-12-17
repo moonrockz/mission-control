@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// A substitute for the GitHub CLI. It gives one open pull request for each example project of
+// `pictures.cjs`, and needs no login.
+const args = process.argv.slice(2);
+const pulls = {
+  "field-manuals": [7, "Search without a signal", "search-without-a-signal"],
+  "search-lib": [12, "Read the index from the device", "read-local-index"],
+  "parts-catalog": [31, "Show the part number in each step", "part-numbers"],
+};
+
+if (args[0] === "auth") console.log(JSON.stringify({ hosts: { "github.com": [{ active: true, login: "maya", state: "success" }] } }));
+else if (args[0] === "pr" && args[1] === "list") {
+  // The server runs `gh` in the `.git` folder of a project.
+  const repo = process.cwd().split("/").findLast(name => name in pulls);
+  const open = args[args.indexOf("--state") + 1] === "open" && pulls[repo];
+  const [number, title, headRefName] = open || [];
+  const url = `https://github.com/example/${repo}/pull/${number}`;
+  console.log(JSON.stringify(open ? [{ number, title, headRefName, isDraft: false, isCrossRepository: false, url }] : []));
+} else process.exit(1);

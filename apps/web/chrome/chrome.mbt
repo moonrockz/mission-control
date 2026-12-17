@@ -109,13 +109,18 @@ pub fn screen(
     Some(text) => end_view(text, emit)
     None => {
       let settings_open = model.settings is Open(_)
-      let agents_sheet_open = model.agents.open && model.window is Small
+      let show_drawer = model.focus_mode is Work(Workspace)
+      let agents_sheet_open = show_drawer &&
+        model.agents.open &&
+        model.window is Small
       let workspace_attrs = if settings_open || agents_sheet_open {
         @html.Attrs::build().aria_hidden("true").attribute("inert", "")
       } else {
         @html.Attrs::build()
       }
-      let drawer_node : @html.Html = if settings_open {
+      let drawer_node : @html.Html = if !show_drawer {
+        @html.nothing
+      } else if settings_open {
         @html.div(
           style=["display:contents"],
           attrs=@html.Attrs::build().aria_hidden("true").attribute("inert", ""),
@@ -155,6 +160,7 @@ pub fn screen(
             [
               @html.div(
                 style=["display:flex;flex:1;min-width:0;min-height:0"],
+                class="mc-work-area",
                 attrs=workspace_attrs,
                 [
                   match (model.strip, model.primary_sidebar) {
@@ -209,7 +215,8 @@ pub fn screen(
       ])
     }
   }
-  let diag_maximized = model.diagnostics.open &&
+  let diag_maximized = model.focus_mode is Work(Workspace) &&
+    model.diagnostics.open &&
     model.diagnostics.is_maximized()
   let stage_body = if diag_maximized {
     @html.div(
@@ -230,7 +237,10 @@ pub fn screen(
       "--mc-diag-h:\{model.diagnostics.height().pixels()}px",
     ],
     attrs=@html.Attrs::build()
+      .data_set("focus", model.focus_mode.name())
+      .data_set("document", model.reader_key())
       .data_set("scheme", model.color_scheme.stored())
+      .data_set("contrast", model.contrast.stored())
       .data_set("appearance", model.appearance.stored())
       .data_set("word-wrap", model.word_wrap.stored()),
     [
@@ -241,6 +251,7 @@ pub fn screen(
       status_bar(model, emit),
       // A dialog must be in the page before a command opens it.
       add_dialog(model, emit),
+      feedback_dialog(model, emit),
       workspace_lifecycle_dialog(model, emit),
       stop_dialog(model, emit),
       reconnect_dialog(model, emit),
@@ -1124,6 +1135,24 @@ fn main_area(
         has_project=model.open_project() is Some(_),
       )
     },
+    if model.improvements.saved {
+      @html.div(
+        class="mc-feedback-saved",
+        attrs=@html.Attrs::build().role("status"),
+        [
+          @html.text("Feedback saved in Process → Improvements."),
+          @rui.button(
+            variant=Ghost,
+            size=IconSm,
+            attrs=@html.Attrs::build().aria_label("Dismiss confirmation"),
+            on_click=emit(Improvements(DismissSaved)),
+            @assets.decorative_icon(Close),
+          ),
+        ],
+      )
+    } else {
+      @html.nothing
+    },
     match (model.settings, model.notice) {
       (Closed, Some(text)) => notice(text, emit)
       _ => @html.nothing
@@ -1187,7 +1216,7 @@ fn main_content(
     match model.strip {
       Home => return home_view
       People => return people_view
-      Process => return automation_view(model, emit)
+      Process => return process_view(model, emit, perspective_view.canvas)
       Agents => return agents_view
       Products =>
         return if model.open_project() is None {
@@ -1407,6 +1436,7 @@ fn status_bar(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
       )
   }
   @html.footer(
+    class="mc-status-footer",
     style=[
       "display:flex;flex:none;align-items:center;gap:1rem;min-width:0;height:1.75rem;padding-inline:0.75rem;border-top:1px solid var(--rui-border);background:var(--rui-sidebar);color:var(--rui-muted-foreground);font-size:0.75rem;white-space:nowrap",
     ],

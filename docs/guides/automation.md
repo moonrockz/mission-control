@@ -11,8 +11,12 @@ can inspect.
 
 This preview needs a server with a verified trigger session. If the server
 reports that access is unavailable, you can still draft a rule. Comparing,
-saving or changing a run needs server access. Production dispatch remains
-disabled while the authorization package is pending.
+saving or changing a run needs server access.
+
+Choose **Workflow** to [inspect a stage](workflows-and-scoring.md#inspect-a-stage-in-process).
+Return to **Automation** to continue an unsaved rule. Choose **Improvements** to [review evidence or try a workflow
+change](improvement-workbench.md). To create a draft from a rule,
+choose **Draft an improvement plan** as the action.
 
 ## Read the rule list
 

@@ -11,17 +11,23 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Trigger(TriggerCommand)
+  Improve
   Approval(ApprovalCommand)
   Action(ActionCommand)
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Planning(PlanningCommand)
   Intent(IntentCommand)
+  Work(WorkCommand)
   Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
   Decision(DecisionCommand)
+  Attest(AttestCommand)
+  Release(ReleaseCommand)
+  Flag(FlagCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -76,6 +82,7 @@ pub(all) enum ProfilesCommand {
 #derive(Eq, Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 
 ///|
@@ -168,6 +175,20 @@ pub(all) enum ProductCommand {
 }
 
 ///|
+/// A verb of the `planning` noun, which shows the milestones, workstreams and
+/// roadmaps of a project.
+#derive(Eq, Debug)
+pub(all) enum PlanningCommand {
+  List
+}
+
+///|
+pub extend PlanningCommand with Eq::{not_equal, equal}
+
+///|
+pub extend PlanningCommand with @debug.Debug::{to_repr}
+
+///|
 /// A verb of the `workflow` noun, which lists, shows, validates, and inspects
 /// effective merged workflows of a project.
 #derive(Eq, Debug)
@@ -190,6 +211,27 @@ pub(all) enum IntentCommand {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum WorkCommand {
+  Plan
+  ProjectInspect
+  ProjectLink
+  ProjectList
+  Inspect
+  Track
+  List
+  Show
+  Promote
+  Materialize
+}
+
+///|
+pub extend WorkCommand with Eq::{not_equal, equal}
+
+///|
+pub extend WorkCommand with @debug.Debug::{to_repr}
+
+///|
 /// A verb of the `ledger` noun, which records and queries workflow ledger
 /// discoveries, revisions, deferrals, withdrawals, and intent handoffs.
 #derive(Eq, Debug)
@@ -201,6 +243,52 @@ pub(all) enum LedgerCommand {
   Handoff
   Show
   List
+  Effort
+  Link
+  Unlink
+  Observe
+  Correct
+  Links
+  Publish(LedgerPublishCommand)
+  Report(LedgerReportCommand)
+  Archive(LedgerArchiveCommand)
+}
+
+///|
+/// A verb of `ledger publish`, which previews, confirms, synchronizes, and
+/// inspects explicit opt-in publication of selected workflow ledger facts.
+#derive(Eq, Debug)
+pub(all) enum LedgerPublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+
+///|
+/// A verb of `ledger report`, which queries local workflow ledger reports
+/// (handoffs, progress, outcomes, history) and rebuilds the disposable index.
+#derive(Eq, Debug)
+pub(all) enum LedgerReportCommand {
+  Handoffs
+  Progress
+  Outcomes
+  History
+  RebuildIndex
+}
+
+///|
+/// A verb of `ledger archive`, which manages retention dispositions, holds,
+/// previews, verified summaries, local compaction, inspection, and restoration.
+#derive(Eq, Debug)
+pub(all) enum LedgerArchiveCommand {
+  Complete
+  Hold
+  Preview
+  Confirm
+  Compact
+  Show
+  Restore
 }
 
 ///|
@@ -251,6 +339,55 @@ pub(all) enum DecisionCommand {
 }
 
 ///|
+/// A verb of `attest publish` or `flag publish` for explicit digest-bound
+/// publication to the consolidated `__mission-control__` state store.
+#derive(Eq, Debug)
+pub(all) enum StatePublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+
+///|
+/// A verb of the `attest` noun, which records, inspects, verifies, revokes,
+/// and publishes signed or CI-verified attestations.
+#derive(Eq, Debug)
+pub(all) enum AttestCommand {
+  Record
+  List
+  Show
+  Verify
+  Revoke
+  Publish(StatePublishCommand)
+}
+
+///|
+/// A verb of the `release` noun, which inspects channel grades, promotes
+/// verified releases without rebuilding, and records post-release checks.
+#derive(Eq, Debug)
+pub(all) enum ReleaseCommand {
+  Status
+  Channels
+  Promote
+  VerifyPostRelease
+}
+
+///|
+/// A verb of the `flag` noun, which manages and evaluates out-of-band runtime
+/// feature flags on `__mission-control__`.
+#derive(Eq, Debug)
+pub(all) enum FlagCommand {
+  List
+  Show
+  Set
+  Enable
+  Disable
+  Evaluate
+  Publish(StatePublishCommand)
+}
+
+///|
 /// What the `desktop` command does with the desktop app.
 #derive(Eq, Debug)
 pub(all) enum DesktopCommand {
@@ -267,6 +404,7 @@ pub(all) enum DesktopCommand {
 pub(all) enum Noun {
   Kb
   KbRules
+  WorkProject
   KbProfiles
   Config
   Project
@@ -276,13 +414,23 @@ pub(all) enum Noun {
   Approval
   Action
   Product
+  Planning
   Workflow
   Intent
+  Work
   Ledger
+  LedgerPublish
+  LedgerReport
+  LedgerArchive
   Dictionary
   Agent
   Tool
   Decision
+  Attest
+  AttestPublish
+  Release
+  Flag
+  FlagPublish
 }
 
 ///|
@@ -307,6 +455,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Kb(Profiles(List)),
   Kb(Profiles(Show)),
   Config(Show),
+  Config(Claude),
   Project(Add),
   Project(Remove),
   Project(List),
@@ -321,6 +470,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Workspace(Reset),
   Workspace(Delete),
   Trigger(List),
+  Improve,
   Trigger(Show),
   Trigger(History),
   Trigger(Preview),
@@ -351,6 +501,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Product(Bin),
   Product(Trash),
   Product(Purge),
+  Planning(List),
   Workflow(List),
   Workflow(Show),
   Workflow(Validate),
@@ -359,6 +510,16 @@ pub let commands : ReadOnlyArray[Command] = [
   Intent(Adopt),
   Intent(Materialize),
   Intent(Reconcile),
+  Work(Plan),
+  Work(Inspect),
+  Work(Track),
+  Work(List),
+  Work(Show),
+  Work(Promote),
+  Work(Materialize),
+  Work(ProjectInspect),
+  Work(ProjectLink),
+  Work(ProjectList),
   Ledger(Discover),
   Ledger(Revise),
   Ledger(Defer),
@@ -366,6 +527,28 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Handoff),
   Ledger(Show),
   Ledger(List),
+  Ledger(Effort),
+  Ledger(Link),
+  Ledger(Unlink),
+  Ledger(Observe),
+  Ledger(Correct),
+  Ledger(Links),
+  Ledger(Publish(Preview)),
+  Ledger(Publish(Confirm)),
+  Ledger(Publish(Sync)),
+  Ledger(Publish(Status)),
+  Ledger(Report(Handoffs)),
+  Ledger(Report(Progress)),
+  Ledger(Report(Outcomes)),
+  Ledger(Report(History)),
+  Ledger(Report(RebuildIndex)),
+  Ledger(Archive(Complete)),
+  Ledger(Archive(Hold)),
+  Ledger(Archive(Preview)),
+  Ledger(Archive(Confirm)),
+  Ledger(Archive(Compact)),
+  Ledger(Archive(Show)),
+  Ledger(Archive(Restore)),
   Dictionary(Show),
   Dictionary(Add),
   Dictionary(Alias),
@@ -385,6 +568,29 @@ pub let commands : ReadOnlyArray[Command] = [
   Tool(Call),
   Decision(Evaluate),
   Decision(Replay),
+  Attest(Record),
+  Attest(List),
+  Attest(Show),
+  Attest(Verify),
+  Attest(Revoke),
+  Attest(Publish(Preview)),
+  Attest(Publish(Confirm)),
+  Attest(Publish(Sync)),
+  Attest(Publish(Status)),
+  Release(Status),
+  Release(Channels),
+  Release(Promote),
+  Release(VerifyPostRelease),
+  Flag(List),
+  Flag(Show),
+  Flag(Set),
+  Flag(Enable),
+  Flag(Disable),
+  Flag(Evaluate),
+  Flag(Publish(Preview)),
+  Flag(Publish(Confirm)),
+  Flag(Publish(Sync)),
+  Flag(Publish(Status)),
   Web,
   Token,
   Desktop(Open),
@@ -413,13 +619,18 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Approval,
   Action,
   Product,
+  Planning,
   Workflow,
   Intent,
+  Work,
   Ledger,
   Dictionary,
   Agent,
   Tool,
   Decision,
+  Attest,
+  Release,
+  Flag,
 ]
 
 ///|
@@ -500,6 +711,7 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Config)
         Some("show") => (Config(Show), args[2:])
+        Some("claude") => (Config(Claude), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("project") =>
@@ -536,6 +748,7 @@ pub fn Command::parse(
         Some("audit") => (Run(Audit), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("improve") => (Improve, args[1:])
     Some("trigger") =>
       match verb(1) {
         None => raise MissingVerb(Trigger)
@@ -581,6 +794,12 @@ pub fn Command::parse(
         Some("purge") => (Product(Purge), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("planning") =>
+      match verb(1) {
+        None => raise MissingVerb(Planning)
+        Some("list") => (Planning(List), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("workflow") =>
       match verb(1) {
         None => raise MissingVerb(Workflow)
@@ -599,6 +818,26 @@ pub fn Command::parse(
         Some("reconcile") => (Intent(Reconcile), args[2:])
         Some(_) => raise unknown(2)
       }
+    Some("work") =>
+      match verb(1) {
+        None => raise MissingVerb(Work)
+        Some("project") =>
+          match verb(2) {
+            None => raise MissingVerb(WorkProject)
+            Some("inspect") => (Work(ProjectInspect), args[3:])
+            Some("link") => (Work(ProjectLink), args[3:])
+            Some("list") => (Work(ProjectList), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some("plan") => (Work(Plan), args[2:])
+        Some("inspect") => (Work(Inspect), args[2:])
+        Some("track") => (Work(Track), args[2:])
+        Some("list") => (Work(List), args[2:])
+        Some("show") => (Work(Show), args[2:])
+        Some("promote") => (Work(Promote), args[2:])
+        Some("materialize") => (Work(Materialize), args[2:])
+        Some(_) => raise unknown(2)
+      }
     Some("ledger") =>
       match verb(1) {
         None => raise MissingVerb(Ledger)
@@ -609,6 +848,43 @@ pub fn Command::parse(
         Some("handoff") => (Ledger(Handoff), args[2:])
         Some("show") => (Ledger(Show), args[2:])
         Some("list") => (Ledger(List), args[2:])
+        Some("effort") => (Ledger(Effort), args[2:])
+        Some("link") => (Ledger(Link), args[2:])
+        Some("unlink") => (Ledger(Unlink), args[2:])
+        Some("observe") => (Ledger(Observe), args[2:])
+        Some("correct") => (Ledger(Correct), args[2:])
+        Some("links") => (Ledger(Links), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerPublish)
+            Some("preview") => (Ledger(Publish(Preview)), args[3:])
+            Some("confirm") => (Ledger(Publish(Confirm)), args[3:])
+            Some("sync") => (Ledger(Publish(Sync)), args[3:])
+            Some("status") => (Ledger(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some("report") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerReport)
+            Some("handoffs") => (Ledger(Report(Handoffs)), args[3:])
+            Some("progress") => (Ledger(Report(Progress)), args[3:])
+            Some("outcomes") => (Ledger(Report(Outcomes)), args[3:])
+            Some("history") => (Ledger(Report(History)), args[3:])
+            Some("rebuild-index") => (Ledger(Report(RebuildIndex)), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some("archive") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerArchive)
+            Some("complete") => (Ledger(Archive(Complete)), args[3:])
+            Some("hold") => (Ledger(Archive(Hold)), args[3:])
+            Some("preview") => (Ledger(Archive(Preview)), args[3:])
+            Some("confirm") => (Ledger(Archive(Confirm)), args[3:])
+            Some("compact") => (Ledger(Archive(Compact)), args[3:])
+            Some("show") => (Ledger(Archive(Show)), args[3:])
+            Some("restore") => (Ledger(Archive(Restore)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some(_) => raise unknown(2)
       }
     Some("dictionary") =>
@@ -648,6 +924,54 @@ pub fn Command::parse(
         None => raise MissingVerb(Decision)
         Some("evaluate") => (Decision(Evaluate), args[2:])
         Some("replay") => (Decision(Replay), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("attest") =>
+      match verb(1) {
+        None => raise MissingVerb(Attest)
+        Some("record") => (Attest(Record), args[2:])
+        Some("list") => (Attest(List), args[2:])
+        Some("show") => (Attest(Show), args[2:])
+        Some("verify") => (Attest(Verify), args[2:])
+        Some("revoke") => (Attest(Revoke), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(AttestPublish)
+            Some("preview") => (Attest(Publish(Preview)), args[3:])
+            Some("confirm") => (Attest(Publish(Confirm)), args[3:])
+            Some("sync") => (Attest(Publish(Sync)), args[3:])
+            Some("status") => (Attest(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
+        Some(_) => raise unknown(2)
+      }
+    Some("release") =>
+      match verb(1) {
+        None => raise MissingVerb(Release)
+        Some("status") => (Release(Status), args[2:])
+        Some("channels") => (Release(Channels), args[2:])
+        Some("promote") => (Release(Promote), args[2:])
+        Some("verify-post-release") => (Release(VerifyPostRelease), args[2:])
+        Some(_) => raise unknown(2)
+      }
+    Some("flag") =>
+      match verb(1) {
+        None => raise MissingVerb(Flag)
+        Some("list") => (Flag(List), args[2:])
+        Some("show") => (Flag(Show), args[2:])
+        Some("set") => (Flag(Set), args[2:])
+        Some("enable") => (Flag(Enable), args[2:])
+        Some("disable") => (Flag(Disable), args[2:])
+        Some("evaluate") => (Flag(Evaluate), args[2:])
+        Some("publish") =>
+          match verb(2) {
+            None => raise MissingVerb(FlagPublish)
+            Some("preview") => (Flag(Publish(Preview)), args[3:])
+            Some("confirm") => (Flag(Publish(Confirm)), args[3:])
+            Some("sync") => (Flag(Publish(Sync)), args[3:])
+            Some("status") => (Flag(Publish(Status)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -715,7 +1039,17 @@ pub fn Command::parse_help(
       for i in 0..<(args.length() - 1) {
         prefix.push(args[i])
       }
-      let groups : Array[Noun] = [..nouns, KbRules, KbProfiles]
+      let groups : Array[Noun] = [
+        ..nouns,
+        KbRules,
+        KbProfiles,
+        LedgerPublish,
+        LedgerReport,
+        LedgerArchive,
+        AttestPublish,
+        FlagPublish,
+        WorkProject,
+      ]
       for group in groups {
         if prefix == group.path() {
           return Some(Group(group))
@@ -754,6 +1088,7 @@ pub fn Command::path(self : Command) -> Array[String] {
         },
       ]
     Config(Show) => ["config", "show"]
+    Config(Claude) => ["config", "claude"]
     Project(verb) =>
       [
         "project",
@@ -779,6 +1114,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Delete => "delete"
         },
       ]
+    Improve => ["improve"]
     Trigger(verb) =>
       [
         "trigger",
@@ -840,6 +1176,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Purge => "purge"
         },
       ]
+    Planning(List) => ["planning", "list"]
     Workflow(verb) =>
       [
         "workflow",
@@ -860,6 +1197,53 @@ pub fn Command::path(self : Command) -> Array[String] {
           Reconcile => "reconcile"
         },
       ]
+    Ledger(Publish(verb)) =>
+      [
+        "ledger",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
+    Ledger(Report(verb)) =>
+      [
+        "ledger",
+        "report",
+        match verb {
+          Handoffs => "handoffs"
+          Progress => "progress"
+          Outcomes => "outcomes"
+          History => "history"
+          RebuildIndex => "rebuild-index"
+        },
+      ]
+    Ledger(Archive(verb)) =>
+      [
+        "ledger",
+        "archive",
+        match verb {
+          Complete => "complete"
+          Hold => "hold"
+          Preview => "preview"
+          Confirm => "confirm"
+          Compact => "compact"
+          Show => "show"
+          Restore => "restore"
+        },
+      ]
+    Work(ProjectInspect) => ["work", "project", "inspect"]
+    Work(ProjectLink) => ["work", "project", "link"]
+    Work(ProjectList) => ["work", "project", "list"]
+    Work(Plan) => ["work", "plan"]
+    Work(Inspect) => ["work", "inspect"]
+    Work(Track) => ["work", "track"]
+    Work(List) => ["work", "list"]
+    Work(Show) => ["work", "show"]
+    Work(Promote) => ["work", "promote"]
+    Work(Materialize) => ["work", "materialize"]
     Ledger(verb) =>
       [
         "ledger",
@@ -871,6 +1255,15 @@ pub fn Command::path(self : Command) -> Array[String] {
           Handoff => "handoff"
           Show => "show"
           List => "list"
+          Effort => "effort"
+          Link => "link"
+          Unlink => "unlink"
+          Observe => "observe"
+          Correct => "correct"
+          Links => "links"
+          Publish(_) => "publish"
+          Report(_) => "report"
+          Archive(_) => "archive"
         },
       ]
     Dictionary(verb) =>
@@ -916,6 +1309,63 @@ pub fn Command::path(self : Command) -> Array[String] {
           Replay => "replay"
         },
       ]
+    Attest(Publish(verb)) =>
+      [
+        "attest",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
+    Attest(verb) =>
+      [
+        "attest",
+        match verb {
+          Record => "record"
+          List => "list"
+          Show => "show"
+          Verify => "verify"
+          Revoke => "revoke"
+          Publish(_) => "publish"
+        },
+      ]
+    Release(verb) =>
+      [
+        "release",
+        match verb {
+          Status => "status"
+          Channels => "channels"
+          Promote => "promote"
+          VerifyPostRelease => "verify-post-release"
+        },
+      ]
+    Flag(Publish(verb)) =>
+      [
+        "flag",
+        "publish",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Sync => "sync"
+          Status => "status"
+        },
+      ]
+    Flag(verb) =>
+      [
+        "flag",
+        match verb {
+          List => "list"
+          Show => "show"
+          Set => "set"
+          Enable => "enable"
+          Disable => "disable"
+          Evaluate => "evaluate"
+          Publish(_) => "publish"
+        },
+      ]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -953,6 +1403,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     | Mcp
     | Dry
     | Setup
+    | Improve
     | Doctor => None
     Kb(Validate) => Some(Kb)
     Kb(Rules(_)) => Some(KbRules)
@@ -965,13 +1416,24 @@ pub fn Command::noun(self : Command) -> Noun? {
     Action(_) => Some(Action)
     Run(_) => Some(Run)
     Product(_) => Some(Product)
+    Planning(_) => Some(Planning)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
+    Ledger(Publish(_)) => Some(LedgerPublish)
+    Ledger(Report(_)) => Some(LedgerReport)
+    Ledger(Archive(_)) => Some(LedgerArchive)
+    Work(ProjectInspect | ProjectLink | ProjectList) => Some(WorkProject)
+    Work(_) => Some(Work)
     Ledger(_) => Some(Ledger)
     Dictionary(_) => Some(Dictionary)
     Agent(_) => Some(Agent)
     Tool(_) => Some(Tool)
     Decision(_) => Some(Decision)
+    Attest(Publish(_)) => Some(AttestPublish)
+    Attest(_) => Some(Attest)
+    Release(_) => Some(Release)
+    Flag(Publish(_)) => Some(FlagPublish)
+    Flag(_) => Some(Flag)
   }
 }
 
@@ -995,6 +1457,8 @@ pub fn Command::description(self : Command) -> String {
     Kb(Rules(Test)) => "Run the test cases of rule packs"
     Kb(Profiles(List)) => "List the built-in profiles"
     Kb(Profiles(Show)) => "Show the keys and rules of one profile"
+    Config(Claude) =>
+      "Check or change Claude Code Preferences for this instance"
     Config(Show) =>
       "Show the merged configuration and where each value comes from"
     Project(Add) => "Add a folder to the project list"
@@ -1012,6 +1476,7 @@ pub fn Command::description(self : Command) -> String {
     Workspace(Reset) => "Reset a Git workspace to a target commit or HEAD"
     Workspace(Delete) => "Remove a non-default Git worktree workspace"
     Trigger(List) => "List pinned triggers"
+    Improve => "Review evidence and decide workflow improvements"
     Trigger(Show) => "Show the selected trigger"
     Trigger(History) => "Show the execution history of a trigger"
     Trigger(Preview) => "Review a draft or adoption on a selected run"
@@ -1053,6 +1518,8 @@ pub fn Command::description(self : Command) -> String {
     Product(Trash) => "List entries in the local product recycle bin"
     Product(Purge) =>
       "Permanently delete one or all entries from the local product recycle bin"
+    Planning(List) =>
+      "List the roadmaps, milestones and workstreams of a project with their work"
     Workflow(List) => "List available workflow packs of a project"
     Workflow(Show) =>
       "Show the metadata, stages, steps, roles, and transitions of one workflow pack"
@@ -1067,6 +1534,19 @@ pub fn Command::description(self : Command) -> String {
       "Materialize a Ready product intent document into a framework repository"
     Intent(Reconcile) =>
       "Plan or apply digest-bound human-approved reconciliation for a drifted intent link"
+    Work(ProjectInspect) =>
+      "Preview visible GitHub Projects for a tracked issue"
+    Work(ProjectLink) => "Save or refresh one confirmed GitHub Project link"
+    Work(ProjectList) => "List saved GitHub Project observations offline"
+    Work(Plan) =>
+      "Plan a GitHub issue interactively, review a proposal or follow it in Today"
+    Work(Inspect) =>
+      "Preview a GitHub issue, Discussion or failed Actions attempt"
+    Work(Track) => "Track a confirmed GitHub source in this workspace"
+    Work(List) => "List locally tracked items"
+    Work(Show) => "Show a tracked item and its delivery evidence"
+    Work(Promote) => "Preview or apply a product Draft"
+    Work(Materialize) => "Publish the selected Ready revision to OpenSpec"
     Ledger(Discover) =>
       "Record a product discovery in the workflow ledger without requiring a branch or run"
     Ledger(Revise) =>
@@ -1079,6 +1559,50 @@ pub fn Command::description(self : Command) -> String {
       "Show one workflow ledger discovery, its revisions, decisions, handoffs, and source freshness"
     Ledger(List) =>
       "List workflow ledger discoveries for a project with source freshness"
+    Ledger(Effort) =>
+      "Register a workflow ledger planning effort group (epic, sprint, spree, campaign, workstream, or a declared kind)"
+    Ledger(Link) =>
+      "Add a typed relationship link between two project-qualified ledger entities"
+    Ledger(Unlink) =>
+      "Remove an active workflow ledger relationship link while preserving its history"
+    Ledger(Observe) =>
+      "Record a delivery, run outcome, release, goal assessment, or post-release feedback observation"
+    Ledger(Correct) =>
+      "Record a correction or dispute against an earlier workflow ledger fact"
+    Ledger(Links) =>
+      "Show workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies"
+    Ledger(Publish(Preview)) =>
+      "Preview shareable workflow ledger facts, exclusions, and confirmation digest without publishing"
+    Ledger(Publish(Confirm)) =>
+      "Confirm a digest-bound workflow ledger publication preview and queue or sync to the journal branch"
+    Ledger(Publish(Sync)) =>
+      "Synchronize queued workflow ledger batches with the configured Git journal branch"
+    Ledger(Publish(Status)) =>
+      "Show workflow ledger publication status, pending queue, receipts, and conflicts without publishing"
+    Ledger(Report(Handoffs)) =>
+      "Show workflow ledger Ready backlog, handed-off revisions, delivery links, and unresolved decisions"
+    Ledger(Report(Progress)) =>
+      "Show workflow ledger effort progress with deduplicated cross-group pull request, run, and artifact counts"
+    Ledger(Report(Outcomes)) =>
+      "Show workflow ledger release and effort outcomes, missing evidence, and post-release feedback"
+    Ledger(Report(History)) =>
+      "Show workflow ledger historical provenance across discoveries, efforts, and ordered facts"
+    Ledger(Report(RebuildIndex)) =>
+      "Rebuild and verify the disposable local SQLite workflow ledger report index"
+    Ledger(Archive(Complete)) =>
+      "Record an explicit completion disposition for a workflow ledger discovery or effort"
+    Ledger(Archive(Hold)) =>
+      "Place or release a named retention hold on a workflow ledger discovery or effort"
+    Ledger(Archive(Preview)) =>
+      "Preview workflow ledger retention eligibility, blockers, and proposed verified summaries"
+    Ledger(Archive(Confirm)) =>
+      "Seal an immutable verified archive summary for an eligible discovery or effort"
+    Ledger(Archive(Compact)) =>
+      "Verify retained sources and trial report rebuilds before compacting recoverable local detail"
+    Ledger(Archive(Show)) =>
+      "Show sealed workflow ledger archive summaries, late corrections, and local detail availability"
+    Ledger(Archive(Restore)) =>
+      "Verify a retained source digest and restore locally compacted workflow ledger detail"
     Dictionary(Show) => "Show the terms of the Data Dictionary, or one term"
     Dictionary(Add) => "Add a concept to a file of the local dictionary"
     Dictionary(Alias) => "Add a non-preferred label to a term"
@@ -1103,6 +1627,47 @@ pub fn Command::description(self : Command) -> String {
       "Evaluate the Rego delivery decision policy for a workspace or canonical input"
     Decision(Replay) =>
       "Replay a recorded Rego delivery decision and verify against drift"
+    Attest(Record) =>
+      "Record a typed, commit- or artifact-digest-bound attestation locally"
+    Attest(List) => "List local and published attestations"
+    Attest(Show) =>
+      "Show one attestation with its digest and verification status"
+    Attest(Verify) =>
+      "Verify an attestation signature, signer authority, expiry, and revocation"
+    Attest(Revoke) =>
+      "Append an immutable revocation for an existing attestation"
+    Attest(Publish(Preview)) =>
+      "Preview shareable attestations and compute the confirmation digest"
+    Attest(Publish(Confirm)) =>
+      "Confirm attestation publication bound to a preview digest"
+    Attest(Publish(Sync)) =>
+      "Synchronize pending attestation batches with the state journal"
+    Attest(Publish(Status)) =>
+      "Inspect attestation publication receipts and capacity status"
+    Release(Status) =>
+      "Show release channel, verification, and promotion status"
+    Release(Channels) =>
+      "List release channels and their Non-Production or Production grades"
+    Release(Promote) =>
+      "Promote a verified Non-Production release to Stable without rebuilding"
+    Release(VerifyPostRelease) =>
+      "Inspect or record asynchronous post-release verification results"
+    Flag(List) => "List out-of-band feature flags and their active rules"
+    Flag(Show) => "Show one feature flag rule and verification requirements"
+    Flag(Set) => "Create or update a scoped feature flag rule locally"
+    Flag(Enable) => "Enable a feature flag for a channel or verified release"
+    Flag(Disable) =>
+      "Disable a feature flag immediately with a kill-switch reason"
+    Flag(Evaluate) =>
+      "Evaluate a feature flag for a channel, platform, and version"
+    Flag(Publish(Preview)) =>
+      "Preview feature flag updates and compute the confirmation digest"
+    Flag(Publish(Confirm)) =>
+      "Confirm feature flag publication bound to a preview digest"
+    Flag(Publish(Sync)) =>
+      "Synchronize pending feature flag batches with the state journal"
+    Flag(Publish(Status)) =>
+      "Inspect feature flag publication receipts and capacity status"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -1134,13 +1699,24 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Action => ["action"]
     Run => ["run"]
     Product => ["product"]
+    Planning => ["planning"]
     Workflow => ["workflow"]
     Intent => ["intent"]
+    WorkProject => ["work", "project"]
+    Work => ["work"]
     Ledger => ["ledger"]
+    LedgerPublish => ["ledger", "publish"]
+    LedgerReport => ["ledger", "report"]
+    LedgerArchive => ["ledger", "archive"]
     Dictionary => ["dictionary"]
     Agent => ["agent"]
     Tool => ["tool"]
     Decision => ["decision"]
+    Attest => ["attest"]
+    AttestPublish => ["attest", "publish"]
+    Release => ["release"]
+    Flag => ["flag"]
+    FlagPublish => ["flag", "publish"]
   }
 }
 
@@ -1166,15 +1742,33 @@ pub fn Noun::description(self : Noun) -> String {
     Run => "List and manage runs and live workflow runs of a project"
     Product =>
       "List, author, archive, and manage products, suites, and components"
+    Planning => "Show the milestones, workstreams and roadmaps of a project"
     Workflow => "List, show, validate, and inspect workflows"
     Intent =>
       "Inspect, adopt, materialize, and reconcile product-to-framework intent"
+    WorkProject => "Link GitHub Projects to a tracked issue"
+    Work => "Track GitHub issues, Discussions and failed Actions attempts"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
+    LedgerPublish =>
+      "Preview, confirm, synchronize, and inspect opt-in workflow ledger publication"
+    LedgerReport =>
+      "Query local workflow ledger handoff, progress, outcome, and history reports"
+    LedgerArchive =>
+      "Preview retention, seal verified archive summaries, compact recoverable local detail, and restore archived work"
     Dictionary => "Show, change and audit the terms of the Data Dictionary"
     Agent => "List providers and run AI agent sessions"
     Tool => "Discover, describe, and invoke Mission Control tools"
     Decision => "Evaluate and replay deterministic Rego delivery decisions"
+    Attest =>
+      "Record, verify, revoke, and publish commit- and digest-bound attestations"
+    AttestPublish =>
+      "Preview, confirm, synchronize, and inspect attestation publication"
+    Release =>
+      "Inspect channel grades, post-release verification, and release promotion"
+    Flag => "Manage and evaluate out-of-band runtime feature flags"
+    FlagPublish =>
+      "Preview, confirm, synchronize, and inspect feature flag publication"
   }
 }
 
@@ -1278,7 +1872,7 @@ pub impl @json.FromJson for Version with fn from_json(json, path) {
 ///|
 /// The version text of this module. `scripts/versions.mbtx` sets it to the
 /// workspace version.
-let current_version : String = "0.17.0"
+let current_version : String = "0.19.0"
 
 ///|
 /// The version of this module. It matches the workspace version.
@@ -1296,37 +1890,82 @@ pub fn version() -> Version {
 }
 
 ///|
-/// How a build is published.
+/// Stability classification of a release channel (`CHAN-1`).
 #derive(Eq, Debug)
-pub(all) enum Channel {
-  Stable
-  Insiders
-  Nightly
+pub(all) enum ChannelGrade {
+  NonProduction
+  Production
 }
 
 ///|
-/// The name of the channel: `stable`, `insiders` or `nightly`.
+/// The JSON form of a channel grade is its exact MoonBit constructor name.
+pub impl ToJson for ChannelGrade with fn to_json(self) {
+  let name = match self {
+    NonProduction => "NonProduction"
+    Production => "Production"
+  }
+  Json::string(name)
+}
+
+///|
+pub impl @json.FromJson for ChannelGrade with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  match text {
+    "NonProduction" => NonProduction
+    "Production" => Production
+    _ =>
+      raise path.error("\"\{text}\" is not one of: NonProduction, Production")
+  }
+}
+
+///|
+/// How a build is published.
+#derive(Eq, Debug)
+pub(all) enum Channel {
+  Dev
+  Nightly
+  Insiders
+  Preview
+  Stable
+}
+
+///|
+/// The name of the channel: `dev`, `nightly`, `insiders`, `preview` or `stable`.
 pub fn Channel::name(self : Channel) -> String {
   match self {
-    Stable => "stable"
-    Insiders => "insiders"
+    Dev => "dev"
     Nightly => "nightly"
+    Insiders => "insiders"
+    Preview => "preview"
+    Stable => "stable"
+  }
+}
+
+///|
+/// The stability grade of this channel: `NonProduction` for `Dev`, `Nightly`,
+/// `Insiders`, and `Preview`; `Production` for `Stable` (`CHAN-1`).
+pub fn Channel::grade(self : Channel) -> ChannelGrade {
+  match self {
+    Dev | Nightly | Insiders | Preview => NonProduction
+    Stable => Production
   }
 }
 
 ///|
 /// The channel of this build. A build from the repository is `Stable`.
 pub fn Channel::current() -> Channel {
-  Stable
+  build_stamp.map(build => build.runtime_channel()).unwrap_or(Stable)
 }
 
 ///|
 /// The JSON form of a channel is its exact MoonBit constructor name.
 pub impl ToJson for Channel with fn to_json(self) {
   let name = match self {
-    Stable => "Stable"
-    Insiders => "Insiders"
+    Dev => "Dev"
     Nightly => "Nightly"
+    Insiders => "Insiders"
+    Preview => "Preview"
+    Stable => "Stable"
   }
   Json::string(name)
 }
@@ -1335,11 +1974,15 @@ pub impl ToJson for Channel with fn to_json(self) {
 pub impl @json.FromJson for Channel with fn from_json(json, path) {
   let text : String = @json.from_json(json, path~)
   match text {
-    "Stable" => Stable
-    "Insiders" => Insiders
+    "Dev" => Dev
     "Nightly" => Nightly
+    "Insiders" => Insiders
+    "Preview" => Preview
+    "Stable" => Stable
     _ =>
-      raise path.error("\"\{text}\" is not one of: Stable, Insiders, Nightly")
+      raise path.error(
+        "\"\{text}\" is not one of: Dev, Nightly, Insiders, Preview, Stable",
+      )
   }
 }
 
@@ -1479,6 +2122,42 @@ pub extend Channel with ToJson::{to_json}
 pub extend Channel with @json.FromJson::{from_json}
 
 ///|
+pub extend ChannelGrade with Eq::{not_equal, equal}
+
+///|
+pub extend ChannelGrade with @debug.Debug::{to_repr}
+
+///|
+pub extend ChannelGrade with ToJson::{to_json}
+
+///|
+pub extend ChannelGrade with @json.FromJson::{from_json}
+
+///|
+pub extend StatePublishCommand with Eq::{not_equal, equal}
+
+///|
+pub extend StatePublishCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend AttestCommand with Eq::{not_equal, equal}
+
+///|
+pub extend AttestCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend ReleaseCommand with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend FlagCommand with Eq::{not_equal, equal}
+
+///|
+pub extend FlagCommand with @debug.Debug::{to_repr}
+
+///|
 pub extend WorkflowCommand with Eq::{not_equal, equal}
 
 ///|
@@ -1495,3 +2174,21 @@ pub extend LedgerCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend LedgerCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerPublishCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerPublishCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerReportCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerReportCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerArchiveCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerArchiveCommand with @debug.Debug::{to_repr}

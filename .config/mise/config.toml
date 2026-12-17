@@ -80,7 +80,7 @@ run = "moonx scripts/build.mbtx native --release"
 
 [tasks."build:cross"]
 description = "Cross-compile native binaries with zig (args: build targets, then -- and package paths)"
-run = "moonx moonrockz/zig-cross@0.4.1 build"
+run = "moonx scripts/build-cross.mbtx"
 
 [tasks."build:glibc"]
 description = "Build the command for Linux x64 with glibc, which a program needs to load OpenSSL"
@@ -110,6 +110,10 @@ run = "moonx scripts/site.mbtx build"
 [tasks."check:site"]
 description = "Check the built docs site in _site/, tree by tree when it is assembled (args: --tree next|<minor>)"
 run = "moonx scripts/site.mbtx check"
+
+[tasks."site:pictures"]
+description = "Take the pictures of the app on the front page of the docs site again, in both themes (Linux and macOS)"
+run = "moonx scripts/site-pictures.mbtx"
 
 [tasks."test:site"]
 description = "Test the docs site packages and the highlight step, and run the browser smoke test on _site/ (args: --tree next|<minor>, --port <n>)"
@@ -349,9 +353,37 @@ run = "moonx scripts/release.mbtx notes"
 description = "Decide what the Release workflow does (reads GITHUB_EVENT_NAME, GITHUB_REF_TYPE, GITHUB_REF_NAME, DRY_RUN; writes GITHUB_OUTPUT)"
 run = "moonx scripts/release.mbtx plan"
 
+[tasks."release:gate"]
+description = "Verify release-ok job outcomes, admin attestation overrides, and reuse_run_id provenance (CI only)"
+run = "moonx scripts/release.mbtx gate"
+
+[tasks."release:verify-dist"]
+description = "Verify dist/ assets, checksums coverage, and desktop.json version alignment (args: X.Y.Z)"
+run = "moonx scripts/release.mbtx verify-dist"
+
 [tasks."release:github"]
-description = "Create the GitHub release from dist/, or upload the assets it lacks (args: X.Y.Z; needs GITHUB_SHA and RUNNER_TEMP)"
+description = "Create the GitHub release from dist/, or upload the assets it lacks (args: X.Y.Z [--prerelease]; needs GITHUB_SHA and RUNNER_TEMP)"
 run = "moonx scripts/release.mbtx github"
+
+[tasks."release:verify-waiver"]
+description = "Verify a Commit-targeted SSH-signed smoke waiver against origin/main:.config/mission-control-signers (args: macos|windows ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx verify-waiver"
+
+[tasks."release:verify-promotion"]
+description = "Verify a Release-targeted SSH-signed promotion attestation and all downloaded release asset checksums (args: X.Y.Z ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx verify-promotion"
+
+[tasks."release:promote"]
+description = "Verify attested assets and promote a NonProduction GitHub prerelease to latest without rebuilding (args: X.Y.Z ATTESTATION_ID)"
+run = "moonx scripts/release.mbtx promote"
+
+[tasks."release:record-channel-release"]
+description = "Record ChannelReleasePublished in release/ledger on __mission-control__ (args: X.Y.Z CHANNEL COMMIT_SHA CHECKSUMS_PATH MOONCAKES_PUBLISHED)"
+run = "moonx scripts/release.mbtx record-channel-release"
+
+[tasks."release:record-post-release"]
+description = "Record post-release cross-OS CiRunJobRef attestations and release/ledger events on __mission-control__ (args: X.Y.Z COMMIT_SHA RUN_ID)"
+run = "moonx scripts/release.mbtx record-post-release"
 
 [tasks."release:status"]
 description = "Check that main, the tags, the GitHub release and mooncakes.io agree"
@@ -477,3 +509,7 @@ run = "moonx scripts/test-tutorials.mbtx"
 [tasks."bench:server"]
 description = "Run the server analysis phase-timing benchmark (args: native|wasm, --json; default: native)"
 run = "moonx scripts/bench-server.mbtx"
+
+[tasks."release:fast-track"]
+description = "Plan or stamp a fast-track build"
+run = "moonx scripts/fast-track.mbtx"

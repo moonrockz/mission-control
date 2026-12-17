@@ -465,6 +465,8 @@ pub(all) struct ProductComponentSummary {
   source_paths : ReadOnlyArray[String]
   policy_summary : @app.PolicyApplicabilitySummary?
   problem_count : Count
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : @app.DeclaredType?
 }
 
 ///|
@@ -540,6 +542,8 @@ pub struct ProductRecord {
   priv archived : Bool
   priv archived_at : String?
   priv archived_note : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  priv declared_type : @app.DeclaredType?
 }
 
 ///|
@@ -572,6 +576,7 @@ pub fn ProductRecord::ProductRecord(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord raise ProductRecordError {
   let shape : ProductRecordShape = match kind {
     Product => Declared(kind=Product, suite~, member_products~, components~)
@@ -612,6 +617,7 @@ pub fn ProductRecord::ProductRecord(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -644,6 +650,7 @@ pub fn ProductRecord::declared(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord {
   {
     project,
@@ -668,6 +675,7 @@ pub fn ProductRecord::declared(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -696,6 +704,7 @@ pub fn ProductRecord::standalone_component(
   archived~ : Bool = false,
   archived_at~ : String? = None,
   archived_note~ : String? = None,
+  declared_type~ : @app.DeclaredType? = None,
 ) -> ProductRecord {
   {
     project,
@@ -720,6 +729,7 @@ pub fn ProductRecord::standalone_component(
     archived,
     archived_at,
     archived_note,
+    declared_type,
   }
 }
 
@@ -744,6 +754,14 @@ pub fn ProductRecord::kind(self : ProductRecord) -> ProductRecordKind {
     Declared(kind=Suite, ..) => Suite
     StandaloneComponent => Component
   }
+}
+
+///|
+/// Returns the declared type of the resource: the IRI and the label of a
+/// subtype that the workspace declares. The function returns `None` for a
+/// resource of a built-in type.
+pub fn ProductRecord::declared_type(self : ProductRecord) -> @app.DeclaredType? {
+  self.declared_type
 }
 
 ///|
@@ -1167,6 +1185,8 @@ pub(all) struct ProductCapabilityRecord {
   archived : Bool
   archived_at : String?
   archived_note : String?
+  /// The declared type of the document, when its type is not a built-in type.
+  declared_type : @app.DeclaredType?
 }
 
 ///|
@@ -1177,6 +1197,18 @@ pub(all) struct ProductPolicyBaselineRecord {
   project : @app.ProjectId
   workspace : @app.WorkspaceId
   policy_summary : @app.PolicyApplicabilitySummary
+}
+
+///|
+/// One item of `planning list`, with the workspace that has it and the scope of
+/// the ledger that the command used (`planning.roadmap`, `planning.milestone`
+/// and `planning.workstream` JSONL records, version `0.1.0`). The fields of the
+/// item are the fields of the server reply.
+#derive(Eq, Debug)
+pub(all) struct PlanningRecord[T] {
+  workspace : @app.WorkspaceRef
+  scope : @app.WireReportScope
+  item : T
 }
 
 ///|
@@ -1208,12 +1240,16 @@ pub(all) enum Record {
   DeliveryRunAudit(DeliveryRunAuditRecord)
   TriggerEdit(@app.TriggerDiff)
   TriggerEntry(@app.TriggerEntry)
+  Improvement(@app.ImprovementReport)
   TriggerReceipt(@app.TriggerReceipt)
   Product(ProductRecord)
   ProductCapability(ProductCapabilityRecord)
   ProductPolicyBaseline(ProductPolicyBaselineRecord)
   ProductMutation(ProductMutationRecord)
   ProductTrash(ProductTrashRecord)
+  PlanningRoadmap(PlanningRecord[@app.PlanningRoadmap])
+  PlanningMilestone(PlanningRecord[@app.PlanningMilestone])
+  PlanningWorkstream(PlanningRecord[@app.PlanningWorkstream])
   WorkflowPack(WorkflowPackRecord)
   WorkflowEffective(WorkflowEffectiveRecord)
   WorkflowFinding(WorkflowFindingRecord)
@@ -1232,7 +1268,35 @@ pub(all) enum Record {
   ToolResult(ToolResultRecord)
   DryReport(Json)
   DecisionReplay(DecisionReplayRecord)
+  WorkItem(@app.IntakeView)
+  WorkProject(@app.WorkProject)
+  WorkDiscussion(DiscussionRecord)
+  WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
+  WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
+  WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
+  WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
+  WorkflowLedgerReportProgress(@app.WireProgressReportView)
+  WorkflowLedgerReportOutcomes(@app.WireOutcomeReportView)
+  WorkflowLedgerReportHistory(@app.WireHistoryReportView)
+  WorkflowLedgerReportIndex(@app.WireReportIndexStatusView)
+  WorkflowLedgerArchiveCompletion(@app.WireCompletionRecordView)
+  WorkflowLedgerArchiveHold(@app.WireRetentionHoldView)
+  WorkflowLedgerArchivePreview(@app.WireRetentionPreviewView)
+  WorkflowLedgerArchiveSummary(@app.WireArchiveSummaryRecord)
+  WorkflowLedgerArchiveCompaction(@app.WireCompactionScopeReport)
+  WorkflowLedgerArchiveDetail(@app.WireArchiveDetailView)
+  WorkflowLedgerArchiveRestoration(@app.WireDetailRestorationView)
+  AttestationRecord(@app.WireAttestShowReply)
+  AttestationVerification(@app.WireAttestVerifyReply)
+  AttestationPublish(@app.WireAttestPublishReply)
+  ReleaseStatus(@app.WireReleaseStatusReply)
+  ReleaseChannels(@app.WireReleaseChannelsReply)
+  ReleaseVersion(@app.WireReleaseVersionStatus)
+  FlagRecord(@app.WireFlagShowReply)
+  FlagEvaluation(@app.WireFlagEvaluateReply)
+  FlagPublish(@app.WireFlagPublishReply)
   Error(ErrorRecord)
 }
 
@@ -1359,6 +1423,161 @@ pub extend WorkflowLedgerDiscoveryRecord with Eq::{not_equal, equal}
 pub extend WorkflowLedgerDiscoveryRecord with @debug.Debug::{to_repr}
 
 ///|
+/// Structured project-scoped workflow ledger links, observations, release
+/// outcomes, and discrepancies record emitted by
+/// `mission-control ledger effort|link|unlink|observe|correct|links --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerLinksRecord {
+  project : @app.ProjectId
+  efforts : ReadOnlyArray[@app.WireLedgerEffortRecord]
+  links : ReadOnlyArray[@app.WireLedgerLinkRecord]
+  observations : ReadOnlyArray[@app.WireLedgerObservationRecord]
+  discrepancies : ReadOnlyArray[@app.WireLedgerDiscrepancyRecord]
+  corrections : ReadOnlyArray[@app.WireLedgerCorrectionRecord]
+  releases : ReadOnlyArray[@app.WireReleaseOutcomeSummary]
+  effort_count : Count
+  active_link_count : Count
+  discrepancy_count : Count
+  freshness : @app.WireLedgerFreshness
+}
+
+///|
+/// Builds a `WorkflowLedgerLinksRecord` from a `WireLedgerLinksView`.
+pub fn WorkflowLedgerLinksRecord::from_view(
+  v : @app.WireLedgerLinksView,
+) -> WorkflowLedgerLinksRecord {
+  let mut active_links = 0
+  for l in v.links {
+    if l.lifecycle is Active {
+      active_links += 1
+    }
+  }
+  {
+    project: v.project,
+    efforts: v.efforts,
+    links: v.links,
+    observations: v.observations,
+    discrepancies: v.discrepancies,
+    corrections: v.corrections,
+    releases: v.release_outcomes,
+    effort_count: Count::of_length(v.efforts[:]),
+    active_link_count: Count::Count(active_links) catch {
+      _ => { value: 0, }
+    },
+    discrepancy_count: Count::of_length(v.discrepancies[:]),
+    freshness: v.freshness,
+  }
+}
+
+///|
+pub extend WorkflowLedgerLinksRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerLinksRecord with @debug.Debug::{to_repr}
+
+///|
+/// Structured workflow ledger publication preview emitted by
+/// `mission-control ledger publish preview --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerPublicationPreviewRecord {
+  project : @app.ProjectId
+  branch : @app.WireJournalBranchName
+  workspace : @app.WorkspaceId
+  selection : @app.WirePublicationSelection
+  selection_digest : @app.WirePreviewDigest
+  batch_count : Count
+  excluded_count : Count
+  already_published_count : Count
+  already_pending_count : Count
+  batches : ReadOnlyArray[@app.WireExportBatchPreview]
+  excluded : ReadOnlyArray[@app.WireExcludedFactNotice]
+  verified_at : @app.UnixMillis
+}
+
+///|
+/// Builds a `WorkflowLedgerPublicationPreviewRecord` from a `WirePublicationPreview`.
+pub fn WorkflowLedgerPublicationPreviewRecord::from_preview(
+  p : @app.WirePublicationPreview,
+) -> WorkflowLedgerPublicationPreviewRecord {
+  {
+    project: p.project,
+    branch: p.branch,
+    workspace: p.workspace,
+    selection: p.selection,
+    selection_digest: p.selection_digest,
+    batch_count: Count::of_length(p.batches[:]),
+    excluded_count: Count::of_length(p.excluded[:]),
+    already_published_count: Count::Count(p.already_published_count) catch {
+      _ => { value: 0, }
+    },
+    already_pending_count: Count::Count(p.already_pending_count) catch {
+      _ => { value: 0, }
+    },
+    batches: p.batches,
+    excluded: p.excluded,
+    verified_at: p.verified_at,
+  }
+}
+
+///|
+pub extend WorkflowLedgerPublicationPreviewRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerPublicationPreviewRecord with @debug.Debug::{to_repr}
+
+///|
+/// Structured workflow ledger publication status emitted by
+/// `mission-control ledger publish confirm|sync|status --format jsonl`.
+#derive(Eq, Debug)
+pub(all) struct WorkflowLedgerPublicationStatusRecord {
+  project : @app.ProjectId
+  journal_configured : Bool
+  branch : @app.WireJournalBranchName?
+  adapter_available : Bool
+  adapter_unavailable_reason : String?
+  publication_state : @app.WirePublicationState
+  published_commit_id : @app.WireGitCommitId?
+  published_stream_count : Count
+  published_fact_count : Count
+  pending_export_ids : ReadOnlyArray[@app.WireExportId]
+  conflicts : ReadOnlyArray[@app.WirePublicationConflict]
+  receipts : ReadOnlyArray[@app.WirePublicationReceipt]
+  verified_at : @app.UnixMillis
+}
+
+///|
+/// Builds a `WorkflowLedgerPublicationStatusRecord` from a `WirePublicationStatusView`.
+pub fn WorkflowLedgerPublicationStatusRecord::from_status(
+  s : @app.WirePublicationStatusView,
+) -> WorkflowLedgerPublicationStatusRecord {
+  {
+    project: s.project,
+    journal_configured: s.journal_configured(),
+    branch: s.branch(),
+    adapter_available: s.adapter_available(),
+    adapter_unavailable_reason: s.adapter_unavailable_reason(),
+    publication_state: s.publication_state,
+    published_commit_id: s.published_commit_id,
+    published_stream_count: Count::Count(s.published_stream_count) catch {
+      _ => { value: 0, }
+    },
+    published_fact_count: Count::Count(s.published_fact_count) catch {
+      _ => { value: 0, }
+    },
+    pending_export_ids: s.pending_export_ids,
+    conflicts: s.conflicts,
+    receipts: s.receipts,
+    verified_at: s.verified_at,
+  }
+}
+
+///|
+pub extend WorkflowLedgerPublicationStatusRecord with Eq::{not_equal, equal}
+
+///|
+pub extend WorkflowLedgerPublicationStatusRecord with @debug.Debug::{to_repr}
+
+///|
 pub extend DecisionReplayRecord with Eq::{not_equal, equal}
 
 ///|
@@ -1393,12 +1612,16 @@ pub(all) enum RecordType {
   DeliveryRunAuditType
   TriggerEditType
   TriggerEntryType
+  ImprovementType
   TriggerReceiptType
   ProductType
   ProductCapabilityType
   ProductPolicyBaselineType
   ProductMutationType
   ProductTrashType
+  PlanningRoadmapType
+  PlanningMilestoneType
+  PlanningWorkstreamType
   WorkflowPackType
   WorkflowEffectiveType
   WorkflowFindingType
@@ -1417,7 +1640,35 @@ pub(all) enum RecordType {
   ToolResultType
   DryReportType
   DecisionReplayType
+  WorkItemType
+  WorkDiscussionType
+  WorkActionsType
+  WorkProjectType
   WorkflowLedgerDiscoveryType
+  WorkflowLedgerLinksType
+  WorkflowLedgerPublicationPreviewType
+  WorkflowLedgerPublicationStatusType
+  WorkflowLedgerReportHandoffsType
+  WorkflowLedgerReportProgressType
+  WorkflowLedgerReportOutcomesType
+  WorkflowLedgerReportHistoryType
+  WorkflowLedgerReportIndexType
+  WorkflowLedgerArchiveCompletionType
+  WorkflowLedgerArchiveHoldType
+  WorkflowLedgerArchivePreviewType
+  WorkflowLedgerArchiveSummaryType
+  WorkflowLedgerArchiveCompactionType
+  WorkflowLedgerArchiveDetailType
+  WorkflowLedgerArchiveRestorationType
+  AttestationRecordType
+  AttestationVerificationType
+  AttestationPublishType
+  ReleaseStatusType
+  ReleaseChannelsType
+  ReleaseVersionType
+  FlagRecordType
+  FlagEvaluationType
+  FlagPublishType
   ErrorType
 }
 
@@ -1449,12 +1700,16 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   DeliveryRunAuditType,
   TriggerEditType,
   TriggerEntryType,
+  ImprovementType,
   TriggerReceiptType,
   ProductType,
   ProductCapabilityType,
   ProductPolicyBaselineType,
   ProductMutationType,
   ProductTrashType,
+  PlanningRoadmapType,
+  PlanningMilestoneType,
+  PlanningWorkstreamType,
   WorkflowPackType,
   WorkflowEffectiveType,
   WorkflowFindingType,
@@ -1473,7 +1728,35 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   ToolResultType,
   DryReportType,
   DecisionReplayType,
+  WorkItemType,
+  WorkDiscussionType,
+  WorkActionsType,
+  WorkProjectType,
   WorkflowLedgerDiscoveryType,
+  WorkflowLedgerLinksType,
+  WorkflowLedgerPublicationPreviewType,
+  WorkflowLedgerPublicationStatusType,
+  WorkflowLedgerReportHandoffsType,
+  WorkflowLedgerReportProgressType,
+  WorkflowLedgerReportOutcomesType,
+  WorkflowLedgerReportHistoryType,
+  WorkflowLedgerReportIndexType,
+  WorkflowLedgerArchiveCompletionType,
+  WorkflowLedgerArchiveHoldType,
+  WorkflowLedgerArchivePreviewType,
+  WorkflowLedgerArchiveSummaryType,
+  WorkflowLedgerArchiveCompactionType,
+  WorkflowLedgerArchiveDetailType,
+  WorkflowLedgerArchiveRestorationType,
+  AttestationRecordType,
+  AttestationVerificationType,
+  AttestationPublishType,
+  ReleaseStatusType,
+  ReleaseChannelsType,
+  ReleaseVersionType,
+  FlagRecordType,
+  FlagEvaluationType,
+  FlagPublishType,
   ErrorType,
 ]
 
@@ -1508,12 +1791,16 @@ pub fn RecordType::key(self : RecordType) -> String {
     DeliveryRunAuditType => "delivery.run_audit"
     TriggerEditType => "trigger.edit"
     TriggerEntryType => "trigger.entry"
+    ImprovementType => "improvement.report"
     TriggerReceiptType => "trigger.receipt"
     ProductType => "product"
     ProductCapabilityType => "product.capability"
     ProductPolicyBaselineType => "product.policy_baseline"
     ProductMutationType => "product-mutation"
     ProductTrashType => "product-trash"
+    PlanningRoadmapType => "planning.roadmap"
+    PlanningMilestoneType => "planning.milestone"
+    PlanningWorkstreamType => "planning.workstream"
     WorkflowPackType => "workflow.pack"
     WorkflowEffectiveType => "workflow.effective"
     WorkflowFindingType => "workflow.finding"
@@ -1532,7 +1819,37 @@ pub fn RecordType::key(self : RecordType) -> String {
     ToolResultType => "tool.result"
     DryReportType => "dry.report"
     DecisionReplayType => "decision.replay"
+    WorkItemType => "work.item"
+    WorkDiscussionType => "work.discussion"
+    WorkActionsType => "work.actions"
+    WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
+    WorkflowLedgerLinksType => "workflow.ledger_links"
+    WorkflowLedgerPublicationPreviewType =>
+      "workflow.ledger_publication_preview"
+    WorkflowLedgerPublicationStatusType => "workflow.ledger_publication_status"
+    WorkflowLedgerReportHandoffsType => "workflow.ledger_report_handoffs"
+    WorkflowLedgerReportProgressType => "workflow.ledger_report_progress"
+    WorkflowLedgerReportOutcomesType => "workflow.ledger_report_outcomes"
+    WorkflowLedgerReportHistoryType => "workflow.ledger_report_history"
+    WorkflowLedgerReportIndexType => "workflow.ledger_report_index"
+    WorkflowLedgerArchiveCompletionType => "workflow.ledger_archive_completion"
+    WorkflowLedgerArchiveHoldType => "workflow.ledger_archive_hold"
+    WorkflowLedgerArchivePreviewType => "workflow.ledger_archive_preview"
+    WorkflowLedgerArchiveSummaryType => "workflow.ledger_archive_summary"
+    WorkflowLedgerArchiveCompactionType => "workflow.ledger_archive_compaction"
+    WorkflowLedgerArchiveDetailType => "workflow.ledger_archive_detail"
+    WorkflowLedgerArchiveRestorationType =>
+      "workflow.ledger_archive_restoration"
+    AttestationRecordType => "attestation.record"
+    AttestationVerificationType => "attestation.verification"
+    AttestationPublishType => "attestation.publish"
+    ReleaseStatusType => "release.status"
+    ReleaseChannelsType => "release.channels"
+    ReleaseVersionType => "release.version"
+    FlagRecordType => "flag.record"
+    FlagEvaluationType => "flag.evaluation"
+    FlagPublishType => "flag.publish"
     ErrorType => "error"
   }
 }
@@ -1566,9 +1883,13 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | DeliveryRunAuditType
     | TriggerEditType
     | TriggerEntryType
+    | ImprovementType
     | TriggerReceiptType
     | ProductMutationType
     | ProductTrashType
+    | PlanningRoadmapType
+    | PlanningMilestoneType
+    | PlanningWorkstreamType
     | WorkflowPackType
     | WorkflowEffectiveType
     | WorkflowFindingType
@@ -1587,7 +1908,35 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ToolResultType
     | DryReportType
     | DecisionReplayType
+    | WorkItemType
+    | WorkDiscussionType
+    | WorkActionsType
+    | WorkProjectType
     | WorkflowLedgerDiscoveryType
+    | WorkflowLedgerLinksType
+    | WorkflowLedgerPublicationPreviewType
+    | WorkflowLedgerPublicationStatusType
+    | WorkflowLedgerReportHandoffsType
+    | WorkflowLedgerReportProgressType
+    | WorkflowLedgerReportOutcomesType
+    | WorkflowLedgerReportHistoryType
+    | WorkflowLedgerReportIndexType
+    | WorkflowLedgerArchiveCompletionType
+    | WorkflowLedgerArchiveHoldType
+    | WorkflowLedgerArchivePreviewType
+    | WorkflowLedgerArchiveSummaryType
+    | WorkflowLedgerArchiveCompactionType
+    | WorkflowLedgerArchiveDetailType
+    | WorkflowLedgerArchiveRestorationType
+    | AttestationRecordType
+    | AttestationVerificationType
+    | AttestationPublishType
+    | ReleaseStatusType
+    | ReleaseChannelsType
+    | ReleaseVersionType
+    | FlagRecordType
+    | FlagEvaluationType
+    | FlagPublishType
     | ErrorType => RecordVersion::initial()
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
@@ -1640,12 +1989,16 @@ pub fn Record::record_type(self : Record) -> RecordType {
     DeliveryRunAudit(_) => DeliveryRunAuditType
     TriggerEdit(_) => TriggerEditType
     TriggerEntry(_) => TriggerEntryType
+    Improvement(_) => ImprovementType
     TriggerReceipt(_) => TriggerReceiptType
     Product(_) => ProductType
     ProductCapability(_) => ProductCapabilityType
     ProductPolicyBaseline(_) => ProductPolicyBaselineType
     ProductMutation(_) => ProductMutationType
     ProductTrash(_) => ProductTrashType
+    PlanningRoadmap(_) => PlanningRoadmapType
+    PlanningMilestone(_) => PlanningMilestoneType
+    PlanningWorkstream(_) => PlanningWorkstreamType
     WorkflowPack(_) => WorkflowPackType
     WorkflowEffective(_) => WorkflowEffectiveType
     WorkflowFinding(_) => WorkflowFindingType
@@ -1664,7 +2017,35 @@ pub fn Record::record_type(self : Record) -> RecordType {
     ToolResult(_) => ToolResultType
     DryReport(_) => DryReportType
     DecisionReplay(_) => DecisionReplayType
+    WorkItem(_) => WorkItemType
+    WorkDiscussion(_) => WorkDiscussionType
+    WorkActions(_) => WorkActionsType
+    WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
+    WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
+    WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
+    WorkflowLedgerPublicationStatus(_) => WorkflowLedgerPublicationStatusType
+    WorkflowLedgerReportHandoffs(_) => WorkflowLedgerReportHandoffsType
+    WorkflowLedgerReportProgress(_) => WorkflowLedgerReportProgressType
+    WorkflowLedgerReportOutcomes(_) => WorkflowLedgerReportOutcomesType
+    WorkflowLedgerReportHistory(_) => WorkflowLedgerReportHistoryType
+    WorkflowLedgerReportIndex(_) => WorkflowLedgerReportIndexType
+    WorkflowLedgerArchiveCompletion(_) => WorkflowLedgerArchiveCompletionType
+    WorkflowLedgerArchiveHold(_) => WorkflowLedgerArchiveHoldType
+    WorkflowLedgerArchivePreview(_) => WorkflowLedgerArchivePreviewType
+    WorkflowLedgerArchiveSummary(_) => WorkflowLedgerArchiveSummaryType
+    WorkflowLedgerArchiveCompaction(_) => WorkflowLedgerArchiveCompactionType
+    WorkflowLedgerArchiveDetail(_) => WorkflowLedgerArchiveDetailType
+    WorkflowLedgerArchiveRestoration(_) => WorkflowLedgerArchiveRestorationType
+    AttestationRecord(_) => AttestationRecordType
+    AttestationVerification(_) => AttestationVerificationType
+    AttestationPublish(_) => AttestationPublishType
+    ReleaseStatus(_) => ReleaseStatusType
+    ReleaseChannels(_) => ReleaseChannelsType
+    ReleaseVersion(_) => ReleaseVersionType
+    FlagRecord(_) => FlagRecordType
+    FlagEvaluation(_) => FlagEvaluationType
+    FlagPublish(_) => FlagPublishType
     Error(_) => ErrorType
   }
 }
@@ -2047,3 +2428,31 @@ pub extend ProductTrashRecord with Eq::{not_equal, equal}
 
 ///|
 pub extend ProductTrashRecord with @debug.Debug::{to_repr}
+
+///|
+pub extend PlanningRecord with Eq::{not_equal, equal}
+
+///|
+pub extend PlanningRecord with @debug.Debug::{to_repr}
+
+///|
+/// JSONL payload for a GitHub Discussion, including optional local work.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct DiscussionRecord {
+  id : @app.WorkItemRef?
+  discussion : @app.DiscussionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}
+
+///|
+/// A preview or a confirmed snapshot of a failed GitHub Actions attempt.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ActionsRecord {
+  id : @app.WorkItemRef?
+  actions : @app.ActionSnapshot
+  observed_at : @app.UnixMillis
+  promotion : @app.PromotionView?
+  delivery : @app.DeliveryView?
+}

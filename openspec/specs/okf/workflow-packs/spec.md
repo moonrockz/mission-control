@@ -477,7 +477,7 @@ WHEN a layer with the permit waives an entry, the library SHALL keep the entry i
 - **THEN** the evaluation has no status for `design`, and the effective workflow lists the entry as waived with the step of the policy root
 
 ### Requirement: Built-in workflow packs
-The library SHALL have the built-in workflow packs `openspec-sdlc-v1`, `regulated-bpmn-v1`, `lightweight-rfc-v1`, `lid-v1`, and `product-lifecycle-v1`. Each built-in pack SHALL parse as a definition, SHALL merge with no problem, and SHALL have tests that pass.
+The library SHALL have the built-in workflow packs `openspec-sdlc-v1`, `regulated-bpmn-v1`, `lightweight-rfc-v1`, `lid-v1`, `product-lifecycle-v1` and `improvement-v1`. Each built-in pack SHALL parse as a definition, SHALL merge with no problem, and SHALL have tests that pass.
 
 #### Scenario: Tests of each built-in pack
 - **WHEN** a caller runs the tests of each built-in pack
@@ -701,7 +701,7 @@ WHEN an artifact fact has a producer, the dataset of the facts SHALL have, in th
 - **THEN** the dataset has no `delivery:producedBy` statement for that artifact
 
 ### Requirement: Overarching product lifecycle workflow pack
-The built-in pack `product-lifecycle-v1` SHALL define the six stages `intake`, `explore`, `refine`, `deliver`, `release`, and `improve` in that order, with one transition from each stage to the next stage. The transition from `refine` to `deliver` SHALL declare the exit gate `ready`, and the stage `deliver` SHALL reference built-in delivery sub-workflows.
+The built-in pack `product-lifecycle-v1` SHALL define the six stages `intake`, `explore`, `refine`, `deliver`, `release`, and `improve` in that order, with one transition from each stage to the next stage. The transition from `refine` to `deliver` SHALL declare the exit gate `ready`, and the stage `deliver` SHALL reference built-in delivery sub-workflows. The stage `improve` SHALL declare `improvement-v1` as an optional sub-workflow.
 
 #### Scenario: Product lifecycle stages and ready exit gate
 - **WHEN** a caller merges `product-lifecycle-v1` with no other layer
@@ -710,6 +710,10 @@ The built-in pack `product-lifecycle-v1` SHALL define the six stages `intake`, `
 #### Scenario: Deliver stage nests built-in delivery workflows
 - **WHEN** a caller inspects stage `deliver` and the normalized `children` table of `product-lifecycle-v1`
 - **THEN** stage `deliver` references the built-in delivery presets in order and `children` holds each resolved built-in delivery workflow once
+
+#### Scenario: Improve can start a plan
+- **WHEN** a caller resolves the built-in lifecycle or the repository lifecycle
+- **THEN** Improve accepts the improvement child and retains the release input and issue output
 
 ### Requirement: Transition exit gates
 The library SHALL read the optional key `gate` of a transition as a gate identifier with the same syntax as a stage identifier. IF the text of `gate` does not match that syntax, THEN the parse SHALL raise a typed error that names the text. WHEN a stage is on, the effective workflow SHALL preserve the gate on each non-bypassed transition.
@@ -897,7 +901,7 @@ The library SHALL accept an optional `triggers` list with unique IDs, one source
 - **THEN** the parser rejects the trigger-level key and identifies its line
 
 ### Requirement: Supported events and actions
-The library SHALL match the arguments of each event and action to its kind. The library SHALL support live run events, health and budget changes, pull request check changes, file changes and time, with actions `run_check`, `enlist_agent`, `create_action_item` and `open_issue`.
+The library SHALL match the arguments of each event and action to its kind. The library SHALL support live run events, health and budget changes, pull request check changes, file changes and time, with actions `run_check`, `enlist_agent`, `create_action_item`, `open_issue` and `draft_improvement`.
 
 #### Scenario: Budget review
 - **WHEN** a rule selects entry into Off plan and names the delivery manager role
@@ -906,6 +910,14 @@ The library SHALL match the arguments of each event and action to its kind. The 
 #### Scenario: Missing target
 - **WHEN** a file rule gives no path pattern or a check action supplies a shell string instead of a check ID
 - **THEN** the library rejects the rule
+
+#### Scenario: Draft a plan
+- **WHEN** a rule specifies `draft_improvement` with a start mode, target and learning references
+- **THEN** the parsed action retains those inputs and can request only a draft
+
+#### Scenario: Invalid approval field
+- **WHEN** a draft action includes a field to approve a trial
+- **THEN** the library rejects the field and identifies its line
 
 ### Requirement: Effective trigger permissions
 WHEN the library resolves a workflow, the library SHALL report each trigger with its layer, file and revision and report each refused override with its reason. The library SHALL prevent a workspace from expanding authority or replacing a protected trigger.

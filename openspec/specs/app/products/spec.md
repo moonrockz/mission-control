@@ -63,7 +63,7 @@ WHEN a declared product, suite, or component lacks a charter, or a workspace con
 - **THEN** `list_products` returns that component in `standalone_components` with its charter, its requirements, and the `component-missing-product` warning
 
 ### Requirement: Products strip view
-WHILE `Products` is selected and a project is open, the UI SHALL request `list_products`, SHALL show catalog search and kind filters, `Landscape Graph`, active suites, products, and standalone components keyed by `(bundle_label, document_path)`, `Archive` and `Recycle bin` navigation, a `+ New` menu, and contextual authoring controls alongside metadata, attributes, charter, requirements, children, and findings.
+WHILE the Product catalog section of Config DB is selected and a project is open, the UI SHALL request `list_products`, SHALL show catalog search and kind filters, `Landscape Graph`, active suites, products, and standalone components keyed by `(bundle_label, document_path)`, `Archive` and `Recycle bin` navigation, a `+ New` menu, and contextual authoring controls alongside metadata, attributes, charter, requirements, children, and findings.
 
 #### Scenario: Inspect a declared product suite with custom attributes
 - **WHEN** a user selects `Microsoft Office` in the `Products` list column
@@ -89,15 +89,15 @@ WHILE `Products` is selected and the workspace has declared products or componen
 - **THEN** the main area renders an SVG diagram of `Billing`'s components and their labeled connections (including any external component or product targets outside `Billing`) alongside an accessible `Connections` table
 
 ### Requirement: Products empty and no-project states
-WHILE `Products` is selected and the workspace has no active products or standalone components, the UI SHALL show an empty state with `Create product`, `Create product suite`, and `Create component` actions while keeping `Archive` and `Recycle bin` reachable. WHILE `Products` is selected and no project is open, the UI SHALL show the project list and SHALL ask the user to select a project.
+WHILE the Product catalog section of Config DB is selected and the workspace has no active products or standalone components, the UI SHALL show an empty state with `Create product`, `Create product suite`, and `Create component` actions while keeping `Archive` and `Recycle bin` reachable. WHILE the Product catalog section of Config DB is selected and no project is open, the UI SHALL show the project list and SHALL ask the user to select a project.
 
 #### Scenario: Workspace has no declared products
-- **WHEN** a user selects `Products` in a workspace with zero declared products or components and no OKF bundle yet
+- **WHEN** a user selects Product catalog in a workspace with zero declared products or components and no OKF bundle yet
 - **THEN** the main area explains that no products are declared yet and provides `Create product`, `Create product suite`, and `Create component` actions that open the in-place studio ready to bootstrap a bundle
 
 #### Scenario: No open project in Products
-- **WHEN** no project is open and a user selects `Products` or presses `2`
-- **THEN** the strip marks `Products`, the list column shows the project list, and the main area asks the user to select a project
+- **WHEN** no project is open and a user selects Product catalog or presses `2`
+- **THEN** the strip marks Config DB, the list column shows the project list, and the main area asks the user to select a project
 
 ### Requirement: Product draft preview
 WHEN a client invokes `preview_product_draft` for a workspace, the server SHALL execute it through `AnalysisExecutor`, SHALL generate or losslessly patch the draft Markdown in memory, SHALL overlay it onto the loaded workspace knowledge graph without writing any file, and SHALL return the exact Markdown text and `ProductProfile` validation findings.
@@ -347,3 +347,37 @@ WHEN the server creates a product in a new or existing OKF bundle, the server SH
 #### Scenario: The index changes after review
 - **WHEN** a different writer edits the index before the user confirms the preview
 - **THEN** the server refuses the stale review and keeps the edit
+
+### Requirement: Declared subtypes in the catalog
+WHEN a client invokes `list_products`, the server SHALL list each resource of a declared subtype in the place of its built-in ancestor and SHALL give its exact type. The server SHALL give the exact type of products, suites, components, capabilities and requirements documents, also when they are archived. The UI SHALL show the label of the exact type.
+
+#### Scenario: Enterprise suite in the catalog
+- **WHEN** a workspace has a document with `type: Enterprise Suite`, a declared subclass of `mc:ProductSuite`
+- **THEN** Products lists it with the suites and shows the label `Enterprise Suite`
+
+#### Scenario: Capability and requirements of a declared subtype
+- **WHEN** a suite has a requirements document and a capability, each with a type that the workspace declares
+- **THEN** the reply gives the exact type of each of them, and the suite still has both
+
+#### Scenario: Archived suite
+- **WHEN** a user archives a document with `type: Enterprise Suite`
+- **THEN** the archived entry has the kind `Suite` and the exact type `Enterprise Suite`
+
+#### Scenario: Architectural kind of a component
+- **WHEN** a component has the declared type `Data Pipeline` and `kind: service`
+- **THEN** the reply has the exact type `Data Pipeline` and the component kind `service`
+
+#### Scenario: Worker and in-process executor agree
+- **WHEN** the pooled worker executor and the in-process executor read a workspace with declared subtypes
+- **THEN** both return the same `WorkspaceProducts` reply
+
+### Requirement: Edits keep the declared type
+WHEN a user edits, archives, restores, deletes or recovers a resource of a declared subtype, the server SHALL apply the operation of its built-in ancestor and SHALL leave the `type` value of the document unchanged.
+
+#### Scenario: Edit in Products Studio
+- **WHEN** a user changes the owner of a document with `type: Enterprise Suite` in Products Studio and saves it
+- **THEN** the file has the new owner and still has `type: Enterprise Suite`
+
+#### Scenario: Recover from the bin
+- **WHEN** a user moves that document to the bin and recovers it
+- **THEN** the recovered file has the same bytes as before

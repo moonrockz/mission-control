@@ -19,6 +19,7 @@ pub(all) enum Operation {
   EnlistAgent
   CreateActionItem
   OpenIssue
+  DraftImprovement
   WriteWorkspace
 }
 
@@ -40,6 +41,7 @@ pub fn Operation::name(self : Operation) -> String {
     RunCheck => "trigger.run-check"
     EnlistAgent => "trigger.enlist-agent"
     CreateActionItem => "trigger.create-action-item"
+    DraftImprovement => "trigger.draft-improvement"
     OpenIssue => "trigger.open-issue"
     WriteWorkspace => "trigger.workspace-write"
   }

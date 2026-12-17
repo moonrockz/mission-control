@@ -1,0 +1,228 @@
+///|
+/// Separate the CLI process or browser tab from its shared login. Keep only a
+/// digest of the initiating client nonce and the verified view key.
+#derive(Eq, Hash)
+priv struct GitHubClient {
+  digest : String
+}
+
+///|
+fn Login::github_client(self : Login, request : Request) -> GitHubClient? {
+  guard request.method_ is Post &&
+    request.path == "/api/account/github" &&
+    self.is_same_site(request) &&
+    (request.header)("X-Mission-Control-Tool-Token") is None &&
+    (request.header)("X-Mission-Control-Client") is Some(client) &&
+    client.length() == 64 &&
+    client.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+    return None
+  }
+  let binding = if (request.header)("X-Mission-Control-Secret") is Some(_) {
+    guard (request.header)("Authorization") is None &&
+      (request.header)("Origin") is None &&
+      self.is_program(request) else {
+      return None
+    }
+    "program/" + client
+  } else {
+    guard header_key(request) is Some(key) && self.is_view(request, Some(key)) else {
+      return None
+    }
+    "view/" + key + "/" + client
+  }
+  Some({ digest: @runs.sha256_hex(@utf8.encode(binding)), })
+}
+
+///|
+priv enum GitHubPhase {
+  Opened
+  Verifying
+  WaitingForDevice(@device.Grant, StoredSetup, @app.GitHubReadPlan?)
+  ReadReview(GitHubReadReview)
+  Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof, Bool)
+  Review(
+    @core.GitHubReview,
+    @app.IdentityLink,
+    @app.SetupAction,
+    GitHubSelectionSnapshot?,
+    @core.GitHubCredentialChoice,
+  )
+  Checking
+  Saving
+}
+
+///|
+/// The original, verified selection is reusable only within this attempt.
+priv struct GitHubSelectionSnapshot {
+  proof : GitHubProof
+  setup : StoredSetup
+  available : Bool
+}
+
+///|
+priv struct GitHubAttempt {
+  handle : @core.Secret
+  cancel_only : @core.Secret?
+  mut opened : Int64
+  mut deadline : Int64
+  mut phase : GitHubPhase
+}
+
+///|
+/// One registry for one running instance. It is never written to disk.
+priv struct GitHubAttempts {
+  live : Map[GitHubClient, GitHubAttempt]
+  transport : GitHubTransport
+  // Cancelled or replaced attempts may still be waiting for a provider.
+  mut in_flight : Int32
+}
+
+///|
+let github_attempt_limit = 16
+
+///|
+fn GitHubAttempts::GitHubAttempts(
+  now~ : () -> Int64 = @async.now,
+  send~ : async (GitHubWire) -> (Int32, Bytes) = send_github_wire,
+) -> GitHubAttempts {
+  { live: Map([]), transport: { now, send, }, in_flight: 0, }
+}
+
+///|
+fn GitHubAttempt::expired(self : GitHubAttempt, now : Int64) -> Bool {
+  now < self.opened || now >= self.deadline
+}
+
+///|
+fn GitHubAttempts::expire(self : GitHubAttempts) -> Unit {
+  let now = (self.transport.now)()
+  for key in self.live.keys().to_array() {
+    let attempt = self.live[key]
+    if !(attempt.phase is Saving) && attempt.expired(now) {
+      self.discard(key, attempt)
+    }
+  }
+}
+
+///|
+fn GitHubAttempts::discard(
+  self : GitHubAttempts,
+  client : GitHubClient,
+  attempt : GitHubAttempt,
+) -> Unit {
+  if self.live.get(client) is Some(current) && physical_equal(current, attempt) {
+    self.live.remove(client)
+  }
+}
+
+///|
+fn GitHubAttempts::start(
+  self : GitHubAttempts,
+  client : GitHubClient,
+) -> Reply raise {
+  self.expire()
+  let now = (self.transport.now)()
+  guard now >= 0L && now <= 9223372036854775807L - 900_000L else {
+    return Reply(Unavailable)
+  }
+  if self.live.get(client) is Some(prior) {
+    guard !(prior.phase is Saving) else { return Reply(Refused) }
+    self.discard(client, prior)
+  }
+  guard self.live.length() < github_attempt_limit else {
+    return Reply(Unavailable)
+  }
+  let handle = new_secret()
+  self.live[client] = {
+    handle,
+    cancel_only: None,
+    opened: now,
+    deadline: now + 300_000L,
+    phase: Opened,
+  }
+  Reply::json(Success, { "handle": Json::string(handle.to_text()) })
+}
+
+///|
+/// A lost Back reply leaves the client with the retired handle. Until it
+/// selects again, that handle can only discard the outstanding proof.
+fn GitHubAttempts::abandoned_selection(
+  self : GitHubAttempts,
+  client : GitHubClient,
+  handle : String,
+) -> GitHubAttempt? {
+  guard self.live.get(client) is Some(attempt) &&
+    attempt.phase is Selecting(_, _, _, _) &&
+    attempt.cancel_only is Some(old) &&
+    old.matches(handle) else {
+    return None
+  }
+  Some(attempt)
+}
+
+///|
+fn GitHubAttempts::current(
+  self : GitHubAttempts,
+  client : GitHubClient,
+  handle : String,
+) -> GitHubAttempt? {
+  guard self.live.get(client) is Some(attempt) && attempt.handle.matches(handle) else {
+    return None
+  }
+  if !(attempt.phase is Saving) && attempt.expired((self.transport.now)()) {
+    self.discard(client, attempt)
+    return None
+  }
+  Some(attempt)
+}
+
+///|
+fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
+  match self.phase {
+    Opened => Reply::json(Success, { "state": "opened" })
+    Verifying => Reply::json(Success, { "state": "verifying" })
+    ReadReview({ identity, plan, .. }) =>
+      Reply::json(Success, {
+        "state": "read_review",
+        "identity": ToJson::to_json(identity),
+        "plan": ToJson::to_json(plan),
+      })
+    WaitingForDevice(grant, _, _) => {
+      let prompt = grant.prompt()
+      Reply::json(Success, {
+        "state": "pending",
+        "verification_uri": Json::string(prompt.address.display()),
+        "user_code": Json::string(prompt.user_code.display()),
+        "remaining_ms": ToJson::to_json((self.deadline - now).to_int()),
+      })
+    }
+    Selecting(identity, setup, _, available) =>
+      Reply::json(Success, selection_reply(identity, setup, available))
+    Review(review, link, action, _, choice) =>
+      Reply::json(Success, {
+        "state": "review",
+        "remember": ToJson::to_json(choice == Remember),
+        "link": ToJson::to_json(link),
+        "relationships": ToJson::to_json(review.relationships()),
+        "existing": ToJson::to_json(action is ConfirmExisting(_)),
+        "disconnect": ToJson::to_json(action is Unlink(_)),
+      })
+    Checking => Reply::json(Success, { "state": "checking" })
+    Saving => Reply::json(Success, { "state": "saving" })
+  }
+}
+
+///|
+fn selection_reply(
+  identity : @app.GitHubIdentity,
+  setup : StoredSetup,
+  available : Bool,
+) -> Json {
+  {
+    "state": "select",
+    "can_remember": ToJson::to_json(available),
+    "identity": ToJson::to_json(identity),
+    "directory": ToJson::to_json(setup.data.records),
+    "account": ToJson::to_json(setup.data.account),
+  }
+}

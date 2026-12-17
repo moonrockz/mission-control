@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_report_history/0.1.json",
+  "title": "workflow.ledger_report_history record, version 0.1",
+  "description": "Workflow ledger historical report with discoveries, efforts, chronological provenance timeline, and unresolved decisions emitted by ledger report history. The object under the key \"workflow.ledger_report_history\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "discoveries",
+    "efforts",
+    "timeline",
+    "unresolved_decisions",
+    "freshness"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_discovery": {
+      "description": "Optional discovery ID filter applied to this history report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_effort": {
+      "description": "Optional effort ID filter applied to this history report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "discoveries": {
+      "description": "Historical discovery summaries including lifecycle, revisions, and handoff counts.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "efforts": {
+      "description": "Deduplicated effort progress summaries in the historical view.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "timeline": {
+      "description": "Chronological timeline of recorded ledger facts with stream, sequence, producer, and timestamp.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "unresolved_decisions": {
+      "description": "Unresolved readiness decisions and publication conflicts in the historical view.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Scope, index backend, projection schema version, coverage status, published commit tip, per-stream progress clocks, and verification timestamp.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

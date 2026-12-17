@@ -30,6 +30,7 @@ async fn StopRequest::wait(self : StopRequest) -> Unit {
 /// The requests of one server: who can send one, and what the server does with it.
 priv struct Site {
   app : App
+  github : GitHubAttempts
   triggers : TriggerRuntime?
   login : Login
   views : Views
@@ -49,6 +50,7 @@ async fn Site::call(
   name : String,
   request : Json,
   view? : String,
+  prepared? : @core.PreparedToolCall,
 ) -> Json {
   guard !self.stop.requested || name == @app.stop_app.name() else {
     raise stops_now()
@@ -76,6 +78,10 @@ async fn Site::call(
     })
     let scoped = { ..self.app, trigger_session: Some(session), }
     return scoped.call(name, request)
+  }
+  if prepared is Some(tool) &&
+    tool.command_name == @app.contribute_feedback.name() {
+    return self.app.invoke_operation(tool.command_name, tool.wire_request)
   }
   self.app.call(name, request)
 }
@@ -110,6 +116,15 @@ fn Site::handlers(self : Site) -> Handlers {
     authenticate_tool: request => self.authenticate_tool(request),
     tool: (request, caller, body) => {
       self.handle_tool_request(request, caller, body)
+    },
+    private_request: (request, read) => {
+      match request.path {
+        "/api/setup/assist" => self.setup_assist_post(request, read)
+        "/api/issue/plan" =>
+          self.setup_assist_post(request, read, command=@app.issue_plan.name())
+        "/api/account/github" => self.github_request(request, read)
+        _ => Reply(NotFound)
+      }
     },
     call: (id, name, request) => self.call(name, request, view=id),
   }

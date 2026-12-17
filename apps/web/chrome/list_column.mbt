@@ -206,7 +206,29 @@ fn runs_list_column(
             .collect()
           if marked is Some(key) &&
             report.runs.iter().find_first(run => key.is_of(run)) is Some(run) &&
-            run.live is Some(_) {
+            run.live is Some(live) {
+            if model.improvements.report(project.id) is Some(history) {
+              for item in history.rows {
+                if (
+                    item.run == Some(live.run_id) ||
+                    item.parent == Some(live.run_id)
+                  ) &&
+                  item.kind is (Participant | Plan | Outcome | Trial) {
+                  rows.push(
+                    @html.li(class="mc-automation-event", [
+                      @rui.button(
+                        variant=Outline,
+                        on_click=leave(
+                          Improvements(Open(project.id, Some(item.id))),
+                        ),
+                        "Improvements · " + item.title,
+                      ),
+                      @html.span(class="mc-automation-revision", item.detail),
+                    ]),
+                  )
+                }
+              }
+            }
             if model.automation.errors
               .iter()
               .any(error => error.0 == project.id) ||
@@ -303,7 +325,8 @@ fn runs_list_column(
       )
     } else if project.backend == @app.BackendId::git() {
       @rui.button(
-        variant=Outline,
+        variant=Ghost,
+        size=Sm,
         on_click=emit(DiscoverActivity(project.id)),
         "Discover repository activity",
       )
@@ -311,6 +334,24 @@ fn runs_list_column(
       @html.nothing
     },
   ])
+}
+
+///|
+/// True when the label of the declared type contains the search text `q`.
+fn declared_type_matches(declared : @app.DeclaredType?, q : String) -> Bool {
+  declared is Some({ label, .. }) && label.to_lower().contains(q)
+}
+
+///|
+/// The type of a component in a list: the label of its declared type, and the
+/// architectural kind, such as `service`. A component with neither shows
+/// `Component`.
+fn component_type_text(comp : @app.DeclaredComponent) -> String {
+  match (comp.declared_type, comp.kind) {
+    (Some({ label, .. }), Some(kind)) => "\{label} · \{kind}"
+    (Some({ label, .. }), None) => label
+    (None, kind) => kind.unwrap_or("Component")
+  }
 }
 
 ///|
@@ -322,6 +363,7 @@ fn product_matches_query(prod : @app.DeclaredProduct, q : String) -> Bool {
   prod.description.to_lower().contains(q) ||
   prod.bundle_label.to_lower().contains(q) ||
   prod.document_path.to_lower().contains(q) ||
+  declared_type_matches(prod.declared_type, q) ||
   prod.owner.map(o => o.to_lower().contains(q)).unwrap_or(false)
 }
 
@@ -335,6 +377,7 @@ fn component_matches_query(comp : @app.DeclaredComponent, q : String) -> Bool {
   comp.bundle_label.to_lower().contains(q) ||
   comp.document_path.to_lower().contains(q) ||
   comp.kind.map(k => k.to_lower().contains(q)).unwrap_or(false) ||
+  declared_type_matches(comp.declared_type, q) ||
   comp.owner.map(o => o.to_lower().contains(q)).unwrap_or(false)
 }
 
@@ -349,6 +392,9 @@ fn products_list_column(
   emit : @cmd.Emit[Msg],
   leave~ : (Msg) -> @cmd.Cmd,
 ) -> @html.Html {
+  if model.products_mode is Roadmap {
+    return roadmap_list_column(model, project, emit, leave~)
+  }
   let pa = model.products_authoring
   let body : @html.Html = match model.active_products_load() {
     Idle | Loading => @html.p(class="mc-list-note", "Reading the products…")
@@ -389,33 +435,8 @@ fn products_list_column(
           )
         })
         .collect()
-      let mode_tabs = @state.ProductsMode::all()
-        .iter()
-        .map(mode => {
-          let active = model.products_mode == mode
-          @html.button(
-            type_="button",
-            class=if active {
-              "mc-prod-mode-tab mc-prod-mode-tab-active"
-            } else {
-              "mc-prod-mode-tab"
-            },
-            attrs=@html.Attrs::build()
-              .role("tab")
-              .aria_selected(active.to_string()),
-            on_click=emit(ActionChosen(SetProductsMode(mode))),
-            mode.label(),
-          )
-        })
-        .collect()
       let controls = @html.div(class="mc-prod-sidebar-controls", [
-        @html.div(
-          class="mc-prod-mode-tabs",
-          attrs=@html.Attrs::build()
-            .role("tablist")
-            .aria_label("Products views"),
-          mode_tabs,
-        ),
+        products_mode_tabs(model, emit),
         @html.div(class="mc-prod-search-wrap", [
           @html.span(
             class="mc-prod-search-icon",
@@ -461,6 +482,7 @@ fn products_list_column(
           let matches = query.is_empty() ||
             cap.title.to_lower().contains(query) ||
             cap.description.to_lower().contains(query) ||
+            declared_type_matches(cap.declared_type, query) ||
             cap.document_path.to_lower().contains(query)
           if !matches {
             continue
@@ -497,6 +519,10 @@ fn products_list_column(
                 @html.span(class="mc-list-lines", [
                   @html.span(class="mc-cut mc-list-title", cap.title),
                   @html.span(class="mc-list-meta", [
+                    match cap.declared_type {
+                      Some(declared) => @html.span(declared.label)
+                      None => @html.nothing
+                    },
                     avail_badge,
                     @html.span(
                       @ui.count_text(
@@ -690,7 +716,9 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", prod.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(kind_badge),
+                      @html.span(
+                        @app.type_label(prod.declared_type, kind_badge),
+                      ),
                       match prod.version {
                         Some(v) => @html.span(v)
                         None => @html.nothing
@@ -753,7 +781,7 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", comp.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(comp.kind.unwrap_or("Component")),
+                      @html.span(component_type_text(comp)),
                       @html.span(prod.title),
                       if comp.problem_count > 0 {
                         @html.span(
@@ -816,7 +844,7 @@ fn products_list_column(
                   @html.span(class="mc-list-lines", [
                     @html.span(class="mc-cut mc-list-title", comp.title),
                     @html.span(class="mc-list-meta", [
-                      @html.span(comp.kind.unwrap_or("Component")),
+                      @html.span(component_type_text(comp)),
                       @html.span(comp.bundle_label),
                       if comp.problem_count > 0 {
                         @html.span(
@@ -1068,13 +1096,14 @@ fn run_row(
       style=[list_row_style],
       @html.span(class="mc-list-lines", [
         @html.span(class="mc-cut mc-list-title", run.name.to_string()),
-        @html.span(
-          class="mc-cut mc-list-branch",
-          match run.branch {
-            Some(branch) => branch.to_string()
-            None => "On the base"
-          },
-        ),
+        match run.branch {
+          // A run often has the name of its branch.
+          Some(branch) if branch.to_string() == run.name.to_string() =>
+            @html.nothing
+          Some(branch) =>
+            @html.span(class="mc-cut mc-list-branch", branch.to_string())
+          None => @html.span(class="mc-cut mc-list-branch", "On the base")
+        },
         @html.span(class="mc-list-meta", [
           @html.span(@state.run_kind_label(run.kind)),
           @ui.run_health_badge(run.health),

@@ -287,6 +287,334 @@ pub(all) struct LedgerShowRequest {
 }
 
 ///|
+/// Qualified entity reference parsed by the CLI before project resolution.
+#derive(Eq, Debug)
+pub(all) enum LedgerEntitySpec {
+  Effort(effort_id~ : @app.WireEffortId, effort_kind~ : @app.WireEffortKind)
+  DiscoveryRevision(
+    discovery_id~ : @app.WireDiscoveryId,
+    revision~ : @app.WireRevisionNumber,
+  )
+  WorkItem(work_item_id~ : @app.WireWorkItemKey)
+  LiveRun(run_id~ : @app.LiveRunId)
+  PullRequest(
+    forge~ : @app.WireForgeHost,
+    repository~ : @app.WireRepositorySlug,
+    number~ : @app.WirePullRequestNumber,
+  )
+  Release(
+    forge~ : @app.WireForgeHost,
+    repository~ : @app.WireRepositorySlug,
+    tag~ : @app.WireReleaseTag,
+  )
+  Artifact(
+    source~ : @app.WireSourceAuthorityId,
+    source_ref~ : @app.WireSourceRef,
+  )
+  Milestone(milestone_id~ : @app.WireMilestoneId)
+}
+
+///|
+/// Qualified observation payload parsed by the CLI before project resolution.
+#derive(Eq, Debug)
+pub(all) enum LedgerObservationSpec {
+  PullRequestState(
+    forge~ : @app.WireForgeHost,
+    repository~ : @app.WireRepositorySlug,
+    number~ : @app.WirePullRequestNumber,
+    state~ : @app.WirePullRequestObservedState,
+    authoritative~ : Bool,
+  )
+  RunOutcome(run_id~ : @app.LiveRunId, outcome~ : @app.WireRunObservedOutcome)
+  ReleasePublished(
+    forge~ : @app.WireForgeHost,
+    repository~ : @app.WireRepositorySlug,
+    tag~ : @app.WireReleaseTag,
+    delivered_revision~ : (@app.WireDiscoveryId, @app.WireRevisionNumber)?,
+  )
+  OutcomeAssessed(
+    subject~ : LedgerEntitySpec,
+    status~ : @app.WireGoalOutcomeStatus,
+    summary~ : @app.WireRationale,
+  )
+  ReleaseFeedback(
+    forge~ : @app.WireForgeHost,
+    repository~ : @app.WireRepositorySlug,
+    tag~ : @app.WireReleaseTag,
+    origin_discovery~ : @app.WireDiscoveryId,
+    origin_revision~ : @app.WireRevisionNumber,
+    followup_discovery~ : @app.WireDiscoveryId,
+    summary~ : @app.WireRationale,
+  )
+}
+
+///|
+/// Parsed request for `ledger effort`.
+#derive(Eq, Debug)
+pub(all) struct LedgerEffortRequest {
+  effort_id : @app.WireEffortId
+  project : String?
+  effort_kind : @app.WireEffortKind
+  title : @app.WireDiscoveryTitle
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger link`.
+#derive(Eq, Debug)
+pub(all) struct LedgerLinkRequest {
+  link_id : @app.WireLinkId
+  project : String?
+  from_entity : LedgerEntitySpec
+  from_project : @app.ProjectId?
+  to_entity : LedgerEntitySpec
+  to_project : @app.ProjectId?
+  relation : @app.WireLinkRelation
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger unlink`.
+#derive(Eq, Debug)
+pub(all) struct LedgerUnlinkRequest {
+  link_id : @app.WireLinkId
+  project : String?
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger observe`.
+#derive(Eq, Debug)
+pub(all) struct LedgerObserveRequest {
+  project : String?
+  observation : LedgerObservationSpec
+  subject_project : @app.ProjectId?
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger correct`.
+#derive(Eq, Debug)
+pub(all) struct LedgerCorrectRequest {
+  corrects_fact : @app.WireFactId
+  project : String?
+  resolution : @app.WireCorrectionResolution
+  producer : @app.WireProducerRef
+  source : @app.WireSourceAuthorityId
+  source_revision : @app.WireSourceRevision
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger links`.
+#derive(Eq, Debug)
+pub(all) struct LedgerLinksRequest {
+  project : String?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish preview`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishPreviewRequest {
+  project : String?
+  workspace : String?
+  selection : @app.WirePublicationSelection
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish confirm`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishConfirmRequest {
+  project : String?
+  workspace : String?
+  branch : @app.WireJournalBranchName
+  selection : @app.WirePublicationSelection
+  expected_digest : @app.WirePreviewDigest
+  queue_only : Bool
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish sync`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishSyncRequest {
+  project : String?
+  workspace : String?
+  attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger publish status`.
+#derive(Eq, Debug)
+pub(all) struct LedgerPublishStatusRequest {
+  project : String?
+  workspace : String?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report handoffs`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportHandoffsRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report progress`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportProgressRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report outcomes`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportOutcomesRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  release : @app.WireReleaseFilter?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report history`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportHistoryRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  discovery_id : @app.WireDiscoveryId?
+  effort_id : @app.WireEffortId?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger report rebuild-index`.
+#derive(Eq, Debug)
+pub(all) struct LedgerReportRebuildIndexRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive complete`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveCompleteRequest {
+  project : String?
+  subject : @app.WireRetentionSubject
+  disposition : @app.WireDisposition
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive hold`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveHoldRequest {
+  project : String?
+  action : @app.WireRetentionHoldAction
+  hold_id : @app.WireRetentionHoldId
+  subject : @app.WireRetentionSubject
+  producer : @app.WireProducerRef
+  rationale : @app.WireRationale
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive preview`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchivePreviewRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  detail_class : @app.WireRetentionDetailClass
+  subject : @app.WireRetentionSubject?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive confirm`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveConfirmRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  subject : @app.WireRetentionSubject
+  expected_digest : @app.WirePreviewDigest
+  retain_snapshot : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive compact`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveCompactRequest {
+  project : String?
+  workspace : String?
+  scope : @app.WireReportScope
+  archive_id : @app.WireArchiveId
+  detail_class : @app.WireRetentionDetailClass
+  expected_digest : @app.WirePreviewDigest
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive show`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveShowRequest {
+  project : String?
+  archive_id : @app.WireArchiveId?
+  subject : @app.WireRetentionSubject?
+  include_attempts : Bool
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger archive restore`.
+#derive(Eq, Debug)
+pub(all) struct LedgerArchiveRestoreRequest {
+  project : String?
+  workspace : String?
+  archive_id : @app.WireArchiveId
+  instance : InstanceRequest
+}
+
+///|
 /// `intent status [ITEM] [--workspace WS] [--check]`.
 #derive(Eq, Debug)
 pub(all) struct IntentStatusRequest {
@@ -359,6 +687,7 @@ pub(all) enum Request {
   /// The name as the user gave it; the command looks it up.
   ProfilesShow(String, OutputFormat)
   ConfigShow(OutputFormat)
+  ConfigClaude(InstanceRequest)
   ProjectAdd(ProjectAddRequest)
   /// The project is a URN ID, short ID, path, title or name, as the user typed it.
   /// Only the command knows the current folder, which says what a path means.
@@ -400,6 +729,8 @@ pub(all) enum Request {
   ProductBin(ProductBinRequest)
   ProductTrash(ProductTrashRequest)
   ProductPurge(ProductPurgeRequest)
+  /// `planning list`. No project is the project of the current folder.
+  PlanningList(PlanningListRequest)
   /// `workflow list`. No project is the project of the current folder.
   WorkflowList(String?, InstanceRequest)
   /// `workflow show <name> [<project>]`.
@@ -417,6 +748,7 @@ pub(all) enum Request {
   /// `intent reconcile PRODUCT_INTENT`.
   IntentReconcile(IntentReconcileRequest)
   /// `ledger discover DISCOVERY_ID ...`.
+  Work(WorkRequest)
   LedgerDiscover(LedgerDiscoverRequest)
   /// `ledger revise DISCOVERY_ID ...`.
   LedgerRevise(LedgerReviseRequest)
@@ -430,6 +762,50 @@ pub(all) enum Request {
   LedgerShow(LedgerShowRequest)
   /// `ledger list [PROJECT]`.
   LedgerList(String?, InstanceRequest)
+  /// `ledger effort EFFORT_ID [PROJECT] ...`.
+  LedgerEffort(LedgerEffortRequest)
+  /// `ledger link LINK_ID [PROJECT] ...`.
+  LedgerLink(LedgerLinkRequest)
+  /// `ledger unlink LINK_ID [PROJECT] ...`.
+  LedgerUnlink(LedgerUnlinkRequest)
+  /// `ledger observe [PROJECT] ...`.
+  LedgerObserve(LedgerObserveRequest)
+  /// `ledger correct FACT_ID [PROJECT] ...`.
+  LedgerCorrect(LedgerCorrectRequest)
+  /// `ledger links [PROJECT] [--effort EFFORT_ID]`.
+  LedgerLinks(LedgerLinksRequest)
+  /// `ledger publish preview [PROJECT] ...`.
+  LedgerPublishPreview(LedgerPublishPreviewRequest)
+  /// `ledger publish confirm [PROJECT] --digest SHA256 ...`.
+  LedgerPublishConfirm(LedgerPublishConfirmRequest)
+  /// `ledger publish sync [PROJECT] ...`.
+  LedgerPublishSync(LedgerPublishSyncRequest)
+  /// `ledger publish status [PROJECT] ...`.
+  LedgerPublishStatus(LedgerPublishStatusRequest)
+  /// `ledger report handoffs [PROJECT] ...`.
+  LedgerReportHandoffs(LedgerReportHandoffsRequest)
+  /// `ledger report progress [PROJECT] ...`.
+  LedgerReportProgress(LedgerReportProgressRequest)
+  /// `ledger report outcomes [PROJECT] ...`.
+  LedgerReportOutcomes(LedgerReportOutcomesRequest)
+  /// `ledger report history [PROJECT] ...`.
+  LedgerReportHistory(LedgerReportHistoryRequest)
+  /// `ledger report rebuild-index [PROJECT] ...`.
+  LedgerReportRebuildIndex(LedgerReportRebuildIndexRequest)
+  /// `ledger archive complete [PROJECT] ...`.
+  LedgerArchiveComplete(LedgerArchiveCompleteRequest)
+  /// `ledger archive hold [PROJECT] ...`.
+  LedgerArchiveHold(LedgerArchiveHoldRequest)
+  /// `ledger archive preview [PROJECT] ...`.
+  LedgerArchivePreview(LedgerArchivePreviewRequest)
+  /// `ledger archive confirm [PROJECT] ...`.
+  LedgerArchiveConfirm(LedgerArchiveConfirmRequest)
+  /// `ledger archive compact [PROJECT] ...`.
+  LedgerArchiveCompact(LedgerArchiveCompactRequest)
+  /// `ledger archive show [PROJECT] ...`.
+  LedgerArchiveShow(LedgerArchiveShowRequest)
+  /// `ledger archive restore [PROJECT] ...`.
+  LedgerArchiveRestore(LedgerArchiveRestoreRequest)
   DictionaryShow(DictionaryShowRequest)
   DictionaryAdd(DictionaryAddRequest)
   DictionaryAlias(DictionaryAliasRequest)
@@ -461,6 +837,23 @@ pub(all) enum Request {
   ToolCall(ToolCallRequest)
   DecisionEvaluate(DecisionEvaluateRequest)
   DecisionReplay(DecisionReplayRequest)
+  AttestRecord(AttestRecordCliRequest)
+  AttestList(AttestListCliRequest)
+  AttestShow(AttestShowCliRequest)
+  AttestVerify(AttestVerifyCliRequest)
+  AttestRevoke(AttestRevokeCliRequest)
+  AttestPublish(AttestPublishCliRequest)
+  ReleaseStatus(ReleaseStatusCliRequest)
+  ReleaseChannels(ReleaseChannelsCliRequest)
+  ReleasePromote(ReleasePromoteCliRequest)
+  ReleaseVerifyPostRelease(ReleaseVerifyPostReleaseCliRequest)
+  FlagList(FlagListCliRequest)
+  FlagShow(FlagShowCliRequest)
+  FlagSet(FlagSetCliRequest)
+  FlagEnable(FlagEnableCliRequest)
+  FlagDisable(FlagDisableCliRequest)
+  FlagEvaluate(FlagEvaluateCliRequest)
+  FlagPublish(FlagPublishCliRequest)
 }
 
 ///|
@@ -485,6 +878,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     WorkspaceReset(r) => r.instance.format
     WorkspaceDelete(r) => r.instance.format
     ProjectRemove(_, r)
+    | ConfigClaude(r)
     | Setup(_, _, r)
     | ProjectList(r)
     | ProjectShow(_, r)
@@ -513,18 +907,42 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ProductBin(r) => r.instance.format
     ProductTrash(r) => r.instance.format
     ProductPurge(r) => r.instance.format
+    PlanningList(r) => r.instance.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
     IntentStatus(r) => r.instance.format
     IntentAdopt(r) => r.instance.format
     IntentMaterialize(r) => r.instance.format
     IntentReconcile(r) => r.instance.format
+    Work(r) => r.instance.format
     LedgerDiscover(r) => r.instance.format
     LedgerRevise(r) => r.instance.format
     LedgerDefer(r) => r.instance.format
     LedgerWithdraw(r) => r.instance.format
     LedgerHandoff(r) => r.instance.format
     LedgerShow(r) => r.instance.format
+    LedgerEffort(r) => r.instance.format
+    LedgerLink(r) => r.instance.format
+    LedgerUnlink(r) => r.instance.format
+    LedgerObserve(r) => r.instance.format
+    LedgerCorrect(r) => r.instance.format
+    LedgerLinks(r) => r.instance.format
+    LedgerPublishPreview(r) => r.instance.format
+    LedgerPublishConfirm(r) => r.instance.format
+    LedgerPublishSync(r) => r.instance.format
+    LedgerPublishStatus(r) => r.instance.format
+    LedgerReportHandoffs(r) => r.instance.format
+    LedgerReportProgress(r) => r.instance.format
+    LedgerReportOutcomes(r) => r.instance.format
+    LedgerReportHistory(r) => r.instance.format
+    LedgerReportRebuildIndex(r) => r.instance.format
+    LedgerArchiveComplete(r) => r.instance.format
+    LedgerArchiveHold(r) => r.instance.format
+    LedgerArchivePreview(r) => r.instance.format
+    LedgerArchiveConfirm(r) => r.instance.format
+    LedgerArchiveCompact(r) => r.instance.format
+    LedgerArchiveShow(r) => r.instance.format
+    LedgerArchiveRestore(r) => r.instance.format
     Serve(r) => r.format
     Mcp(_) => Text
     Dry(_, format) => format
@@ -548,6 +966,23 @@ pub fn Request::format(self : Request) -> OutputFormat {
     ToolCall(r) => r.instance.format
     DecisionEvaluate(r) => r.format
     DecisionReplay(r) => r.format
+    AttestRecord(r) => r.instance.format
+    AttestList(r) => r.instance.format
+    AttestShow(r) => r.instance.format
+    AttestVerify(r) => r.instance.format
+    AttestRevoke(r) => r.instance.format
+    AttestPublish(r) => r.instance.format
+    ReleaseStatus(r) => r.instance.format
+    ReleaseChannels(r) => r.instance.format
+    ReleasePromote(r) => r.instance.format
+    ReleaseVerifyPostRelease(r) => r.instance.format
+    FlagList(r) => r.instance.format
+    FlagShow(r) => r.instance.format
+    FlagSet(r) => r.instance.format
+    FlagEnable(r) => r.instance.format
+    FlagDisable(r) => r.instance.format
+    FlagEvaluate(r) => r.instance.format
+    FlagPublish(r) => r.instance.format
   }
 }
 

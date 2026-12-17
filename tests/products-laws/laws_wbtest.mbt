@@ -95,6 +95,7 @@ fn req_doc_of(dice : Dice) -> @app.ProductRequirementDoc {
     version: dice.pick(version_pool),
     date: dice.pick(date_pool),
     status: dice.pick([None, Some("draft"), Some("stable")]),
+    declared_type: None,
   }
 }
 
@@ -232,6 +233,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
       })
     },
     problem_count: dice.roll(3),
+    declared_type: None,
   }
   let prod : @app.DeclaredProduct = {
     kind: if dice.roll(2) == 0 {
@@ -280,6 +282,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     },
     policy: Some(@app.PolicyApplicabilitySummary::baseline_default()),
     problem_count: dice.roll(3),
+    declared_type: None,
   }
   let cap : @app.DeclaredCapability = {
     title: "Review a change",
@@ -300,6 +303,7 @@ fn workspace_products_of(dice : Dice) -> @app.WorkspaceProducts raise {
     attributes: [],
     policy: comp.policy,
     problem_count: 0,
+    declared_type: None,
   }
   Available({
     workspace: ws_id,

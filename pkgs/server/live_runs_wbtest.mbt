@@ -997,7 +997,7 @@ async test "JsonlLiveRunStore fails closed with zero filesystem writes when .git
 }
 
 ///|
-async test "LiveRunService refuses advance and record_run_step when pinned workflow digest drifts after start" {
+async test "LiveRunService restores a verified definition on restart and refuses drift for missing legacy copies" {
   let root = live_run_temp_folder("mc-lr-drift-")
   defer remove_tree(root)
   let runs_dir = root.child("runs")
@@ -1094,6 +1094,37 @@ async test "LiveRunService refuses advance and record_run_step when pinned workf
   let shown = svc.show_live_run({ project: proj, run_id: rid, }, ws_dir)
   assert_true(shown.workflow_drifted)
 
+  // Simulate an upgrade by replaying only the historical run stream.
+  let legacy : &LiveRunStore = InMemoryLiveRunStore(now=clock)
+  let history = store.read_stream_from(proj, rid, 1L)
+  ignore(legacy.append(proj, rid, NoStream, history.map(e => e.event)))
+  svc.close()
+  let reopened = LiveRunService(
+    store=JsonlLiveRunStore(
+      runs_dir~,
+      workspace_roots=() => [ws_dir],
+      now=clock,
+    ),
+    now=clock,
+    publish=(_, _) => (),
+  )
+  defer @async.protect_from_cancel(() => reopened.close())
+  let preserved = reopened.advance_live_run(
+    {
+      project: proj,
+      run_id: rid,
+      action: AdvanceStage(
+        stage=@app.WireStageId("implement"),
+        step=None,
+        gate_satisfied=None,
+      ),
+      expected_version: None,
+    },
+    ws_dir,
+  )
+  assert_true(preserved.workflow_drifted)
+  assert_eq(preserved.summary.stage.to_string(), "implement")
+  let svc = LiveRunService(store=legacy, now=clock, publish=(_, _) => ())
   // advance_live_run (AdvanceStage) fails closed with WorkflowDigestMismatch.
   let adv_refused = try {
     ignore(

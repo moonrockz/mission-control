@@ -14,7 +14,11 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let facts = model.today()
   let body : Array[@html.Html] = [
     header(model, emit),
-    config_records(model, emit),
+    if setup_needs_space(model.setup) {
+      config_records(model, emit)
+    } else {
+      @html.nothing
+    },
   ]
   match model.projects {
     None => body.push(status_line("Reading the projects…"))
@@ -64,6 +68,94 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           }
         }
         body.push(counters(facts, emit))
+        for waiting in [false, true] {
+          let items : Array[@html.Html] = []
+          for project in model.projects.unwrap_or([]) {
+            let scope = match model.discovery {
+              Some(id) => Some(id)
+              None => model.today_project
+            }
+            if scope is Some(id) && id != project.id {
+              continue
+            }
+            guard model.improvements.report(project.id) is Some(report) else {
+              continue
+            }
+            if !waiting {
+              for item in report.feedback {
+                guard item.action is Some(action) else { continue }
+                let next = match action {
+                  Review => "Review outcome"
+                  Check => "Verify build"
+                  FollowUp => "Recheck issue"
+                }
+                items.push(
+                  @html.li(class="mc-automation-event", [
+                    @html.span(
+                      class="mc-automation-name",
+                      project.title.to_string() + " · " + item.title,
+                    ),
+                    @html.span(
+                      class="mc-automation-revision",
+                      item.get("build").unwrap_or(item.state),
+                    ),
+                    @rui.button(
+                      variant=Outline,
+                      disabled=model.home_scope_locked(),
+                      on_click=emit(
+                        Improvements(OpenFeedback(project.id, item.id)),
+                      ),
+                      next,
+                    ),
+                  ]),
+                )
+              }
+            }
+            let claims = Set([])
+            for row in report.feedback {
+              if row.kind is Claim {
+                claims.insert(row.id)
+              }
+            }
+            for item in report.rows {
+              guard item.waiting == waiting && item.next is Some(next) else {
+                continue
+              }
+              if item.kind is Learning && claims.contains(item.id) {
+                continue
+              }
+              items.push(
+                @html.li(class="mc-automation-event", [
+                  @html.span(
+                    class="mc-automation-name",
+                    project.title.to_string() + " · " + item.title,
+                  ),
+                  @html.span(class="mc-automation-revision", item.detail),
+                  @rui.button(
+                    variant=Outline,
+                    disabled=model.home_scope_locked(),
+                    on_click=emit(Improvements(Open(project.id, Some(item.id)))),
+                    next,
+                  ),
+                ]),
+              )
+            }
+          }
+          if !items.is_empty() {
+            body.push(
+              @html.div(class="mc-automation-group", [
+                @html.h2(
+                  if waiting {
+                    "Waiting on others"
+                  } else {
+                    "Your improvement work"
+                  },
+                ),
+                @html.ul(class="mc-automation-list", items),
+              ]),
+            )
+          }
+        }
         body.push(notes(facts))
         body.push(action_items(model, facts, emit))
         body.push(pull_request_notes(facts))
@@ -301,9 +393,13 @@ fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   @html.header(class="mc-today-head", [
     home_navigation(model, emit),
     @html.div(class="mc-today-trail", [
-      @html.strong("Today"),
-      @assets.decorative_icon(ChevronRight, size=Sm),
-      @html.text(model.home_persona.label()),
+      @html.strong(model.home_persona.label()),
+      track_issue(model, emit),
+      if setup_needs_space(model.setup) {
+        @html.nothing
+      } else {
+        config_records(model, emit)
+      },
     ]),
     @html.h1(
       id=@state.main_title_id,
@@ -599,13 +695,18 @@ fn work_in_flight(
           },
           @html.text(run.name.to_string()),
         ]),
-        @html.span(
-          class="mc-today-branch",
-          match run.branch {
-            Some(branch) => branch.to_string()
-            None => "\{@state.run_kind_label(run.kind)} on the base"
-          },
-        ),
+        match run.branch {
+          // A run often has the name of its branch.
+          Some(branch) if branch.to_string() == run.name.to_string() =>
+            @html.nothing
+          Some(branch) =>
+            @html.span(class="mc-today-branch", branch.to_string())
+          None =>
+            @html.span(
+              class="mc-today-branch",
+              "\{@state.run_kind_label(run.kind)} on the base",
+            )
+        },
       ]),
       @html.td(class="mc-today-num", tasks_text),
       @html.td(size_cell(run)),

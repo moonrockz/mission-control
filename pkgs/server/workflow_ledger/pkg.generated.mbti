@@ -4,12 +4,54 @@ package "moonrockz/mission-control-server/workflow_ledger"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonrockz/eventing",
+  "moonrockz/eventing-git/core",
   "moonrockz/intent",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/moon-lander-actors",
+  "moonrockz/moon-lander-actors/runtime",
+  "moonrockz/moon-lander-eventing",
+  "moonrockz/moon-lander-eventing/actors",
 }
 
 // Values
+pub fn archive_storage_file_name(@app.WireArchiveId) -> String
+
+pub fn build_compaction_scope_report(project~ : @app.ProjectId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, detail_class~ : @app.WireRetentionDetailClass, local_detail_removed~ : ReadOnlyArray[String], retained_sources_verified~ : ReadOnlyArray[@app.WireRetainedSourceLocator], compacted_at~ : @app.UnixMillis) -> @app.WireCompactionScopeReport
+
+pub fn build_handoffs_report(ReportSourceBundle, filter_discovery? : DiscoveryId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireHandoffReportView raise @app.WorkflowLedgerWireError
+
+pub fn build_history_report(ReportSourceBundle, filter_discovery? : DiscoveryId?, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireHistoryReportView raise @app.WorkflowLedgerWireError
+
+pub fn build_local_export_mapping_index(discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent]) -> Map[@eventing.EventId, ExportMappingEntry]
+
+pub fn build_outcomes_report(ReportSourceBundle, filter_release? : @app.WireReleaseFilter?, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireOutcomeReportView raise @app.WorkflowLedgerWireError
+
+pub fn build_progress_report(ReportSourceBundle, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireProgressReportView raise @app.WorkflowLedgerWireError
+
+pub fn collect_attempts_for_summary(@app.WireArchiveSummaryRecord, LedgerLinkState) -> ReadOnlyArray[@app.WireArchivedAttemptDetail] raise @app.WorkflowLedgerWireError
+
+pub fn collect_late_corrections_for_summary(@app.WireArchiveSummaryRecord, ArrayView[StoredLinkEvent]) -> ReadOnlyArray[@app.WireLateCorrectionOverlay] raise @app.WorkflowLedgerWireError
+
+pub fn compute_archive_summary_digest(ArchiveSummaryDigestInput) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
+
+pub fn compute_archive_summary_digest_for_record(@app.WireArchiveSummaryRecord) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
+
+pub fn compute_bytes_sha256_digest(Bytes) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
+
+pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+
+pub fn compute_report_source_signature(ReportSourceBundle) -> ReportSourceSignature
+
+pub fn compute_stream_publication_state(stream_id~ : @eventing.StreamId, journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+
+pub fn count_published_facts(@core.History) -> Int32
+
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
+
+pub fn decide_all_links(LedgerLinkState, ReadOnlyArray[LedgerLinkCommand], kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
+
+pub fn decide_links(LedgerLinkState, LedgerLinkCommand, kinds? : EffortKinds, milestones? : MilestoneDocuments) -> Result[ReadOnlyArray[LedgerLinkEvent], LedgerLinkRejection]
 
 pub fn decode_discovery_key(String) -> DiscoveryId?
 
@@ -17,25 +59,131 @@ pub fn decode_discovery_stream_name(String) -> DiscoveryId?
 
 pub fn decode_event_json(@json.Json) -> WorkflowLedgerEvent raise LedgerCodecError
 
+pub fn decode_export_receipts_json(@json.Json) -> ReadOnlyArray[ExportReceiptRecord] raise LedgerCodecError
+
+pub fn decode_link_event_json(@json.Json) -> LedgerLinkEvent raise LedgerCodecError
+
+pub fn decode_retention_event(@json.Json) -> LedgerRetentionEvent raise LedgerCodecError
+
+pub fn decode_shareable_fact_bytes(Bytes) -> ShareableFactPayload raise LedgerCodecError
+
+pub fn detect_prefix_lineage_mismatch(indexed_progress~ : ArrayView[@app.WireStreamSourceProgress], current_progress~ : ArrayView[@app.WireStreamSourceProgress], current_published_history~ : @core.History?) -> ReadOnlyArray[String]
+
+pub fn discovery_decider() -> @eventing.Decider[WorkflowLedgerCommand, WorkflowLedgerState, WorkflowLedgerEvent, WorkflowLedgerRejection]
+
+pub fn discovery_event_codec() -> @eventing.EventCodec[WorkflowLedgerEvent]
+
 pub fn discovery_stream_name(DiscoveryId) -> String
+
+pub fn domain_publication_selection(@app.WirePublicationSelection) -> PublicationSelection raise WorkflowLedgerError
 
 pub fn encode_discovery_key(DiscoveryId) -> String
 
 pub fn encode_event_json(WorkflowLedgerEvent) -> @json.Json
 
+pub fn encode_export_receipts_json(ArrayView[ExportReceiptRecord]) -> @json.Json
+
+pub fn encode_link_event_json(LedgerLinkEvent) -> @json.Json
+
+pub fn encode_retention_event(LedgerRetentionEvent) -> @json.Json
+
+pub fn encode_shareable_fact_bytes(ShareableFactPayload) -> Bytes
+
+pub fn entity_to_wire(LedgerEntityRef) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError
+
+pub fn evaluate_publication_replay(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
+
+pub fn evaluate_retention_preview(ReportSourceBundle, retention_state~ : LedgerRetentionState, policy~ : RetentionPolicyInput, scope~ : @app.WireReportScope, detail_class~ : @app.WireRetentionDetailClass, filter_subject? : @app.WireRetentionSubject?, pending_batches? : ArrayView[@core.Batch], published_branch? : @app.WireJournalBranchName?, retained_copies? : Map[String, @app.WireRetainedSourceLocator], tampered_archives? : Map[String, String], evaluated_at~ : @app.UnixMillis) -> @app.WireRetentionPreviewView raise @app.WorkflowLedgerWireError
+
 pub fn event_type_name(WorkflowLedgerEvent) -> String
+
+pub fn export_event_id_for_fact(FactId) -> @eventing.EventId
+
+pub fn export_event_id_for_payload(@eventing.StreamId, FactId, Bytes) -> @eventing.EventId
+
+pub fn export_receipt_to_wire(ExportReceiptRecord) -> @app.WirePublicationReceipt raise @app.WorkflowLedgerWireError
+
+pub fn filter_handoffs_report(@app.WireHandoffReportView, @app.WireDiscoveryId?) -> @app.WireHandoffReportView
+
+pub fn filter_history_report(@app.WireHistoryReportView, @app.WireDiscoveryId?, @app.WireEffortId?) -> @app.WireHistoryReportView
+
+pub fn filter_outcomes_report(@app.WireOutcomeReportView, @app.WireReleaseFilter?, @app.WireEffortId?) -> @app.WireOutcomeReportView
+
+pub fn filter_progress_report(@app.WireProgressReportView, @app.WireEffortId?) -> @app.WireProgressReportView
+
+pub fn filter_receipts_for_branch(ArrayView[ExportReceiptRecord], JournalBranchName) -> ReadOnlyArray[ExportReceiptRecord]
+
+pub fn fold_links_for_report_sources(ReportSourceBundle) -> (LedgerLinkState, ReadOnlyArray[StoredLinkEvent])
+
+pub fn is_private_local_path(String) -> Bool
+
+pub fn is_published_discovery_stream(@eventing.StreamId) -> Bool
+
+pub fn is_published_links_stream(@eventing.StreamId) -> Bool
+
+pub fn journal_conflict_to_wire(@core.Conflict) -> @app.WirePublicationConflict raise @app.WorkflowLedgerWireError
+
+pub fn link_event_type_name(LedgerLinkEvent) -> String
+
+pub fn link_rejection_to_wire_code(LedgerLinkRejection) -> @app.WireLedgerRefusalCode
+
+pub fn link_state_to_wire_view(LedgerLinkState, effort_filter? : EffortId?, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerLinksView raise @app.WorkflowLedgerWireError
+
+pub fn links_decider(@app.ProjectId) -> @eventing.Decider[LedgerLinkCommand, LedgerLinkState, LedgerLinkEvent, LedgerLinkRejection]
+
+pub fn links_event_codec() -> @eventing.EventCodec[LedgerLinkEvent]
+
+pub fn mark_freshness_stale(@app.WireReportFreshness, String, verified_at~ : @app.UnixMillis) -> @app.WireReportFreshness
+
+pub fn materialize_report_index_bundle(ReportSourceBundle, index_backend~ : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> MaterializedReportBundle raise @app.WorkflowLedgerWireError
 
 pub let max_revision_number : Int32
 
+pub fn plan_publication(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, branch~ : JournalBranchName, selection~ : PublicationSelection, discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent], published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch]) -> PublicationPlan raise @core.JournalError
+
+pub fn project_discovery_event_for_export(WorkflowLedgerEvent) -> Result[ShareableFactPayload, (ExclusionReason, String)]
+
+pub fn project_link_event_for_export(LedgerLinkEvent) -> Result[ShareableFactPayload, (ExclusionReason, String)]
+
+pub let project_links_stream_name : String
+
+pub let project_retention_stream_name : String
+
 pub fn project_store_dir_name(@app.ProjectId) -> String
+
+pub fn publication_plan_to_wire(PublicationPlan, verified_at~ : @app.UnixMillis) -> @app.WirePublicationPreview raise @app.WorkflowLedgerWireError
+
+pub fn published_discovery_stream_id(DiscoveryId) -> @eventing.StreamId
+
+pub fn published_links_stream_id() -> @eventing.StreamId
+
+pub fn receipt_record_for_planned_batch(PlannedExportBatch, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, state~ : ExportReceiptState) -> ExportReceiptRecord
+
+pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], local_fact_index? : Map[@eventing.EventId, ExportMappingEntry]) -> ReadOnlyArray[ExportReceiptRecord]
 
 pub fn rejection_to_wire_code(WorkflowLedgerRejection) -> @app.WireLedgerRefusalCode
 
-pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
+pub fn retention_event_recorded_at(LedgerRetentionEvent) -> @app.UnixMillis
 
-pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
+
+pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+
+pub fn upsert_export_receipts(ArrayView[ExportReceiptRecord], ArrayView[ExportReceiptRecord]) -> ReadOnlyArray[ExportReceiptRecord]
+
+pub fn verify_archive_summary_digest(@app.WireArchiveSummaryRecord) -> Result[Unit, String]
+
+pub fn verify_compaction_trial_rebuild(pre~ : MaterializedReportBundle, trial~ : MaterializedReportBundle, summary~ : @app.WireArchiveSummaryRecord) -> Result[Unit, (String, String)]
+
+pub fn wire_publication_selection(PublicationSelection) -> @app.WirePublicationSelection raise @app.WorkflowLedgerWireError
+
+pub let workflow_ledger_archive_schema_version : Int32
 
 pub let workflow_ledger_event_schema_version : Int32
+
+pub let workflow_ledger_export_schema_version : Int32
+
+pub let workflow_ledger_report_schema_version : Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -59,10 +207,80 @@ pub(all) suberror WorkflowLedgerError {
   InvalidRationale(input~ : String, rule~ : String)
   InvalidSequence(input~ : Int64, rule~ : String)
   InvalidEventOrder(sequence~ : Int64, reason~ : String)
+  InvalidEffortId(input~ : String, rule~ : String)
+  InvalidMilestoneId(input~ : String, rule~ : String)
+  InvalidWorkItemKey(input~ : String, rule~ : String)
+  InvalidForgeHost(input~ : String, rule~ : String)
+  InvalidRepositorySlug(input~ : String, rule~ : String)
+  InvalidPullRequestNumber(input~ : Int32, rule~ : String)
+  InvalidReleaseTag(input~ : String, rule~ : String)
+  InvalidSourceAuthorityId(input~ : String, rule~ : String)
+  InvalidSourceRevision(input~ : String, rule~ : String)
+  InvalidLinkId(input~ : String, rule~ : String)
+  InvalidJournalBranchName(input~ : String, rule~ : String)
+  InvalidExportId(input~ : String, rule~ : String)
+  InvalidPreviewDigest(input~ : String, rule~ : String)
 }
 pub fn WorkflowLedgerError::message(Self) -> String
 
 // Types and methods
+pub(all) struct ArchiveSummaryDigestInput {
+  archive_id : @app.WireArchiveId
+  project : @app.ProjectId
+  subject : @app.WireRetentionSubject
+  scope : @app.WireReportScope
+  disposition : @app.WireDisposition
+  title : @app.WireDiscoveryTitle
+  rationale : @app.WireRationale
+  source_refs : ReadOnlyArray[@app.WireSourceRef]
+  revision_links : ReadOnlyArray[@app.WireDiscoveryRevisionRef]
+  workflow_digests : ReadOnlyArray[@app.WorkflowDigest]
+  evidence_refs : ReadOnlyArray[@app.WireEvidenceRef]
+  decision_fact_ids : ReadOnlyArray[@app.WireFactId]
+  distinct_pull_requests : ReadOnlyArray[@app.WirePullRequestRef]
+  distinct_runs : ReadOnlyArray[@app.WireLiveRunRef]
+  distinct_work_items : ReadOnlyArray[@app.WireWorkItemKey]
+  distinct_releases : ReadOnlyArray[@app.WireReleaseRef]
+  outcomes : ReadOnlyArray[@app.WireOutcomeAssessmentItem]
+  missing_evidence : ReadOnlyArray[String]
+  covered_prefixes : ReadOnlyArray[@app.WireStreamSourceProgress]
+  projection_schema_version : Int32
+  retained_sources : ReadOnlyArray[@app.WireRetainedSourceLocator]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContributingWork {
+  efforts : ReadOnlyArray[LedgerEntityRef]
+  work_items : ReadOnlyArray[LedgerEntityRef]
+  pull_requests : ReadOnlyArray[LedgerEntityRef]
+  merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CorrectionRecord {
+  // private fields
+}
+pub fn CorrectionRecord::corrects_fact(Self) -> FactId
+pub fn CorrectionRecord::fact_id(Self) -> FactId
+pub fn CorrectionRecord::provenance(Self) -> ObservationProvenance
+pub fn CorrectionRecord::resolution(Self) -> CorrectionResolution
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CorrectionResolution {
+  Superseded
+  Retracted
+  Disputed(authoritative_fact~ : FactId?)
+}
+
+pub struct DiscoveryEntityManager {
+  // private fields
+}
+pub async fn DiscoveryEntityManager::execute(Self, DiscoveryId, WorkflowLedgerCommand, metadata? : @eventing.EventMetadata, timeout? : @runtime.WaitPolicy) -> @eventing.CommandOutcome[WorkflowLedgerState, WorkflowLedgerEvent, WorkflowLedgerRejection]
+pub async fn DiscoveryEntityManager::join(Self) -> Unit
+pub fn[ES : @eventing.EventStore] DiscoveryEntityManager::spawn(@runtime.Scope, store~ : ES, id_generator~ : @eventing.IdGenerator, retry_policy? : @eventing.RetryPolicy, options? : @actors.EntityManagerOptions, observer? : @moon-lander-eventing.EventingObserver, name? : @moon-lander-actors.ActorName) -> Self raise @runtime.ActorError
+pub async fn DiscoveryEntityManager::state(Self, DiscoveryId, timeout? : @runtime.WaitPolicy) -> WorkflowLedgerState
+pub async fn DiscoveryEntityManager::stop(Self) -> Unit
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct DiscoveryId {
   // private fields
@@ -79,12 +297,65 @@ pub(all) enum DiscoveryLifecycle {
 }
 
 #derive(Eq, Hash, @debug.Debug)
+pub struct DiscoveryRevisionRef {
+  // private fields
+}
+pub fn DiscoveryRevisionRef::DiscoveryRevisionRef(project~ : @app.ProjectId, discovery_id~ : DiscoveryId, revision~ : RevisionNumber) -> Self
+pub fn DiscoveryRevisionRef::discovery_id(Self) -> DiscoveryId
+pub fn DiscoveryRevisionRef::project(Self) -> @app.ProjectId
+pub fn DiscoveryRevisionRef::revision(Self) -> RevisionNumber
+pub fn DiscoveryRevisionRef::to_entity_ref(Self) -> LedgerEntityRef
+
+#derive(Eq, Hash, @debug.Debug)
 pub struct DiscoveryTitle {
   // private fields
 }
 pub fn DiscoveryTitle::DiscoveryTitle(String) -> Self raise WorkflowLedgerError
 pub fn DiscoveryTitle::as_str(Self) -> String
 pub impl Show for DiscoveryTitle
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EffortId {
+  // private fields
+}
+pub fn EffortId::EffortId(String) -> Self raise WorkflowLedgerError
+pub fn EffortId::as_str(Self) -> String
+pub impl Show for EffortId
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EffortKind {
+  Epic
+  Sprint
+  Spree
+  FeaturePush
+  Campaign
+  Workstream
+  Declared(@app.DeclaredEffortKind)
+  Unknown(@app.UnknownEffortKind)
+}
+pub fn EffortKind::is_workstream(Self) -> Bool
+pub fn EffortKind::label(Self) -> String
+pub fn EffortKind::name_to_resolve(Self) -> String?
+pub fn EffortKind::of_wire(@app.WireEffortKind) -> Self
+pub fn EffortKind::to_wire(Self) -> @app.WireEffortKind
+
+#derive(Eq, @debug.Debug)
+pub struct EffortKinds {
+  // private fields
+}
+pub fn EffortKinds::EffortKinds(answers? : Map[String, Result[EffortKind, String]], declared? : ReadOnlyArray[String], more_declared? : Int32, unavailable? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct EffortRecord {
+  // private fields
+}
+pub fn EffortRecord::effort_id(Self) -> EffortId
+pub fn EffortRecord::entity_ref(Self) -> LedgerEntityRef
+pub fn EffortRecord::fact_id(Self) -> FactId
+pub fn EffortRecord::kind(Self) -> EffortKind
+pub fn EffortRecord::project(Self) -> @app.ProjectId
+pub fn EffortRecord::provenance(Self) -> ObservationProvenance
+pub fn EffortRecord::title(Self) -> DiscoveryTitle
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct EvidenceRef {
@@ -94,6 +365,64 @@ pub fn EvidenceRef::EvidenceRef(String) -> Self raise WorkflowLedgerError
 pub fn EvidenceRef::as_str(Self) -> String
 pub impl Show for EvidenceRef
 
+#derive(Eq, @debug.Debug)
+pub struct ExcludedFactNotice {
+  // private fields
+}
+pub fn ExcludedFactNotice::detail(Self) -> String
+pub fn ExcludedFactNotice::fact_id(Self) -> FactId
+pub fn ExcludedFactNotice::local_sequence(Self) -> Int64
+pub fn ExcludedFactNotice::local_stream(Self) -> String
+pub fn ExcludedFactNotice::reason(Self) -> ExclusionReason
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExclusionReason {
+  LocalDraft
+  PrivatePath
+  AlreadyPublished
+  AlreadyQueued
+  NotSelected
+  StreamConflicted
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ExportId {
+  // private fields
+}
+pub fn ExportId::ExportId(String) -> Self raise WorkflowLedgerError
+pub fn ExportId::as_str(Self) -> String
+pub fn ExportId::to_batch_id(Self) -> @core.BatchId raise WorkflowLedgerError
+pub impl Show for ExportId
+
+#derive(Eq, @debug.Debug)
+pub struct ExportMappingEntry {
+  // private fields
+}
+pub fn ExportMappingEntry::ExportMappingEntry(export_event_id~ : String, local_stream~ : String, local_sequence~ : Int64, local_fact_id~ : FactId) -> Self raise WorkflowLedgerError
+pub fn ExportMappingEntry::export_event_id(Self) -> String
+pub fn ExportMappingEntry::local_fact_id(Self) -> FactId
+pub fn ExportMappingEntry::local_sequence(Self) -> Int64
+pub fn ExportMappingEntry::local_stream(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ExportReceiptRecord {
+  // private fields
+}
+pub fn ExportReceiptRecord::ExportReceiptRecord(export_id~ : ExportId, stream_id~ : String, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, entries~ : ReadOnlyArray[ExportMappingEntry], state~ : ExportReceiptState) -> Self
+pub fn ExportReceiptRecord::branch(Self) -> JournalBranchName
+pub fn ExportReceiptRecord::entries(Self) -> ReadOnlyArray[ExportMappingEntry]
+pub fn ExportReceiptRecord::export_id(Self) -> ExportId
+pub fn ExportReceiptRecord::selection_digest(Self) -> PreviewDigest
+pub fn ExportReceiptRecord::state(Self) -> ExportReceiptState
+pub fn ExportReceiptRecord::stream_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExportReceiptState {
+  Queued
+  Published(commit_id~ : @app.WireGitCommitId?, tail_version~ : Int64, tail_digest~ : String)
+  Conflicted(reason~ : String)
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct FactId {
   // private fields
@@ -101,6 +430,14 @@ pub struct FactId {
 pub fn FactId::FactId(String) -> Self raise WorkflowLedgerError
 pub fn FactId::as_str(Self) -> String
 pub impl Show for FactId
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ForgeHost {
+  // private fields
+}
+pub fn ForgeHost::ForgeHost(String) -> Self raise WorkflowLedgerError
+pub fn ForgeHost::as_str(Self) -> String
+pub impl Show for ForgeHost
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GateEvidenceStatus {
@@ -117,6 +454,48 @@ pub fn GateName::as_str(Self) -> String
 pub fn GateName::ready() -> Self
 pub impl Show for GateName
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum GoalOutcomeStatus {
+  Unknown
+  Achieved
+  PartiallyAchieved
+  NotAchieved
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum IndexedEntityKind {
+  Discovery
+  Revision
+  Effort
+}
+pub fn IndexedEntityKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedEntityRow {
+  entity_kind : IndexedEntityKind
+  entity_key : String
+  revision_key : String
+  source_stream : String
+  summary_json : @json.Json
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedIdentityRow {
+  stream_key : String
+  fact_id : FactId
+  sequence_num : Int64
+  fact_kind : @app.WireLedgerFactKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct IndexedLinkRow {
+  link_id : LinkId
+  from_key : String
+  to_key : String
+  relation : LinkRelation
+  active : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub struct IntentHandoffRecord {
   // private fields
@@ -132,6 +511,17 @@ pub fn IntentHandoffRecord::revision(Self) -> RevisionNumber
 pub fn IntentHandoffRecord::source_digest(Self) -> SourceDigest
 pub fn IntentHandoffRecord::workflow(Self) -> @app.WireWorkflowName
 pub fn IntentHandoffRecord::workflow_digest(Self) -> @app.WorkflowDigest
+pub fn IntentHandoffRecord::workspace(Self) -> @app.WorkspaceRef?
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct JournalBranchName {
+  // private fields
+}
+pub fn JournalBranchName::JournalBranchName(String) -> Self raise WorkflowLedgerError
+pub fn JournalBranchName::as_str(Self) -> String
+pub fn JournalBranchName::default_branch() -> Self
+pub fn JournalBranchName::default_state_store_branch() -> Self
+pub impl Show for JournalBranchName
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerDecisionKind {
@@ -155,12 +545,292 @@ pub fn LedgerDecisionRecord::revision(Self) -> RevisionNumber?
 pub fn LedgerDecisionRecord::sequence(Self) -> Int64
 pub fn LedgerDecisionRecord::source_ref(Self) -> SourceRef?
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LedgerEntityRef {
+  Effort(project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind)
+  DiscoveryRevision(project~ : @app.ProjectId, discovery_id~ : DiscoveryId, revision~ : RevisionNumber)
+  WorkItem(project~ : @app.ProjectId, work_item_id~ : WorkItemKey)
+  LiveRun(project~ : @app.ProjectId, run_id~ : @app.LiveRunId)
+  PullRequest(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, number~ : PullRequestNumber)
+  Release(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, tag~ : ReleaseTag)
+  Artifact(project~ : @app.ProjectId, source~ : SourceAuthorityId, source_ref~ : SourceRef)
+  Milestone(project~ : @app.ProjectId, milestone_id~ : MilestoneId)
+}
+pub fn LedgerEntityRef::display(Self) -> String
+pub fn LedgerEntityRef::project(Self) -> @app.ProjectId
+pub fn LedgerEntityRef::work_key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerLinkCommand {
+  RegisterEffort(fact_id~ : FactId, project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind, title~ : DiscoveryTitle, provenance~ : ObservationProvenance)
+  AddLink(fact_id~ : FactId, link_id~ : LinkId, from_ref~ : LedgerEntityRef, to_ref~ : LedgerEntityRef, relation~ : LinkRelation, provenance~ : ObservationProvenance)
+  RemoveLink(fact_id~ : FactId, link_id~ : LinkId, provenance~ : ObservationProvenance)
+  RecordObservation(fact_id~ : FactId, observation~ : LedgerObservationPayload, provenance~ : ObservationProvenance)
+  CorrectFact(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
+}
+pub fn LedgerLinkCommand::effort_kind_names(Self) -> ReadOnlyArray[String]
+pub fn LedgerLinkCommand::milestone(Self) -> MilestoneId?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerLinkEvent {
+  EffortRegistered(fact_id~ : FactId, project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind, title~ : DiscoveryTitle, provenance~ : ObservationProvenance)
+  LinkAdded(fact_id~ : FactId, link_id~ : LinkId, from_ref~ : LedgerEntityRef, to_ref~ : LedgerEntityRef, relation~ : LinkRelation, provenance~ : ObservationProvenance)
+  LinkRemoved(fact_id~ : FactId, link_id~ : LinkId, provenance~ : ObservationProvenance)
+  ObservationRecorded(fact_id~ : FactId, observation~ : LedgerObservationPayload, provenance~ : ObservationProvenance)
+  FactCorrected(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerLinkRejection {
+  CrossProjectBoundary(expected_project~ : @app.ProjectId, actual_project~ : @app.ProjectId)
+  EffortAlreadyExists(effort_id~ : EffortId)
+  EffortKindMismatch(effort_id~ : EffortId, registered~ : EffortKind, given~ : EffortKind)
+  UnknownEffortKind(name~ : String, accepted~ : ReadOnlyArray[String], reason~ : String?)
+  NoNewFeaturePush(effort_id~ : EffortId, accepted~ : ReadOnlyArray[String])
+  InvalidMilestoneLink(reason~ : String)
+  UnknownMilestone(milestone_id~ : MilestoneId, reason~ : String)
+  LinkAlreadyExists(link_id~ : LinkId)
+  LinkNotFound(link_id~ : LinkId)
+  LinkAlreadyRemoved(link_id~ : LinkId)
+  FactNotFound(fact_id~ : FactId)
+  DuplicateFactId(fact_id~ : FactId)
+}
+pub fn LedgerLinkRejection::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct LedgerLinkState {
+  // private fields
+}
+pub fn LedgerLinkState::active_links(Self) -> ReadOnlyArray[LinkRecord]
+pub fn LedgerLinkState::apply_checked(Self, StoredLinkEvent) -> Self raise WorkflowLedgerError
+pub fn LedgerLinkState::apply_event(Self, Int64, LedgerLinkEvent) -> Self
+pub fn LedgerLinkState::contributing_work(Self, ReadOnlyArray[LedgerEntityRef]) -> ReadOnlyArray[ContributingWork]
+pub fn LedgerLinkState::corrections(Self) -> ReadOnlyArray[CorrectionRecord]
+pub fn LedgerLinkState::discrepancies(Self) -> ReadOnlyArray[ObservationDiscrepancy]
+pub fn LedgerLinkState::distinct_merged_prs_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
+pub fn LedgerLinkState::distinct_pull_requests_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
+pub fn LedgerLinkState::distinct_runs_for_effort(Self, EffortId) -> ReadOnlyArray[@app.LiveRunId]
+pub fn LedgerLinkState::distinct_work_items_for_effort(Self, EffortId) -> ReadOnlyArray[WorkItemKey]
+pub fn LedgerLinkState::efforts(Self) -> ReadOnlyArray[EffortRecord]
+pub fn LedgerLinkState::find_effort(Self, EffortId) -> EffortRecord?
+pub fn LedgerLinkState::find_link(Self, LinkId) -> LinkRecord?
+pub fn LedgerLinkState::fold_checked(@app.ProjectId, ArrayView[StoredLinkEvent]) -> Self raise WorkflowLedgerError
+pub fn LedgerLinkState::free_effort_id(Self, DiscoveryTitle) -> EffortId raise WorkflowLedgerError
+pub fn LedgerLinkState::goal_outcome_for(Self, LedgerEntityRef) -> GoalOutcomeStatus
+pub fn LedgerLinkState::groups_for_entity(Self, LedgerEntityRef) -> ReadOnlyArray[EffortRecord]
+pub fn LedgerLinkState::has_fact(Self, FactId) -> Bool
+pub fn LedgerLinkState::initial(@app.ProjectId) -> Self
+pub fn LedgerLinkState::is_disputed_or_retracted(Self, FactId) -> Bool
+pub fn LedgerLinkState::is_pull_request_merged_undisputed(Self, PullRequestRef) -> Bool
+pub fn LedgerLinkState::last_sequence(Self) -> Int64
+pub fn LedgerLinkState::latest_outcome(Self, LedgerEntityRef) -> RecordedOutcome?
+pub fn LedgerLinkState::linkable_work(Self) -> ReadOnlyArray[LinkableWork]
+pub fn LedgerLinkState::links(Self) -> ReadOnlyArray[LinkRecord]
+pub fn LedgerLinkState::observations(Self) -> ReadOnlyArray[ObservationRecord]
+pub fn LedgerLinkState::outcomes_for_run(Self, @app.LiveRunId) -> ReadOnlyArray[RunObservedOutcome]
+pub fn LedgerLinkState::project(Self) -> @app.ProjectId
+pub fn LedgerLinkState::references_disputed_fact(Self, EvidenceRef) -> FactId?
+pub fn LedgerLinkState::release_outcomes(Self) -> ReadOnlyArray[ReleaseOutcomeSummary]
+pub fn LedgerLinkState::workstreams(Self) -> ReadOnlyArray[LedgerEntityRef]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerObservationPayload {
+  PullRequestStateObserved(pr~ : PullRequestRef, state~ : PullRequestObservedState, authoritative~ : Bool)
+  RunOutcomeObserved(run~ : LiveRunRef, outcome~ : RunObservedOutcome)
+  ReleasePublished(release~ : ReleaseRef, delivered_revision~ : DiscoveryRevisionRef?)
+  OutcomeAssessed(subject~ : LedgerEntityRef, status~ : GoalOutcomeStatus, summary~ : Rationale)
+  ReleaseFeedbackRecorded(release~ : ReleaseRef, origin_discovery~ : DiscoveryId, origin_revision~ : RevisionNumber, followup_discovery~ : DiscoveryId, summary~ : Rationale)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerRetentionEvent {
+  CompletionRecorded(fact_id~ : FactId, subject~ : @app.WireRetentionSubject, disposition~ : @app.WireDisposition, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RetentionHoldPlaced(fact_id~ : FactId, hold_id~ : @app.WireRetentionHoldId, subject~ : @app.WireRetentionSubject, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RetentionHoldReleased(fact_id~ : FactId, hold_id~ : @app.WireRetentionHoldId, subject~ : @app.WireRetentionSubject, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  WorkArchived(fact_id~ : FactId, summary~ : @app.WireArchiveSummaryRecord)
+  LocalDetailCompacted(fact_id~ : FactId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, detail_class~ : @app.WireRetentionDetailClass, removed_items~ : ReadOnlyArray[String], verified_sources~ : ReadOnlyArray[@app.WireRetainedSourceLocator], compacted_at~ : @app.UnixMillis)
+  LocalDetailRestored(fact_id~ : FactId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, restored_attempts_count~ : Int32, verified_source~ : @app.WireRetainedSourceLocator, restored_at~ : @app.UnixMillis)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LedgerRetentionState {
+  // private fields
+}
+pub fn LedgerRetentionState::active_holds_for(Self, @app.WireRetentionSubject) -> ReadOnlyArray[@app.WireRetentionHoldView]
+pub fn LedgerRetentionState::all_archives(Self) -> ReadOnlyArray[@app.WireArchiveSummaryRecord]
+pub fn LedgerRetentionState::apply_event(Self, Int64, LedgerRetentionEvent) -> Self raise @app.WorkflowLedgerWireError
+pub fn LedgerRetentionState::archive_by_id(Self, @app.WireArchiveId) -> @app.WireArchiveSummaryRecord?
+pub fn LedgerRetentionState::archive_for_subject(Self, @app.WireRetentionSubject, scope? : @app.WireReportScope) -> @app.WireArchiveSummaryRecord?
+pub fn LedgerRetentionState::compacted_archive_ids(Self) -> ReadOnlyArray[@app.WireArchiveId]
+pub fn LedgerRetentionState::completion_for(Self, @app.WireRetentionSubject) -> @app.WireCompletionRecordView?
+pub fn LedgerRetentionState::fold(@app.ProjectId, ArrayView[StoredRetentionEvent]) -> Self raise @app.WorkflowLedgerWireError
+pub fn LedgerRetentionState::hold_by_id(Self, @app.WireRetentionHoldId) -> @app.WireRetentionHoldView?
+pub fn LedgerRetentionState::initial(@app.ProjectId) -> Self
+pub fn LedgerRetentionState::is_locally_compacted(Self, @app.WireArchiveId) -> Bool
+pub fn LedgerRetentionState::last_sequence(Self) -> Int64
+pub fn LedgerRetentionState::stage_of(Self, @app.WireRetentionSubject, scope? : @app.WireReportScope) -> @app.WireRetentionStage
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LinkId {
+  // private fields
+}
+pub fn LinkId::LinkId(String) -> Self raise WorkflowLedgerError
+pub fn LinkId::as_str(Self) -> String
+pub impl Show for LinkId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkLifecycle {
+  Active
+  Removed(removed_fact_id~ : FactId, removed_at~ : @app.UnixMillis, producer~ : ProducerRef, rationale~ : Rationale)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LinkRecord {
+  // private fields
+}
+pub fn LinkRecord::fact_id(Self) -> FactId
+pub fn LinkRecord::from_ref(Self) -> LedgerEntityRef
+pub fn LinkRecord::lifecycle(Self) -> LinkLifecycle
+pub fn LinkRecord::link_id(Self) -> LinkId
+pub fn LinkRecord::provenance(Self) -> ObservationProvenance
+pub fn LinkRecord::relation(Self) -> LinkRelation
+pub fn LinkRecord::to_ref(Self) -> LedgerEntityRef
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LinkRelation {
+  ContributesTo
+  DeliversRevision
+  ExecutesFor
+  ProducesArtifact
+  FeedbackFrom
+  Corrects
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LinkableWork {
+  entity : LedgerEntityRef
+  links : ReadOnlyArray[(LinkId, MilestoneId)]
+}
+pub fn LinkableWork::equal(Self, Self) -> Bool
+pub fn LinkableWork::not_equal(Self, Self) -> Bool
+pub fn LinkableWork::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct LiveRunRef {
+  // private fields
+}
+pub fn LiveRunRef::LiveRunRef(project~ : @app.ProjectId, run_id~ : @app.LiveRunId) -> Self
+pub fn LiveRunRef::project(Self) -> @app.ProjectId
+pub fn LiveRunRef::run_id(Self) -> @app.LiveRunId
+pub fn LiveRunRef::to_entity_ref(Self) -> LedgerEntityRef
+
 #derive(Eq, @debug.Debug)
 pub struct LiveSourceDigests {
   // private fields
 }
 pub fn LiveSourceDigests::LiveSourceDigests(fnv1a64~ : SourceDigest, sha256~ : SourceDigest) -> Self raise WorkflowLedgerError
 pub fn LiveSourceDigests::for_algorithm(Self, SourceDigestAlgorithm) -> SourceDigest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MaterializedReportBundle {
+  project : @app.ProjectId
+  scope : @app.WireReportScope
+  published_commit_id : @app.WireGitCommitId?
+  stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
+  entities : ReadOnlyArray[IndexedEntityRow]
+  links : ReadOnlyArray[IndexedLinkRow]
+  identities : ReadOnlyArray[IndexedIdentityRow]
+  handoffs : @app.WireHandoffReportView
+  progress : @app.WireProgressReportView
+  outcomes : @app.WireOutcomeReportView
+  history : @app.WireHistoryReportView
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneDocument {
+  id : MilestoneId
+  name : String
+  archived : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MilestoneDocuments {
+  // private fields
+}
+pub fn MilestoneDocuments::MilestoneDocuments(documents? : ReadOnlyArray[MilestoneDocument], unread? : String) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MilestoneId {
+  // private fields
+}
+pub fn MilestoneId::MilestoneId(String) -> Self raise WorkflowLedgerError
+pub fn MilestoneId::as_str(Self) -> String
+pub impl Show for MilestoneId
+
+#derive(Eq, @debug.Debug)
+pub struct ObservationDiscrepancy {
+  // private fields
+}
+pub fn ObservationDiscrepancy::authoritative_fact_id(Self) -> FactId?
+pub fn ObservationDiscrepancy::can_authorize_gate(Self) -> Bool
+pub fn ObservationDiscrepancy::claim_fact_id(Self) -> FactId
+pub fn ObservationDiscrepancy::reason(Self) -> String
+pub fn ObservationDiscrepancy::subject(Self) -> LedgerEntityRef
+
+#derive(Eq, @debug.Debug)
+pub struct ObservationProvenance {
+  // private fields
+}
+pub fn ObservationProvenance::ObservationProvenance(producer~ : ProducerRef, source~ : SourceAuthorityId, source_revision~ : SourceRevision, observed_at~ : @app.UnixMillis, effective_at? : @app.UnixMillis?, rationale~ : Rationale) -> Self
+pub fn ObservationProvenance::effective_at(Self) -> @app.UnixMillis?
+pub fn ObservationProvenance::observed_at(Self) -> @app.UnixMillis
+pub fn ObservationProvenance::producer(Self) -> ProducerRef
+pub fn ObservationProvenance::rationale(Self) -> Rationale
+pub fn ObservationProvenance::source(Self) -> SourceAuthorityId
+pub fn ObservationProvenance::source_revision(Self) -> SourceRevision
+
+#derive(Eq, @debug.Debug)
+pub struct ObservationRecord {
+  // private fields
+}
+pub fn ObservationRecord::fact_id(Self) -> FactId
+pub fn ObservationRecord::observation(Self) -> LedgerObservationPayload
+pub fn ObservationRecord::provenance(Self) -> ObservationProvenance
+
+#derive(Eq, @debug.Debug)
+pub struct PlannedExportBatch {
+  // private fields
+}
+pub fn PlannedExportBatch::batch(Self) -> @core.Batch
+pub fn PlannedExportBatch::export_id(Self) -> ExportId
+pub fn PlannedExportBatch::facts(Self) -> ReadOnlyArray[PlannedExportFact]
+pub fn PlannedExportBatch::payload_bytes(Self) -> Int32
+pub fn PlannedExportBatch::stream_id(Self) -> @eventing.StreamId
+
+#derive(Eq, @debug.Debug)
+pub struct PlannedExportFact {
+  // private fields
+}
+pub fn PlannedExportFact::export_event_id(Self) -> @eventing.EventId
+pub fn PlannedExportFact::local_fact_id(Self) -> FactId
+pub fn PlannedExportFact::local_sequence(Self) -> Int64
+pub fn PlannedExportFact::local_stream(Self) -> String
+pub fn PlannedExportFact::payload(Self) -> ShareableFactPayload
+pub fn PlannedExportFact::payload_bytes(Self) -> Bytes
+
+pub struct PlanningFacts {
+  state : LedgerLinkState
+  missing : ReadOnlyArray[String]
+  shared_has_records : Bool
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PreviewDigest {
+  // private fields
+}
+pub fn PreviewDigest::PreviewDigest(String) -> Self raise WorkflowLedgerError
+pub fn PreviewDigest::as_str(Self) -> String
+pub impl Show for PreviewDigest
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProducerRef {
@@ -169,6 +839,63 @@ pub struct ProducerRef {
 pub fn ProducerRef::ProducerRef(String) -> Self raise WorkflowLedgerError
 pub fn ProducerRef::as_str(Self) -> String
 pub impl Show for ProducerRef
+
+pub struct ProjectLinksEntityManager {
+  // private fields
+}
+pub async fn ProjectLinksEntityManager::execute(Self, LedgerLinkCommand, metadata? : @eventing.EventMetadata, timeout? : @runtime.WaitPolicy) -> @eventing.CommandOutcome[LedgerLinkState, LedgerLinkEvent, LedgerLinkRejection]
+pub async fn ProjectLinksEntityManager::join(Self) -> Unit
+pub fn[ES : @eventing.EventStore] ProjectLinksEntityManager::spawn(@runtime.Scope, project~ : @app.ProjectId, store~ : ES, id_generator~ : @eventing.IdGenerator, retry_policy? : @eventing.RetryPolicy, options? : @actors.EntityManagerOptions, observer? : @moon-lander-eventing.EventingObserver, name? : @moon-lander-actors.ActorName) -> Self raise @runtime.ActorError
+pub async fn ProjectLinksEntityManager::state(Self, timeout? : @runtime.WaitPolicy) -> LedgerLinkState
+pub async fn ProjectLinksEntityManager::stop(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct PublicationPlan {
+  // private fields
+}
+pub fn PublicationPlan::already_pending_count(Self) -> Int32
+pub fn PublicationPlan::already_published_count(Self) -> Int32
+pub fn PublicationPlan::batches(Self) -> ReadOnlyArray[PlannedExportBatch]
+pub fn PublicationPlan::branch(Self) -> JournalBranchName
+pub fn PublicationPlan::excluded(Self) -> ReadOnlyArray[ExcludedFactNotice]
+pub fn PublicationPlan::project(Self) -> @app.ProjectId
+pub fn PublicationPlan::selection(Self) -> PublicationSelection
+pub fn PublicationPlan::selection_digest(Self) -> PreviewDigest
+pub fn PublicationPlan::workspace(Self) -> @app.WorkspaceId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PublicationSelection {
+  AllEligible
+  Discoveries(ReadOnlyArray[DiscoveryId])
+  LinksOnly
+  Facts(ReadOnlyArray[FactId])
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PullRequestNumber {
+  // private fields
+}
+pub fn PullRequestNumber::PullRequestNumber(Int32) -> Self raise WorkflowLedgerError
+pub fn PullRequestNumber::to_int(Self) -> Int32
+pub impl Show for PullRequestNumber
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PullRequestObservedState {
+  Open
+  Merged
+  ClosedUnmerged
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PullRequestRef {
+  // private fields
+}
+pub fn PullRequestRef::PullRequestRef(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, number~ : PullRequestNumber) -> Self
+pub fn PullRequestRef::forge(Self) -> ForgeHost
+pub fn PullRequestRef::number(Self) -> PullRequestNumber
+pub fn PullRequestRef::project(Self) -> @app.ProjectId
+pub fn PullRequestRef::repository(Self) -> RepositorySlug
+pub fn PullRequestRef::to_entity_ref(Self) -> LedgerEntityRef
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct Rationale {
@@ -197,6 +924,79 @@ pub fn RecordedDiscovery::revisions(Self) -> ReadOnlyArray[RevisionRecord]
 pub fn RecordedDiscovery::source_ref(Self) -> SourceRef
 pub fn RecordedDiscovery::title(Self) -> DiscoveryTitle
 pub fn RecordedDiscovery::updated_at(Self) -> @app.UnixMillis
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordedOutcome {
+  status : GoalOutcomeStatus
+  summary : String
+  provenance : ObservationProvenance
+}
+pub fn RecordedOutcome::equal(Self, Self) -> Bool
+pub fn RecordedOutcome::not_equal(Self, Self) -> Bool
+pub fn RecordedOutcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ReleaseOutcomeSummary {
+  // private fields
+}
+pub fn ReleaseOutcomeSummary::delivered_revision(Self) -> DiscoveryRevisionRef?
+pub fn ReleaseOutcomeSummary::feedback_discoveries(Self) -> ReadOnlyArray[DiscoveryId]
+pub fn ReleaseOutcomeSummary::outcome(Self) -> GoalOutcomeStatus
+pub fn ReleaseOutcomeSummary::release(Self) -> ReleaseRef
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct ReleaseRef {
+  // private fields
+}
+pub fn ReleaseRef::ReleaseRef(project~ : @app.ProjectId, forge~ : ForgeHost, repository~ : RepositorySlug, tag~ : ReleaseTag) -> Self
+pub fn ReleaseRef::forge(Self) -> ForgeHost
+pub fn ReleaseRef::project(Self) -> @app.ProjectId
+pub fn ReleaseRef::repository(Self) -> RepositorySlug
+pub fn ReleaseRef::tag(Self) -> ReleaseTag
+pub fn ReleaseRef::to_entity_ref(Self) -> LedgerEntityRef
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ReleaseTag {
+  // private fields
+}
+pub fn ReleaseTag::ReleaseTag(String) -> Self raise WorkflowLedgerError
+pub fn ReleaseTag::as_str(Self) -> String
+pub impl Show for ReleaseTag
+
+pub(all) enum ReportSourceBundle {
+  PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict])
+  PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict], missing_reason~ : String?)
+}
+pub fn ReportSourceBundle::planning_facts(Self) -> Result[PlanningFacts, String]
+pub fn ReportSourceBundle::project(Self) -> @app.ProjectId
+pub fn ReportSourceBundle::scope(Self) -> @app.WireReportScope
+
+pub struct ReportSourceSignature {
+  stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
+  published_commit_id : @app.WireGitCommitId?
+  published_history : @core.History?
+  fingerprint : String
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RepositorySlug {
+  // private fields
+}
+pub fn RepositorySlug::RepositorySlug(String) -> Self raise WorkflowLedgerError
+pub fn RepositorySlug::as_str(Self) -> String
+pub impl Show for RepositorySlug
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RetentionPolicyInput {
+  configured : Bool
+  allow_archive : Bool
+  allow_local_compaction : Bool
+  allow_withdrawn_without_delivery : Bool
+  min_completed_age_ms : Int64
+  allowed_scopes : ReadOnlyArray[@app.WireReportScope]
+  allowed_detail_classes : ReadOnlyArray[@app.WireRetentionDetailClass]
+}
+pub fn RetentionPolicyInput::none() -> Self
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct RevisionNumber {
@@ -230,6 +1030,39 @@ pub(all) enum RevisionStatus {
   Ready
 }
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RunObservedOutcome {
+  Running
+  Succeeded
+  Failed
+  Cancelled
+  Unknown
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShareableFactPayload {
+  DiscoveryPublished(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  ReadyRevisionPublished(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryDeferredPublished(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  DiscoveryWithdrawnPublished(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  IntentHandoffPublished(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  EffortPublished(fact_id~ : FactId, project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind, title~ : DiscoveryTitle, provenance~ : ObservationProvenance)
+  LinkAddedPublished(fact_id~ : FactId, link_id~ : LinkId, from_ref~ : LedgerEntityRef, to_ref~ : LedgerEntityRef, relation~ : LinkRelation, provenance~ : ObservationProvenance)
+  LinkRemovedPublished(fact_id~ : FactId, link_id~ : LinkId, provenance~ : ObservationProvenance)
+  ObservationPublished(fact_id~ : FactId, observation~ : LedgerObservationPayload, provenance~ : ObservationProvenance)
+  FactCorrectedPublished(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
+}
+pub fn ShareableFactPayload::fact_id(Self) -> FactId
+pub fn ShareableFactPayload::kind_name(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceAuthorityId {
+  // private fields
+}
+pub fn SourceAuthorityId::SourceAuthorityId(String) -> Self raise WorkflowLedgerError
+pub fn SourceAuthorityId::as_str(Self) -> String
+pub impl Show for SourceAuthorityId
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct SourceDigest {
   // private fields
@@ -254,6 +1087,14 @@ pub fn SourceRef::SourceRef(String) -> Self raise WorkflowLedgerError
 pub fn SourceRef::as_str(Self) -> String
 pub impl Show for SourceRef
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceRevision {
+  // private fields
+}
+pub fn SourceRevision::SourceRevision(String) -> Self raise WorkflowLedgerError
+pub fn SourceRevision::as_str(Self) -> String
+pub impl Show for SourceRevision
+
 #derive(Eq, @debug.Debug)
 pub struct StoredLedgerEvent {
   // private fields
@@ -264,12 +1105,38 @@ pub fn StoredLedgerEvent::recorded_at(Self) -> @app.UnixMillis
 pub fn StoredLedgerEvent::sequence(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
+pub struct StoredLinkEvent {
+  // private fields
+}
+pub fn StoredLinkEvent::StoredLinkEvent(sequence~ : Int64, recorded_at~ : @app.UnixMillis, event~ : LedgerLinkEvent) -> Self raise WorkflowLedgerError
+pub fn StoredLinkEvent::event(Self) -> LedgerLinkEvent
+pub fn StoredLinkEvent::recorded_at(Self) -> @app.UnixMillis
+pub fn StoredLinkEvent::sequence(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub struct StoredRetentionEvent {
+  // private fields
+}
+pub fn StoredRetentionEvent::StoredRetentionEvent(sequence~ : Int64, recorded_at~ : @app.UnixMillis, event~ : LedgerRetentionEvent) -> Self raise WorkflowLedgerError
+pub fn StoredRetentionEvent::event(Self) -> LedgerRetentionEvent
+pub fn StoredRetentionEvent::recorded_at(Self) -> @app.UnixMillis
+pub fn StoredRetentionEvent::sequence(Self) -> Int64
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WorkItemKey {
+  // private fields
+}
+pub fn WorkItemKey::WorkItemKey(String) -> Self raise WorkflowLedgerError
+pub fn WorkItemKey::as_str(Self) -> String
+pub impl Show for WorkItemKey
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WorkflowLedgerCommand {
   RecordDiscovery(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   RecordRevision(fact_id~ : FactId, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DeferDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   WithdrawDiscovery(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
-  RecordIntentHandoff(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, live_digests~ : LiveSourceDigests, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordIntentHandoff(workspace~ : @app.WorkspaceRef?, fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, expected_source_digest~ : SourceDigest?, live_digests~ : LiveSourceDigests, current_status~ : RevisionStatus, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate_check~ : GateEvidenceStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
 }
 
 #derive(Eq, @debug.Debug)
@@ -278,7 +1145,7 @@ pub(all) enum WorkflowLedgerEvent {
   RevisionRecorded(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, status~ : RevisionStatus, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DiscoveryDeferred(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DiscoveryWithdrawn(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
-  IntentHandoffRecorded(fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  IntentHandoffRecorded(workspace~ : @app.WorkspaceRef?, fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
 }
 
 #derive(Eq, @debug.Debug)
@@ -295,6 +1162,7 @@ pub(all) enum WorkflowLedgerRejection {
   MissingGateEvidence(gate~ : GateName)
   HandoffAlreadyRecorded(revision~ : RevisionNumber)
   RevisionLimitReached(current~ : RevisionNumber)
+  DiscoveryKeyMismatch(expected~ : DiscoveryId, actual~ : DiscoveryId)
 }
 pub fn WorkflowLedgerRejection::message(Self) -> String
 

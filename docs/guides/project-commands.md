@@ -49,8 +49,43 @@ to add a repository, link a product, add a team or review your choices.
 Press Enter at the checklist to finish later. Resume here or in [Home](home.md#set-up-from-home)
 on the same instance. Both clients show your saved choices.
 
+### Assist setup
+
+For optional help, choose **Assist setup** at the first persona prompt or
+from the checklist. Review the sources and [saved Claude Code connection](assist-setup.md#choose-your-claude-code-connection).
+Describe your responsibilities before choosing **Suggest answers** or
+reviewing a guided handoff.
+[See what the provider receives](assist-setup.md#request-and-review-suggestions). In an interactive
+native terminal, press Enter while waiting to cancel the request.
+
+Choose a suggestion to inspect its evidence, change it or leave it for
+later. Choose **Review draft**, then **Apply to draft**. Open each item to
+confirm it separately. A product link stays in the Config DB. Creating a
+Studio product or installing factory files requires another review of the
+checkout changes. Leaving setup discards unsaved drafts. The command
+`mission-control setup --status` never requests suggestions.
+
+### Checklist choices
+
 - Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
-  and confirm your own Individual. Use **My teams** to change memberships.
+  and confirm your own Individual. For device approval, keep the terminal
+  open. Press `C` to copy the code or `O` to copy it and open GitHub.
+  Clipboard history may retain the code. You can always type it at
+  [github.com/login/device](https://github.com/login/device).
+  Check your login and **Moonrockz Mission Control** before approving.
+  Return to the same terminal to review the link. Press `Q` while waiting to cancel.
+- Alternatively, choose **Enter a personal access token (hidden)**.
+  Paste your own token only at the hidden prompt. Never pass it as an argument.
+  Both options need the native CLI in an interactive terminal. You can also
+  use your active GitHub CLI login or continue locally.
+- Check the instance, login, numeric ID and Individual before confirming.
+  At the final link review, type **B** to choose again or press Enter to cancel.
+  Saving a credential requires a separate **y** each time you choose.
+  After linking, `mission-control setup --status` shows the login and ID even
+  when you used the token once. In **My profile**, choose
+  **Check saved credentials and retry cleanup** to reuse a saved credential.
+  You can disconnect a login directly from **My profile**. Use **My teams**
+  to change memberships.
 - Choose **People & teams** to add directory records. Toggle relationships
   by number, review the changes and confirm the save. For an Individual,
   choose a title and group to [record a leadership role](people.md#assign-a-role).
@@ -278,6 +313,9 @@ Review risk policy  capability  -        proposed   -             2           1 
 | `product trash` | Lists restorable entries currently in `.mission-control/trash/` |
 | `product purge --yes` | Permanently deletes one entry (`--trash-id <id>`) or empties the bin (`--all`); requires `--yes` |
 
+For milestones, workstreams and roadmaps, use `mission-control planning list`. See
+[Read the plan in a script](planning.md#read-the-plan-in-a-script).
+
 ### Product records in JSON Lines
 
 With `--format jsonl`, `product list` writes one
@@ -312,9 +350,12 @@ As in `run list`, a field with a fixed set of values is a text, such as
 | `charter` | `"Missing"`, or `{"Present":{...}}` with the source, the title, the preamble and the body |
 | `source` of a charter | `"InlineSection"` for a `## Charter` section, or `{"LinkedDocument":{"bundle_label":"...","document_path":"..."}}` for a linked `type: Charter` document |
 | `target_kind` of a connection | `"Product"` for a product or a suite, `"Component"`, or `"Unresolved"` when the server cannot find the target |
+| `declared_type` | `{"iri":"...","label":"..."}` for a resource of [your own type](products.md#use-your-own-types); absent for a built-in type |
 
 The text table shows the kind and the lifecycle in lower case, such as
-`component` and `active`, or the custom text. These fields are text as the
+`component` and `active`, or the custom text. For a resource of your own type,
+the column `KIND` shows the label of that type, such as `Enterprise Suite`, and
+the record still has the built-in `kind`. These fields are text as the
 frontmatter gives them:
 
 - the `version` and the `owner`
@@ -350,5 +391,9 @@ mission-control web --no-open --format jsonl
 
 ## Next steps
 
+- [Track a GitHub issue through delivery](track-github-issues.md) or save it for later.
+- [Link GitHub Projects](link-github-projects.md) to compare board updates on one issue.
+- [Track a GitHub Discussion](track-github-discussions.md) from an accepted workaround to a verified fix.
+- [Track a failed GitHub Actions run](track-github-actions.md) even if a rerun passes.
 - [Add another workspace](web-ui.md#choose-your-workspaces) to track a second checkout.
 - [Inspect workflow stages](workflows-and-scoring.md) or [edit a product in the studio](products.md#edit-a-product-in-the-studio).

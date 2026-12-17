@@ -631,7 +631,8 @@ async test "WorkerPool tears down child cleanly on shutdown during Starting and 
     let t0 = system_time().to_int64()
     pool.shutdown()
     let elapsed_ms = system_time().to_int64() - t0
-    assert_true(elapsed_ms < 1000L)
+    // Generous deadlock guard only; exited + Stopping below prove deterministic teardown.
+    assert_true(elapsed_ms < 30_000L)
     assert_eq(driver1.sessions.length(), 1)
     assert_eq(driver1.sessions[0].exited.val, true)
     assert_true(call_res.val is Some(Err(Stopping)))

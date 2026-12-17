@@ -90,6 +90,7 @@ fn options_of(
     Kb(Rules(Check)) | Kb(Rules(Test)) => ("[PACK...]", [format])
     Kb(Profiles(Show)) => ("NAME", [format])
     Kb(Profiles(List)) | Config(Show) => ("", [format])
+    Config(Claude) => ("", [instance])
     Project(Add) =>
       (
         "FOLDER",
@@ -135,6 +136,21 @@ fn options_of(
         "WORKSPACE",
         [
           ("--force", "Force removal even with uncommitted changes"),
+          instance,
+          format,
+        ],
+      )
+    Improve =>
+      (
+        "OPERATION [PROJECT]",
+        [
+          ("--request ID", "Use a unique request ID for each write"),
+          ("--preview ID", "Confirm the exact impact preview"),
+          ("--target TYPE:ID", "Use run, work or product"),
+          ("--runs IDS", "Select comma-separated run IDs"),
+          ("--rule YAML", "Supply a complete replacement rule"),
+          ("--start MS", "Start in Unix milliseconds"),
+          ("--end MS", "End in Unix milliseconds"),
           instance,
           format,
         ],
@@ -427,6 +443,23 @@ fn options_of(
           format,
         ],
       )
+    Planning(List) =>
+      (
+        "[PROJECT] [--roadmap PATH] [--type NAME] [--scope private|published]",
+        [
+          (
+            "--roadmap PATH", "Show only this roadmap and its milestones, such as kb/plans:/q1.md",
+          ),
+          (
+            "--type NAME", "Show only documents of this type: roadmap, milestone, workstream or a declared type",
+          ),
+          (
+            "--scope SCOPE", "Ledger scope that gives the work: private (default) or published",
+          ),
+          instance,
+          format,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])
@@ -529,6 +562,36 @@ fn options_of(
           format,
         ],
       )
+    Work(verb) => {
+      let args = match verb {
+        Plan =>
+          return (
+            "[URL|ITEM]",
+            [
+              ("--workspace WORKSPACE", "Registered project workspace"),
+              instance,
+            ],
+          )
+        Inspect => "URL"
+        Track => "URL --expect REFERENCE"
+        ProjectInspect | ProjectList => "ITEM"
+        ProjectLink => "ITEM --expect REFERENCE"
+        List => ""
+        Show => "ITEM"
+        Promote =>
+          "ITEM --bundle PATH --slug SLUG --producer REF --rationale TEXT [--title TITLE] [--apply --plan-digest SHA]"
+        Materialize =>
+          "ITEM --revision N --slug SLUG --capability PATH --require-check CHECK"
+      }
+      (
+        args,
+        [
+          ("--workspace WORKSPACE", "Registered project workspace"),
+          instance,
+          format,
+        ],
+      )
+    }
     Ledger(Discover) =>
       (
         "DISCOVERY_ID [PROJECT] --title TITLE --producer REF --source REF --rationale TEXT",
@@ -602,6 +665,365 @@ fn options_of(
         ],
       )
     Ledger(List) => ("[PROJECT]", [instance, format])
+    Ledger(Effort) =>
+      (
+        "EFFORT_ID [PROJECT] --effort-kind KIND --title TITLE --producer REF --rationale TEXT",
+        [
+          (
+            "--effort-kind KIND", "Effort group kind: epic, sprint, spree, campaign, workstream, or the label or IRI of a kind that the project declares",
+          ),
+          ("--title TITLE", "Human-readable effort title"),
+          ("--producer REF", "Producer registering the effort"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for registering this effort"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Link) =>
+      (
+        "LINK_ID [PROJECT] --from ENTITY --to ENTITY --relation REL --producer REF --rationale TEXT",
+        [
+          (
+            "--from ENTITY", "Source entity (effort:<kind>:<id>, discovery:<id>@r<n>, work:<key>, run:<id>, pr:<forge>/<owner>/<repo>#<n>, release:<forge>/<owner>/<repo>@<tag>, artifact:<src>:<ref>)",
+          ),
+          ("--from-project URN", "Explicit project URN override for --from"),
+          ("--to ENTITY", "Target entity, as for --from, or milestone:<id>"),
+          ("--to-project URN", "Explicit project URN override for --to"),
+          (
+            "--relation REL", "Relation: contributes-to, delivers-revision, executes-for, produces-artifact, feedback-from, or corrects",
+          ),
+          ("--producer REF", "Producer recording the link"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for adding this link"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Unlink) =>
+      (
+        "LINK_ID [PROJECT] --producer REF --rationale TEXT",
+        [
+          ("--producer REF", "Producer removing the link"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for removing this link"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Observe) =>
+      (
+        "[PROJECT] --observation pr|run|release|outcome|feedback ... --producer REF --rationale TEXT",
+        [
+          (
+            "--observation KIND", "Observation kind: pr, run, release, outcome, or feedback",
+          ),
+          ("--pr ENTITY", "Pull request entity (for --observation pr)"),
+          (
+            "--release ENTITY", "Release entity (for --observation release or feedback)",
+          ),
+          (
+            "--delivered ENTITY", "Delivered discovery revision (for --observation release)",
+          ),
+          (
+            "--subject ENTITY", "Subject entity, such as milestone:<id> (for --observation outcome)",
+          ),
+          (
+            "--subject-project URN", "Explicit project URN override for the observed subject",
+          ),
+          ("--run RUN_ID", "Live run ID (for --observation run)"),
+          (
+            "--state STATE", "Observed PR state (open|merged|closed-unmerged) or run state",
+          ),
+          (
+            "--status STATUS", "Goal outcome status: unknown, achieved, partially-achieved, or not-achieved",
+          ),
+          ("--authoritative", "Mark PR observation as authoritative (default)"),
+          ("--claim", "Mark PR observation as a non-authoritative claim"),
+          (
+            "--origin-discovery ID", "Origin discovery ID (for --observation feedback)",
+          ),
+          (
+            "--origin-revision N", "Origin revision number (for --observation feedback)",
+          ),
+          (
+            "--followup-discovery ID", "Follow-up discovery ID (for --observation feedback)",
+          ),
+          ("--summary TEXT", "Outcome or feedback summary"),
+          ("--producer REF", "Producer recording the observation"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for recording this observation"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Correct) =>
+      (
+        "FACT_ID [PROJECT] --resolution superseded|retracted|disputed --producer REF --rationale TEXT",
+        [
+          (
+            "--resolution MODE", "Correction resolution: superseded, retracted, or disputed",
+          ),
+          (
+            "--authoritative-fact FACT_ID", "Authoritative fact ID when --resolution disputed",
+          ),
+          ("--producer REF", "Producer recording the correction"),
+          ("--source REF", "Source authority (defaults to mission-control)"),
+          ("--source-revision REV", "Source revision tag (defaults to local)"),
+          ("--rationale TEXT", "Rationale for this correction"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Links) =>
+      (
+        "[PROJECT] [--effort EFFORT_ID]",
+        [
+          ("--effort EFFORT_ID", "Filter effort summary to one effort ID"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Preview)) =>
+      (
+        "[PROJECT] [--scope all|links] [--discovery ID]... [--fact ID]...",
+        [
+          ("--scope SCOPE", "Selection scope: all (default) or links"),
+          ("--discovery ID", "Select one discovery stream (repeatable)"),
+          ("--fact ID", "Select one specific local fact ID (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Confirm)) =>
+      (
+        "[PROJECT] --digest SHA256 [--branch NAME] [--queue-only]",
+        [
+          (
+            "--digest SHA256", "Exact confirmation digest returned by ledger publish preview",
+          ),
+          (
+            "--branch NAME", "Configured dedicated journal branch (defaults to workflow-ledger)",
+          ),
+          (
+            "--queue-only", "Queue batches locally in the journal ref without pushing to origin",
+          ),
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--scope SCOPE", "Selection scope matching preview: all or links"),
+          ("--discovery ID", "Discovery ID matching preview (repeatable)"),
+          ("--fact ID", "Fact ID matching preview (repeatable)"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Sync)) =>
+      (
+        "[PROJECT] [--attempts N]",
+        [
+          ("--attempts N", "Maximum remote sync attempts from 1 to 16"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Publish(Status)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Handoffs)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter handoffs and backlog to one discovery"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Progress)) =>
+      (
+        "[PROJECT] [--scope private|published] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--effort ID", "Filter progress rollup to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(Outcomes)) =>
+      (
+        "[PROJECT] [--scope private|published] [--release REF] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--release REF", "Filter release outcomes by substring match"),
+          ("--effort ID", "Filter effort outcomes to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(History)) =>
+      (
+        "[PROJECT] [--scope private|published] [--discovery ID] [--effort ID]",
+        [
+          ("--scope SCOPE", "Report scope: private (default) or published"),
+          ("--discovery ID", "Filter discoveries and timeline to one discovery"),
+          ("--effort ID", "Filter efforts to one effort"),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Report(RebuildIndex)) =>
+      (
+        "[PROJECT] [--scope private|published]",
+        [
+          (
+            "--scope SCOPE", "Index partition to rebuild: private (default) or published",
+          ),
+          ("--workspace WS", "Target workspace for journal configuration"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Complete)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --disposition DISP --producer REF --rationale TEXT",
+        [
+          ("--discovery ID", "Discovery to mark completed"),
+          ("--effort ID", "Effort to mark completed"),
+          (
+            "--disposition DISP", "Completion disposition: delivered, withdrawn, deferred, cancelled, or superseded",
+          ),
+          ("--producer REF", "Producer recording the completion"),
+          ("--rationale TEXT", "Reason for recording completion"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Hold)) =>
+      (
+        "place|release HOLD_ID (--discovery ID | --effort ID) --producer REF --rationale TEXT",
+        [
+          ("--action ACTION", "Hold action: place or release"),
+          ("--hold-id ID", "Stable retention hold identifier"),
+          ("--discovery ID", "Discovery subject for the hold"),
+          ("--effort ID", "Effort subject for the hold"),
+          ("--producer REF", "Producer placing or releasing the hold"),
+          ("--rationale TEXT", "Reason for placing or releasing the hold"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Preview)) =>
+      (
+        "[PROJECT] [--scope private|published] [--detail-class CLASS] [--discovery ID | --effort ID]",
+        [
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          (
+            "--detail-class CLASS", "Detail class: summary-only (default), local-attempt-detail, or local-detail-mirror",
+          ),
+          ("--discovery ID", "Preview one discovery only"),
+          ("--effort ID", "Preview one effort only"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Confirm)) =>
+      (
+        "[PROJECT] (--discovery ID | --effort ID) --expected-digest SHA256 [--retain-snapshot]",
+        [
+          ("--discovery ID", "Discovery to seal into an immutable summary"),
+          ("--effort ID", "Effort to seal into an immutable summary"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--retain-snapshot", "Write a verified retained archive snapshot outside the local eviction set",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Compact)) =>
+      (
+        "ARCHIVE_ID --expected-digest SHA256 [--detail-class local-attempt-detail|local-detail-mirror]",
+        [
+          ("--archive-id ID", "Sealed archive ID to compact"),
+          (
+            "--expected-digest SHA256", "Preview digest returned by `ledger archive preview`",
+          ),
+          (
+            "--detail-class CLASS", "Recoverable local detail class: local-attempt-detail (default) or local-detail-mirror",
+          ),
+          ("--scope SCOPE", "Retention scope: private (default) or published"),
+          ("--workspace WS", "Target workspace for retention policy config"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Show)) =>
+      (
+        "[ARCHIVE_ID] [--discovery ID | --effort ID] [--include-attempts]",
+        [
+          ("--archive-id ID", "Inspect one sealed archive by ID"),
+          ("--discovery ID", "Inspect sealed archive for one discovery"),
+          ("--effort ID", "Inspect sealed archive for one effort"),
+          (
+            "--include-attempts", "Inspect granular execution attempts (or explicit DetailUnavailable after compaction)",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Archive(Restore)) =>
+      (
+        "ARCHIVE_ID [PROJECT]",
+        [
+          ("--archive-id ID", "Sealed archive ID whose local detail to restore"),
+          ("--workspace WS", "Target workspace for Git journal verification"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
     Dictionary(Show) =>
       (
         "[TERM]",
@@ -756,6 +1178,33 @@ fn options_of(
           format,
         ],
       )
+    Attest(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
+    Release(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
+    Flag(_) =>
+      (
+        "[OPTIONS]",
+        [
+          ("--project PROJECT", "Target registered project identifier"),
+          instance,
+          format,
+        ],
+      )
     Doctor =>
       (
         "",
@@ -882,6 +1331,34 @@ pub fn command_usage(command : @contracts.Command) -> String {
     .filter(p => p.length() > 0)
     .join(" ")
   let lines = [line, "", command.description()]
+  if command == Improve {
+    lines.push("")
+    lines.push("Operations (brackets mark optional inputs)")
+    lines.append(
+      table(
+        @app.improvement_verbs()
+        .iter()
+        .map(v => {
+          let inputs = v
+            .fields()
+            .iter()
+            .map(s => {
+              if s.has_suffix("?") {
+                "[--" + s[:s.length() - 1].to_owned() + "]"
+              } else {
+                "--" + s
+              }
+            })
+            .collect()
+          if v.writes() {
+            inputs.push("--request")
+          }
+          (v.name(), v.label() + "  " + inputs.join(" "))
+        })
+        .collect(),
+      ),
+    )
+  }
   if options.length() > 0 {
     lines.push("")
     lines.push("Options:")

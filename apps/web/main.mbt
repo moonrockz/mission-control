@@ -29,7 +29,11 @@ fn page_connection(origin : String, key : String) -> @connection.Connection {
   let key = @connection.ViewKey(key) catch {
     _ => return @connection.Connection::without_key()
   }
-  @connection.Connection::to_origin(origin, key)
+  @connection.Connection::to_origin(
+    origin,
+    key,
+    take_token=@browser.take_github_token,
+  )
 }
 
 ///|
@@ -71,8 +75,13 @@ fn main {
   let project_header = @state.ProjectHeader::of_stored(
     @browser.stored_text(@state.project_header_key),
   )
-  let color_scheme = @theme.ColorScheme::of_stored(
-    @browser.stored_text(@theme.color_scheme_key),
+  let saved_scheme = @browser.stored_text(@theme.color_scheme_key)
+  let color_scheme = @theme.ColorScheme::of_stored(saved_scheme)
+  if saved_scheme == "warm-editorial" {
+    @browser.store_text(@theme.color_scheme_key, color_scheme.stored())
+  }
+  let contrast = @theme.Contrast::of_stored(
+    @browser.stored_text(@theme.contrast_key),
   )
   let appearance = @theme.Appearance::of_stored(
     @browser.stored_text(@theme.appearance_key),
@@ -123,6 +132,7 @@ fn main {
       project_header~,
       mac=@browser.is_mac(),
       color_scheme~,
+      contrast~,
       appearance~,
       word_wrap~,
       section_reading_time~,

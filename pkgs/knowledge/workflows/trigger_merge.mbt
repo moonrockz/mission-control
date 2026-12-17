@@ -116,6 +116,17 @@ fn Trigger::refusal(self : Trigger, next : Trigger) -> TriggerRefusal? {
 }
 
 ///|
+/// A temporary override must preserve the target and all inherited restrictions.
+pub fn Trigger::allows_trial(self : Trigger, next : Trigger) -> Bool {
+  self.overridable &&
+  self.enabled &&
+  next.enabled &&
+  next.id == self.id &&
+  next != self &&
+  self.refusal(next) is None
+}
+
+///|
 fn Draft::apply_trigger(
   self : Draft,
   change : TriggerChange,

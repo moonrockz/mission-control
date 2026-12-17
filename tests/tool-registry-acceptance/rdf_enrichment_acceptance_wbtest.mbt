@@ -40,6 +40,7 @@ test "RDF-1 acceptance: bound preview_product_draft describe enriches nested par
         deprecated: false,
         exact_matches: [],
         different_from: [],
+        builtin_ancestor: None,
         broader: [],
         narrower: [],
         related: [],

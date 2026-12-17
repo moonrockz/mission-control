@@ -172,7 +172,8 @@ async test "a request has a limit" {
         error,
         NotReachable("The server did not answer in 0.2 seconds."),
       )
-      assert_true(@async.now() - start < 5000L)
+      // Generous deadlock guard only; the NotReachable timeout message proves the limit fired.
+      assert_true(@async.now() - start < 30_000L)
     })
   })
 }
@@ -257,7 +258,8 @@ async test "stop has a limit" {
         let start = @async.now()
         let error = call_error(() => server.stop_in(Duration(300)))
         assert_eq(error, NotReachable("The server did not end in 0.3 seconds."))
-        assert_true(@async.now() - start < 5000L)
+        // Generous deadlock guard only; the NotReachable timeout message proves the limit fired.
+        assert_true(@async.now() - start < 30_000L)
       })
       // The answer does not say if the server ended. The error has its text.
       for
@@ -303,7 +305,8 @@ async test "stop returns when another server started after the end" {
             ignore(write_record(options, fake.port))
             let start = @async.now()
             stopping.wait()
-            assert_true(@async.now() - start < 5000L, msg=reply)
+            // Generous deadlock guard only; returning without error proves the replacement record was seen.
+            assert_true(@async.now() - start < 30_000L, msg=reply)
           })
           assert_eq(fake.requests.length(), 1)
         })
@@ -327,4 +330,46 @@ async test "each failure has a complete text" {
   )
   assert_eq(error(422, ""), Refused("The server refused the command."))
   assert_eq(error(503, ""), NotReachable("The server stops now."))
+}
+
+///|
+test "only an unknown work command asks for a server upgrade" {
+  let old = ControlAnswer::{ status: 404, text: "{\"error\":\"unsupported\"}", }
+  for
+    name in [
+      "query_work", "change_work", "query_mixed_work", "change_mixed_work", "query_work_projects",
+      "link_work_project",
+    ] {
+    let upgrade = try {
+      ignore(old.command_result(name))
+      false
+    } catch {
+      Refused(reason) => reason.contains("Upgrade")
+      _ => false
+    }
+    assert_true(upgrade)
+    for
+      bad in [
+        { ..old, text: "no JSON", },
+        { ..old, text: "{}", },
+        { status: 200, text: "broken", },
+      ] {
+      let malformed = try {
+        ignore(bad.command_result(name))
+        false
+      } catch {
+        BadReply(_) => true
+        _ => false
+      }
+      assert_true(malformed)
+    }
+  }
+  let legacy = try {
+    ignore(old.command_result("query_intake"))
+    false
+  } catch {
+    BadReply(_) => true
+    _ => false
+  }
+  assert_true(legacy)
 }

@@ -2,7 +2,7 @@
   "format": 2,
   "extension": "html-design",
   "tool": "moonrockz/mission-control-tools",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "files": {
     "openspec/schemas/html-design/schema.yaml": "f3849ed00e41d300c80bb1af6c964449df4216ff2a9da32a82eebda76e5606d9",
     "openspec/schemas/html-design/templates/proposal.md": "37b4f6c25497e2a0cbb873abd90ec106aa904f4ce5930be8a7ff6a4dd6d5d22c",

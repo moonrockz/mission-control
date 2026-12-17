@@ -54,10 +54,14 @@ pub async fn execute_with_provider(
       { lines: [Stdout(command_usage(c))], exit: ExitCode::success(), }
     Version =>
       {
-        lines: [Stdout("mission-control " + @contracts.version().to_string())],
+        lines: [Stdout("mission-control " + @contracts.build_description())],
         exit: ExitCode::success(),
       }
     ConfigShow(format) => config_show(host, format)
+    ConfigClaude(r) =>
+      config_claude(host, r) catch {
+        e => usage_failure(command, e)
+      }
     Validate(r) => kb_validate(host, r)
     RulesList(r) => rules_list(host, r)
     RulesShow(name, r) => rules_show(host, name, r)
@@ -167,6 +171,10 @@ pub async fn execute_with_provider(
       product_purge(host, r) catch {
         e => usage_failure(command, e)
       }
+    PlanningList(r) =>
+      planning_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
     WorkflowList(project, r) =>
       workflow_list(host, project, r) catch {
         e => usage_failure(command, e)
@@ -199,6 +207,7 @@ pub async fn execute_with_provider(
       intent_reconcile(host, r) catch {
         e => usage_failure(command, e)
       }
+    Work(r) => work_command(host, r) catch { e => usage_failure(command, e) }
     LedgerDiscover(r) =>
       ledger_discover(host, r) catch {
         e => usage_failure(command, e)
@@ -225,6 +234,94 @@ pub async fn execute_with_provider(
       }
     LedgerList(project, r) =>
       ledger_list(host, project, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerEffort(r) =>
+      ledger_effort(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerLink(r) =>
+      ledger_link(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerUnlink(r) =>
+      ledger_unlink(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerObserve(r) =>
+      ledger_observe(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerCorrect(r) =>
+      ledger_correct(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerLinks(r) =>
+      ledger_links(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishPreview(r) =>
+      ledger_publish_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishConfirm(r) =>
+      ledger_publish_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishSync(r) =>
+      ledger_publish_sync(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerPublishStatus(r) =>
+      ledger_publish_status(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportHandoffs(r) =>
+      ledger_report_handoffs(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportProgress(r) =>
+      ledger_report_progress(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportOutcomes(r) =>
+      ledger_report_outcomes(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportHistory(r) =>
+      ledger_report_history(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerReportRebuildIndex(r) =>
+      ledger_report_rebuild_index(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveComplete(r) =>
+      ledger_archive_complete(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveHold(r) =>
+      ledger_archive_hold(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchivePreview(r) =>
+      ledger_archive_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveConfirm(r) =>
+      ledger_archive_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveCompact(r) =>
+      ledger_archive_compact(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveShow(r) =>
+      ledger_archive_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerArchiveRestore(r) =>
+      ledger_archive_restore(host, r) catch {
         e => usage_failure(command, e)
       }
     DictionaryShow(r) =>
@@ -341,6 +438,71 @@ pub async fn execute_with_provider(
         e => usage_failure(command, e)
       }
     DecisionReplay(r) => decision_replay(host, r)
+    AttestRecord(r) =>
+      attest_record(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestList(r) =>
+      attest_list(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestShow(r) =>
+      attest_show(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestVerify(r) =>
+      attest_verify(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestRevoke(r) =>
+      attest_revoke(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    AttestPublish(r) =>
+      attest_publish(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseStatus(r) =>
+      release_status_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseChannels(r) =>
+      release_channels_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleasePromote(r) =>
+      release_promote_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    ReleaseVerifyPostRelease(r) =>
+      release_verify_post_release_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagList(r) =>
+      flag_list_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagShow(r) =>
+      flag_show_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagSet(r) => flag_set_cmd(host, r) catch { e => usage_failure(command, e) }
+    FlagEnable(r) =>
+      flag_enable_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagDisable(r) =>
+      flag_disable_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagEvaluate(r) =>
+      flag_evaluate_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    FlagPublish(r) =>
+      flag_publish_cmd(host, r) catch {
+        e => usage_failure(command, e)
+      }
   }
 }
 

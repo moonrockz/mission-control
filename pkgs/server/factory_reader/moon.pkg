@@ -1,0 +1,15 @@
+import {
+  "moonrockz/mission-control-factory" @factory,
+  "moonrockz/eventing",
+  "moonrockz/eventing-jsonl" @jsonl,
+  "moonrockz/eventing-jsonl/core" @jsonl_core,
+  "moonbitlang/async/fs" @async_fs,
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
+}
+
+supported_targets = "wasm+native"

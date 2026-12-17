@@ -973,6 +973,16 @@ fn intrinsic_guide() -> @html.Html {
       @html.p(@app.perspective_guide),
       @html.h3("Account and Individual"),
       @html.p(@app.account_guide),
+      @html.h3("Continuous improvement"),
+      @html.p(
+        "Choose Add feedback where you notice a problem. Check the context, choose what needs to change and include only evidence you can share. Save to return to your work.",
+      ),
+      @html.p(
+        "In Process → Improvements, collect observations in a feedback wave. Propose an outcome and review the evidence. A person accepts a specific learning revision. Link it to an intent for product work, or use Evidence and trials to test a workflow change.",
+      ),
+      @html.p(
+        "Review the destination, attachments and return steps before authorizing a handoff. A manual handoff still needs someone to send it. Record the receipt and delivered build. Find your checks on Home → Today. Revisit the original task and record the result for each outcome. Still an issue keeps your evidence for another check.",
+      ),
     ],
   )
 }
@@ -1324,6 +1334,28 @@ fn live_kb_ready_workbench(
             has_frontmatter=false,
           )
       }
+      if model.focus_mode is Reading(_) {
+        let entries = filtered
+          .iter()
+          .map(d => {
+            @reader.Entry(
+              d.title,
+              d.id == doc.id,
+              emit(LiveKbDocSelected(d.id)),
+            )
+          })
+          .to_array()
+        return PerspectiveView::of_canvas(
+          @reader.view(
+            model,
+            kb_reading,
+            entries,
+            emit,
+            diagram_host~,
+            on_link~,
+          ),
+        )
+      }
       let kb_estimate = kb_reading.estimate()
       let kb_script = kb_reading.script()
       let kb_narration : @ui.SectionNarration = if !model.voice_narration.is_enabled() ||
@@ -1571,7 +1603,11 @@ fn live_kb_ready_workbench(
                     "display:flex;flex-direction:column;gap:0.35rem;min-width:0;flex:1",
                   ],
                   [
-                    kb_breadcrumb_bar(doc, active_bundle, kb, emit),
+                    if model.focus_mode is Work(Zen) {
+                      @html.nothing
+                    } else {
+                      kb_breadcrumb_bar(doc, active_bundle, kb, emit)
+                    },
                     @html.div(
                       style=[
                         "display:flex;align-items:center;gap:0.375rem;flex-wrap:wrap",
@@ -1581,7 +1617,11 @@ fn live_kb_ready_workbench(
                           style=["margin:0;font-size:1.25rem;font-weight:700"],
                           doc.title,
                         ),
-                        @html.fragment(header_badges),
+                        if model.focus_mode is Work(Zen) {
+                          @html.nothing
+                        } else {
+                          @html.fragment(header_badges)
+                        },
                       ],
                     ),
                     if !doc.summary.is_empty() {
@@ -1594,7 +1634,7 @@ fn live_kb_ready_workbench(
                     } else {
                       @html.nothing
                     },
-                    if !doc.tags.is_empty() {
+                    if !doc.tags.is_empty() && !(model.focus_mode is Work(Zen)) {
                       @html.div(
                         style=[
                           "display:flex;align-items:center;gap:0.25rem;flex-wrap:wrap;margin-top:0.125rem",

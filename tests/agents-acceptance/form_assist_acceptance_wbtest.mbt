@@ -170,6 +170,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         connections: [],
         components: [],
         problem_count: 0,
+        declared_type: None,
       },
       {
         kind: Product,
@@ -196,6 +197,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
         connections: [],
         components: [],
         problem_count: 0,
+        declared_type: None,
       },
     ],
     standalone_components: [],
@@ -217,6 +219,7 @@ test "CTX-1 acceptance: collects every source class, enforces physical boundarie
       {
         exact_matches: [],
         different_from: [],
+        builtin_ancestor: None,
         iri: "urn:mc:dict:billing",
         kind: Concept,
         source_graph: None,
@@ -974,6 +977,7 @@ test "CTX-1 regression: in-root symlink to .env is excluded and >128 dictionary 
     concepts.push({
       exact_matches: [],
       different_from: [],
+      builtin_ancestor: None,
       iri: "urn:mc:term:t-\{i}",
       kind: Concept,
       source_graph: None,

@@ -1308,6 +1308,7 @@ test "labels of artifact kinds: the preferred label of the dictionary, or the de
     related: [],
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     constraints: [],
     turtle: "",
     jsonld: "",
@@ -1905,7 +1906,7 @@ test "WIRE-1: list, show, validate, and inspect_effective_workflow cover built-i
   }
   assert_eq(pl_summary.kind, Definition)
   assert_eq(pl_summary.stage_count, 6)
-  assert_eq(pl_summary.nested_count, 4)
+  assert_eq(pl_summary.nested_count, 5)
   assert_false(pl_summary.active)
   guard packs.iter().find_first(p => p.name.to_string() == "custom-product")
     is Some(custom_summary) else {
@@ -1959,7 +1960,7 @@ test "WIRE-1: list, show, validate, and inspect_effective_workflow cover built-i
     fail("expected Ready from inspect_workspace_effective_workflow")
   }
   assert_eq(workflow.name.to_string(), "product-lifecycle-v1")
-  assert_eq(workflow.children.length(), 4)
+  assert_eq(workflow.children.length(), 5)
   assert_eq(applied.length(), 1)
   assert_eq(applied[0].name.to_string(), "product-lifecycle-v1")
 }

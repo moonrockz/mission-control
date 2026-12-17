@@ -77,6 +77,8 @@ pub let max_policy_file_bytes : Int64
 
 pub let pack_test_max_faults : Int32
 
+pub fn planning_name_message() -> String
+
 pub fn policy_path_contained_in(String, String, style? : PolicyPathStyle?) -> Bool
 
 pub fn read_check_reply(BytesView, @view.Outline, @text.DocumentText, targets? : ArrayView[@view.PartKey]) -> ReadOnlyArray[CheckFinding] raise CheckReplyError
@@ -281,6 +283,7 @@ pub struct AdmittedSource[T] {
 pub(all) enum BuiltinProfile {
   OpenSpec
   Product
+  Planning
 }
 pub fn BuiltinProfile::equal(Self, Self) -> Bool
 pub fn BuiltinProfile::name(Self) -> String

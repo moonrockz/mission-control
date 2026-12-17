@@ -326,6 +326,7 @@ fn palette_entry(
     | ResetWorkspaceAction(_, _)
     | DeleteWorkspaceAction(_, _)
     | RemoveProject(_)
+    | CaptureFeedback
     | AddProject
     | SetPerspective(_)
     | SetKnowledgeView(_)
@@ -495,7 +496,8 @@ fn palette_entry(
             ),
           ],
         )
-      AddProject
+      CaptureFeedback
+      | AddProject
       | SetPerspective(_)
       | AddWorkspaceAction(_)
       | ForgetWorkspaceAction(_, _)

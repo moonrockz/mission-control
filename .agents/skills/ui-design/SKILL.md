@@ -22,20 +22,24 @@ Read on demand before designing or editing UI code:
 | Choosing Strict, opt-in Focused, or opt-in Rapid Prototyping test scopes, inner-loop filters, and browser/bundle verification gates | `.agents/skills/test-director/SKILL.md` |
 | Updating user-facing guides, refreshing UI orientation screenshots, or running a doc review after a visible UI change | `.agents/skills/user-docs/SKILL.md` and `docs/WRITING_FOR_THE_SITE.md` |
 
+## Before adding a control
+
+Apply [Remove clutter before review](../frontend-design/SKILL.md#remove-clutter-before-review) to each label and action. In a workflow diagram, make each stage reachable directly, keep the full label and contract available on selection and preserve useful counts and errors. Compare against the approved reference with real data. Use [UI and UX review](../ui-ux-reviewer/SKILL.md) for interaction risk and [product review](../product-reviewer/SKILL.md) for discovery and return paths.
+
 ## Design & implementation workflow
 
-1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's three persisted themes (`Moonrockz`, `Minimal`, `WarmEditorial`) in both `Light` and `Dark` appearances.
-2. **Respect the 6-layer DAG in `apps/web/AGENTS.md`.**
+1. **Establish visual intent first.** When creating a new screen or reshaping an existing surface, read `.agents/skills/frontend-design/SKILL.md` to choose an intentional visual direction that fits Mission Control's persisted schemes in both `Light` and `Dark` appearances at `Standard` and `High` contrast.
+2. **Follow the dependency layers in `apps/web/AGENTS.md`.**
    - Put tokens and styles in `apps/web/theme`.
    - Put icons and vector primitives in `apps/web/assets` (never inline raw `icon("M...")` paths in views).
    - Put reusable components in `apps/web/ui` and diagram views in `apps/web/diagrams`.
    - Put state, messages, declarative effects, and pure transitions in `apps/web/state` (`step(Model, Msg) -> (Model, ReadOnlyArray[Effect])`).
-   - Put screen views in `plan`, `build`, `review`, `knowledge`, `settings`, or `chrome` with zero `extern "js"`.
+   - Keep screen views free of `extern "js"`. Put shared Reading controls in `reader` below both `review` and `knowledge`. Neither perspective imports the other or the browser and connection adapters.
    - Put DOM, storage, pointer drag, clipboard, file picker, and CodeMirror adapters in `apps/web/browser`, and SignalR/Proton RPCs in `apps/web/connection`.
 3. **Keep every user operation unified.** If a control triggers an operation that also belongs in the command palette or keyboard shortcuts, add a variant to `@state.Action`, compute availability once in `Action::enabled`, and dispatch `ActionChosen(action)`.
 4. **Verify accessibility and contrast.**
    - Every icon is either explicitly decorative (`@assets.decorative_icon`) or labeled with a validated `@assets.AccessibleLabel` (`@assets.labeled_icon`).
-   - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all six `(ColorScheme, Appearance)` pairs.
+   - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all 36 resolved combinations of scheme, appearance and contrast.
    - Every dialog, overlay, splitter, and perspective tab supports full keyboard navigation and predictable focus restoration.
 5. **Verify builds, laws, bundle, and browsers.**
    - Run `mise exec -- moon check apps/web --deny-warn --target js`.

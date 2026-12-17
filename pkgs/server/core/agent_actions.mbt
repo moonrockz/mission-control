@@ -29,6 +29,7 @@ pub(all) enum AuthoringAction {
   AuthorRegoRule
   ResolveFindings
   AssistForm
+  LinkWork
 }
 
 ///|
@@ -47,6 +48,7 @@ pub fn AuthoringAction::parse(raw : String) -> AuthoringAction? {
     "author-rego-rule" => Some(AuthorRegoRule)
     "resolve-findings" => Some(ResolveFindings)
     "assist-form" => Some(AssistForm)
+    "link-work" => Some(LinkWork)
     _ => None
   }
 }
@@ -61,6 +63,7 @@ pub fn AuthoringAction::as_id(self : AuthoringAction) -> String {
     AuthorRegoRule => "author-rego-rule"
     ResolveFindings => "resolve-findings"
     AssistForm => "assist-form"
+    LinkWork => "link-work"
   }
 }
 
@@ -126,6 +129,14 @@ pub fn AuthoringAction::descriptor(
         supported_targets: [ProductFormKind],
         default_mutation_policy: ReadOnly,
       }
+    LinkWork =>
+      {
+        id: "link-work",
+        display_name: "Link work",
+        description: "Find the efforts, work items and pull requests that move a milestone. The agent suggests each link, and a person makes it. The target is the resource `milestone:<id>`.",
+        supported_targets: [ResourceIdKind],
+        default_mutation_policy: ReadOnly,
+      }
   }
 }
 
@@ -139,7 +150,7 @@ pub fn AuthoringAction::supports_target(
 }
 
 ///|
-/// Returns the six built-in Mission Control authoring action descriptors in
+/// Returns the built-in Mission Control authoring action descriptors in
 /// canonical order (`list_agent_actions`).
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto] {
   [
@@ -149,6 +160,7 @@ pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto] {
     AuthorRegoRule.descriptor(),
     ResolveFindings.descriptor(),
     AssistForm.descriptor(),
+    LinkWork.descriptor(),
   ]
 }
 
@@ -361,8 +373,7 @@ pub fn AuthoringRelPath::AuthoringRelPath(
     // Strip trailing dots/spaces to catch `.git.` / `.git ` on all platforms
     // and reject any trailing dot/space segment on Windows.
     let mut end = s.length()
-    let s_chars = s.to_array()
-    while end > 0 && (s_chars[end - 1] == '.' || s_chars[end - 1] == ' ') {
+    while end > 0 && (s[end - 1] == '.' || s[end - 1] == ' ') {
       end -= 1
     }
     let stripped = s[:end].to_owned()
@@ -507,6 +518,7 @@ pub fn check_proposal_in_action_scope(
     }
     General => raise ActionDisallowsProposalApply(General)
     AssistForm => raise ActionDisallowsProposalApply(AssistForm)
+    LinkWork => raise ActionDisallowsProposalApply(LinkWork)
   }
 }
 

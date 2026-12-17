@@ -4,6 +4,7 @@ import {
   "moonrockz/mission-control-server/core" @server_core,
   "moonrockz/okf",
   "moonrockz/mission-control-knowledge/packs",
+  "moonrockz/mission-control-knowledge/types",
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/expect",
   "moonbitlang/core/debug",

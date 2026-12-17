@@ -49,6 +49,8 @@ pub(all) enum AgentAuthoringAction {
   ResolveFindings
   AuthorDataDictionary
   AuthorRegoRule
+  /// Finds the work of one milestone. Only the `Roadmap` view starts it.
+  LinkWork
 }
 
 ///|
@@ -58,7 +60,8 @@ pub extend AgentAuthoringAction with Eq::{equal, not_equal}
 pub extend AgentAuthoringAction with @debug.Debug::{to_repr}
 
 ///|
-/// All canonical authoring actions in composer display order.
+/// All canonical authoring actions in composer display order. `LinkWork` is not
+/// here, because the composer cannot select its milestone.
 pub fn AgentAuthoringAction::all() -> ReadOnlyArray[AgentAuthoringAction] {
   [
     General,
@@ -78,6 +81,7 @@ pub fn AgentAuthoringAction::wire_id(self : AgentAuthoringAction) -> String {
     ResolveFindings => "resolve-findings"
     AuthorDataDictionary => "author-data-dictionary"
     AuthorRegoRule => "author-rego-rule"
+    LinkWork => "link-work"
   }
 }
 
@@ -90,6 +94,7 @@ pub fn AgentAuthoringAction::of_wire_id(raw : String) -> AgentAuthoringAction? {
     "resolve-findings" => Some(ResolveFindings)
     "author-data-dictionary" => Some(AuthorDataDictionary)
     "author-rego-rule" => Some(AuthorRegoRule)
+    "link-work" => Some(LinkWork)
     _ => None
   }
 }
@@ -105,6 +110,7 @@ pub fn AgentAuthoringAction::display_name(
     ResolveFindings => "Resolve Findings"
     AuthorDataDictionary => "Author Data Dictionary"
     AuthorRegoRule => "Author Rego Rule"
+    LinkWork => "Link work"
   }
 }
 
@@ -751,6 +757,12 @@ pub fn AgentsState::select_mutation_policy(
   self : AgentsState,
   policy : @app.AgentMutationPolicyDto,
 ) -> AgentsState {
+  // The server starts this action only with the policy `ReadOnly`.
+  let policy : @app.AgentMutationPolicyDto = if self.composer.action is LinkWork {
+    ReadOnly
+  } else {
+    policy
+  }
   let allowed = self.effective_policies_for(self.composer.provider_id)
   if !allowed.contains(policy) {
     return {
@@ -1380,9 +1392,8 @@ pub fn AgentsState::open_composer(
   return_focus_id~ : String?,
 ) -> AgentsState {
   let allowed = self.effective_policies_for(self.composer.provider_id)
-  let next_policy : @app.AgentMutationPolicyDto = if allowed.contains(
-      self.composer.mutation_policy,
-    ) {
+  let next_policy : @app.AgentMutationPolicyDto = if !(action is LinkWork) &&
+    allowed.contains(self.composer.mutation_policy) {
     self.composer.mutation_policy
   } else {
     ReadOnly
@@ -2087,6 +2098,14 @@ pub fn AgentComposerDraft::target_validation_error(
           "Select a finding in Review or Scoring and click Enlist agent, or switch the action to General.",
         )
       }
+    LinkWork =>
+      if target_compatible_with_action(LinkWork, self.target) {
+        None
+      } else {
+        Some(
+          "Open a milestone in Products, Roadmap and select Find work with an agent, or switch the action to General.",
+        )
+      }
   }
 }
 
@@ -2218,6 +2237,8 @@ fn target_compatible_with_action(
     (ResolveFindings, Some(FindingRef(..))) => true
     (AuthorDataDictionary, Some(DictionaryTarget(..))) => true
     (AuthorRegoRule, Some(RulePackTarget(..))) => true
+    (LinkWork, Some(ResourceTarget(resource_id~, ..))) =>
+      resource_id.has_prefix("milestone:")
     _ => false
   }
 }
@@ -2382,7 +2403,12 @@ fn Model::open_agent_sessions(
   }
   let already_open = self.agents.open
   let next_agents = self.agents.open_drawer(return_focus_id~)
-  let base = { ..self, agents: next_agents, sidebar_hover: None, }
+  let base = {
+    ..self,
+    focus_mode: Work(Workspace),
+    agents: next_agents,
+    sidebar_hover: None,
+  }
   let (next, catalog_effects) = base.ensure_agent_catalog(force=!already_open)
   (next, [..catalog_effects, Focus(AgentDrawerHeading)])
 }
@@ -2419,6 +2445,7 @@ fn Model::open_agent_composer(
     )
   let base = {
     ..self,
+    focus_mode: Work(Workspace),
     agents: {
       ..next_agents,
       open: self.strip != Agents,
@@ -2697,7 +2724,7 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
             )
           }
       }
-    AuthorDocument | ResolveFindings =>
+    AuthorDocument | ResolveFindings | LinkWork =>
       match draft.target {
         Some(t) if target_compatible_with_action(draft.action, Some(t)) =>
           Some(t)

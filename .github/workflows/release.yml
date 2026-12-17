@@ -5,14 +5,18 @@
 # (with optional `dry_run: true`). It has no `pull_request` trigger.
 #
 # Wave 1 (build): at most 1 macos-latest runner (`build-desktop`) and 2 windows-latest runners
-# (`binaries`, `build-desktop`).
-# Wave 2 (clean post-build verify): 1 fresh macos-latest runner (`verify-macos`) and 1 fresh
-# windows-latest runner (`verify-windows`) run archive smoke (with extension check) and desktop
-# install smoke BEFORE repo checkout, then run `.github/actions/smoke-tests`. Linux smoke,
-# `smoke-darwin-x64`, and `smoke-windows-arm64` run as separate static jobs.
-# `release-ok` (`if: always()`) checks every verification result against `plan` skip outputs so that
-# an admin `workflow_dispatch` smoke override reaches `publish` and `release`, while any failure,
-# queue cancellation, or unexpected skip blocks publication.
+# (`binaries`, `build-desktop`). Skipped when `reuse_run_id` reuses verified artifacts from a prior
+# `release.yml` run of the exact same commit.
+# Wave 2 (fast clean-runner built-artifact verification, ~90s/OS): 1 fresh macos-latest runner
+# (`verify-macos`) and 1 fresh windows-latest runner (`verify-windows`) verify the built archive
+# version, extension classifier, and desktop install/HTTPS/server start-stop without rebuilding from
+# source. Full source `.github/actions/smoke-tests` run on PR opt-in (`ci:macos`/`ci:windows`) and
+# in `.github/workflows/nightly-smoke.yml`. Linux smoke, `smoke-darwin-x64`, and
+# `smoke-windows-arm64` run as separate static jobs.
+# `release-ok` (`if: always()`) checks every verification result against `plan` outputs and direct
+# `workflow_dispatch` inputs, re-verifies admin permission and `attestation_reason` on any active
+# skip, and re-verifies `reuse_run_id` provenance, while any failure, cancellation, or unexpected
+# skip blocks publication.
 
 name: Release
 
@@ -28,13 +32,51 @@ on:
         type: boolean
         default: false
       skip_macos_smoke:
-        description: Admin-only guard — skip macOS post-build smoke verification (Wave 1 build still runs)
+        description: Admin-only guard — skip macOS post-build artifact verification (requires attestation_reason)
         type: boolean
         default: false
       skip_windows_smoke:
-        description: Admin-only guard — skip Windows post-build smoke verification (Wave 1 build still runs)
+        description: Admin-only guard — skip Windows post-build artifact verification (requires attestation_reason)
         type: boolean
         default: false
+      skip_linux_smoke:
+        description: >-
+          Pre-1.0 admin-only guard — skip Linux post-build artifact and engine smoke checks
+          (requires attestation_reason)
+        type: boolean
+        default: false
+      skip_validate:
+        description: Pre-1.0 admin-only guard — skip the Validate job (requires attestation_reason)
+        type: boolean
+        default: false
+      skip_browser:
+        description: Pre-1.0 admin-only guard — skip the 3-engine Release browsers job (requires attestation_reason)
+        type: boolean
+        default: false
+      attestation_reason:
+        description: >-
+          Required (>= 8 single-line chars) whenever any unsigned skip flag is enabled;
+          recorded in the audit summary
+        type: string
+        default: ''
+      reuse_run_id:
+        description: >-
+          Optional prior release.yml run ID on the exact same commit to reuse dist and site-asset
+          artifacts without rebuilding Wave 1
+        type: string
+        default: ''
+      channel:
+        description: Release channel override (nightly, preview, stable). Use fast-track.yml for dev or insiders.
+        type: string
+        default: ''
+      promote_version:
+        description: Existing NonProduction version to promote to Production/stable without rebuild
+        type: string
+        default: ''
+      attestation_id:
+        description: Mission Control attestation ID (Commit smoke waiver or Release promotion)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -54,6 +96,10 @@ jobs:
     if: github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       release: ${{ steps.plan.outputs.release }}
       dry_run: ${{ steps.plan.outputs.dry_run }}
@@ -61,6 +107,22 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       skip-macos-smoke: ${{ steps.plan.outputs.skip-macos-smoke }}
       skip-windows-smoke: ${{ steps.plan.outputs.skip-windows-smoke }}
+      skip-linux-smoke: ${{ steps.plan.outputs.skip-linux-smoke }}
+      skip-validate: ${{ steps.plan.outputs.skip-validate }}
+      skip-browser: ${{ steps.plan.outputs.skip-browser }}
+      reuse-run-id: ${{ steps.plan.outputs.reuse-run-id }}
+      ci-ok-passed: ${{ steps.plan.outputs.ci-ok-passed }}
+      ci-ok-run-id: ${{ steps.plan.outputs.ci-ok-run-id }}
+      ci-browser-passed: ${{ steps.plan.outputs.ci-browser-passed }}
+      ci-browser-run-id: ${{ steps.plan.outputs.ci-browser-run-id }}
+      site-asset: ${{ steps.plan.outputs.site-asset }}
+      channel: ${{ steps.plan.outputs.channel }}
+      channel-grade: ${{ steps.plan.outputs.channel-grade }}
+      publish-mooncakes: ${{ steps.plan.outputs.publish-mooncakes }}
+      promote: ${{ steps.plan.outputs.promote }}
+      commit-sha: ${{ steps.plan.outputs.commit-sha }}
+      attestation-id: ${{ steps.plan.outputs.attestation-id }}
+      attestation-actor: ${{ steps.plan.outputs.attestation-actor }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -79,13 +141,23 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
           SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
           SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
+          SKIP_LINUX_SMOKE: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
+          SKIP_VALIDATE: ${{ inputs.skip_validate == true && 'true' || 'false' }}
+          SKIP_BROWSER: ${{ inputs.skip_browser == true && 'true' || 'false' }}
+          ATTESTATION_REASON: ${{ inputs.attestation_reason }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          CHANNEL: ${{ inputs.channel || '' }}
+          PROMOTE_VERSION: ${{ inputs.promote_version || '' }}
+          ATTESTATION_ID: ${{ inputs.attestation_id || '' }}
         run: mise run release:plan
 
   validate:
     name: Validate
     runs-on: ubuntu-latest
     needs: [plan]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && needs.plan.outputs.skip-validate != 'true'
     timeout-minutes: 60
     steps:
       - name: Checkout code
@@ -95,23 +167,36 @@ jobs:
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          include-task-tools: 'true'
+          include-task-tools: ${{ needs.plan.outputs.ci-ok-passed != 'true' && 'true' || 'false' }}
+
+      - name: Report reused ci-ok qualification
+        if: needs.plan.outputs.ci-ok-passed == 'true'
+        run: |
+          echo "Verified ci.yml (ci-ok) passed for this tree (run ${CI_OK_RUN_ID}); skipping serial mise run check."
+        env:
+          CI_OK_RUN_ID: ${{ needs.plan.outputs.ci-ok-run-id }}
 
       - name: Run lint, validate, test and build
+        if: needs.plan.outputs.ci-ok-passed != 'true'
         run: mise run check
 
       - name: Run the task script tests
+        if: needs.plan.outputs.ci-ok-passed != 'true'
         run: mise run test:scripts
 
       - name: Check that every version is ${{ needs.plan.outputs.version }}
         run: moonx scripts/versions.mbtx check ${{ needs.plan.outputs.version }}
 
-  # Qualify the exact release tree even when the preparation PR skipped browsers.
+  # Qualify the exact release tree across all three engines unless ci.yml already qualified
+  # all three engines on this exact candidate tree or an admin attested skip_browser.
   test-browser:
     name: Release browsers (chromium, webkit, firefox)
     runs-on: ubuntu-latest
     needs: [plan]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && needs.plan.outputs.skip-browser != 'true'
+      && needs.plan.outputs.ci-browser-passed != 'true'
     timeout-minutes: 60
     steps:
       - name: Checkout code
@@ -136,7 +221,9 @@ jobs:
   binaries:
     name: Binaries
     needs: [plan]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && needs.plan.outputs.reuse-run-id == ''
     uses: ./.github/workflows/binaries.yml
     with:
       retention-days: 30
@@ -146,7 +233,9 @@ jobs:
   build-desktop:
     name: Build desktop app (${{ matrix.platform }})
     needs: [plan]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && needs.plan.outputs.reuse-run-id == ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -201,7 +290,21 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     needs: [plan, binaries, build-desktop]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    outputs:
+      artifact-digest-prefix: ${{ steps.checksum-digest.outputs.prefix }}
+    permissions:
+      contents: read
+      actions: read
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && ((needs.plan.outputs.reuse-run-id != ''
+           && needs.binaries.result == 'skipped'
+           && needs.build-desktop.result == 'skipped')
+          || (needs.plan.outputs.reuse-run-id == ''
+              && needs.binaries.result == 'success'
+              && needs.build-desktop.result == 'success'))
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -211,10 +314,11 @@ jobs:
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          # Binaryen, for the engine module.
-          include-task-tools: 'true'
+          # Binaryen, for the engine module (only needed on fresh builds).
+          include-task-tools: ${{ needs.plan.outputs.reuse-run-id == '' && 'true' || 'false' }}
 
       - name: Download the native binaries
+        if: needs.plan.outputs.reuse-run-id == ''
         uses: actions/download-artifact@v4
         with:
           pattern: binary-*
@@ -222,12 +326,15 @@ jobs:
           merge-multiple: true
 
       - name: Build the wasm files
+        if: needs.plan.outputs.reuse-run-id == ''
         run: moonx scripts/dist.mbtx build-wasm
 
       - name: Pack the release outputs into dist/
+        if: needs.plan.outputs.reuse-run-id == ''
         run: mise run release:assets
 
       - name: Download the files of the desktop app
+        if: needs.plan.outputs.reuse-run-id == ''
         uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
@@ -235,11 +342,34 @@ jobs:
 
       # An artifact has the name desktop-<platform>, and the step needs folders with the names of the platforms.
       - name: Add the desktop app to dist/
+        if: needs.plan.outputs.reuse-run-id == ''
         run: |
           for folder in desktop-files/desktop-*; do
             mv "$folder" "desktop-files/${folder#desktop-files/desktop-}"
           done
           mise run release:desktop desktop-files
+
+      - name: Download dist/ from previous release run
+        if: needs.plan.outputs.reuse-run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+          run-id: ${{ needs.plan.outputs.reuse-run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the checksums of the release files
+        working-directory: dist
+        run: sha256sum --strict -c checksums.txt
+
+      - name: Verify dist/ expected assets, checksum coverage, and desktop.json version
+        run: mise run release:verify-dist -- "${{ needs.plan.outputs.version }}"
+
+      - name: Export checksums.txt digest prefix
+        id: checksum-digest
+        run: |
+          digest=$(sha256sum dist/checksums.txt | awk '{print $1}')
+          echo "prefix=${digest:0:24}" >> "$GITHUB_OUTPUT"
 
       - name: Upload dist/
         uses: actions/upload-artifact@v4
@@ -249,11 +379,56 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Build the guest module `team_facts` and write the smoke project for Linux and macOS archive checks.
+      - name: Download site-asset from previous release run
+        if: needs.plan.outputs.reuse-run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: site-asset
+          path: reused-site-asset
+          run-id: ${{ needs.plan.outputs.reuse-run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify reused site-asset
+        if: needs.plan.outputs.reuse-run-id != ''
+        run: |
+          set -euo pipefail
+          asset="reused-site-asset/${{ needs.plan.outputs.site-asset }}"
+          test -s "$asset"
+          tar -tzf "$asset" >/dev/null
+
+      - name: Re-upload site-asset
+        if: needs.plan.outputs.reuse-run-id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-asset
+          path: reused-site-asset/${{ needs.plan.outputs.site-asset }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # Build the guest module `team_facts` and write the smoke project for Linux, macOS, and Windows archive checks.
       - name: Write the project of the extension check
+        if: needs.plan.outputs.reuse-run-id == ''
         run: moonx scripts/extension-guests.mbtx --smoke-project extension-smoke
 
+      - name: Download extension-smoke from previous release run
+        if: >-
+          needs.plan.outputs.reuse-run-id != ''
+          && (needs.plan.outputs.skip-linux-smoke != 'true'
+              || needs.plan.outputs.skip-macos-smoke != 'true'
+              || needs.plan.outputs.skip-windows-smoke != 'true')
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-smoke
+          path: extension-smoke
+          run-id: ${{ needs.plan.outputs.reuse-run-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Upload the project of the extension check
+        if: >-
+          needs.plan.outputs.reuse-run-id == ''
+          || needs.plan.outputs.skip-linux-smoke != 'true'
+          || needs.plan.outputs.skip-macos-smoke != 'true'
+          || needs.plan.outputs.skip-windows-smoke != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: extension-smoke
@@ -261,11 +436,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Wave 2 Linux archive smoke checks. Always run.
+  # Wave 2 Linux archive smoke checks.
   smoke-linux:
     name: Smoke (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
     needs: [plan, build]
+    if: needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -344,11 +520,12 @@ jobs:
             echo "::error::kb validate printed no summary"; exit 1
           fi
 
-  # Wave 2 clean-runner Linux desktop install and HTTPS smoke check. Always runs.
+  # Wave 2 clean-runner Linux desktop install and HTTPS smoke check.
   smoke-desktop-linux:
     name: Smoke desktop app (linux-x64)
     runs-on: ubuntu-22.04
     needs: [plan, build]
+    if: needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -403,6 +580,7 @@ jobs:
     name: Smoke (Rego engine)
     runs-on: ubuntu-latest
     needs: [plan, build]
+    if: needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -426,15 +604,15 @@ jobs:
       - name: Run policies with the engine of the release
         run: moonx scripts/rego-wasm.mbtx engine "dist/rego-engine-v${{ needs.plan.outputs.version }}.wasm"
 
-  # Wave 2 consolidated macOS verification on one fresh macos-latest runner:
-  # archive smoke + desktop install smoke run FIRST on the clean runner before repo checkout,
-  # then the shared platform smoke tests run on the same acquired runner.
+  # Wave 2 clean-runner macOS built-artifact verification (~90s):
+  # archive version, extension classifier, and desktop install/HTTPS/server start-stop only.
+  # Full source `.github/actions/smoke-tests` run on PR opt-in (`ci:macos`) and nightly-smoke.yml.
   verify-macos:
     name: Verify macOS (darwin-arm64)
     runs-on: macos-latest
     needs: [plan, build]
     if: needs.plan.outputs.skip-macos-smoke != 'true'
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - name: Download dist/
         uses: actions/download-artifact@v4
@@ -534,14 +712,6 @@ jobs:
           "$bin" stop --instance smoke
           rm -rf dist extension-smoke smoke base server.txt
 
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Run platform smoke tests
-        uses: ./.github/actions/smoke-tests
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
   # Separate static job on macos-15-intel (does not share the macos-latest ARM64 pool).
   smoke-darwin-x64:
     name: Smoke (darwin-x64)
@@ -605,15 +775,15 @@ jobs:
             echo "::error::kb validate printed no summary"; exit 1
           fi
 
-  # Wave 2 consolidated Windows verification on one fresh windows-latest runner:
-  # archive smoke + desktop install smoke run FIRST on the clean runner before repo checkout,
-  # then the shared platform smoke tests run on the same acquired runner.
+  # Wave 2 clean-runner Windows built-artifact verification (~90s):
+  # archive version, extension classifier, and desktop install/HTTPS/server start-stop only.
+  # Full source `.github/actions/smoke-tests` run on PR opt-in (`ci:windows`) and nightly-smoke.yml.
   verify-windows:
     name: Verify Windows (windows-x64)
     runs-on: windows-latest
     needs: [plan, build]
     if: needs.plan.outputs.skip-windows-smoke != 'true'
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - name: Download dist/
         uses: actions/download-artifact@v4
@@ -708,14 +878,6 @@ jobs:
           "$bin" stop --instance smoke
           rm -rf dist extension-smoke smoke base server.txt
 
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Run platform smoke tests
-        uses: ./.github/actions/smoke-tests
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
   # Separate static job on windows-11-arm so `skip_windows_smoke` skips it cleanly.
   smoke-windows-arm64:
     name: Smoke (windows-arm64)
@@ -783,22 +945,29 @@ jobs:
   site:
     name: Site asset
     needs: [plan]
-    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true'
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
+      && needs.plan.outputs.reuse-run-id == ''
     uses: ./.github/workflows/site-asset.yml
 
-  # Explicit release gate: allows `skipped` ONLY for jobs skipped by an admin override,
-  # and fails on any failure, cancellation, or unexpected skip. Downstream `publish` and `release`
-  # depend on `release-ok` with plain `success()`, so intentional skips never skip `release`.
+  # Explicit release gate: allows `skipped` ONLY for jobs skipped by a verified admin override,
+  # verified ci.yml browser qualification, or verified `reuse_run_id` artifact reuse, and fails on
+  # any failure, cancellation, or unexpected skip. Downstream `publish` and `release` depend on
+  # `release-ok` with plain `success()`, so intentional skips never skip `release`.
   release-ok:
     name: Release gate
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     if: always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')
     needs:
       - plan
       - validate
       - test-browser
       - build
+      - site
       - smoke-linux
       - smoke-desktop-linux
       - smoke-engine
@@ -807,81 +976,113 @@ jobs:
       - verify-windows
       - smoke-windows-arm64
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Re-verify active Commit-targeted smoke waiver attestation
+        if: >-
+          needs.plan.outputs.promote != 'true'
+          && needs.plan.outputs.channel-grade == 'Production'
+          && needs.plan.outputs.attestation-id != ''
+          && (needs.plan.outputs.skip-macos-smoke == 'true' || needs.plan.outputs.skip-windows-smoke == 'true')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
+          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
+          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
+        run: |
+          set -euo pipefail
+          if [ "$SKIP_MACOS" = "true" ]; then
+            mise run release:verify-waiver -- macos "$ATTESTATION_ID"
+          fi
+          if [ "$SKIP_WINDOWS" = "true" ]; then
+            mise run release:verify-waiver -- windows "$ATTESTATION_ID"
+          fi
+
       - name: Check all required release verification jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
           IS_RELEASE: ${{ needs.plan.outputs.release }}
           IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
-          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
-          EVENT_NAME: ${{ github.event_name }}
-          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          FALLBACK_ACTOR: ${{ github.actor }}
+          IS_PROMOTE: ${{ needs.plan.outputs.promote }}
+          CHANNEL_GRADE: ${{ needs.plan.outputs.channel-grade }}
+          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
+          INPUT_CHANNEL: ${{ inputs.channel || '' }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SKIP_MACOS_SMOKE: ${{ needs.plan.outputs.skip-macos-smoke }}
+          SKIP_WINDOWS_SMOKE: ${{ needs.plan.outputs.skip-windows-smoke }}
+          SKIP_LINUX_SMOKE: ${{ needs.plan.outputs.skip-linux-smoke }}
+          SKIP_VALIDATE: ${{ needs.plan.outputs.skip-validate }}
+          SKIP_BROWSER: ${{ needs.plan.outputs.skip-browser }}
+          REUSE_RUN_ID: ${{ needs.plan.outputs.reuse-run-id }}
+          CI_OK_PASSED: ${{ needs.plan.outputs.ci-ok-passed }}
+          CI_OK_RUN_ID: ${{ needs.plan.outputs.ci-ok-run-id }}
+          CI_BROWSER_PASSED: ${{ needs.plan.outputs.ci-browser-passed }}
+          CI_BROWSER_RUN_ID: ${{ needs.plan.outputs.ci-browser-run-id }}
+          INPUT_SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_LINUX_SMOKE: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
+          INPUT_SKIP_VALIDATE: ${{ inputs.skip_validate == true && 'true' || 'false' }}
+          INPUT_SKIP_BROWSER: ${{ inputs.skip_browser == true && 'true' || 'false' }}
+          INPUT_REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          ATTESTATION_REASON: ${{ inputs.attestation_reason }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          plan_result="$(jq -r '.plan.result' <<<"$NEEDS")"
-          if [ "$plan_result" != "success" ]; then
-            echo "::error::plan job did not succeed ($plan_result)"
-            exit 1
-          fi
-          if [ "$IS_RELEASE" != "true" ] && [ "$IS_DRY_RUN" != "true" ]; then
-            echo "Plan skipped release and dry run."
-            exit 0
-          fi
-          if [ "$SKIP_MACOS" = "true" ] || [ "$SKIP_WINDOWS" = "true" ]; then
-            if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
-              echo "::error::smoke override requires workflow_dispatch, got '$EVENT_NAME'"
-              exit 1
-            fi
-            actor="${TRIGGERING_ACTOR:-$FALLBACK_ACTOR}"
-            if [ -z "$actor" ]; then
-              echo "::error::could not determine triggering actor for smoke override"
-              exit 1
-            fi
-            perm="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)"
-            if [ "$perm" != "admin" ]; then
-              echo "::error::actor '$actor' has permission '$perm'; only an admin may skip smoke checks"
-              exit 1
-            fi
-          fi
-          failed="$(jq -r \
-            --arg skip_macos "$SKIP_MACOS" \
-            --arg skip_windows "$SKIP_WINDOWS" '
-            def expected($job):
-              if ($job == "verify-macos" or $job == "smoke-darwin-x64") then
-                (if $skip_macos == "true" then "skipped" else "success" end)
-              elif ($job == "verify-windows" or $job == "smoke-windows-arm64") then
-                (if $skip_windows == "true" then "skipped" else "success" end)
-              else "success"
-              end;
-            to_entries[]
-            | .key as $k
-            | .value.result as $r
-            | expected($k) as $e
-            | select($r != $e)
-            | "\($k): \($r) (expected \($e))"
-          ' <<<"$NEEDS")"
-          if [ -n "$failed" ]; then
-            echo "::error::Release verification gate failed"
-            echo "$failed"
-            exit 1
-          fi
-          echo "All required release verification jobs passed."
+        run: mise run release:gate
 
-  publish:
-    name: Publish to mooncakes.io
+  verify-promotion:
+    name: Verify promotion attestation and assets
+    environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, release-ok]
+    needs: [plan]
     if: >-
       !cancelled()
       && needs.plan.result == 'success'
-      && needs.release-ok.result == 'success'
-      && needs.plan.outputs.release == 'true'
-    timeout-minutes: 30
+      && needs.plan.outputs.promote == 'true'
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify signed promotion attestation, asset checksums, and CiRunJobRef jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          mise run release:verify-promotion --
+          ${{ needs.plan.outputs.version }}
+          ${{ needs.plan.outputs.attestation-id }}
+
+  publish:
+    name: Publish to mooncakes.io
+    environment: release-production
+    runs-on: ubuntu-latest
+    needs: [plan, release-ok, verify-promotion]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && ((needs.plan.outputs.release == 'true'
+      && needs.plan.outputs.publish-mooncakes == 'true'
+      && needs.release-ok.result == 'success')
+      || (needs.plan.outputs.promote == 'true'
+      && needs.verify-promotion.result == 'success'))
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.commit-sha || github.sha }}
 
       - name: Install mise and the pinned toolchain
         uses: ./.github/actions/setup
@@ -900,24 +1101,29 @@ jobs:
         run: mise run release:verify-cli -- ${{ needs.plan.outputs.version }}
 
   release:
-    name: GitHub release
+    name: >-
+      GitHub release (v${{ needs.plan.outputs.version }},
+      ${{ needs.plan.outputs.channel }},
+      ${{ needs.build.outputs.artifact-digest-prefix }})
+    environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, publish, site]
+    needs: [plan, build, release-ok, publish]
     if: >-
-      !cancelled()
-      && needs.plan.result == 'success'
-      && needs.publish.result == 'success'
-      && needs.site.result == 'success'
+      !cancelled() && needs.plan.result == 'success'
+      && needs.release-ok.result == 'success'
+      && (needs.publish.result == 'success'
+      || (needs.publish.result == 'skipped'
+      && needs.plan.outputs.publish-mooncakes == 'false'))
       && needs.plan.outputs.release == 'true'
+      && needs.plan.outputs.promote != 'true'
     timeout-minutes: 15
-    # actions: write lets this job start the Site workflow. A release event from GITHUB_TOKEN starts
-    # no workflow, but a workflow_dispatch does.
     permissions:
       contents: write
-      actions: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install mise and the pinned toolchain
         uses: ./.github/actions/setup
@@ -942,11 +1148,118 @@ jobs:
       - name: Create the release or upload the missing assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mise run release:github ${{ needs.plan.outputs.version }} ${{ needs.site.outputs.asset }}
+          CHANNEL_GRADE: ${{ needs.plan.outputs.channel-grade }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          SITE_ASSET: ${{ needs.plan.outputs.site-asset }}
+        run: |
+          if [ "$CHANNEL_GRADE" = "NonProduction" ]; then
+            mise run release:github -- "$RELEASE_VERSION" --prerelease "$SITE_ASSET"
+          else
+            mise run release:github -- "$RELEASE_VERSION" "$SITE_ASSET"
+          fi
+
+  record-release:
+    name: Record release ledger
+    environment: release-production
+    runs-on: ubuntu-latest
+    needs: [plan, release]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.release.result == 'success'
+      && needs.plan.outputs.release == 'true'
+      && needs.plan.outputs.promote != 'true'
+    timeout-minutes: 15
+    # actions: write lets this job start the Site and Post-Release Verify workflows.
+    # A release event from GITHUB_TOKEN starts no workflow, but a workflow_dispatch does.
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download dist/
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Record ChannelReleasePublished and synchronous smoke verifications on __mission-control__
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.plan.outputs.channel }}
+          COMMIT_SHA: ${{ needs.plan.outputs.commit-sha }}
+          PUBLISH_MOONCAKES: ${{ needs.plan.outputs.publish-mooncakes }}
+        run: >-
+          mise run release:record-channel-release --
+          "$RELEASE_VERSION"
+          "$RELEASE_CHANNEL"
+          "$COMMIT_SHA"
+          dist/checksums.txt
+          "$PUBLISH_MOONCAKES"
+          "$GITHUB_RUN_ID"
+
+      - name: Dispatch asynchronous cross-OS verification for NonProduction release
+        if: needs.plan.outputs.channel-grade == 'NonProduction'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh workflow run post-release-verify.yml
+          --ref "${{ needs.plan.outputs.tag }}"
+          -f version="${{ needs.plan.outputs.version }}"
+          -f commit_sha="${{ needs.plan.outputs.commit-sha }}"
 
       # The Site deploy of the version-bump push can run before this release exists. Deploy the
       # versioned site again now that the release and its site asset are published.
       - name: Deploy the docs site with the new release
+        if: needs.plan.outputs.channel-grade == 'Production'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run site.yml --ref main
+
+  promote:
+    name: Promote release to Production (stable)
+    environment: release-production
+    runs-on: ubuntu-latest
+    needs: [plan, verify-promotion, publish]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.verify-promotion.result == 'success'
+      && needs.publish.result == 'success'
+      && needs.plan.outputs.promote == 'true'
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install mise and the pinned toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify attested assets and promote GitHub release without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run release:promote -- ${{ needs.plan.outputs.version }} ${{ needs.plan.outputs.attestation-id }}
+
+      - name: Deploy the docs site with the promoted Production release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run site.yml --ref main

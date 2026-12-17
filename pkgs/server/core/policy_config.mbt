@@ -55,6 +55,69 @@ pub(all) struct WorkspaceDryConfig {
 }
 
 ///|
+/// Decoded `[workflow_ledger.retention]` opt-in retention policy configuration
+/// (`add-workflow-ledger` ARC-1). Absent by default (`configured: false`),
+/// meaning zero archiving or local compaction occurs without an explicit rule.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceWorkflowLedgerRetentionConfig {
+  configured : Bool
+  allow_archive : Bool
+  allow_local_compaction : Bool
+  allow_withdrawn_without_delivery : Bool
+  min_completed_age_ms : Int64
+  allowed_scopes : ReadOnlyArray[@app.WireReportScope]
+  allowed_detail_classes : ReadOnlyArray[@app.WireRetentionDetailClass]
+  problems : ReadOnlyArray[String]
+}
+
+///|
+/// Default `[workflow_ledger.retention]` settings: no policy configured so all
+/// local detail stays available (`Scenario: No policy`).
+pub fn WorkspaceWorkflowLedgerRetentionConfig::defaults() -> WorkspaceWorkflowLedgerRetentionConfig {
+  {
+    configured: false,
+    allow_archive: false,
+    allow_local_compaction: false,
+    allow_withdrawn_without_delivery: false,
+    min_completed_age_ms: 0L,
+    allowed_scopes: [],
+    allowed_detail_classes: [],
+    problems: [],
+  }
+}
+
+///|
+/// True when a valid `[workflow_ledger.retention]` rule is configured without
+/// parse errors.
+pub fn WorkspaceWorkflowLedgerRetentionConfig::is_configured(
+  self : WorkspaceWorkflowLedgerRetentionConfig,
+) -> Bool {
+  self.configured && self.problems.is_empty()
+}
+
+///|
+/// Decoded `[workflow_ledger]` opt-in shared Git journal configuration
+/// (`add-workflow-ledger` PUB-1). Disabled by default until explicitly enabled.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceWorkflowLedgerConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  problems : ReadOnlyArray[String]
+}
+
+///|
+/// Decoded `[state_store]` opt-in consolidated orphan branch configuration
+/// (`STORE-1`). Disabled by default; defaults its branch to
+/// `"__mission-control__"` when enabled.
+#derive(Eq, Debug)
+pub(all) struct WorkspaceStateStoreConfig {
+  enabled : Bool
+  branch : @app.WireJournalBranchName?
+  explicit_branch : Bool
+  problems : ReadOnlyArray[String]
+}
+
+///|
 /// Default `[policy.baseline]` rule when no workspace configuration overrides
 /// it: `scheme = "default"`, `minimum = SeparateActors`,
 /// `requires_classification = false`, `obligations = []`.
@@ -114,6 +177,36 @@ pub fn WorkspaceDryConfig::has_configured_sources(
   self : WorkspaceDryConfig,
 ) -> Bool {
   self.snapshot is Some(_)
+}
+
+///|
+/// Default `[workflow_ledger]` settings: opt-in publication disabled.
+pub fn WorkspaceWorkflowLedgerConfig::defaults() -> WorkspaceWorkflowLedgerConfig {
+  { enabled: false, branch: None, problems: [], }
+}
+
+///|
+/// True when `[workflow_ledger]` is cleanly enabled with a valid dedicated
+/// branch name and zero parse problems.
+pub fn WorkspaceWorkflowLedgerConfig::is_configured(
+  self : WorkspaceWorkflowLedgerConfig,
+) -> Bool {
+  self.enabled && self.branch is Some(_) && self.problems.is_empty()
+}
+
+///|
+/// Default `[state_store]` settings: opt-in consolidated state store disabled.
+pub fn WorkspaceStateStoreConfig::defaults() -> WorkspaceStateStoreConfig {
+  { enabled: false, branch: None, explicit_branch: false, problems: [], }
+}
+
+///|
+/// True when `[state_store]` is cleanly enabled with a valid consolidated
+/// branch name and zero parse or conflict problems.
+pub fn WorkspaceStateStoreConfig::is_configured(
+  self : WorkspaceStateStoreConfig,
+) -> Bool {
+  self.enabled && self.branch is Some(_) && self.problems.is_empty()
 }
 
 ///|
@@ -552,6 +645,353 @@ pub fn parse_workspace_dry_config(
 }
 
 ///|
+fn extract_explicit_branch_field(
+  section_name : String,
+  obj : Map[String, Json],
+  problems : Array[String],
+) -> (Bool, @app.WireJournalBranchName?) {
+  match obj.get("branch") {
+    None | Some(Null) => (false, None)
+    Some(String(raw)) =>
+      (
+        true,
+        Some(@app.WireJournalBranchName(raw)) catch {
+          err => {
+            problems.push(
+              "`[\{section_name}].branch` is invalid: \{err.message()}",
+            )
+            None
+          }
+        },
+      )
+    Some(_) => {
+      problems.push("`[\{section_name}].branch` must be a string.")
+      (true, None)
+    }
+  }
+}
+
+///|
+/// Decodes `[state_store]` from layered configuration files
+/// `(rel_path, content)` in precedence order (`STORE-1`). Defaults to disabled
+/// and uses `"__mission-control__"` when enabled without an explicit `branch`.
+/// Fails closed with `ConflictingJournalBranchConfig` if `[workflow_ledger]`
+/// explicitly configures a branch different from `[state_store]`'s effective
+/// branch (including when `[state_store]` uses its default).
+pub fn parse_workspace_state_store_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceStateStoreConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceStateStoreConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push("Failed to parse `\{rel}` for `[state_store]`: \{reason}")
+      return {
+        ..WorkspaceStateStoreConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  match config_section_json(cfg, "state_store") {
+    None => WorkspaceStateStoreConfig::defaults()
+    Some(Object(ss_obj)) => {
+      let enabled = match ss_obj.get("enabled") {
+        None | Some(Null) => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) => {
+          problems.push("`[state_store].enabled` must be a boolean.")
+          false
+        }
+      }
+      let (explicit_branch, parsed_explicit) = extract_explicit_branch_field(
+        "state_store", ss_obj, problems,
+      )
+      let parsed_branch : @app.WireJournalBranchName? = if explicit_branch {
+        parsed_explicit
+      } else if enabled {
+        Some(@app.WireJournalBranchName::default_state_store_branch())
+      } else {
+        None
+      }
+      if enabled && parsed_branch is Some(ss_branch) {
+        if config_section_json(cfg, "workflow_ledger") is Some(Object(wl_obj)) {
+          let wl_problems : Array[String] = []
+          let (wl_has_explicit, wl_branch) = extract_explicit_branch_field(
+            "workflow_ledger", wl_obj, wl_problems,
+          )
+          if wl_has_explicit {
+            match wl_branch {
+              Some(other) if other != ss_branch =>
+                problems.push(
+                  "ConflictingJournalBranchConfig: `[state_store]` targets '\{ss_branch}' but `[workflow_ledger].branch` explicitly targets '\{other}'; align both or remove one setting.",
+                )
+              None =>
+                for p in wl_problems {
+                  problems.push(p)
+                }
+              _ => ()
+            }
+          }
+        }
+      }
+      let effective_enabled = enabled &&
+        parsed_branch is Some(_) &&
+        problems.is_empty()
+      let effective_branch = if effective_enabled {
+        parsed_branch
+      } else {
+        None
+      }
+      {
+        enabled: effective_enabled,
+        branch: effective_branch,
+        explicit_branch,
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[state_store]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceStateStoreConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
+/// Decodes `[workflow_ledger]` from layered configuration files
+/// `(rel_path, content)` in precedence order. Fails closed when `branch` is
+/// invalid, attempts to reuse `factory-ledger`, or conflicts with an enabled
+/// `[state_store]` effective branch. Never touches
+/// `.mission-control/workflow.toml`.
+pub fn parse_workspace_workflow_ledger_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceWorkflowLedgerConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceWorkflowLedgerConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push(
+        "Failed to parse `\{rel}` for `[workflow_ledger]`: \{reason}",
+      )
+      return {
+        ..WorkspaceWorkflowLedgerConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  let state_store = parse_workspace_state_store_config(files)
+  match config_section_json(cfg, "workflow_ledger") {
+    None =>
+      if state_store.is_configured() {
+        { enabled: true, branch: state_store.branch, problems: [], }
+      } else if !state_store.problems.is_empty() {
+        {
+          ..WorkspaceWorkflowLedgerConfig::defaults(),
+          problems: state_store.problems,
+        }
+      } else {
+        WorkspaceWorkflowLedgerConfig::defaults()
+      }
+    Some(Object(wl_obj)) => {
+      let explicit_enabled : Bool? = match wl_obj.get("enabled") {
+        None | Some(Null) => None
+        Some(True) => Some(true)
+        Some(False) => Some(false)
+        Some(_) => {
+          problems.push("`[workflow_ledger].enabled` must be a boolean.")
+          Some(false)
+        }
+      }
+      let enabled = match explicit_enabled {
+        Some(value) => value
+        None => state_store.is_configured()
+      }
+      let (wl_has_explicit_branch, parsed_explicit) = extract_explicit_branch_field(
+        "workflow_ledger", wl_obj, problems,
+      )
+      let parsed_branch : @app.WireJournalBranchName? = if wl_has_explicit_branch {
+        parsed_explicit
+      } else if enabled {
+        if state_store.is_configured() {
+          state_store.branch
+        } else {
+          Some(@app.WireJournalBranchName::default_branch())
+        }
+      } else {
+        None
+      }
+      for p in state_store.problems {
+        if !problems.contains(p) {
+          problems.push(p)
+        }
+      }
+      let effective_enabled = enabled &&
+        parsed_branch is Some(_) &&
+        problems.is_empty()
+      let effective_branch = if effective_enabled {
+        parsed_branch
+      } else {
+        None
+      }
+      {
+        enabled: effective_enabled,
+        branch: effective_branch,
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+    Some(_) => {
+      problems.push("`[workflow_ledger]` must be a TOML/YAML table.")
+      {
+        ..WorkspaceWorkflowLedgerConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+}
+
+///|
+/// Decodes `[workflow_ledger.retention]` from layered configuration files
+/// `(rel_path, content)` in precedence order (`add-workflow-ledger` ARC-1).
+/// Absent by default so no automatic retention or local compaction occurs
+/// without explicit policy rules.
+pub fn parse_workspace_workflow_ledger_retention_config(
+  files : ArrayView[(String, String)],
+) -> WorkspaceWorkflowLedgerRetentionConfig {
+  let problems : Array[String] = []
+  let cfg = match load_committed_project_config(files) {
+    Ok(Some(c)) => c
+    Ok(None) => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Err((rel, reason)) => {
+      problems.push(
+        "Failed to parse `\{rel}` for `[workflow_ledger.retention]`: \{reason}",
+      )
+      return {
+        ..WorkspaceWorkflowLedgerRetentionConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  let wl_obj = match config_section_json(cfg, "workflow_ledger") {
+    None => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Some(Object(o)) => o
+    Some(_) => return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+  }
+  let ret_obj = match wl_obj.get("retention") {
+    None | Some(Null) =>
+      return WorkspaceWorkflowLedgerRetentionConfig::defaults()
+    Some(Object(o)) => o
+    Some(_) => {
+      problems.push("`[workflow_ledger.retention]` must be a TOML/YAML table.")
+      return {
+        ..WorkspaceWorkflowLedgerRetentionConfig::defaults(),
+        problems: ReadOnlyArray::from_array(problems),
+      }
+    }
+  }
+  let read_bool = fn(key : String, default_val : Bool) -> Bool {
+    match ret_obj.get(key) {
+      None | Some(Null) => default_val
+      Some(True) => true
+      Some(False) => false
+      Some(_) => {
+        problems.push("`[workflow_ledger.retention].\{key}` must be a boolean.")
+        false
+      }
+    }
+  }
+  let allow_archive = read_bool("allow_archive", false)
+  let allow_local_compaction = read_bool("allow_local_compaction", false)
+  let allow_withdrawn_without_delivery = read_bool(
+    "allow_withdrawn_without_delivery", true,
+  )
+  let min_completed_age_ms : Int64 = match ret_obj.get("min_completed_age_ms") {
+    None | Some(Null) => 0L
+    Some(Number(n, ..)) =>
+      if n.floor() != n || n < 0.0 || n > 9007199254740991.0 {
+        problems.push(
+          "`[workflow_ledger.retention].min_completed_age_ms` must be a non-negative integer.",
+        )
+        0L
+      } else {
+        n.to_int64()
+      }
+    Some(_) => {
+      problems.push(
+        "`[workflow_ledger.retention].min_completed_age_ms` must be a non-negative integer.",
+      )
+      0L
+    }
+  }
+  let scopes : Array[@app.WireReportScope] = []
+  match ret_obj.get("scopes") {
+    None | Some(Null) => scopes.push(Private)
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String("private") | String("Private") =>
+            if !scopes.contains(Private) {
+              scopes.push(Private)
+            }
+          String("published") | String("Published") =>
+            if !scopes.contains(Published) {
+              scopes.push(Published)
+            }
+          _ =>
+            problems.push(
+              "`[workflow_ledger.retention].scopes` entries must be \"private\" or \"published\".",
+            )
+        }
+      }
+    Some(_) =>
+      problems.push("`[workflow_ledger.retention].scopes` must be an array.")
+  }
+  let detail_classes : Array[@app.WireRetentionDetailClass] = []
+  match ret_obj.get("detail_classes") {
+    None | Some(Null) => detail_classes.push(SummaryOnly)
+    Some(Array(items)) =>
+      for item in items {
+        match item {
+          String("summary-only") | String("SummaryOnly") =>
+            if !detail_classes.contains(SummaryOnly) {
+              detail_classes.push(SummaryOnly)
+            }
+          String("local-attempt-detail") | String("LocalAttemptDetail") =>
+            if !detail_classes.contains(LocalAttemptDetail) {
+              detail_classes.push(LocalAttemptDetail)
+            }
+          String("local-detail-mirror") | String("LocalDetailMirror") =>
+            if !detail_classes.contains(LocalDetailMirror) {
+              detail_classes.push(LocalDetailMirror)
+            }
+          _ =>
+            problems.push(
+              "`[workflow_ledger.retention].detail_classes` entries must be \"summary-only\", \"local-attempt-detail\", or \"local-detail-mirror\".",
+            )
+        }
+      }
+    Some(_) =>
+      problems.push(
+        "`[workflow_ledger.retention].detail_classes` must be an array.",
+      )
+  }
+  {
+    configured: problems.is_empty() && (allow_archive || allow_local_compaction),
+    allow_archive,
+    allow_local_compaction,
+    allow_withdrawn_without_delivery,
+    min_completed_age_ms,
+    allowed_scopes: ReadOnlyArray::from_array(scopes),
+    allowed_detail_classes: ReadOnlyArray::from_array(detail_classes),
+    problems: ReadOnlyArray::from_array(problems),
+  }
+}
+
+///|
 /// Reads layered workspace configuration files (`mission-control.toml` through
 /// `mission-control.local.toml`) in precedence order via pure `Inquiry`.
 pub fn read_workspace_layered_config_files(
@@ -603,3 +1043,15 @@ pub extend WorkspaceDryConfig with Eq::{not_equal, equal}
 
 ///|
 pub extend WorkspaceDryConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceWorkflowLedgerConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceWorkflowLedgerConfig with @debug.Debug::{to_repr}
+
+///|
+pub extend WorkspaceWorkflowLedgerRetentionConfig with Eq::{not_equal, equal}
+
+///|
+pub extend WorkspaceWorkflowLedgerRetentionConfig with @debug.Debug::{to_repr}

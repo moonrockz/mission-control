@@ -46,6 +46,16 @@ async test "launch acceptance scenarios" {
 }
 
 ///|
+async test "personal Account launch scenario" {
+  run_launch_features(["launch-acceptance/features/account.feature"])
+}
+
+///|
+async test "improvement workbench launch scenario" {
+  run_launch_features(["launch-acceptance/features/improvements.feature"])
+}
+
+///|
 async test "trigger budget launch scenario" {
   let inputs = ["launch-acceptance/features/trigger_budget.feature"]
   if budget_browser() is Some(_) {

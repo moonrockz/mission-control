@@ -5,21 +5,24 @@ order: 2
 ---
 # Home, Today and My reviews
 
-Press `1` or select **Home** in the left strip. The address ends in
-`#/home`. Use **Today** to choose your next action and **My reviews** to
-see who needs a response. Home remembers your open project and workspace
-when you return to **Delivery**.
+Press `1` or select **Home** in the left strip (`#/home`). **Today** helps you
+choose your next action. **My reviews** shows who needs a response.
+**Delivery** remembers your project and workspace.
+
+For a trial decision, look under **Your improvement work** or
+**Waiting on others**. Choose a plan to [review its evidence and
+compare the results](improvement-workbench.md).
 
 ![Today in the Engineer persona with the project scope, health summary, selected assignment and linked resources](/assets/screenshots/home-today.png)
 
 ## Set up from Home
 
-When you first open Home in a new instance, setup opens automatically.
-A link to a project still takes you there. If you already use Mission Control,
-open the checklist from **Today**. You can start without a repository.
-Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup** keeps your saved choices. Select any checklist
-entry to revisit it. On a small screen, use **Setup step**.
+Setup opens on your first visit to Home. Project links still open the project.
+You can start without a repository.
+
+Choose **Skip for now** to skip a question or **Finish later** to return to
+**Today**. Above the question, **Resume setup** reopens your saved checklist.
+Select any entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
@@ -35,46 +38,137 @@ entry to revisit it. On a small screen, use **Setup step**.
 | Product catalog | [Link or create a product](products.md#connect-products-and-people) | Links stay in Config DB. New product documents go in the checkout after review. |
 | People & teams | [Find owners and team members](people.md) | Config DB in this instance |
 
-![Skills and factory setup screen for the observatory repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
+![Skills and factory setup screen for the moonbase repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
 
-A **perspective** groups information and actions for a kind of work. Home
-helps you choose what to do next. Knowledge helps you understand project
-documents. A **persona** sets priorities within a perspective. You can switch
-personas without changing permissions.
+A **perspective** groups related actions. Home helps you choose your next task.
+Knowledge helps you read project documents. Your **persona** sets priorities
+within a perspective. Switching personas keeps your permissions.
 
 You can also [resume in a terminal](project-commands.md#resume-setup).
-To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
-when you are ready.
+To see assignments on Today, [connect a personal work source](#connect-personal-work-sources).
+
+## Assist setup
+
+Choose **Assist setup** for [source-backed suggestions](assist-setup.md).
+You review every answer before saving.
 
 ## Connect your own Account
 
-Your **Account** shows your own directory record, linked identities, teams
-and default persona for this personal instance. An **Individual** is a person
-in Config DB. Adding a colleague creates only that directory record.
+Your **Account** shows your directory record, linked identities, teams
+and default persona. Adding a colleague creates only an **Individual** in Config DB.
 
-1. Open **Account** at the bottom of the strip. Choose **My profile and identities**.
-2. Select **Verify with GitHub**. Mission Control asks the GitHub CLI on the
-   server computer which user is signed in to github.com. Check the login.
-   To change it, run `gh auth switch` on that computer and verify again.
-3. Choose **Create my directory record** or select your own Individual.
-   Check the identifier and memberships, especially if names match.
-4. Review the link and choose **This is me · Link identity**. GitHub verifies
-   the login. You confirm the directory match yourself.
+1. Open **Account → My profile and identities** at the bottom of the strip.
+2. Choose a verification method.
+   - **Enter a personal access token** opens a hidden field. Paste your own
+     token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
+     a fine-grained token needs no extra permissions. Leave repository access off.
+   - **Approve on GitHub** gives you a [one-time user code](#approve-on-github).
+3. Check the GitHub login and numeric ID. Choose **Create my directory record**
+   or select your own Individual. Check the identifier and memberships if names match.
+   If the GitHub account is wrong, select **Cancel** and verify again.
+4. Choose **Use once** or, when available, **Save in this computer’s secure store**.
+5. Select **Review link**. Check the instance, Individual and storage choice.
+   **Back** resets storage to **Use once**. Confirmation rechecks the GitHub ID.
+   If it changed, start a new review.
 
-![Account showing an Individual, GitHub verification status, direct responsibilities and My teams](/assets/screenshots/account.png)
+Reopen **Account** to see the linked login and numeric ID even after **Use once**.
+**Saved credentials** tells you separately whether a credential is available.
+Linking alone gives no project permissions and checks no repositories.
 
-Use **Link another GitHub identity** for another login you control.
-**Disconnect** removes one link and keeps your Individual and relationships.
-The verification status records the check when you linked the login.
-A Git or Local display profile only changes what the strip shows.
+![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
 
-Select **My teams** to review changes to your memberships. A team can own
-a product without making you its direct owner. Membership, ownership,
-identity links and persona choices grant no permissions.
+### Approve on GitHub
 
-If verification fails, sign in with `gh auth login` on the server computer.
-Use a personal instance without automation tokens or GitHub debug output.
-You can skip this step and come back later.
+Choose **Copy code and open GitHub**, or **Copy code** if GitHub is open.
+Clipboard history may retain the code. You can also type it at
+[github.com/login/device](https://github.com/login/device).
+Check your login and **Moonrockz Mission Control** before approving.
+Return here to confirm. After denial or expiry, choose **Approve on GitHub** again.
+
+![Account waiting for GitHub approval with a sample code and instructions to return for review](/assets/screenshots/account-device.png)
+
+App owners can skip **Generate a private key**.
+[Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)
+needs no private key or GitHub CLI.
+
+### Other ways to verify
+
+| Choice | What happens |
+| --- | --- |
+| **Use active GitHub CLI login** | Verify the personal login on the server computer. To change it, run `gh auth switch` there first. The CLI keeps its own credentials. |
+| **Saved credentials** | Check storage, reuse a saved credential for another review or retry removal. |
+| **Continue locally** | Keep working without contacting GitHub. |
+
+Choose another method to add another login you control. **Disconnect** opens
+a review. **Disconnect locally** removes that link and its saved credential.
+Your Individual, teams and responsibilities stay in Config DB. To retire a
+test token, delete it in [Personal access tokens](https://github.com/settings/tokens).
+For device approval, revoke the app in [Authorized GitHub Apps](https://github.com/settings/apps/authorizations).
+
+Select **My teams** to review memberships. A team can own a product without
+making you its direct owner. Membership, ownership, identity links and
+persona choices grant no permissions. A display profile changes the initials
+in the strip.
+
+### Check a repository
+
+To follow a product decision, you may need issues and discussions only.
+In **Account** → **My profile and identities**, choose **Check a repository**
+beside the linked login. In a native terminal, run `mission-control setup`,
+choose **My profile**, then choose the check for that login.
+
+1. Pick a repository from the current product catalog or enter `owner/name`.
+   Select **Issues**, **Discussions**, **Pull requests** or any combination.
+2. Enter a fresh token, approve on GitHub or reuse a saved credential.
+   Check the verified login, numeric ID, repository and list names.
+3. Choose **Check selected reads**. Each [GitHub list query](https://docs.github.com/en/graphql/reference/repos)
+   requests at most one ID and discards it. No work is imported.
+
+![Sam selects Issues and Discussions for org/demo and leaves Pull requests unchecked](/assets/screenshots/account-reads.png)
+
+| Result | What it tells you |
+| --- | --- |
+| Readable | The list responded, even if empty. Public access says nothing about private access or an individual item. |
+| Disabled | Ask the repository administrator about the feature. |
+| Access unconfirmed | Check the repository name and credential permissions. |
+| Could not check | Try later if GitHub is unavailable or throttling requests. |
+| Not checked | You left this list out. |
+
+From a GitHub source in **Focused work**, choose **Check repository access**
+to start with that repository. **Return to work** restores your selection.
+Use **Review and retry** to change the selection and verify again.
+
+### Check the GitHub app
+
+Device approval uses the public [Mission Control app](https://github.com/apps/moonrockz-mission-control)
+from `moonrockz`. Its client ID is `Iv23liDElK3P9G8dl1Ju`. You do not need
+to configure a client secret or a private key.
+
+If you cancel or the code expires, start a new review or choose **Continue locally**.
+
+### Keep or remove a GitHub credential
+
+Verification is temporary by default. If you choose to remember a credential,
+the server uses Windows Credential Manager, macOS Keychain, Linux Secret
+Service or the managed store supplied by your host. A locked or unavailable
+store still lets you verify temporarily. Mission Control never copies a token
+into `setup.json` or imports one from the GitHub CLI.
+
+After you confirm a link, check whether Mission Control saved both the link
+and the credential you chose to keep.
+
+| Result | What to do |
+| --- | --- |
+| Could not verify the token | Check that GitHub is reachable and the token is valid. Enter it again or choose **Approve on GitHub**. |
+| Account status is unknown | Choose **Retry Account status** to see whether the link was saved before trying again. |
+| Link saved, credential save failed | Keep the link. Unlock the store and verify again to save a new credential. |
+| Saved credential missing, revoked or expired | Verify again. Mission Control checks the numeric GitHub ID before reuse. |
+| Cleanup pending | Unlock the same store. In **My profile and identities**, choose **Saved credentials** and **Retry removal**, or restart the instance. Keep the setup file in place until cleanup finishes. |
+
+Replacing a saved credential or switching to temporary use retires the
+previous one. Disconnecting also retires it. Even if deletion fails, the
+server cannot use the retired entry. After an interrupted save, the server
+removes the incomplete entry on restart. Other links remain independent.
 
 ## Choose what to work on
 
@@ -111,7 +205,7 @@ You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
 
 ![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
 
-The breadcrumb shows the current persona. The question, ordering and
+The line above the question shows the current persona. The question, ordering and
 main button change with it. Your selected item, profile and permissions stay
 the same.
 
@@ -163,7 +257,7 @@ Select the run count to jump to **Work in flight**.
 
 | Section | What to look for |
 | --- | --- |
-| **Work in flight** | Each active run’s name, branch, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
+| **Work in flight** | Each active run’s name, its branch if that has a different name, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
 | **Parked (N)** | Expand the folder with `Enter` or `Space` to see the branch, reason and time since the last commit. Parked runs do not count toward active runs. The folder stays open or closed across Home and Delivery. |
 | **Recent** | Up to 10 events, newest first. The list combines merges from the last 24 hours with the latest commits of active runs. |
 
@@ -199,13 +293,14 @@ The server parks two kinds of runs to keep active work easy to find.
 ### Runs in Delivery
 
 In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home, each with its name, its branch (or **On the base** for a
-change with no branch), its kind and its health, and then the folder
-**Parked (N)** of Home. Two runs of one change have the same name, and their
-branches tell them apart. Select a run to open the peer
-workspace of its branch. When no workspace has the branch, the page marks the
-run and shows its numbers above the view, and the open workspace does not
-change.
+in the order of Home. Each run shows its name, its kind and its health. It also
+shows its branch if the branch has a different name, or **On the base** if the
+change has no branch. The folder **Parked (N)** comes after the runs.
+
+Two runs of one change have the same name, and their branches tell them apart.
+Select a run to open the peer workspace of its branch. When no workspace has the
+branch, the page marks the run and shows its numbers above the view, and the open
+workspace does not change.
 
 ## My reviews and Approval
 

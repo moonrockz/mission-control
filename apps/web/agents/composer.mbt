@@ -34,7 +34,11 @@ fn target_summary_text(
 ) -> String? {
   match target {
     Some(DocumentPath(path~, ..)) => Some("Document: \{path}")
-    Some(ResourceTarget(resource_id~, ..)) => Some("Resource: \{resource_id}")
+    Some(ResourceTarget(resource_id~, ..)) =>
+      match (resource_id.has_prefix("milestone:"), label) {
+        (true, Some(title)) => Some("Milestone: \{title}")
+        _ => Some("Resource: \{resource_id}")
+      }
     Some(PartRange(path~, part_id~, ..)) => Some("Part: \{path} (§\{part_id})")
     Some(
       FindingRef(
@@ -354,6 +358,11 @@ fn composer_view(
         items.push((act, act.display_name()))
       }
     }
+    // Only the `Roadmap` view starts `Link work`, because it has the milestone.
+    items.retain(item => !(item.0 is LinkWork))
+    if draft.action is LinkWork {
+      items.push((LinkWork, draft.action.display_name()))
+    }
     items
   }
   let policies : Array[@app.AgentMutationPolicyDto] = [
@@ -379,48 +388,57 @@ fn composer_view(
         )
       }),
     ),
-    @html.label(
-      class="mc-agent-plain",
-      title=policy_description(draft.mutation_policy),
-      [
+    if draft.action is LinkWork {
+      @html.span(class="mc-agent-plain", [
         @assets.decorative_icon(Shield, size=Md),
-        @html.select(
-          class="mc-agent-compact",
-          attrs=@ui.enabled_attrs(!submit_locked).aria_label("Mutation policy"),
-          on_change=@cmd.Emit(value => {
-            match
-              effective_policies
-              .iter()
-              .find_first(p => policy_label(p) == value) {
-              Some(p) => emit(@state.AgentComposerPolicySelected(p))
-              None => @cmd.none
-            }
-          }),
-          policies.map(p => {
-            let allowed = effective_policies.contains(p)
-            let label = policy_label(p)
-            @html.option(
-              value=label,
-              selected=p == draft.mutation_policy,
-              disabled=!allowed,
-              title=if allowed {
-                policy_description(p)
-              } else {
-                "Disabled by effective server policy ceiling"
-              },
-              attrs=@html.Attrs::build()
-                .data_set("mutation-policy", label)
-                .aria_disabled((!allowed).to_string()),
-              if allowed {
-                label
-              } else {
-                label + " (disabled by policy)"
-              },
-            )
-          }),
-        ),
-      ],
-    ),
+        @html.span(policy_label(ReadOnly)),
+      ])
+    } else {
+      @html.label(
+        class="mc-agent-plain",
+        title=policy_description(draft.mutation_policy),
+        [
+          @assets.decorative_icon(Shield, size=Md),
+          @html.select(
+            class="mc-agent-compact",
+            attrs=@ui.enabled_attrs(!submit_locked).aria_label(
+              "Mutation policy",
+            ),
+            on_change=@cmd.Emit(value => {
+              match
+                effective_policies
+                .iter()
+                .find_first(p => policy_label(p) == value) {
+                Some(p) => emit(@state.AgentComposerPolicySelected(p))
+                None => @cmd.none
+              }
+            }),
+            policies.map(p => {
+              let allowed = effective_policies.contains(p)
+              let label = policy_label(p)
+              @html.option(
+                value=label,
+                selected=p == draft.mutation_policy,
+                disabled=!allowed,
+                title=if allowed {
+                  policy_description(p)
+                } else {
+                  "Disabled by effective server policy ceiling"
+                },
+                attrs=@html.Attrs::build()
+                  .data_set("mutation-policy", label)
+                  .aria_disabled((!allowed).to_string()),
+                if allowed {
+                  label
+                } else {
+                  label + " (disabled by policy)"
+                },
+              )
+            }),
+          ),
+        ],
+      )
+    },
   ])
   // Reconciliation / retry notice
   let submit_banner : @html.Html = match agents.submit {
@@ -592,7 +610,7 @@ fn composer_view(
         hint_node,
       ])
     }
-    AuthorDocument | ResolveFindings | AuthorDataDictionary =>
+    AuthorDocument | ResolveFindings | AuthorDataDictionary | LinkWork =>
       match target_error {
         Some(err) =>
           @html.div(
@@ -670,6 +688,11 @@ fn composer_view(
       @html.nothing
     },
     controls,
+    if draft.action is LinkWork {
+      link_work_context()
+    } else {
+      @html.nothing
+    },
     prompt_box(agents, draft, emit, target~, session=None, can_send=can_submit),
     if agents.providers_error is Some(err) {
       @html.div(class="mc-agent-alert mc-agent-alert-bad", err)

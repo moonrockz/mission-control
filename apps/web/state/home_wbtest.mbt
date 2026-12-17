@@ -134,6 +134,25 @@ fn TestView::answer_runs(
   self.model = model
   for effect in effects {
     match effect {
+      Call(ImprovementCall(input)) => {
+        assert_eq(input.project, project)
+        assert_eq(input.operation, Overview)
+        self.send(
+          Improvements(
+            Returned(
+              input,
+              Ok({
+                project,
+                request: input.request,
+                operation: Overview,
+                preview: None,
+                feedback: [],
+                rows: [],
+              }),
+            ),
+          ),
+        )
+      }
       Call(call) => self.app.record_call(call, msg => self.send(msg))
       effect => self.page.push(effect)
     }

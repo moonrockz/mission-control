@@ -162,7 +162,7 @@ async test "agent sessions, show, cancel, and error JSONL records work cleanly" 
 
 ///|
 async test "agent actions, authoring start flags, and agent apply typed outcomes work in text and jsonl" {
-  // 1. `agent actions --format jsonl` lists all 6 built-in authoring actions.
+  // 1. `agent actions --format jsonl` lists all 7 built-in authoring actions.
   let fake_actions = launcher()
   let act_out = @command.execute(
     ["agent", "actions", "--format", "jsonl"],
@@ -170,7 +170,7 @@ async test "agent actions, authoring start flags, and agent apply typed outcomes
   )
   assert_eq(act_out.exit.to_int(), 0)
   let action_lines = written_stdout(fake_actions.written)
-  assert_eq(action_lines.length(), 6)
+  assert_eq(action_lines.length(), 7)
   guard @app.decode_agent_cli_record(action_lines[0])
     is AgentActionRecord(first_act) else {
     fail("expected AgentActionRecord")

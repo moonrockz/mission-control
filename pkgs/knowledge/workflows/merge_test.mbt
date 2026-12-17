@@ -1245,9 +1245,15 @@ test "product-lifecycle-v1 has six stages, ready exit gate, and four resolved bu
       label="children",
     )
     .to_equal([
-      "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1",
+      "openspec-sdlc-v1", "regulated-bpmn-v1", "lightweight-rfc-v1", "lid-v1", "improvement-v1",
     ])
   })
+  guard workflow.stage(stage("improve")) is Some(improve) else {
+    fail("missing improve")
+  }
+  assert_eq(improve.nested_workflows.map(w => w.to_string()), ["improvement-v1"])
+  assert_eq(improve.requires.map(e => e.kind.pack_text()), ["release"])
+  assert_eq(improve.produces.map(e => e.kind.pack_text()), ["issue"])
   let refine_to_deliver = workflow.transitions
     .iter()
     .find_first(t => t.from == stage("refine") && t.to == stage("deliver"))

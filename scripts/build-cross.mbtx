@@ -1,0 +1,217 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Cross-compile native release binaries with zig-cross and DWARF debug info
+/// disabled (`-g0 -gno-key-instructions`).
+///
+/// `zig cc` enables `-debug-info-kind=constructor` and `-gkey-instructions` by
+/// default even under `-O2`, which causes monolithic MoonBit release C units
+/// (`apps/cli/native`) to exceed 16 GB RAM on Linux CI runners. Wrapping the
+/// `zig-cross exec <target>` `MOON_CC` compiler with `-g0 -gno-key-instructions`
+/// cuts peak RSS to ~5.5 GB and compile time to ~3 minutes while producing
+/// identical stripped release binaries under `_build/cross/<target>/`.
+///
+/// Usage: `mise run build:cross -- <target...> -- <package...>`
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run build:cross -- <target...> -- <package...>"
+
+///|
+let zig_cross_pkg : String = "moonrockz/zig-cross@0.4.1"
+
+///|
+#derive(Eq, Debug)
+enum Command {
+  Outer(Array[String], Array[String])
+  Inner(String, Array[String])
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> Result[Command, String] {
+  guard args.length() >= 1 else { return Err(usage) }
+  let body = args[1:]
+  if body.length() >= 3 && body[0] == "--inner" {
+    let target = body[1]
+    guard !target.trim().is_empty() else { return Err(usage) }
+    guard body[2] == "--" else { return Err(usage) }
+    let pkgs : Array[String] = []
+    for p in body[3:] {
+      pkgs.push(p)
+    }
+    guard !pkgs.is_empty() else { return Err(usage) }
+    return Ok(Inner(target, pkgs))
+  }
+  let targets : Array[String] = []
+  let pkgs : Array[String] = []
+  let mut after_sep = false
+  for arg in body {
+    if !after_sep && arg == "--" {
+      after_sep = true
+      continue
+    }
+    if after_sep {
+      pkgs.push(arg)
+    } else {
+      targets.push(arg)
+    }
+  }
+  guard after_sep && !targets.is_empty() && !pkgs.is_empty() else {
+    return Err(usage)
+  }
+  Ok(Outer(targets, pkgs))
+}
+
+///|
+/// Wraps zig-cross's `MOON_CC` compiler to disable default DWARF debug info
+/// emission during release cross-compilation.
+fn wrapper(compiler : String) -> String {
+  let quoted = compiler.replace_all(old="'", new="'\\''")
+  "#!/bin/sh\nexec '\{quoted}' \"$@\" -g0 -gno-key-instructions\n"
+}
+
+///|
+fn target_dir(target : String) -> String {
+  "_build/cross/\{target}"
+}
+
+///|
+fn wrapper_folder(target : String) -> String {
+  "_build/zig-release/\{target}"
+}
+
+///|
+fn moon_build_args(target : String, pkgs : Array[String]) -> Array[String] {
+  let args : Array[String] = ["build"]
+  for pkg in pkgs {
+    args.push(pkg)
+  }
+  args.push("--target")
+  args.push("native")
+  args.push("--release")
+  args.push("--target-dir")
+  args.push(target_dir(target))
+  args
+}
+
+///|
+async fn run_inner(target : String, pkgs : Array[String]) -> Unit {
+  guard @env.get_env_var("MOON_CC") is Some(compiler) else {
+    eprintln(
+      "❌ MOON_CC has no value. Run `mise run build:cross -- <target> -- <package>`.",
+    )
+    ExitCode::Usage.exit()
+    return
+  }
+  let dir = wrapper_folder(target)
+  @fs.mkdir(dir, recursive=true, permission=0o755, allow_exist=true)
+  let path = "\{dir}/cc"
+  @fs.write_file(path, wrapper(compiler), create_mode=CreateOrTruncate)
+  @fs.chmod(path, 0o755)
+  let code = @process.run(
+    "moon",
+    moon_build_args(target, pkgs),
+    extra_env={ "MOON_CC": @fs.realpath(path) },
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    ExitCode::Failure.exit()
+  }
+}
+
+///|
+async fn run_outer(targets : Array[String], pkgs : Array[String]) -> Unit {
+  for target in targets {
+    let args : Array[String] = [
+      zig_cross_pkg, "exec", target, "--", "moonx", "scripts/build-cross.mbtx", "--inner",
+      target, "--",
+    ]
+    for pkg in pkgs {
+      args.push(pkg)
+    }
+    let code = @process.run(
+      "moonx",
+      args,
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+    if code != 0 {
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+}
+
+///|
+async fn main {
+  match parse_args(@env.args()[:]) {
+    Err(message) => {
+      eprintln(message)
+      ExitCode::Usage.exit()
+    }
+    Ok(Outer(targets, pkgs)) => run_outer(targets, pkgs)
+    Ok(Inner(target, pkgs)) => run_inner(target, pkgs)
+  }
+}
+
+///|
+test "parse_args splits targets and packages around --" {
+  assert_eq(
+    parse_args(["build-cross.mbtx", "linux-x64", "--", "apps/cli/native"]),
+    Ok(Outer(["linux-x64"], ["apps/cli/native"])),
+  )
+  assert_eq(
+    parse_args([
+      "build-cross.mbtx", "--inner", "darwin-arm64", "--", "apps/cli/native",
+    ]),
+    Ok(Inner("darwin-arm64", ["apps/cli/native"])),
+  )
+  assert_true(parse_args(["build-cross.mbtx", "linux-x64"]) is Err(_))
+  assert_true(parse_args(["build-cross.mbtx", "--", "apps/cli/native"]) is Err(_))
+}
+
+///|
+test "wrapper disables zig cc default DWARF debug info" {
+  assert_eq(
+    wrapper("/a b/it's/cc"),
+    "#!/bin/sh\nexec '/a b/it'\\''s/cc' \"$@\" -g0 -gno-key-instructions\n",
+  )
+}
+
+///|
+test "moon_build_args targets _build/cross/<target> in release mode" {
+  assert_eq(moon_build_args("darwin-arm64", ["apps/cli/native"]), [
+    "build", "apps/cli/native", "--target", "native", "--release", "--target-dir",
+    "_build/cross/darwin-arm64",
+  ])
+}

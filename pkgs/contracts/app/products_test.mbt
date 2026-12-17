@@ -109,6 +109,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
         version: Some("1.0.0"),
         date: Some("2026-12-09"),
         status: Some("stable"),
+        declared_type: None,
       },
     ],
     connections: [
@@ -125,6 +126,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
     ],
     policy: None,
     problem_count: 0,
+    declared_type: None,
   }
   let prod : @app.DeclaredProduct = {
     kind: Suite,
@@ -167,6 +169,7 @@ test "WorkspaceProducts available and unavailable replies round-trip through JSO
     shared_components: [],
     policy: None,
     problem_count: 1,
+    declared_type: None,
   }
   let available : @app.WorkspaceProducts = Available({
     workspace: ws_id,
@@ -213,6 +216,7 @@ test "ProductRequirementDoc::compare orders mixed SemVer and non-SemVer transiti
         version,
         date,
         status: None,
+        declared_type: None,
       } : @app.ProductRequirementDoc)
   }
   let v210 = mk(Some("2.10.0"), None)
@@ -487,4 +491,164 @@ test "canonical bundle placement defaults consistently across empty, workspace, 
     @json.parse("{\"LinkExisting\":{\"path\":\"/reqs/v1.md\"}}"),
   )
   assert_eq(legacy_req, LinkExisting(bundle_label=None, path="/reqs/v1.md"))
+}
+
+///|
+/// A report with one resource of each kind that can have a declared type, and
+/// `declared` as the type of each of them.
+fn report_of_typed_resources(
+  declared : @app.DeclaredType?,
+) -> @app.ProductsReport raise {
+  let requirements : Array[@app.ProductRequirementDoc] = [
+    {
+      title: "v1",
+      bundle_label: "kb",
+      document_path: "/v1.md",
+      version: None,
+      date: None,
+      status: None,
+      declared_type: declared,
+    },
+  ]
+  let component : @app.DeclaredComponent = {
+    title: "Pipeline",
+    description: "",
+    bundle_label: "kb",
+    document_path: "/pipeline.md",
+    access: ReadWrite,
+    document_fingerprint: None,
+    kind: Some("service"),
+    version: None,
+    versioning_strategy: None,
+    lifecycle: None,
+    owner: None,
+    repositories: [],
+    source_paths: [],
+    attributes: [],
+    charter: Missing,
+    requirements: ReadOnlyArray::from_array(requirements),
+    connections: [],
+    policy: None,
+    problem_count: 0,
+    declared_type: declared,
+  }
+  {
+    workspace: @app.WorkspaceId("urn:mc:ws:01jf2k00000000000000000001"),
+    products: [
+      {
+        kind: Suite,
+        title: "Office",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/suite.md",
+        access: ReadWrite,
+        document_fingerprint: None,
+        version: None,
+        versioning_strategy: None,
+        lifecycle: None,
+        owner: None,
+        repositories: [],
+        source_paths: [],
+        tags: [],
+        suite: None,
+        member_products: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        components: [component],
+        shared_components: [],
+        policy: None,
+        problem_count: 0,
+        declared_type: declared,
+      },
+    ],
+    standalone_components: [component],
+    capabilities: [
+      {
+        title: "Approve",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/approve.md",
+        access: ReadWrite,
+        availability: None,
+        components: [],
+        source_paths: [],
+        linked_documents: [],
+        attributes: [],
+        policy: None,
+        problem_count: 0,
+        declared_type: declared,
+      },
+    ],
+    archived_products: [
+      {
+        kind: Suite,
+        title: "Old office",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/old.md",
+        access: ReadWrite,
+        document_fingerprint: "fp",
+        version: None,
+        versioning_strategy: None,
+        lifecycle: None,
+        owner: None,
+        component_kind: None,
+        archived_at: None,
+        archived_note: None,
+        suite: None,
+        member_products: [],
+        attributes: [],
+        charter: Missing,
+        requirements: [],
+        connections: [],
+        declared_type: declared,
+      },
+    ],
+    archived_components: [],
+    archived_capabilities: [
+      {
+        title: "Export",
+        description: "",
+        bundle_label: "kb",
+        document_path: "/export.md",
+        access: ReadWrite,
+        availability: None,
+        archived_at: None,
+        archived_note: None,
+        declared_type: declared,
+      },
+    ],
+    baseline_policy: None,
+    trashed_items: [],
+    writable_bundles: [],
+    findings: [],
+    problems: [],
+  }
+}
+
+///|
+test "Each resource keeps its declared type in JSON, and a built-in type writes no field" {
+  let declared : @app.DeclaredType = {
+    iri: "https://acme.example/terms#EnterpriseSuite",
+    label: "Enterprise Suite",
+  }
+  let typed = report_of_typed_resources(Some(declared))
+  let text = typed.to_json().stringify()
+  // The suite, the component in two places with its requirements document, the
+  // capability and the two archived resources.
+  let field = "\"declared_type\":{\"iri\":\"https://acme.example/terms#EnterpriseSuite\",\"label\":\"Enterprise Suite\"}"
+  assert_eq(text.split(field).count(), 9)
+  assert_true(text.contains("\"kind\":\"Suite\""))
+  assert_true(text.contains("\"kind\":\"service\""))
+  let decoded : @app.ProductsReport = @json.from_json(@json.parse(text))
+  assert_eq(decoded, typed)
+  // Without a declared type the bytes are those of the replies before the
+  // field, and those replies have no declared type.
+  let plain = report_of_typed_resources(None)
+  let before = text.replace_all(old=",\{field}", new="")
+  assert_eq(plain.to_json().stringify(), before)
+  let old : @app.ProductsReport = @json.from_json(@json.parse(before))
+  assert_eq(old, plain)
 }

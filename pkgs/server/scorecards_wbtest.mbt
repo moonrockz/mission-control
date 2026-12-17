@@ -16,8 +16,9 @@ async fn with_workspace_app(
   run : async (App, @app.WorkspaceRef, String) -> Unit,
   extensions~ : ServerExtensions = ServerExtensions(),
   user_config_dir? : String,
+  fixture_timeout_ms? : Int32,
 ) -> Unit {
-  with_case(async fn(case) {
+  let run_in_case = async fn(case : Case) {
     let platform = test_platform()
     let ws_dir = case.make(case_name)
     setup(ws_dir)
@@ -61,7 +62,8 @@ async fn with_workspace_app(
       let ws_ref : @app.WorkspaceRef = { project: proj_id, workspace: ws_id, }
       run(app, ws_ref, ws_dir)
     })
-  })
+  }
+  with_case(run_in_case, fixture_timeout_ms?)
 }
 
 ///|
@@ -1533,7 +1535,7 @@ async test "truncated openspec bundle discovery prioritizes live change deltas a
           ws_ref.workspace,
           ws_folder,
           intent,
-        ).0
+        ).0.dictionary
       let workflow = read_workspace_workflow(paths, listings)
       let scored = @core.evaluate_workspace_scorecards(
         workspace=ws_ref.workspace,

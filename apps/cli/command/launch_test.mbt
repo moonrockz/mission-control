@@ -23,6 +23,7 @@ priv struct FakeLauncher {
   agent_sessions : Array[@app.AgentSessionSummaryDto]
   agent_stream_events : Array[@app.AgentSessionEvent]
   agent_apply_reply : @app.ApplyAgentProposalReply
+  work_result : Result[Json, @command.LaunchFailure]?
   decision_report : @app.WorkspaceDecisionReport?
 }
 
@@ -115,6 +116,26 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
     raise Refused(text)
   }
   match (name, request) {
+    ("app_info", _) =>
+      @app.AppInfo::{
+        instance: self.server.instance,
+        version: self.server.version,
+        workflow_contract_version: None,
+      }.to_json()
+    (
+      "query_work"
+      | "change_work"
+      | "query_mixed_work"
+      | "change_mixed_work"
+      | "query_work_projects"
+      | "link_work_project",
+      _,
+    ) =>
+      match self.work_result {
+        Some(Ok(reply)) => reply
+        Some(Err(error)) => raise error
+        None => raise Refused("Unexpected work call.")
+      }
     ("list_projects", _) => ToJson::to_json(self.projects)
     ("add_project", { "path": String(path), .. }) => {
       let title = match request {
@@ -618,6 +639,7 @@ fn launcher(
     target_path="openspec/specs/auth/spec.md",
     applied_fingerprint="fnv1a:1234:42",
   ),
+  work_result? : Result[Json, @command.LaunchFailure],
   decision_report? : @app.WorkspaceDecisionReport,
 ) -> FakeLauncher {
   {
@@ -640,6 +662,7 @@ fn launcher(
     agent_sessions,
     agent_stream_events,
     agent_apply_reply,
+    work_result,
     decision_report,
   }
 }

@@ -7,8 +7,8 @@ fn automation_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   content.push(
     @html.div(class="mc-automation-header", [
       @html.div([
-        @html.h1(
-          id=main_title_id,
+        @html.h2(
+          id="automation-heading",
           attrs=@html.Attrs::build().tabindex(-1),
           "Automation",
         ),

@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/factory_reader"
+
+import {
+  "moonrockz/mission-control-factory",
+}
+
+// Values
+pub async fn compute_repo_input_digest(String, Map[String, String], String, exclude_rel_path? : String?) -> @mission-control-factory.InputDigest
+
+pub fn decode_jsonl_bytes_to_identified(@mission-control-factory.ChangeId, Bytes) -> Result[ReadOnlyArray[@mission-control-factory.IdentifiedEvent], String]
+
+pub async fn load_owner_policy(String) -> @mission-control-factory.OwnerPolicy
+
+pub fn resolve_current_inputs(@mission-control-factory.ChangeState, @mission-control-factory.RequiredCheckSet, @mission-control-factory.InputDigest, @mission-control-factory.CurrentInputs) -> @mission-control-factory.CurrentInputs
+
+pub fn validate_manifest_bytes(Bytes) -> Result[Unit, String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

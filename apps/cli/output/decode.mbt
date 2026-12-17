@@ -718,6 +718,10 @@ fn Fields::delivery_run_audit(
 }
 
 ///|
+/// The text of the form of a declared type, for an error.
+let declared_type_form = "an object with an iri and a label"
+
+///|
 /// The text of each wrapper form of a versioning strategy, for an error.
 let versioning_strategy_forms = "\"SemVer\", \"CalVer\", \"DateBased\" or {\"Custom\": text}"
 
@@ -807,6 +811,7 @@ fn Fields::product_component_summary(
     source_paths: ReadOnlyArray::from_array(source_paths),
     policy_summary,
     problem_count: sub.count("problem_count"),
+    declared_type: sub.decoded_opt("declared_type", declared_type_form),
   } catch {
     InvalidField(_, key, problem) =>
       raise self.fail("components", "has an item whose \{key} \{problem}")
@@ -883,6 +888,9 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
   }
   let archived_at = self.text_opt("archived_at")
   let archived_note = self.text_opt("archived_note")
+  let declared_type : @app.DeclaredType? = self.decoded_opt(
+    "declared_type", declared_type_form,
+  )
   ProductRecord(
     project~,
     workspace~,
@@ -909,6 +917,7 @@ fn Fields::product_record(self : Fields) -> ProductRecord raise LineError {
     archived~,
     archived_at~,
     archived_note~,
+    declared_type~,
   ) catch {
     ComponentWithSuite(_) as err => raise self.fail("suite", err.message())
     ComponentWithMemberProducts(_) as err =>
@@ -962,6 +971,26 @@ fn Fields::product_capability_record(
     archived,
     archived_at: self.text_opt("archived_at"),
     archived_note: self.text_opt("archived_note"),
+    declared_type: self.decoded_opt("declared_type", declared_type_form),
+  }
+}
+
+///|
+/// An item of `planning list`. `form` names the item in a problem.
+fn[T : @json.FromJson] Fields::planning_record(
+  self : Fields,
+  form : String,
+) -> PlanningRecord[T] raise LineError {
+  {
+    workspace: {
+      project: self.project_id("project", self.text("project")),
+      workspace: self.workspace_id("workspace", self.text("workspace")),
+    },
+    scope: match self.fields.get("scope") {
+      Some(value) => self.decoded("scope", value, "a scope of the ledger")
+      None => raise self.fail("scope", "is missing")
+    },
+    item: self.decoded(self.record_type.key(), Json::object(self.fields), form),
   }
 }
 
@@ -1484,6 +1513,12 @@ fn decode_record(
         Some(json) => TriggerEdit(f.decoded("edit", json, "a trigger edit"))
         None => raise f.fail("edit", "is missing")
       }
+    ImprovementType =>
+      match f.fields.get("report") {
+        Some(json) =>
+          Improvement(f.decoded("report", json, "an improvement report"))
+        None => raise f.fail("report", "is missing")
+      }
     TriggerEntryType =>
       match f.fields.get("entry") {
         Some(json) => TriggerEntry(f.decoded("entry", json, "a trigger entry"))
@@ -1502,6 +1537,12 @@ fn decode_record(
       ProductPolicyBaseline(f.product_policy_baseline_record())
     ProductMutationType => ProductMutation(f.product_mutation_record())
     ProductTrashType => ProductTrash(f.product_trash_record())
+    PlanningRoadmapType =>
+      PlanningRoadmap(f.planning_record("a planning roadmap"))
+    PlanningMilestoneType =>
+      PlanningMilestone(f.planning_record("a planning milestone"))
+    PlanningWorkstreamType =>
+      PlanningWorkstream(f.planning_record("a planning workstream"))
     WorkflowPackType => {
       let workspace = f.workspace_id("workspace", f.text("workspace"))
       let name = @app.WireWorkflowName::WireWorkflowName(f.text("name")) catch {
@@ -1866,6 +1907,45 @@ fn decode_record(
       }
       DecisionReplay({ item_slug, verification, evidence, })
     }
+    WorkProjectType =>
+      match f.fields.get("item") {
+        Some(j) =>
+          WorkProject(f.decoded("item", j, "a GitHub Project observation"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkActionsType =>
+      match f.fields.get("item") {
+        Some(j) => {
+          let row : ActionsRecord = f.decoded(
+            "item", j, "a failed GitHub Actions attempt",
+          )
+          ignore(@core.FailedAttempt(row.actions)) catch {
+            _ => raise f.fail("item", "has invalid Actions metadata")
+          }
+          let valid = match (row.id, row.actions.confirmation) {
+            (None, Some(reference)) => @app.is_work_reference(reference)
+            (Some(id), None) =>
+              id.to_string().strip_prefix("work-actions-") is Some(hash) &&
+              @app.is_work_reference(hash.to_owned())
+            _ => false
+          }
+          guard valid else {
+            raise f.fail("item", "has invalid Actions identity or confirmation")
+          }
+          WorkActions(row)
+        }
+        None => raise f.fail("item", "is missing")
+      }
+    WorkDiscussionType =>
+      match f.fields.get("item") {
+        Some(j) => WorkDiscussion(f.decoded("item", j, "a tracked Discussion"))
+        None => raise f.fail("item", "is missing")
+      }
+    WorkItemType =>
+      match f.fields.get("item") {
+        Some(j) => WorkItem(f.decoded("item", j, "a tracked item"))
+        None => raise f.fail("item", "is missing")
+      }
     WorkflowLedgerDiscoveryType => {
       let project = f.project_id("project", f.text("project"))
       let discovery_id : @app.WireDiscoveryId = match
@@ -1953,6 +2033,378 @@ fn decode_record(
         decisions,
       })
     }
+    WorkflowLedgerLinksType => {
+      let project = f.project_id("project", f.text("project"))
+      let effort_count = f.count("effort_count")
+      let active_link_count = f.count("active_link_count")
+      let discrepancy_count = f.count("discrepancy_count")
+      let freshness : @app.WireLedgerFreshness = match
+        f.fields.get("freshness") {
+        Some(j) => f.decoded("freshness", j, "ledger source freshness")
+        None => raise f.fail("freshness", "is missing")
+      }
+      let efforts : ReadOnlyArray[@app.WireLedgerEffortRecord] = match
+        f.fields.get("efforts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("efforts", j, "a ledger effort record")),
+          )
+        _ => raise f.fail("efforts", "must be an array")
+      }
+      let links : ReadOnlyArray[@app.WireLedgerLinkRecord] = match
+        f.fields.get("links") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("links", j, "a ledger link record")),
+          )
+        _ => raise f.fail("links", "must be an array")
+      }
+      let observations : ReadOnlyArray[@app.WireLedgerObservationRecord] = match
+        f.fields.get("observations") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("observations", j, "a ledger observation")),
+          )
+        _ => raise f.fail("observations", "must be an array")
+      }
+      let discrepancies : ReadOnlyArray[@app.WireLedgerDiscrepancyRecord] = match
+        f.fields.get("discrepancies") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("discrepancies", j, "a ledger discrepancy")),
+          )
+        _ => raise f.fail("discrepancies", "must be an array")
+      }
+      let corrections : ReadOnlyArray[@app.WireLedgerCorrectionRecord] = match
+        f.fields.get("corrections") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("corrections", j, "a ledger correction")),
+          )
+        _ => raise f.fail("corrections", "must be an array")
+      }
+      let releases : ReadOnlyArray[@app.WireReleaseOutcomeSummary] = match
+        f.fields.get("releases") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("releases", j, "a release outcome summary")),
+          )
+        _ => raise f.fail("releases", "must be an array")
+      }
+      WorkflowLedgerLinks({
+        project,
+        efforts,
+        links,
+        observations,
+        discrepancies,
+        corrections,
+        releases,
+        effort_count,
+        active_link_count,
+        discrepancy_count,
+        freshness,
+      })
+    }
+    WorkflowLedgerPublicationPreviewType => {
+      let project = f.project_id("project", f.text("project"))
+      let branch : @app.WireJournalBranchName = match f.fields.get("branch") {
+        Some(j) => f.decoded("branch", j, "a journal branch name")
+        None => raise f.fail("branch", "is missing")
+      }
+      let workspace : @app.WorkspaceId = match f.fields.get("workspace") {
+        Some(j) => f.decoded("workspace", j, "a workspace id")
+        None => raise f.fail("workspace", "is missing")
+      }
+      let selection : @app.WirePublicationSelection = match
+        f.fields.get("selection") {
+        Some(j) => f.decoded("selection", j, "a publication selection")
+        None => raise f.fail("selection", "is missing")
+      }
+      let selection_digest : @app.WirePreviewDigest = match
+        f.fields.get("selection_digest") {
+        Some(j) => f.decoded("selection_digest", j, "a preview digest")
+        None => raise f.fail("selection_digest", "is missing")
+      }
+      let batch_count = f.count("batch_count")
+      let excluded_count = f.count("excluded_count")
+      let already_published_count = f.count("already_published_count")
+      let already_pending_count = f.count("already_pending_count")
+      let batches : ReadOnlyArray[@app.WireExportBatchPreview] = match
+        f.fields.get("batches") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("batches", j, "an export batch preview")),
+          )
+        _ => raise f.fail("batches", "must be an array")
+      }
+      let excluded : ReadOnlyArray[@app.WireExcludedFactNotice] = match
+        f.fields.get("excluded") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("excluded", j, "an excluded fact notice")),
+          )
+        _ => raise f.fail("excluded", "must be an array")
+      }
+      let verified_at : @app.UnixMillis = match f.fields.get("verified_at") {
+        Some(j) => f.decoded("verified_at", j, "a verification timestamp")
+        None => raise f.fail("verified_at", "is missing")
+      }
+      WorkflowLedgerPublicationPreview({
+        project,
+        branch,
+        workspace,
+        selection,
+        selection_digest,
+        batch_count,
+        excluded_count,
+        already_published_count,
+        already_pending_count,
+        batches,
+        excluded,
+        verified_at,
+      })
+    }
+    WorkflowLedgerPublicationStatusType => {
+      let project = f.project_id("project", f.text("project"))
+      let journal_configured = f.bool("journal_configured")
+      let branch : @app.WireJournalBranchName? = match f.fields.get("branch") {
+        None | Some(Null) => None
+        Some(j) => Some(f.decoded("branch", j, "a journal branch name"))
+      }
+      let adapter_available = f.bool("adapter_available")
+      let adapter_unavailable_reason = f.text_opt("adapter_unavailable_reason")
+      let publication_state : @app.WirePublicationState = match
+        f.fields.get("publication_state") {
+        Some(j) => f.decoded("publication_state", j, "a publication state")
+        None => raise f.fail("publication_state", "is missing")
+      }
+      let published_commit_id : @app.WireGitCommitId? = match
+        f.fields.get("published_commit_id") {
+        None | Some(Null) => None
+        Some(j) =>
+          Some(f.decoded("published_commit_id", j, "a git commit object id"))
+      }
+      let published_stream_count = f.count("published_stream_count")
+      let published_fact_count = f.count("published_fact_count")
+      let pending_export_ids : ReadOnlyArray[@app.WireExportId] = match
+        f.fields.get("pending_export_ids") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("pending_export_ids", j, "an export id")),
+          )
+        _ => raise f.fail("pending_export_ids", "must be an array")
+      }
+      let conflicts : ReadOnlyArray[@app.WirePublicationConflict] = match
+        f.fields.get("conflicts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("conflicts", j, "a publication conflict")),
+          )
+        _ => raise f.fail("conflicts", "must be an array")
+      }
+      let receipts : ReadOnlyArray[@app.WirePublicationReceipt] = match
+        f.fields.get("receipts") {
+        None | Some(Null) => []
+        Some(Array(items)) =>
+          ReadOnlyArray::from_array(
+            items.map(j => f.decoded("receipts", j, "a publication receipt")),
+          )
+        _ => raise f.fail("receipts", "must be an array")
+      }
+      let verified_at : @app.UnixMillis = match f.fields.get("verified_at") {
+        Some(j) => f.decoded("verified_at", j, "a verification timestamp")
+        None => raise f.fail("verified_at", "is missing")
+      }
+      WorkflowLedgerPublicationStatus({
+        project,
+        journal_configured,
+        branch,
+        adapter_available,
+        adapter_unavailable_reason,
+        publication_state,
+        published_commit_id,
+        published_stream_count,
+        published_fact_count,
+        pending_export_ids,
+        conflicts,
+        receipts,
+        verified_at,
+      })
+    }
+    WorkflowLedgerReportHandoffsType =>
+      WorkflowLedgerReportHandoffs(
+        f.decoded(
+          "workflow.ledger_report_handoffs",
+          Json::object(fields),
+          "a workflow ledger handoffs report",
+        ),
+      )
+    WorkflowLedgerReportProgressType =>
+      WorkflowLedgerReportProgress(
+        f.decoded(
+          "workflow.ledger_report_progress",
+          Json::object(fields),
+          "a workflow ledger progress report",
+        ),
+      )
+    WorkflowLedgerReportOutcomesType =>
+      WorkflowLedgerReportOutcomes(
+        f.decoded(
+          "workflow.ledger_report_outcomes",
+          Json::object(fields),
+          "a workflow ledger outcomes report",
+        ),
+      )
+    WorkflowLedgerReportHistoryType =>
+      WorkflowLedgerReportHistory(
+        f.decoded(
+          "workflow.ledger_report_history",
+          Json::object(fields),
+          "a workflow ledger history report",
+        ),
+      )
+    WorkflowLedgerReportIndexType =>
+      WorkflowLedgerReportIndex(
+        f.decoded(
+          "workflow.ledger_report_index",
+          Json::object(fields),
+          "a workflow ledger report index status",
+        ),
+      )
+    WorkflowLedgerArchiveCompletionType =>
+      WorkflowLedgerArchiveCompletion(
+        f.decoded(
+          "workflow.ledger_archive_completion",
+          Json::object(fields),
+          "a workflow ledger archive completion record",
+        ),
+      )
+    WorkflowLedgerArchiveHoldType =>
+      WorkflowLedgerArchiveHold(
+        f.decoded(
+          "workflow.ledger_archive_hold",
+          Json::object(fields),
+          "a workflow ledger retention hold record",
+        ),
+      )
+    WorkflowLedgerArchivePreviewType =>
+      WorkflowLedgerArchivePreview(
+        f.decoded(
+          "workflow.ledger_archive_preview",
+          Json::object(fields),
+          "a workflow ledger retention preview",
+        ),
+      )
+    WorkflowLedgerArchiveSummaryType =>
+      WorkflowLedgerArchiveSummary(
+        f.decoded(
+          "workflow.ledger_archive_summary",
+          Json::object(fields),
+          "a workflow ledger verified archive summary",
+        ),
+      )
+    WorkflowLedgerArchiveCompactionType =>
+      WorkflowLedgerArchiveCompaction(
+        f.decoded(
+          "workflow.ledger_archive_compaction",
+          Json::object(fields),
+          "a workflow ledger local compaction scope report",
+        ),
+      )
+    WorkflowLedgerArchiveDetailType =>
+      WorkflowLedgerArchiveDetail(
+        f.decoded(
+          "workflow.ledger_archive_detail",
+          Json::object(fields),
+          "a workflow ledger archive detail view",
+        ),
+      )
+    WorkflowLedgerArchiveRestorationType =>
+      WorkflowLedgerArchiveRestoration(
+        f.decoded(
+          "workflow.ledger_archive_restoration",
+          Json::object(fields),
+          "a workflow ledger detail restoration view",
+        ),
+      )
+    AttestationRecordType =>
+      AttestationRecord(
+        f.decoded(
+          "attestation.record",
+          Json::object(fields),
+          "an attestation record view",
+        ),
+      )
+    AttestationVerificationType =>
+      AttestationVerification(
+        f.decoded(
+          "attestation.verification",
+          Json::object(fields),
+          "an attestation verification view",
+        ),
+      )
+    AttestationPublishType =>
+      AttestationPublish(
+        f.decoded(
+          "attestation.publish",
+          Json::object(fields),
+          "an attestation publication view",
+        ),
+      )
+    ReleaseStatusType =>
+      ReleaseStatus(
+        f.decoded(
+          "release.status",
+          Json::object(fields),
+          "a release channel status view",
+        ),
+      )
+    ReleaseChannelsType =>
+      ReleaseChannels(
+        f.decoded(
+          "release.channels",
+          Json::object(fields),
+          "a release channel catalog view",
+        ),
+      )
+    ReleaseVersionType =>
+      ReleaseVersion(
+        f.decoded(
+          "release.version",
+          Json::object(fields),
+          "a release version status view",
+        ),
+      )
+    FlagRecordType =>
+      FlagRecord(
+        f.decoded("flag.record", Json::object(fields), "a feature flag entry"),
+      )
+    FlagEvaluationType =>
+      FlagEvaluation(
+        f.decoded(
+          "flag.evaluation",
+          Json::object(fields),
+          "a feature flag evaluation result",
+        ),
+      )
+    FlagPublishType =>
+      FlagPublish(
+        f.decoded(
+          "flag.publish",
+          Json::object(fields),
+          "a feature flag publication view",
+        ),
+      )
     ToolResultType => {
       let tool = f.text("tool")
       let result = match fields.get("result") {

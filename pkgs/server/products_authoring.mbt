@@ -497,7 +497,7 @@ async fn App::finish_product_mutation(
 ) -> @app.ProductMutationReply raise Refusal {
   self.bump_workspace_generation(ws_ref.workspace)
   self.states.known.remove(ws_root.to_string())
-  let refreshed = self.analysis_executor().list_products(ws_ref)
+  let refreshed = self.list_products(ws_ref)
   match refreshed {
     Available(report) =>
       Applied(
@@ -1169,7 +1169,12 @@ async fn App::save_reviewed_resource(
           Ok(v) => v
           Err(reply) => return reply
         }
-        match @core.check_editable_product_document(existing_text, norm_doc) {
+        match
+          @core.check_editable_product_document(
+            existing_text,
+            norm_doc,
+            types=loaded.types,
+          ) {
           Ok(_) => ()
           Err((code, message)) => return Refused(code~, message~)
         }

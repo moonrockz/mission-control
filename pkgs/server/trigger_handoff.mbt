@@ -148,9 +148,17 @@ pub async fn TriggerExecution::accept_trigger(
   if recipients.is_empty() {
     return []
   }
+  let projected = current.observation(observation)
+  let cause = if observation.event is Started &&
+    current.summary.workflow.to_string() == "improvement-v1" &&
+    self.drafts is Some(host) {
+    host.cause(observation.project, observation.run)
+  } else {
+    projected.cause
+  }
   self.handoff(
     observation.project,
-    current.observation(observation),
+    { ..projected, cause, },
     ReadOnlyArray::from_array(recipients),
   )
 }

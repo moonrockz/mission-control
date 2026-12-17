@@ -3,6 +3,9 @@ priv struct SetupSession {
   host : Host
   server : ServerInfo
   mut report : @app.SetupReport
+  mut ended : Bool
+  mut suggestions : SetupSuggestions?
+  mut draft : ReadOnlyArray[@app.SetupAdvice]
 }
 
 ///|
@@ -10,15 +13,24 @@ async fn SetupSession::ask(
   self : SetupSession,
   prompt : String,
 ) -> String raise LaunchFailure {
+  if self.ended {
+    return ""
+  }
   (self.host.write)(Stdout(prompt))
-  guard self.host.read_stdin_line is Some(read) else { return "" }
+  guard self.host.read_stdin_line is Some(read) else {
+    self.ended = true
+    return ""
+  }
   let line = read() catch {
     _ => raise Refused("Could not read the setup answer.")
   }
   match line {
     Some(Line(text)) => text.trim().to_owned()
     Some(Oversized) => raise Refused("The setup answer is too long.")
-    None => ""
+    None => {
+      self.ended = true
+      ""
+    }
   }
 }
 
@@ -27,11 +39,12 @@ async fn SetupSession::choose(
   self : SetupSession,
   prompt : String,
   options : Array[String],
+  enter~ : String = "skip",
 ) -> Int32? raise LaunchFailure {
   for i, label in options {
     (self.host.write)(Stdout("\{i+1}. \{label}"))
   }
-  let answer = self.ask(prompt + " (number or Enter to skip)")
+  let answer = self.ask(prompt + " (number or Enter to " + enter + ")")
   if answer == "" {
     return None
   }
@@ -48,11 +61,17 @@ async fn SetupSession::save(
   self : SetupSession,
   action : @app.SetupAction,
 ) -> Unit raise LaunchFailure {
+  // A closed pipe is not an answer to a skip or save prompt.
+  if self.ended {
+    return
+  }
+  let previous = self.report
   self.report = self.host.call(self.server, @app.guided_setup, {
     project: self.report.project.map(p => p.id),
     workspace: self.report.workspace.map(ws => ws.id),
     action,
   })
+  self.after_setup_change(previous, action)
 }
 
 ///|
@@ -92,7 +111,13 @@ fn setup_status(report : @app.SetupReport) -> String {
   if report.data.account is Some(a) {
     lines.push("Account · Individual · " + a.person.label())
     for id in a.identities {
-      lines.push("GitHub · @" + id.login + " · Verified at link time")
+      lines.push(
+        "GitHub · @" +
+        id.login +
+        " · ID " +
+        id.id +
+        " · Verified at link time",
+      )
     }
     for l in report.data.records {
       if l.party == a.person && l.relation is Some(MemberOf(team)) {
@@ -177,7 +202,10 @@ fn parse_cli_factory_agents(
 }
 
 ///|
-async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure {
+async fn SetupSession::factory(
+  self : SetupSession,
+  suggested? : @app.FactoryAgentId,
+) -> Unit raise LaunchFailure {
   guard self.report.project is Some(project) &&
     self.report.workspace is Some(ws) else {
     raise Refused("Choose a repository first.")
@@ -185,7 +213,10 @@ async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure 
   let existing_agents = self.report.repo_setup
     .map(rs => rs.agents)
     .unwrap_or([])
-  let default_agents_hint = if !existing_agents.is_empty() {
+  let default_agents_hint = if suggested is Some(agent) &&
+    existing_agents.is_empty() {
+    agent.id()
+  } else if !existing_agents.is_empty() {
     existing_agents.iter().map(a => a.id()).join(",")
   } else {
     "claude,codex"
@@ -243,6 +274,9 @@ async fn SetupSession::factory(self : SetupSession) -> Unit raise LaunchFailure 
     openspec_schema,
     update_gitattributes,
     run_openspec_init,
+  }
+  if self.ended {
+    return
   }
   self.save(PreviewFactorySetup(selection))
   guard self.report.factory_preview is Some(preview) else {
@@ -313,63 +347,11 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
     )
   }
   if index == 0 {
-    guard self.report.workspace is Some(_) else {
-      raise Refused("Choose a repository first.")
-    }
     let title = self.ask("Product name")
     let component = setup_optional(
       self.ask("Component name (Enter for the whole product)"),
     )
-    let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
-      "kb",
-    )
-    let document = setup_optional(
-      self.ask("Document path (default /product.md)"),
-    ).unwrap_or("/product.md")
-    let description = setup_optional(self.ask("Description (optional)"))
-    let version = setup_optional(self.ask("Version (optional)"))
-    self.save(
-      PreviewCreation({
-        component,
-        draft: @app.setup_product_draft(
-          title, description, bundle, document, version,
-        ),
-      }),
-    )
-    guard self.report.creation is Some(review) &&
-      review.preview
-      is Available(
-        markdown~,
-        target_bundle~,
-        target_path~,
-        additional_files~,
-        findings~,
-      ) else {
-      raise Refused("Review the product in Studio.")
-    }
-    if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
-      (self.host.write)(Stdout(file + "\n" + text))
-    }
-    (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
-    if review.document is Some(child) {
-      (self.host.write)(
-        Stdout(target_bundle + child.path + "\n" + child.markdown),
-      )
-    }
-    for finding in findings {
-      (self.host.write)(Stdout(finding.message))
-    }
-    let summary = self.report.project.map(p => p.name).unwrap_or("") +
-      " provides " +
-      component.unwrap_or("the whole product") +
-      " · " +
-      title
-    if self
-      .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
-      .to_lower() ==
-      "y" {
-      self.save(CreateReviewed(review))
-    }
+    self.create_product(title, component)
     return
   }
   let product = if index > products.length() {
@@ -405,10 +387,86 @@ async fn SetupSession::product(self : SetupSession) -> Unit raise LaunchFailure 
     )
   }
   let component = setup_optional(self.ask("Component (optional)"))
+  self.link_product(product, component)
+}
+
+///|
+async fn SetupSession::create_product(
+  self : SetupSession,
+  title : String,
+  component : String?,
+) -> Unit raise LaunchFailure {
+  guard self.report.workspace is Some(_) else {
+    raise Refused("Choose a repository first.")
+  }
+  let bundle = setup_optional(self.ask("Bundle directory (default kb)")).unwrap_or(
+    "kb",
+  )
+  let document = setup_optional(self.ask("Document path (default /product.md)")).unwrap_or(
+    "/product.md",
+  )
+  let description = setup_optional(self.ask("Description (optional)"))
+  let version = setup_optional(self.ask("Version (optional)"))
+  if self.ended {
+    return
+  }
+  self.save(
+    PreviewCreation({
+      component,
+      draft: @app.setup_product_draft(
+        title, description, bundle, document, version,
+      ),
+    }),
+  )
+  guard self.report.creation is Some(review) &&
+    review.preview
+    is Available(
+      markdown~,
+      target_bundle~,
+      target_path~,
+      additional_files~,
+      findings~,
+    ) else {
+    raise Refused("Review the product in Studio.")
+  }
+  if review.index_text is Some(text) && additional_files.get(0) is Some(file) {
+    (self.host.write)(Stdout(file + "\n" + text))
+  }
+  (self.host.write)(Stdout(target_bundle + target_path + "\n" + markdown))
+  if review.document is Some(child) {
+    (self.host.write)(
+      Stdout(target_bundle + child.path + "\n" + child.markdown),
+    )
+  }
+  for finding in findings {
+    (self.host.write)(Stdout(finding.message))
+  }
+  let summary = self.report.project.map(p => p.name).unwrap_or("") +
+    " provides " +
+    component.unwrap_or("the whole product") +
+    " · " +
+    title
+  if self
+    .ask(summary + "\nCreate the reviewed files and link this product? [y/N]")
+    .to_lower() ==
+    "y" {
+    self.save(CreateReviewed(review))
+  }
+}
+
+///|
+async fn SetupSession::link_product(
+  self : SetupSession,
+  product : @app.SetupProduct,
+  component : String?,
+) -> Unit raise LaunchFailure {
   let target = self.report.project.map(p => p.name + " provides ").unwrap_or("")
   let summary = target +
     product.name +
-    component.map(c => " includes " + c).unwrap_or("")
+    component.map(c => " includes " + c).unwrap_or("") +
+    product.source
+    .map(s => "\nStudio · " + s.bundle + s.document)
+    .unwrap_or("")
   if self.ask(summary + "\nSave product in this instance? [y/N]").to_lower() ==
     "y" {
     self.save(
@@ -465,9 +523,19 @@ async fn SetupSession::relationships(
   self : SetupSession,
   party : @app.Party,
   personal : Bool,
+  team? : @app.Party,
 ) -> Unit raise LaunchFailure {
   let data = self.report.data
   let choices = data.relationships(party, memberships_only=personal)
+  if team is Some(target) {
+    // Put the suggested team first. Only a manual toggle changes membership.
+    for i, link in choices {
+      if link.relation == Some(MemberOf(target)) {
+        choices.swap(0, i)
+        break
+      }
+    }
+  }
   let mut toggled : ReadOnlyArray[@app.PartyLink] = []
   for ;; {
     let labels = choices.map(l => {
@@ -512,123 +580,410 @@ async fn SetupSession::relationships(
 
 ///|
 async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure {
-  let prior = self.report.data.account
-  let choices = ["Verify my active GitHub identity"]
-  if prior is Some(a) {
-    for identity in a.identities {
-      choices.push("Disconnect @" + identity.login)
+  let choices = [
+    "Approve a device code on GitHub", "Enter a personal access token (hidden)",
+    "Use my active GitHub CLI login", "Continue locally", "Check saved credentials and retry cleanup",
+  ]
+  let actions : Array[@app.GitHubIntent] = [Device, Token, Cli, Cancel, Storage]
+  if self.report.data.account is Some(a) {
+    for id in a.identities {
+      choices.push("Disconnect @" + id.login)
+      actions.push(Disconnect(id.id))
     }
   }
-  guard self.choose("My profile", choices) is Some(index) else {
-    return self.save(Skip({ project: None, step: "profile", }))
+  let linked : Array[@app.GitHubIdentity] = []
+  if self.report.data.account is Some(a) {
+    for id in a.identities {
+      choices.push("Check a repository for @" + id.login + " · ID " + id.id)
+      linked.push(id)
+    }
   }
-  if index > 0 && prior is Some(a) {
-    let identity = a.identities[index - 1]
-    if self
-      .ask(
-        "Disconnect @" +
-        identity.login +
-        " and keep the Individual and all relationships? [y/N]",
-      )
-      .to_lower() ==
-      "y" {
-      self.save(Unlink(identity))
+  let index = self.choose("My profile", choices).unwrap_or(3)
+  if index == 3 {
+    if self.report.data.account is None {
+      self.save(Skip({ project: None, step: "profile", }))
     }
     return
   }
-  self.save(VerifyGitHub)
-  guard self.report.verified is Some(identity) else {
-    raise Refused("GitHub verification failed.")
+  try {
+    if index >= actions.length() {
+      self.repository_reads(linked[index - actions.length()])
+    } else {
+      self.review_github(actions[index])
+    }
+  } catch {
+    Refused(reason) => {
+      (self.host.write)(
+        Stdout(reason + " Reopen My profile to retry or continue locally."),
+      )
+      self.save(Status)
+    }
+    err => raise err
   }
-  (self.host.write)(
-    Stdout("GitHub · @" + identity.login + " · " + identity.id),
-  )
-  let (person, existing) = match prior {
-    Some(a) => (a.person, true)
-    None => {
-      let people = self.report.data.parties().filter(p => p.kind is Individual)
-      guard self.choose(
-          "My own Individual",
-          ["Create my directory record", ..people.map(p => p.label())],
+}
+
+///|
+async fn SetupSession::review_github(
+  self : SetupSession,
+  action : @app.GitHubIntent,
+) -> Unit raise LaunchFailure {
+  let session = self.host.launcher.github(self.server)
+  let result = Ok(self.run_review(session, action)) catch { err => Err(err) }
+  if !(result is Ok(Some(_))) {
+    ignore((session.send)(Cancel) catch { _ => Cancelled })
+  }
+  match result {
+    Ok(Some(message)) => {
+      (self.host.write)(Stdout(message))
+      self.save(Status)
+      if action is (Device | Token | Cli | Storage) &&
+        self.report.data.account is Some(owner) &&
+        !owner.identities.is_empty() {
+        (self.host.write)(
+          Stdout(
+            "To check a repository, choose My profile and select Check a repository for your linked login.",
+          ),
         )
-        is Some(i) else {
-        return
-      }
-      if i == 0 {
-        let p : @app.Party = {
-          kind: Individual,
-          name: self.ask("Name"),
-          identifier: setup_optional(self.ask("Identifier (optional)")),
-        }
-        (p, false)
-      } else {
-        (people[i - 1], true)
       }
     }
+    Ok(None) => ()
+    Err(err) => raise err
   }
-  for l in self.report.data.records {
-    if l.touches(person) {
-      (self.host.write)(Stdout(l.summary()))
+}
+
+///|
+async fn SetupSession::repository_reads(
+  self : SetupSession,
+  user : @app.GitHubIdentity,
+) -> Unit raise LaunchFailure {
+  let known = self.report.github_repositories()
+  let repository = if known.is_empty() {
+    self.ask("GitHub repository (owner/name or Enter to skip)")
+  } else {
+    guard self.choose(
+        "GitHub repository",
+        [..known.map(r => r.to_string()), "Enter owner/name"],
+      )
+      is Some(i) else {
+      return
+    }
+    if i == known.length() {
+      self.ask("GitHub repository (owner/name)")
+    } else {
+      known[i].to_string()
     }
   }
-  if self
-    .ask(
-      "Confirm this is your own Individual · " +
-      person.label() +
-      " · Link @" +
-      identity.login +
-      "? [y/N]",
+  guard !repository.is_empty() else { return }
+  let lists = []
+  for list in @app.GitHubList::all() {
+    if self.ask("Include " + list.label() + "? [y/N]").to_lower() == "y" {
+      lists.push(list)
+    }
+  }
+  guard !lists.is_empty() else { return }
+  guard self.choose("Verify @" + user.login, [
+      "Personal access token (hidden)", "Approve on GitHub", "Use saved credential if available",
+    ])
+    is Some(i) else {
+    return
+  }
+  let credential : @app.GitHubReadMethod = match i {
+    0 => Pat
+    1 => Device
+    _ => Saved
+  }
+  let plan = @app.GitHubReadPlan(
+    user.id,
+    repository,
+    ReadOnlyArray::from_array(lists),
+    credential,
+  ) catch {
+    _ => raise Refused("Use owner/name and choose at least one list.")
+  }
+  self.review_github(PrepareReads(plan))
+}
+
+///|
+/// Only a completed confirmation consumes the server review.
+async fn SetupSession::run_review(
+  self : SetupSession,
+  session : GitHubSession,
+  action : @app.GitHubIntent,
+) -> String? raise LaunchFailure {
+  let send = session.send
+  let write = async fn(text : String) noraise {
+    (self.host.write)(Stdout(text))
+  }
+  if action is PrepareReads(plan) && plan.credential is Pat {
+    write("Enter a fresh token for this check only. It will not be saved.")
+  }
+  if action is Token {
+    write(
+      "Use your own token. Mission Control asks GitHub for your login and ID. No repository access is needed. Saving is optional.",
     )
-    .to_lower() ==
-    "y" {
-    let link : @app.IdentityLink = { person, identity, }
-    self.save(if existing { ConfirmExisting(link) } else { LinkNew(link) })
   }
+  let mut reply = send(action)
+  if reply is Storage(status) {
+    if status.cleanup &&
+      self.ask("Retry removing retired credentials? [y/N]").to_lower() == "y" {
+      reply = send(Cleanup)
+    }
+    guard reply is Storage(state) else {
+      raise Refused("Storage status unavailable.")
+    }
+    write(
+      if state.available {
+        "Secure store available."
+      } else {
+        "Secure store unavailable. Use temporary verification."
+      },
+    )
+    let saved = []
+    if self.report.data.account is Some(a) {
+      for id in a.identities {
+        write("@" + id.login + " · " + state.label(id.id))
+        if state.saved.contains(id.id) {
+          saved.push(id)
+        }
+      }
+    }
+    if state.cleanup {
+      write("Cleanup pending. Unlock the store and retry.")
+    }
+    guard !saved.is_empty() &&
+      self.choose(
+        "Review a saved identity",
+        saved.map(id => "Reuse saved credential for @" + id.login),
+      )
+      is Some(i) else {
+      return None
+    }
+    reply = send(Reuse(saved[i].id))
+  }
+  if reply is Pending(_, _) {
+    write(
+      "Enter the code at https://github.com/login/device. Press Q to cancel.",
+    )
+    write(
+      "Press C to copy the code or O to copy and open GitHub. Clipboard history may keep a copy.",
+    )
+    write(
+      "Check your GitHub login and approve only the request you started for Moonrockz Mission Control.",
+    )
+    write(
+      if action is PrepareReads(_) {
+        "Return to this terminal to review the repository and lists before checking access."
+      } else {
+        "Return to this terminal to review your login and ID. Nothing is linked until you confirm here."
+      },
+    )
+  }
+  for ;; {
+    guard reply is Pending(code, ms) else { break }
+    let key = (session.prompt)(code, ms)
+    match key {
+      Cancel => {
+        write("Device approval cancelled. Choose My profile to start again.")
+        return None
+      }
+      Poll => reply = send(Poll)
+      Copy | CopyAndOpen => {
+        let copied = self.host.launcher.copy_to_clipboard(code.display())
+          is Copied
+        write(
+          if copied {
+            "Copied."
+          } else {
+            "Could not copy. Enter the code manually on GitHub."
+          },
+        )
+        // A clipboard helper can outlive the approval.
+        reply = send(Poll)
+        if copied &&
+          key is CopyAndOpen &&
+          reply is Pending(current, _) &&
+          current == code {
+          if !(self.host.launcher.open_browser(
+              "https://github.com/login/device",
+            )
+            is Opened) {
+            write("Open https://github.com/login/device in your browser.")
+          }
+        }
+      }
+    }
+  }
+  if action is PrepareReads(plan) {
+    guard reply is ReadReview(user, selected) &&
+      plan == selected &&
+      user.id == plan.subject.to_string() else {
+      raise Refused("Verify the linked GitHub identity again.")
+    }
+    write("@" + user.login + " · ID " + user.id + " · " + plan.summary())
+    write("Checks list access only. No content is imported or saved.")
+    guard self.ask("Check selected reads? [y/N]").to_lower() == "y" else {
+      return None
+    }
+    guard send(CheckReads) is ReadResult(report) &&
+      report.matches(plan) &&
+      report.identity == user else {
+      raise Refused("Review repository access again.")
+    }
+    let lines = [report.heading()]
+    for list in @app.GitHubList::all() {
+      lines.push(list.label() + " · " + report.result(list).label())
+    }
+    return Some(lines.join("\n"))
+  }
+  for ;; {
+    if reply is Select(verified) {
+      write(
+        "GitHub · @" +
+        verified.identity.login +
+        " · ID " +
+        verified.identity.id,
+      )
+      if action is (Token | Device) {
+        write(
+          "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
+        )
+      }
+      let (person, existing) = match verified.account {
+        Some(a) => (a.person, true)
+        None => {
+          let people = verified.people()
+          for ;; {
+            guard self.choose(
+                "My own Individual",
+                ["Create my directory record", ..people.map(p => p.label())],
+              )
+              is Some(i) else {
+              return None
+            }
+            if i == 0 {
+              let p : @app.Party = {
+                kind: Individual,
+                name: self.ask("Name"),
+                identifier: setup_optional(self.ask("Identifier (optional)")),
+              }
+              if people.contains(p) {
+                write(
+                  "Choose the existing record or enter a distinct identifier.",
+                )
+                continue
+              }
+              break (p, false)
+            } else {
+              break (people[i - 1], true)
+            }
+          }
+        }
+      }
+      let remember = if verified.can_remember {
+        self
+        .ask(
+          "Save the credential in this computer’s secure store for reuse? [y/N]",
+        )
+        .to_lower() ==
+        "y"
+      } else {
+        write(
+          "Secure saving is unavailable for this method or store. Verification is temporary.",
+        )
+        false
+      }
+      reply = send(Select(person, existing~, remember~))
+    }
+    guard reply is Review(review) else { raise Refused("Review unavailable.") }
+    let id = review.link.identity
+    write("Instance · " + self.server.instance.to_string())
+    write(
+      "GitHub · @" +
+      id.login +
+      " · ID " +
+      id.id +
+      " · " +
+      review.link.person.label(),
+    )
+    for l in review.relationships {
+      write(l.summary())
+    }
+    write(review.effect())
+    if !review.disconnect {
+      write("Enter B to go back and change your selection.")
+    }
+    let answer = self.ask(review.confirmation() + "? [y/N]").to_lower()
+    if !review.disconnect && answer == "b" {
+      reply = send(Reselect)
+      continue
+    }
+    if answer != "y" {
+      return None
+    }
+    guard send(Confirm(existing=review.existing, remember=review.remember))
+      is Finished(message) else {
+      raise Refused("Check Account for the result.")
+    }
+    return Some(message)
+  }
+}
+
+///|
+async fn SetupSession::preview_personas(self : SetupSession) -> Unit noraise {
+  (self.host.write)(
+    Stdout(
+      "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and directors of engineering see work off plan. Directors of product see portfolio priorities. Team leads see blockers and assignments.",
+    ),
+  )
 }
 
 ///|
 async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
   (self.host.write)(Stdout(setup_status(self.report)))
-  let roles = [
-    "engineer", "engineering-lead", "architect", "product-owner", "engineering-director",
-    "product-director", "team-lead",
-  ]
-  let labels = [
-    "Engineer", "Engineering Lead", "Architect", "Product owner", "Director of Engineering",
-    "Director of Product", "Team Lead",
-  ]
+  let personas = @app.setup_personas()
+  let mut assisted = false
   let mut first = true
-  for ;; {
+  while !self.ended {
     let step = if first &&
       self.report.data.persona is None &&
       !self.report.data.skipped.iter().any(s => s.step == "persona") {
       Some(0)
     } else {
-      self.choose("Setup checklist · Enter to finish later", [
-        "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
-        "My profile", "My teams", "Skills & factory",
-      ])
+      self.choose(
+        if self.draft.is_empty() {
+          "Setup checklist"
+        } else {
+          "Setup checklist · Unsaved draft in Assist setup"
+        },
+        [
+          "Default persona", "Repository", "Product catalog", "People & teams", "Review setup",
+          "My profile", "My teams", "Skills & factory", "Assist setup",
+        ],
+        enter="finish later",
+      )
     }
     first = false
     match step {
       None => {
-        self.save(
-          Skip({ project: self.report.project.map(p => p.id), step: "later", }),
-        )
+        if !assisted {
+          self.save(
+            Skip({ project: self.report.project.map(p => p.id), step: "later", }),
+          )
+        }
         break
       }
       Some(0) => {
-        (self.host.write)(
-          Stdout(
-            "Today preview · Engineers see assignments first. Engineering leads see stuck runs, architects see components, product owners see linked work and directors of engineering see work off plan. Directors of product see portfolio priorities. Team leads see blockers and assignments.",
-          ),
-        )
+        self.preview_personas()
         match
           self.choose(
             "Default persona · Personalize Today without changing permissions",
-            labels,
+            [..personas.map(p => p.1), "Assist setup"],
           ) {
-          Some(i) => self.save(Persona(roles[i]))
+          Some(i) if i == personas.length() => {
+            assisted = true
+            self.assist()
+          }
+          Some(i) => self.save(Persona(personas[i].0))
           None => self.save(Skip({ project: None, step: "persona", }))
         }
       }
@@ -654,7 +1009,24 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
           None => (self.host.write)(Stdout("Set up My profile first."))
         }
       Some(7) => self.factory()
+      Some(8) => {
+        assisted = true
+        self.assist()
+      }
       Some(_) => {
+        if !self.draft.is_empty() {
+          for item in self.draft {
+            (self.host.write)(Stdout(item.preview(self.report)))
+          }
+          guard self.choose(
+              "Unsaved draft",
+              ["Back", "Discard draft and finish"],
+              enter="go back",
+            )
+            is Some(1) else {
+            continue
+          }
+        }
         self.save(
           Skip({
             project: self.report.project.map(p => p.id),
@@ -705,7 +1077,14 @@ async fn run_setup(
   }) catch {
     err => return command.launch_failure(err)
   }
-  let session = SetupSession::{ host, server, report, }
+  let session = SetupSession::{
+    host,
+    server,
+    report,
+    ended: false,
+    suggestions: None,
+    draft: [],
+  }
   if !status {
     session.guide() catch {
       err => return command.launch_failure(err)

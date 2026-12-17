@@ -67,6 +67,7 @@ stages:
       - kind: release
   - id: improve
     label: Improve
+    workflows: [improvement-v1]
     roles: [product-owner, architect]
     requires:
       - kind: release

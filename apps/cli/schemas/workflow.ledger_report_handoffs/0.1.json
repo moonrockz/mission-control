@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_report_handoffs/0.1.json",
+  "title": "workflow.ledger_report_handoffs record, version 0.1",
+  "description": "Workflow ledger handoffs report with ready backlog, handed-off revisions, blockers, unresolved decisions, and freshness metadata emitted by ledger report handoffs. The object under the key \"workflow.ledger_report_handoffs\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "ready_backlog",
+    "handed_off",
+    "unresolved_decisions",
+    "freshness"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "filter_discovery": {
+      "description": "Optional discovery ID filter applied to this handoffs report.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "ready_backlog": {
+      "description": "Active Ready intent revisions that have not yet been delivered by an effort or release.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "handed_off": {
+      "description": "Recorded intent handoffs including their delivering efforts, releases, superseding revision, and blockers.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "unresolved_decisions": {
+      "description": "Open discoveries awaiting revisions, unhanded revisions, and unresolved publication conflicts.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "freshness": {
+      "description": "Scope, index backend, projection schema version, coverage status, published commit tip, per-stream progress clocks, and verification timestamp.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

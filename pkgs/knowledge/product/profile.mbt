@@ -19,8 +19,39 @@ pub(all) enum ProductDocType {
 }
 
 ///|
+/// The built-in type that a built-in class of the vocabulary gives a document,
+/// if any.
+pub fn ProductDocType::of_class(iri : String) -> ProductDocType? {
+  match iri {
+    "urn:mc:vocab#Product" => Some(Product)
+    "urn:mc:vocab#ProductSuite" => Some(ProductSuite)
+    "urn:mc:vocab#Component" => Some(Component)
+    "urn:mc:vocab#Charter" => Some(Charter)
+    "urn:mc:vocab#RequirementsDocument" => Some(Requirements)
+    "urn:mc:vocab#Capability" => Some(Capability)
+    _ => None
+  }
+}
+
+///|
+/// The names that the `type` of a document uses for a built-in type, without
+/// regard to case.
+pub fn ProductDocType::names() -> ReadOnlyArray[String] {
+  [
+    "Product", "Product Suite", "Component", "Charter", "Requirements", "Capability",
+    "Product capability",
+  ]
+}
+
+///|
 /// Classifies a document's `type` metadata into a `ProductDocType`, if any.
-pub fn doc_type(doc : @okf.Document) -> ProductDocType? {
+/// With the declared types of a workspace, a document of a declared subtype
+/// has the type of its built-in ancestor. A built-in name always is the
+/// built-in type.
+pub fn doc_type(
+  doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
+) -> ProductDocType? {
   guard doc.is_concept() else { return None }
   match doc.metadata().text("type") {
     Some(raw) =>
@@ -31,9 +62,30 @@ pub fn doc_type(doc : @okf.Document) -> ProductDocType? {
         "charter" => Some(Charter)
         "requirements" => Some(Requirements)
         "capability" | "product capability" => Some(Capability)
-        _ => None
+        _ =>
+          types
+          .resolve(raw)
+          .bind(declared => ProductDocType::of_class(declared.ancestor()))
       }
     None => None
+  }
+}
+
+///|
+/// The declared type of a document that has the behavior of a built-in product
+/// type. `None` for a document of a built-in type, and for a type that the
+/// index cannot relate to one.
+pub fn declared_type(
+  doc : @okf.Document,
+  types : @types.TypeIndex,
+) -> @types.DeclaredType? {
+  guard doc.is_concept() else { return None }
+  guard doc.metadata().text("type") is Some(raw) else { return None }
+  guard types.resolve(raw) is Some(declared) else { return None }
+  if ProductDocType::of_class(declared.ancestor()) is Some(_) {
+    Some(declared)
+  } else {
+    None
   }
 }
 
@@ -413,12 +465,13 @@ pub(all) enum FolderOwner {
 pub fn folder_owner_of(
   bundle : @okf.Bundle,
   dir : Array[String],
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> FolderOwner {
   let products : Array[@okf.DocKey] = []
   let components : Array[@okf.DocKey] = []
   for doc in bundle.concepts() {
     guard doc.path().directory() == dir && !is_archived(doc) else { continue }
-    match doc_type(doc) {
+    match doc_type(doc, types~) {
       Some(Product | ProductSuite) =>
         products.push(@okf.DocKey::of(bundle, doc))
       Some(Component) => components.push(@okf.DocKey::of(bundle, doc))
@@ -444,11 +497,12 @@ pub fn folder_owner_of(
 pub fn resolve_enclosing_product(
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> @okf.DocKey? {
   let self_key = @okf.DocKey::of(bundle, doc)
   let mut dir = doc.path().directory()
   while true {
-    match folder_owner_of(bundle, dir) {
+    match folder_owner_of(bundle, dir, types~) {
       SingleProduct(key) if key != self_key => return Some(key)
       Ambiguous => return None
       _ => ()
@@ -467,11 +521,12 @@ pub fn resolve_enclosing_product(
 pub fn resolve_enclosing_component(
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> @okf.DocKey? {
   let self_key = @okf.DocKey::of(bundle, doc)
   let mut dir = doc.path().directory()
   while true {
-    match folder_owner_of(bundle, dir) {
+    match folder_owner_of(bundle, dir, types~) {
       SingleComponent(key) if key != self_key => return Some(key)
       SingleProduct(_) | Ambiguous => return None
       _ => ()
@@ -491,10 +546,11 @@ pub fn resolve_enclosing_component(
 pub fn resolve_enclosing_suite(
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> @okf.DocKey? {
   let self_key = @okf.DocKey::of(bundle, doc)
   let own_dir = doc.path().directory()
-  if folder_owner_of(bundle, own_dir) is Ambiguous {
+  if folder_owner_of(bundle, own_dir, types~) is Ambiguous {
     return None
   }
   if own_dir.is_empty() {
@@ -502,10 +558,10 @@ pub fn resolve_enclosing_suite(
   }
   let mut dir = own_dir[:own_dir.length() - 1].to_owned()
   while true {
-    match folder_owner_of(bundle, dir) {
+    match folder_owner_of(bundle, dir, types~) {
       SingleProduct(key) if key != self_key =>
         match bundle.document(key.path) {
-          Some(owner_doc) if doc_type(owner_doc) == Some(ProductSuite) =>
+          Some(owner_doc) if doc_type(owner_doc, types~) == Some(ProductSuite) =>
             return Some(key)
           _ => return None
         }
@@ -617,13 +673,14 @@ pub fn resolve_charter(
   knowledge : @okf.Knowledge,
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> ResolvedCharter {
   // 1. Explicit `charter` frontmatter link.
   match doc.metadata().text("charter") {
     Some(raw) if raw.trim().length() > 0 => {
       let target = raw.trim().to_owned()
       match resolve_path_ref(knowledge, bundle, doc, target) {
-        Some((target_bundle, target_doc)) if doc_type(target_doc) ==
+        Some((target_bundle, target_doc)) if doc_type(target_doc, types~) ==
           Some(Charter) => {
           let extracted = extract_charter_doc(target_doc)
           if extracted.is_non_empty() {
@@ -659,7 +716,7 @@ pub fn resolve_charter(
   // 3. Sole sibling `type: Charter` document in a single-owner folder.
   let self_key = @okf.DocKey::of(bundle, doc)
   let dir = doc.path().directory()
-  let is_sole_owner = match folder_owner_of(bundle, dir) {
+  let is_sole_owner = match folder_owner_of(bundle, dir, types~) {
     SingleProduct(k) | SingleComponent(k) => k == self_key
     Ambiguous | NoOwner => false
   }
@@ -667,7 +724,9 @@ pub fn resolve_charter(
     let siblings = bundle
       .concepts()
       .iter()
-      .filter(d => d.path().directory() == dir && doc_type(d) == Some(Charter))
+      .filter(d => {
+        d.path().directory() == dir && doc_type(d, types~) == Some(Charter)
+      })
       .collect()
     if siblings.length() == 1 {
       let charter_doc = siblings[0]
@@ -700,18 +759,19 @@ pub fn resolve_component_product(
   knowledge : @okf.Knowledge,
   bundle : @okf.Bundle,
   doc : @okf.Document,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> Result[@okf.DocKey?, String] {
   match doc.metadata().text("product") {
     Some(raw) if raw.trim().length() > 0 => {
       let target = raw.trim().to_owned()
       match resolve_path_ref(knowledge, bundle, doc, target) {
         Some((tb, td)) if !is_archived(td) &&
-          doc_type(td) is Some(Product | ProductSuite) =>
+          doc_type(td, types~) is Some(Product | ProductSuite) =>
           Ok(Some(@okf.DocKey::of(tb, td)))
         _ => Err(target)
       }
     }
-    _ => Ok(resolve_enclosing_product(bundle, doc))
+    _ => Ok(resolve_enclosing_product(bundle, doc, types~))
   }
 }
 
@@ -964,6 +1024,7 @@ pub fn version_matches_strategy(version : String, strategy : String) -> Bool {
 /// cycle (via `suite` upward links or `products` downward links).
 pub fn detect_suite_cycles(
   knowledge : @okf.Knowledge,
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
 ) -> Map[@okf.DocKey, Bool] {
   // Build directed edge map `member -> suites` (following `suite` links and
   // reverse of `products` links). A cycle in membership exists iff there is a
@@ -977,7 +1038,8 @@ pub fn detect_suite_cycles(
   }
   for pair in knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+    guard !is_archived(doc) &&
+      doc_type(doc, types~) is Some(Product | ProductSuite) else {
       continue
     }
     let key = @okf.DocKey::of(bundle, doc)
@@ -985,7 +1047,7 @@ pub fn detect_suite_cycles(
       Some(raw) if raw.trim().length() > 0 =>
         match resolve_path_ref(knowledge, bundle, doc, raw) {
           Some((tb, td)) if !is_archived(td) &&
-            doc_type(td) is Some(Product | ProductSuite) =>
+            doc_type(td, types~) is Some(Product | ProductSuite) =>
             add_edge(key, @okf.DocKey::of(tb, td))
           _ => ()
         }
@@ -996,7 +1058,7 @@ pub fn detect_suite_cycles(
         for raw in val.as_texts() {
           match resolve_path_ref(knowledge, bundle, doc, raw) {
             Some((tb, td)) if !is_archived(td) &&
-              doc_type(td) is Some(Product | ProductSuite) =>
+              doc_type(td, types~) is Some(Product | ProductSuite) =>
               add_edge(@okf.DocKey::of(tb, td), key)
             _ => ()
           }
@@ -1044,11 +1106,17 @@ pub fn detect_suite_cycles(
 /// Built-in OKF profile for products, product suites, components, charters,
 /// versioned requirements, and product/component connections.
 #derive(Eq, Debug)
-pub(all) struct ProductProfile {}
+pub struct ProductProfile {
+  priv types : @types.TypeIndex
+}
 
 ///|
-pub fn ProductProfile::ProductProfile() -> ProductProfile {
-  ProductProfile::{ }
+/// Makes the profile. With the declared types of a workspace, the profile
+/// applies its links and its rules also to the documents of declared subtypes.
+pub fn ProductProfile::ProductProfile(
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
+) -> ProductProfile {
+  { types, }
 }
 
 ///|
@@ -1155,35 +1223,50 @@ pub impl @knowledge.Profile for ProductProfile with fn vocabulary(_) {
 }
 
 ///|
-pub impl @knowledge.Profile for ProductProfile with fn relations(_, bundle, doc) {
-  guard doc_type(doc) is Some(_) else { return [] }
+/// The link of the graph for a path in a field of `doc`. A path in the bundle
+/// gives a link only when the document exists, so a broken path gets the report
+/// of the rule of its profile and not also `link-broken`. A path out of the
+/// bundle always gives a link, and the graph connects it to a bundle beside
+/// this one.
+pub fn field_link(
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+  label : String,
+  target : String,
+) -> @okf.Link? {
+  if target.is_empty() || has_external_scheme(target) {
+    return None
+  }
+  match @okf.resolve_field_path(bundle, doc, target) {
+    StoreTarget(path~, escapes=false, ..) =>
+      if bundle.bundle_path_of(path).bind(rel => bundle.document(rel))
+        is Some(_) {
+        Some(@okf.Link(label, target))
+      } else {
+        None
+      }
+    StoreTarget(escapes=true, ..) => Some(@okf.Link(label, target))
+    _ => None
+  }
+}
+
+///|
+pub impl @knowledge.Profile for ProductProfile with fn relations(
+  self,
+  bundle,
+  doc,
+) {
+  let types = self.types
+  guard doc_type(doc, types~) is Some(_) else { return [] }
   let out : Array[@okf.Link] = []
   let seen : Array[(String, String)] = []
   let push_ref = (label : String, raw : String) => {
     let target = raw.trim().to_owned()
-    if target.length() == 0 || has_external_scheme(target) {
-      return
-    }
     let pair = (label, target)
-    if seen.contains(pair) {
-      return
-    }
-    // Emit intra-bundle links only when the target exists in this bundle so
-    // broken links report the profile's domain rule without duplicating
-    // `link-broken`. Always emit relative cross-bundle links so `Graph::build`
-    // can connect sibling bundles in `Knowledge`.
-    match @okf.resolve_field_path(bundle, doc, target) {
-      StoreTarget(path~, escapes=false, ..) =>
-        if bundle.bundle_path_of(path).bind(rel => bundle.document(rel))
-          is Some(_) {
-          seen.push(pair)
-          out.push(@okf.Link(label, target))
-        }
-      StoreTarget(escapes=true, ..) => {
-        seen.push(pair)
-        out.push(@okf.Link(label, target))
-      }
-      _ => ()
+    if !seen.contains(pair) &&
+      field_link(bundle, doc, label, target) is Some(link) {
+      seen.push(pair)
+      out.push(link)
     }
   }
   let meta = doc.metadata()
@@ -1204,7 +1287,7 @@ pub impl @knowledge.Profile for ProductProfile with fn relations(_, bundle, doc)
       push_ref(conn.relation, conn.target)
     }
   }
-  if doc_type(doc) == Some(Capability) && !is_archived(doc) {
+  if doc_type(doc, types~) == Some(Capability) && !is_archived(doc) {
     for raw in capability_component_refs(doc) {
       push_ref("capability_component", raw)
     }
@@ -1215,14 +1298,16 @@ pub impl @knowledge.Profile for ProductProfile with fn relations(_, bundle, doc)
 ///|
 fn check_product_missing_charter(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+    guard !is_archived(doc) &&
+      doc_type(doc, types~) is Some(Product | ProductSuite) else {
       continue
     }
-    match resolve_charter(ctx.knowledge, bundle, doc) {
+    match resolve_charter(ctx.knowledge, bundle, doc, types~) {
       Inline(_) | Linked(..) => ()
       BrokenLink(target~) =>
         out.push(
@@ -1261,14 +1346,15 @@ fn check_product_missing_charter(
 ///|
 fn check_component_missing_charter(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) == Some(Component) else {
+    guard !is_archived(doc) && doc_type(doc, types~) == Some(Component) else {
       continue
     }
-    match resolve_charter(ctx.knowledge, bundle, doc) {
+    match resolve_charter(ctx.knowledge, bundle, doc, types~) {
       Inline(_) | Linked(..) => ()
       BrokenLink(target~) =>
         out.push(
@@ -1307,11 +1393,12 @@ fn check_component_missing_charter(
 ///|
 fn check_charter_empty(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) == Some(Charter) else { continue }
+    guard doc_type(doc, types~) == Some(Charter) else { continue }
     if !extract_charter_doc(doc).is_non_empty() {
       out.push(
         @knowledge.Issue::at(bundle, doc, "charter document has no content"),
@@ -1324,14 +1411,15 @@ fn check_charter_empty(
 ///|
 fn check_component_missing_product(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) == Some(Component) else {
+    guard !is_archived(doc) && doc_type(doc, types~) == Some(Component) else {
       continue
     }
-    match resolve_component_product(ctx.knowledge, bundle, doc) {
+    match resolve_component_product(ctx.knowledge, bundle, doc, types~) {
       Ok(Some(_)) => ()
       Ok(None) =>
         out.push(
@@ -1356,11 +1444,14 @@ fn check_component_missing_product(
 ///|
 fn check_version_strategy_mismatch(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) is Some(_) else { continue }
+    guard !is_archived(doc) && doc_type(doc, types~) is Some(_) else {
+      continue
+    }
     let meta = doc.metadata()
     match (meta.text("version"), meta.text("versioning_strategy")) {
       (Some(ver), Some(strategy)) if ver.trim().length() > 0 &&
@@ -1384,11 +1475,12 @@ fn check_version_strategy_mismatch(
 ///|
 fn check_requirements_invalid_date(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) == Some(Requirements) else {
+    guard !is_archived(doc) && doc_type(doc, types~) == Some(Requirements) else {
       continue
     }
     match doc.metadata().text("date") {
@@ -1412,12 +1504,13 @@ fn check_requirements_invalid_date(
 ///|
 fn check_product_invalid_requirement(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
     guard !is_archived(doc) &&
-      doc_type(doc) is Some(Product | ProductSuite | Component) else {
+      doc_type(doc, types~) is Some(Product | ProductSuite | Component) else {
       continue
     }
     let meta = doc.metadata()
@@ -1450,12 +1543,14 @@ fn check_product_invalid_requirement(
 ///|
 fn check_product_invalid_suite(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
-  let cycles = detect_suite_cycles(ctx.knowledge)
+  let cycles = detect_suite_cycles(ctx.knowledge, types~)
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) is Some(Product | ProductSuite) else {
+    guard !is_archived(doc) &&
+      doc_type(doc, types~) is Some(Product | ProductSuite) else {
       continue
     }
     let self_key = @okf.DocKey::of(bundle, doc)
@@ -1472,7 +1567,7 @@ fn check_product_invalid_suite(
         let target = raw.trim().to_owned()
         match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
           Some((tb, td)) if !is_archived(td) &&
-            doc_type(td) is Some(Product | ProductSuite) =>
+            doc_type(td, types~) is Some(Product | ProductSuite) =>
             if @okf.DocKey::of(tb, td) == self_key {
               push_unique(
                 "suite link `\{target}` creates a self-cycle",
@@ -1497,7 +1592,7 @@ fn check_product_invalid_suite(
           }
           match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
             Some((tb, td)) if !is_archived(td) &&
-              doc_type(td) is Some(Product | ProductSuite) =>
+              doc_type(td, types~) is Some(Product | ProductSuite) =>
               if @okf.DocKey::of(tb, td) == self_key {
                 push_unique(
                   "products link `\{target}` creates a self-cycle",
@@ -1526,12 +1621,13 @@ fn check_product_invalid_suite(
 ///|
 fn check_connection_invalid_target(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
     guard !is_archived(doc) &&
-      doc_type(doc) is Some(Product | ProductSuite | Component) else {
+      doc_type(doc, types~) is Some(Product | ProductSuite | Component) else {
       continue
     }
     let meta = doc.metadata()
@@ -1547,7 +1643,7 @@ fn check_connection_invalid_target(
       } else {
         match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
           Some((_, td)) if !is_archived(td) =>
-            match doc_type(td) {
+            match doc_type(td, types~) {
               Some(t) => t.is_connectable()
               None => false
             }
@@ -1608,6 +1704,7 @@ fn push_missing_charter_sections(
 ///|
 fn check_charter_recommended_section(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
@@ -1615,7 +1712,7 @@ fn check_charter_recommended_section(
     if is_archived(doc) {
       continue
     }
-    match doc_type(doc) {
+    match doc_type(doc, types~) {
       Some(Charter) => {
         let extracted = extract_charter_doc(doc)
         if extracted.is_non_empty() {
@@ -1623,7 +1720,7 @@ fn check_charter_recommended_section(
         }
       }
       Some(Product | ProductSuite | Component) =>
-        match resolve_charter(ctx.knowledge, bundle, doc) {
+        match resolve_charter(ctx.knowledge, bundle, doc, types~) {
           Inline(extracted) =>
             push_missing_charter_sections(out, bundle, doc, extracted)
           _ => ()
@@ -1637,11 +1734,12 @@ fn check_charter_recommended_section(
 ///|
 fn check_product_invalid_archive_date(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard doc_type(doc) is Some(_) else { continue }
+    guard doc_type(doc, types~) is Some(_) else { continue }
     match doc.metadata().text("archived_at") {
       Some(raw) if raw.trim().length() > 0 =>
         if !is_valid_iso_date(raw) {
@@ -1663,11 +1761,12 @@ fn check_product_invalid_archive_date(
 ///|
 fn check_capability_invalid_component(
   ctx : @knowledge.ValidationContext,
+  types~ : @types.TypeIndex,
 ) -> Array[@knowledge.Issue] {
   let out : Array[@knowledge.Issue] = []
   for pair in ctx.knowledge.concepts() {
     let (bundle, doc) = pair
-    guard !is_archived(doc) && doc_type(doc) == Some(Capability) else {
+    guard !is_archived(doc) && doc_type(doc, types~) == Some(Capability) else {
       continue
     }
     let line = match doc.metadata().line_of("components") {
@@ -1676,8 +1775,8 @@ fn check_capability_invalid_component(
     }
     for target in capability_component_refs(doc) {
       match resolve_path_ref(ctx.knowledge, bundle, doc, target) {
-        Some((_, td)) if !is_archived(td) && doc_type(td) == Some(Component) =>
-          ()
+        Some((_, td)) if !is_archived(td) &&
+          doc_type(td, types~) == Some(Component) => ()
         _ =>
           out.push(
             @knowledge.Issue::at(
@@ -1695,74 +1794,58 @@ fn check_capability_invalid_component(
 
 ///|
 /// The rule set of the built-in `product` profile.
-pub fn product_rules() -> @knowledge.RuleSet raise @knowledge.RuleDefinitionError {
+pub fn product_rules(
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
+) -> @knowledge.RuleSet raise @knowledge.RuleDefinitionError {
   @knowledge.RuleSet::RuleSet("product", [
-    @knowledge.Rule(
-      @knowledge.RuleName("product-missing-charter"),
-      Error,
-      check_product_missing_charter,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("component-missing-charter"),
-      Error,
-      check_component_missing_charter,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("charter-empty"),
-      Error,
-      check_charter_empty,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("component-missing-product"),
-      Warning,
-      check_component_missing_product,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("version-strategy-mismatch"),
-      Warning,
-      check_version_strategy_mismatch,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("requirements-invalid-date"),
-      Warning,
-      check_requirements_invalid_date,
-    ),
+    @knowledge.Rule(@knowledge.RuleName("product-missing-charter"), Error, ctx => {
+      check_product_missing_charter(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("component-missing-charter"), Error, ctx => {
+      check_component_missing_charter(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("charter-empty"), Error, ctx => {
+      check_charter_empty(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("component-missing-product"), Warning, ctx => {
+      check_component_missing_product(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("version-strategy-mismatch"), Warning, ctx => {
+      check_version_strategy_mismatch(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("requirements-invalid-date"), Warning, ctx => {
+      check_requirements_invalid_date(ctx, types~)
+    }),
     @knowledge.Rule(
       @knowledge.RuleName("product-invalid-requirement"),
       Warning,
-      check_product_invalid_requirement,
+      ctx => check_product_invalid_requirement(ctx, types~),
     ),
-    @knowledge.Rule(
-      @knowledge.RuleName("product-invalid-suite"),
-      Warning,
-      check_product_invalid_suite,
-    ),
-    @knowledge.Rule(
-      @knowledge.RuleName("connection-invalid-target"),
-      Warning,
-      check_connection_invalid_target,
-    ),
+    @knowledge.Rule(@knowledge.RuleName("product-invalid-suite"), Warning, ctx => {
+      check_product_invalid_suite(ctx, types~)
+    }),
+    @knowledge.Rule(@knowledge.RuleName("connection-invalid-target"), Warning, ctx => {
+      check_connection_invalid_target(ctx, types~)
+    }),
     @knowledge.Rule(
       @knowledge.RuleName("capability-invalid-component"),
       Warning,
-      check_capability_invalid_component,
+      ctx => check_capability_invalid_component(ctx, types~),
     ),
     @knowledge.Rule(
       @knowledge.RuleName("product-invalid-archive-date"),
       Warning,
-      check_product_invalid_archive_date,
+      ctx => check_product_invalid_archive_date(ctx, types~),
     ),
-    @knowledge.Rule(
-      @knowledge.RuleName("charter-recommended-section"),
-      Info,
-      check_charter_recommended_section,
-    ),
+    @knowledge.Rule(@knowledge.RuleName("charter-recommended-section"), Info, ctx => {
+      check_charter_recommended_section(ctx, types~)
+    }),
   ])
 }
 
 ///|
-pub impl @knowledge.Profile for ProductProfile with fn rule_sets(_) {
-  [product_rules()]
+pub impl @knowledge.Profile for ProductProfile with fn rule_sets(self) {
+  [product_rules(types=self.types)]
 }
 
 ///|

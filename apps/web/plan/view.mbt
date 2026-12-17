@@ -1,9 +1,9 @@
-// Pure Plan perspective views: stage board, State Machine, and BPMN 2.0 previews
+// Pure Plan perspective views: board, intents and specifications
 // for both mockup and live OpenSpec workspaces.
 
 ///|
 /// Segmented view switcher for the Plan perspective (`Board`, `Intents`,
-/// `Specifications`, `State Machine`, `BPMN 2.0`).
+/// `Specifications`).
 pub fn view_switch(
   current : @state.PlanView,
   emit : @cmd.Emit[@state.Msg],
@@ -24,336 +24,14 @@ pub fn view_switch(
       item(Board, "Board"),
       item(Intents, "Intents"),
       item(Specs, "Specifications"),
-      item(StateMachine, "State Machine"),
-      item(Bpmn, "BPMN 2.0"),
     ],
   )
 }
 
 ///|
-/// Interactive pure SVG State Machine / BPMN workflow view of the Plan
-/// perspective for a workspace of the demonstration data.
-fn plan_diagram_card(
-  project_name : String,
-  ws : @state.MockupWorkspace,
-  is_bpmn~ : Bool,
-  emit : @cmd.Emit[@state.Msg],
-) -> @html.Html {
-  let stages = ws.stages()
-  let active_item = ws.selected()
-  let active_stage_id : @state.StageId = match active_item {
-    Some(item) => item.stage
-    None => Explore
-  }
-  let count_for_stage = (stage_id : @state.StageId) => {
-    ws.items().iter().filter(i => i.stage == stage_id).count()
-  }
-  let nodes = ReadOnlyArray::from_iter(
-    stages
-    .iter()
-    .map(stage => {
-      let count_in = count_for_stage(stage.id)
-      let node : @ui.WorkflowDiagramNode = {
-        title: stage.id.label(),
-        subtitle: "\{count_in} item(s) · \{stage.outputs.length()} out",
-        count_in,
-        is_gate: stage.id.is_gate(),
-        active: active_stage_id == stage.id,
-        accent: @state.stage_accent(stage.id),
-      }
-      node
-    }),
-  )
-  let diagram_view : @state.PlanView = if is_bpmn { Bpmn } else { StateMachine }
-  let stage_buttons = stages
-    .iter()
-    .map(stage => {
-      let count_in = count_for_stage(stage.id)
-      match ws.items().iter().find_first(i => i.stage == stage.id) {
-        Some(item) => {
-          let is_selected = item.id == ws.selected_item() && ws.inspector_open()
-          @html.button(
-            id=@state.workflow_item_trigger_id(Plan, diagram_view, item.id),
-            class="mc-chip-btn",
-            attrs=@html.Attrs::build().aria_expanded(is_selected.to_string()),
-            on_click=emit(@state.ItemSelected(item.id)),
-            "\{stage.id.label()} (\{count_in})",
-          )
-        }
-        None =>
-          @html.span(
-            class="mc-chip-tag",
-            style=["opacity:0.65"],
-            "\{stage.id.label()} (0)",
-          )
-      }
-    })
-    .to_array()
-  let active_stage = stages
-    .iter()
-    .find_first(s => s.id == active_stage_id)
-    .unwrap_or_else(() => ws.stage_spec(active_stage_id))
-  let active_label = match active_item {
-    Some(item) => "Active: \{item.title} (\{item.stage.label()})"
-    None => "Active: none"
-  }
-  @ui.workflow_diagram_panel(
-    project_name~,
-    preset_id=ws.preset().id(),
-    floor_val=ws.min_scorecard().value(),
-    is_bpmn~,
-    active_label~,
-    nodes~,
-    stage_buttons~,
-    contract=StageContract(
-      stage_title=active_stage.id.label(),
-      inputs=active_stage.inputs.map(@ui.ContractRow::of_text),
-      outputs=active_stage.outputs.map(@ui.ContractRow::of_text),
-    ),
-  )
-}
-
-///|
-/// The stage of the effective workflow with this identifier text, when the
-/// workflow has the stage and the stage is on.
-fn live_stage_on(
-  workflow : @app.WireEffectiveWorkflow,
-  stage : String,
-) -> @app.WireWorkflowStage? {
-  let id = @app.WireStageId::WireStageId(stage) catch { _ => return None }
-  match workflow.stage(id) {
-    Some(found) if found.enabled => Some(found)
-    _ => None
-  }
-}
-
-///|
-/// The stage that the `State Machine` and `BPMN 2.0` views show as active for
-/// a live workspace: the stage that the user selected with a stage control, or
-/// the stage of the selected live intent item. Gives `None` when the effective
-/// workflow does not have that stage, or the stage is off.
-pub fn live_active_stage(
-  sdlc : @app.WorkspaceSdlc,
-  active_item : @app.WireIntentItem?,
-  chosen_stage : @app.WireStageId?,
-) -> @app.WireWorkflowStage? {
-  let workflow = sdlc.effective_workflow
-  if chosen_stage is Some(stage) &&
-    live_stage_on(workflow, stage.to_string()) is Some(found) {
-    return Some(found)
-  }
-  active_item.bind(item => live_stage_on(workflow, item.stage))
-}
-
-///|
-/// What the State Contract panel shows for a live workspace (UI-1).
-///
-/// - Without a reply of `evaluate_workspace_sdlc`, the panel has no entry.
-/// - A stage that the user selected with a stage control gives the contract of
-///   that stage with no status.
-/// - The selected live intent item gives the contract of its stage with the
-///   status of each kind, or the fact that the workflow does not have the
-///   stage of the item.
-pub fn live_contract_panel(
-  sdlc : @app.WorkspaceSdlc?,
-  active_item : @app.WireIntentItem?,
-  chosen_stage : @app.WireStageId?,
-) -> @ui.ContractPanel {
-  guard sdlc is Some(reply) else { return NoContract }
-  let workflow = reply.effective_workflow
-  let workflow_name = workflow.name.to_string()
-  let without_status = (stage : @app.WireWorkflowStage) => {
-    @ui.ContractPanel::StageContract(
-      stage_title=stage.label,
-      inputs=@ui.contract_rows(stage.requires),
-      outputs=@ui.contract_rows(stage.produces),
-    )
-  }
-  if chosen_stage is Some(stage) &&
-    live_stage_on(workflow, stage.to_string()) is Some(found) {
-    return without_status(found)
-  }
-  guard active_item is Some(item) else {
-    // No live intent item: the contract of the first stage of the workflow.
-    return match workflow.stages.iter().find_first(stage => stage.enabled) {
-      Some(first) => without_status(first)
-      None => NoContract
-    }
-  }
-  match @state.live_eval_for(sdlc, item.id) {
-    Some(evaluation) =>
-      match (evaluation.contract, live_stage_on(workflow, evaluation.stage)) {
-        (Evaluated(requires~, produces~), Some(stage)) =>
-          StageContract(
-            stage_title=stage.label,
-            inputs=@ui.contract_rows(stage.requires, statuses=requires),
-            outputs=@ui.contract_rows(stage.produces, statuses=produces),
-          )
-        (StageNotInWorkflow, _) | (Evaluated(..), None) =>
-          StageNotInWorkflow(stage=evaluation.stage, workflow=workflow_name)
-      }
-    // The reply has no evaluation of the item: its stage has no status.
-    None =>
-      match live_stage_on(workflow, item.stage) {
-        Some(stage) => without_status(stage)
-        None => StageNotInWorkflow(stage=item.stage, workflow=workflow_name)
-      }
-  }
-}
-
-///|
-/// Interactive pure SVG State Machine / BPMN workflow view of the Plan
-/// perspective for a live workspace. With a reply of `evaluate_workspace_sdlc`,
-/// the nodes, the stage controls and the State Contract panel are from the
-/// effective workflow and the contracts of the reply. Without a reply, the
-/// diagram keeps the stages of the settings, and the panel has no entry.
-fn live_diagram_card(
-  project_name : String,
-  ws : @state.MockupWorkspace,
-  intent : @app.WorkspaceIntent,
-  model : @state.Model,
-  is_bpmn~ : Bool,
-  emit : @cmd.Emit[@state.Msg],
-) -> @html.Html {
-  let diagram_view : @state.PlanView = if is_bpmn { Bpmn } else { StateMachine }
-  let active_item = model.selected_live_intent_item(intent)
-  let inspector_open = model.is_live_inspector_open()
-  let none_label = if !intent.specs.is_empty() {
-    "Active: none (\{intent.specs.length()} current specifications)"
-  } else {
-    "Active: none"
-  }
-  // The control of a stage with an item opens the first item of the stage.
-  let item_button = (
-    item : @app.WireIntentItem,
-    label : String,
-    is_selected : Bool,
-  ) => {
-    let trigger_id = @state.live_item_trigger_id(Plan, diagram_view, item.id)
-    @html.button(
-      id=trigger_id,
-      class=if is_selected { "mc-chip-btn active" } else { "mc-chip-btn" },
-      attrs=@html.Attrs::build().aria_expanded(
-        (is_selected && inspector_open).to_string(),
-      ),
-      on_click=emit(@state.LiveIntentOpened(item.id, trigger_id)),
-      label,
-    )
-  }
-  guard model.active_live_sdlc() is Some(sdlc) else {
-    let stages = ws.stages()
-    let active_stage_id = active_item.map(item => {
-      @state.live_stage_of(item.stage)
-    })
-    let count_for_stage = (stage_id : @state.StageId) => {
-      intent.items
-      .iter()
-      .filter(i => @state.live_stage_of(i.stage) == stage_id)
-      .count()
-    }
-    let nodes = ReadOnlyArray::from_iter(
-      stages
-      .iter()
-      .map(stage => {
-        let count_in = count_for_stage(stage.id)
-        let node : @ui.WorkflowDiagramNode = {
-          title: stage.id.label(),
-          subtitle: "\{count_in} item(s)",
-          count_in,
-          is_gate: stage.id.is_gate(),
-          active: active_stage_id == Some(stage.id),
-          accent: @state.stage_accent(stage.id),
-        }
-        node
-      }),
-    )
-    let stage_buttons = stages
-      .iter()
-      .map(stage => {
-        let label = "\{stage.id.label()} (\{count_for_stage(stage.id)})"
-        match
-          intent.items
-          .iter()
-          .find_first(i => @state.live_stage_of(i.stage) == stage.id) {
-          Some(item) =>
-            item_button(item, label, active_stage_id == Some(stage.id))
-          None => @html.span(class="mc-chip-tag", style=["opacity:0.65"], label)
-        }
-      })
-      .to_array()
-    return @ui.workflow_diagram_panel(
-      project_name~,
-      preset_id=ws.preset().id(),
-      floor_val=ws.min_scorecard().value(),
-      is_bpmn~,
-      active_label=match active_item {
-        Some(item) =>
-          "Active: \{item.title} (\{@state.live_stage_of(item.stage).label()})"
-        None => none_label
-      },
-      nodes~,
-      stage_buttons~,
-      contract=live_contract_panel(None, active_item, None),
-    )
-  }
-  let workflow = sdlc.effective_workflow
-  let chosen_stage = model.plan_diagram_stage
-  let active_stage = live_active_stage(sdlc, active_item, chosen_stage)
-  let active_id = active_stage.map(stage => stage.id)
-  let count_for_stage = (stage : @app.WireStageId) => {
-    let key = stage.to_string()
-    intent.items.iter().filter(item => item.stage == key).count()
-  }
-  let nodes = @ui.workflow_diagram_nodes(
-    workflow,
-    count_in=count_for_stage,
-    active?=active_id,
-  )
-  let stage_buttons : Array[@html.Html] = []
-  for stage in workflow.stages {
-    guard stage.enabled else { continue }
-    let key = stage.id.to_string()
-    let label = "\{stage.label} (\{count_for_stage(stage.id)})"
-    let is_selected = active_id == Some(stage.id)
-    stage_buttons.push(
-      match intent.items.iter().find_first(item => item.stage == key) {
-        Some(item) => item_button(item, label, is_selected)
-        // A stage with no item: the control selects the stage, and the panel
-        // shows its contract with no status.
-        None =>
-          @html.button(
-            class=if is_selected { "mc-chip-btn active" } else { "mc-chip-btn" },
-            attrs=@html.Attrs::build().aria_pressed(is_selected.to_string()),
-            on_click=emit(@state.PlanStageChosen(stage.id)),
-            label,
-          )
-      },
-    )
-  }
-  let stage_is_chosen = chosen_stage is Some(stage) && active_id == Some(stage)
-  let active_label = match (active_stage, active_item) {
-    (Some(stage), _) if stage_is_chosen => "Stage: \{stage.label}"
-    (Some(stage), Some(item)) => "Active: \{item.title} (\{stage.label})"
-    (None, Some(item)) => "Active: \{item.title} (\{item.stage})"
-    (_, None) => none_label
-  }
-  @ui.workflow_diagram_panel(
-    project_name~,
-    preset_id=workflow.name.to_string(),
-    floor_val=workflow.score_floor.value.to_int(),
-    is_bpmn~,
-    active_label~,
-    nodes~,
-    stage_buttons~,
-    contract=live_contract_panel(Some(sdlc), active_item, chosen_stage),
-    problems=workflow.problems,
-  )
-}
-
-///|
-/// Mockup Plan perspective: workflow stage board and State Machine / BPMN preview.
+/// Mockup Plan perspective for the demonstration workspace.
 pub fn mockup_view(
-  project : @app.Project,
+  _project : @app.Project,
   ws : @state.MockupWorkspace,
   view : @state.PlanView,
   emit : @cmd.Emit[@state.Msg],
@@ -413,10 +91,10 @@ pub fn mockup_view(
       @ui.status_notice_card(
         "Workspace Specifications", "Open a live OpenSpec workspace with committed openspec/specs/ documents to browse and filter its specifications here.",
       )
-    StateMachine => plan_diagram_card(project.name, ws, is_bpmn=false, emit)
-    Bpmn => plan_diagram_card(project.name, ws, is_bpmn=true, emit)
+    StateMachine | Bpmn => @html.nothing
   }
   @html.div(
+    class="mc-plan-scroll",
     style=[
       "flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
     ],
@@ -1800,8 +1478,8 @@ fn live_current_specs_view(
 ///|
 /// Live Plan perspective board displaying real OpenSpec changes from the server.
 pub fn live_view(
-  project : @app.Project,
-  ws : @state.MockupWorkspace,
+  _project : @app.Project,
+  _ws : @state.MockupWorkspace,
   intent : @app.WorkspaceIntent,
   model : @state.Model,
   view : @state.PlanView,
@@ -1812,76 +1490,113 @@ pub fn live_view(
   let live_sdlc = model.active_live_sdlc()
   let content = match view {
     Board => {
-      let cols = @state.workflow_stages_for_live(ws, live_sdlc)
-        .iter()
-        .map(stage => {
-          let cards = intent.items
-            .iter()
-            .filter(item => @state.live_stage_of(item.stage) == stage.id)
-            .collect()
-          let out_hint = match stage.outputs.get(0) {
-            Some(first) => "Out: \{first}"
-            None => ""
+      let cols : Array[@html.Html] = []
+      let by_stage : Map[String, Array[@app.WireIntentItem]] = Map([])
+      for item in intent.items {
+        by_stage.get_or_init(item.stage, () => []).push(item)
+      }
+      let gated : Set[String] = Set([])
+      if live_sdlc is Some(reply) {
+        for edge in reply.effective_workflow.transitions {
+          if edge.gate is Some(_) {
+            gated.insert(edge.from.to_string())
           }
-          @html.div(
-            class="mc-zen-col",
-            style=["--col-accent:\{@state.stage_accent(stage.id)}"],
-            [
-              @html.div(
-                style=[
-                  "display:flex;justify-content:space-between;align-items:center;gap:0.375rem",
-                ],
-                [
-                  @html.span(style=["font-size:0.8125rem;font-weight:650"], [
-                    @html.text(stage.id.label()),
-                    @html.span(
-                      style=[
-                        "margin-inline-start:0.375rem;color:var(--rui-muted-foreground);font-weight:500",
-                      ],
-                      "\{cards.length()}",
-                    ),
-                  ]),
-                  if stage.id.is_gate() {
-                    @html.span(class="mc-pill-warn", "Gate")
-                  } else {
-                    @html.nothing
-                  },
-                ],
-              ),
-              @html.div(
-                style=["font-size:0.6875rem;color:var(--rui-muted-foreground)"],
-                out_hint,
-              ),
-              @html.div(
-                style=["display:flex;flex-direction:column;gap:0.5rem"],
-                cards
-                .iter()
-                .map(item => {
-                  live_plan_card(
-                    item,
-                    @state.live_eval_for(live_sdlc, item.id),
-                    item.id == selected_id,
-                    model.is_live_inspector_open(),
-                    emit,
-                  )
-                })
-                .to_array(),
-              ),
-            ],
-          )
+        }
+      }
+      let lane = (label : String, key : String, stage : @app.WireWorkflowStage?) => {
+        let cards = by_stage.get(key).unwrap_or([])
+        by_stage.remove(key)
+        let accent = match stage {
+          Some(stage) => @ui.workflow_stage_accent(stage.id)
+          None => "var(--rui-border)"
+        }
+        let output = stage.bind(s => {
+          s.produces.iter().find_first(entry => !entry.waived)
         })
-        .to_array()
+        @html.div(class="mc-zen-col", style=["--col-accent:\{accent}"], [
+          @html.div(
+            style=["display:flex;align-items:center;gap:.4rem;flex-wrap:wrap"],
+            [
+              match stage {
+                Some(s) =>
+                  @html.button(
+                    id=@state.lane_trigger_id(s.id),
+                    type_="button",
+                    class="mc-lane-link",
+                    attrs=@html.Attrs::build().aria_label(
+                      "\{label} — View stage in Process",
+                    ),
+                    on_click=emit(WorkflowOpened(Some(s.id))),
+                    label,
+                  )
+                None => @html.strong(label)
+              },
+              if !cards.is_empty() {
+                @html.span(
+                  style=["font-size:.75rem;color:var(--rui-muted-foreground)"],
+                  cards.length().to_string(),
+                )
+              } else {
+                @html.nothing
+              },
+              if gated.contains(key) {
+                @html.span(class="mc-pill-warn", "Gate")
+              } else {
+                @html.nothing
+              },
+            ],
+          ),
+          match output {
+            Some(entry) =>
+              @html.div(
+                style=["font-size:.7rem;color:var(--rui-muted-foreground)"],
+                "Out: \{entry.artifact_kind.label}",
+              )
+            None => @html.nothing
+          },
+          @html.div(
+            style=["display:flex;flex-direction:column;gap:.5rem"],
+            cards.map(item => {
+              live_plan_card(
+                item,
+                @state.live_eval_for(live_sdlc, item.id),
+                item.id == selected_id,
+                model.is_live_inspector_open(),
+                emit,
+              )
+            }),
+          ),
+        ])
+      }
+      if live_sdlc is Some(reply) {
+        for stage in reply.effective_workflow.stages {
+          if stage.enabled {
+            cols.push(lane(stage.label, stage.id.to_string(), Some(stage)))
+          }
+        }
+      }
+      // Keep unmatched work reachable during loading or after a pack change.
+      for key in by_stage.keys().collect() {
+        cols.push(lane(key, key, None))
+      }
       let summary_bar = @html.div(
         style=[
           "display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.75rem;color:var(--rui-muted-foreground)",
         ],
         [
+          if model.feedback_return is Some(_) && selected_item is None {
+            @html.span(
+              attrs=@html.Attrs::build().role("status"),
+              "Linked intent unavailable in this workspace.",
+            )
+          } else {
+            @html.nothing
+          },
           @html.span(
             style=[
               "display:inline-flex;align-items:center;gap:0.25rem;flex-wrap:wrap",
             ],
             [
-              @html.text("Live OpenSpec adapter · "),
               if !intent.items.is_empty() {
                 @html.button(
                   type_="button",
@@ -1890,9 +1605,13 @@ pub fn live_view(
                   "\{intent.items.length()} active change(s)",
                 )
               } else {
-                @html.text("0 active change(s)")
+                @html.nothing
               },
-              @html.text(" · "),
+              if !intent.items.is_empty() && !intent.specs.is_empty() {
+                @html.text(" · ")
+              } else {
+                @html.nothing
+              },
               if !intent.specs.is_empty() {
                 @html.button(
                   type_="button",
@@ -1901,7 +1620,7 @@ pub fn live_view(
                   "\{intent.specs.length()} current specification(s)",
                 )
               } else {
-                @html.text("0 current specification(s)")
+                @html.nothing
               },
             ],
           ),
@@ -1951,11 +1670,18 @@ pub fn live_view(
       } else {
         @html.nothing
       }
-      @html.div(style=["display:flex;flex-direction:column;gap:0.875rem"], [
-        summary_bar,
-        empty_notice,
-        @html.div(class="mc-zen-board", cols),
-      ])
+      @html.div(
+        style=["display:flex;flex-direction:column;gap:0.875rem;flex:1"],
+        [
+          if intent.items.is_empty() && intent.specs.is_empty() {
+            @html.nothing
+          } else {
+            summary_bar
+          },
+          empty_notice,
+          @html.div(class="mc-zen-board", cols),
+        ],
+      )
     }
     Intents =>
       live_intents_view(
@@ -1976,12 +1702,10 @@ pub fn live_view(
         model.plan_specs_panel_cols,
         emit,
       )
-    StateMachine =>
-      live_diagram_card(project.name, ws, intent, model, is_bpmn=false, emit)
-    Bpmn =>
-      live_diagram_card(project.name, ws, intent, model, is_bpmn=true, emit)
+    StateMachine | Bpmn => @html.nothing
   }
   @html.div(
+    class="mc-plan-scroll",
     style=[
       "flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.5rem;display:flex;flex-direction:column;gap:1rem",
     ],

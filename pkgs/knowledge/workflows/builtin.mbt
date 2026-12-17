@@ -376,6 +376,7 @@ pub let product_lifecycle_v1_text : String =
   #|      - kind: release
   #|  - id: improve
   #|    label: Improve
+  #|    workflows: [improvement-v1]
   #|    roles: [product-owner, architect]
   #|    requires:
   #|      - kind: release
@@ -416,11 +417,62 @@ pub let product_lifecycle_v1_text : String =
   #|
 
 ///|
+/// A plan records decisions separately from transitions between stages.
+pub let improvement_v1_text : String =
+  #|workflow: improvement-v1
+  #|title: Improvement plan
+  #|initial: draft
+  #|stages:
+  #|  - id: draft
+  #|    label: Draft
+  #|    roles: [product-owner, architect]
+  #|    produces:
+  #|      - kind: proposal
+  #|  - id: trial-decision
+  #|    label: Trial decision
+  #|    roles: [product-owner]
+  #|    requires:
+  #|      - kind: proposal
+  #|    produces:
+  #|      - kind: owner-approval
+  #|  - id: trial-evaluation
+  #|    label: Trial evaluation
+  #|    roles: [reviewer]
+  #|    requires:
+  #|      - kind: owner-approval
+  #|    produces:
+  #|      - kind: review-verdict
+  #|  - id: promotion-decision
+  #|    label: Promotion decision
+  #|    roles: [product-owner]
+  #|    requires:
+  #|      - kind: review-verdict
+  #|transitions:
+  #|  - from: draft
+  #|    to: trial-decision
+  #|  - from: trial-decision
+  #|    to: trial-evaluation
+  #|    gate: trial-approved
+  #|  - from: trial-evaluation
+  #|    to: promotion-decision
+  #|tests:
+  #|  - name: a proposal still needs a separate owner decision
+  #|    stage: trial-decision
+  #|    facts:
+  #|      - kind: proposal
+  #|    expect:
+  #|      requires:
+  #|        proposal: present
+  #|      produces:
+  #|        owner-approval: missing
+  #|
+
+///|
 /// The texts of the built-in packs, in the order of `builtin_definitions`.
 pub fn builtin_pack_texts() -> ReadOnlyArray[String] {
   [
     openspec_sdlc_v1_text, regulated_bpmn_v1_text, lightweight_rfc_v1_text, lid_v1_text,
-    product_lifecycle_v1_text,
+    product_lifecycle_v1_text, improvement_v1_text,
   ]
 }
 
@@ -481,7 +533,7 @@ let parsed_builtin_definitions : ReadOnlyArray[Definition] = {
 
 ///|
 /// The built-in workflows: `openspec-sdlc-v1`, `regulated-bpmn-v1`,
-/// `lightweight-rfc-v1`, `lid-v1`, and `product-lifecycle-v1`.
+/// `lightweight-rfc-v1`, `lid-v1`, `product-lifecycle-v1`, and `improvement-v1`.
 pub fn builtin_definitions() -> ReadOnlyArray[Definition] {
   parsed_builtin_definitions
 }

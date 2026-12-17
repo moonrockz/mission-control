@@ -34,18 +34,22 @@ Commit `pkgs/server/ui/bundle.mbt` with the change. `mise run validate` rebuilds
 
 | Layer | Package | Responsibility | Purity |
 | --- | --- | --- | --- |
-| 0 | `theme` | `ColorScheme`, `Appearance`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure (zero `extern "js"`) |
+| 0 | `theme` | `ColorScheme`, `Appearance`, `Contrast`, `Rgb` smart constructor, WCAG AA contrast checks, CSS tokens, embedded base styles | Pure (zero `extern "js"`) |
 | 0 | `assets` | Closed `Icon` / `IconSize` enums, `AccessibleLabel` smart constructor, embedded SVG icon and brand emblem catalog, decorative/labeled SVG icons, Moonrockz vector emblem, workflow SVG primitives | Pure (zero `extern "js"`) |
 | 1 | `diagrams` | Fenced Mermaid / PlantUML / BPMN rendering (`moonrockz/diagrams*`), `ZoomPercent`, `DiagramZoom`, `DiagramOverlay`, `DiagramHost` callback record | Pure (zero `extern "js"`) |
 | 1 | `reconnect` | `ReconnectMode`, `ReconnectState`, `LocalLaunchUrl`, `ReconnectDraft`, and callback-driven Reconnect dialog view | Pure (zero `extern "js"`) |
 | 2 | `ui` | Syntax-highlighted `code_viewer`, `markdown_view` (composing `@diagrams`), workflow diagram panel, collapsible rails/splitters, badges, shortcut badges, brand emblem/header button | Pure (zero `extern "js"`) |
 | 3 | `state` | `Model`, `Msg`, `Effect`, `ConnectionState`, `Route`, `Dialog`, `Action`, `actions`, pure Unicode `finds` (`moonbit-community/casefold`), shell types (`Perspective`, `NavHistory`, `BrandConfig`), `MockupWorkspace`, pure `step(Model, Msg) -> (Model, ReadOnlyArray[Effect])` | Pure (zero `extern "js"`, zero DOM/transport) |
-| 4 | `plan` | Live OpenSpec and mockup `Plan` perspective (board, State Machine, BPMN 2.0) | Pure (zero `extern "js"`) |
+| 4 | `plan` | Plan board, Intents and Specifications, plus the live Workflow diagrams in Process | Pure (zero `extern "js"`) |
 | 4 | `build` | Live OpenSpec and mockup `Build` delivery pipeline perspective | Pure (zero `extern "js"`) |
-| 4 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
-| 4 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
+| 4 | `reader` | Shared Reading layout, document navigation, typography and speech controls for Review and Knowledge Base | Pure (zero `extern "js"`) |
 | 4 | `settings` | Full-page `Settings` overlay (Workflow presets, Workflow Studio host container, Appearance & Branding, Mounts) | Pure (zero `extern "js"`) |
 | 4 | `chrome` | Top bar, workspace pill, primary sidebar, mobile sheet, command palette, Add Project / Confirm Stop / Reconnect dialogs, floating gate inspector, status bar, ended/stopped screens | Pure (zero `extern "js"`) |
+| 4 | `home` | Home dashboard and Today panels | Pure (zero `extern "js"`) |
+| 4 | `products` | Product and capability views | Pure (zero `extern "js"`) |
+| 4 | `agents` | Agent Sessions drawer and session views | Pure (zero `extern "js"`) |
+| 5 | `review` | Live OpenSpec and mockup `Review` reading packet (`Structured`, `Preview`, `Source`, Concept Peek) | Pure (zero `extern "js"`) |
+| 5 | `knowledge` | Live and mockup `Knowledge` perspective (Data Dictionary, Prose Term Audit, Knowledge Base) | Pure (zero `extern "js"`) |
 | 5 | `connection` | Sole owner of `@signalr`, `@proton_client`, `@proton_contract`, `@proton_rabbita`, and `@http`: `Connection`, `ViewKey`, `SessionCheck`, `retry_delay`, RPC dispatch, and server subscriptions | Imperative transport boundary |
 | 5 | `browser` | Consolidates all browser `extern "js"` adapters: startup DOM attributes, `localStorage`, focus/scroll, clipboard, diagram pan/fullscreen/tab host, vertical splitter drag, keyboard shortcuts, CodeMirror Studio host, file picker, token redemption, navigation | Imperative browser boundary |
 | 6 | `.` (root) | Thin executable entrypoint (`main.mbt`, `app.mbt`) wiring `state::step`, `connection`, `browser`, `chrome`, and perspective views | Executable shell |
@@ -60,7 +64,7 @@ The server of Mission Control serves the page. The script expects:
 - the view key in `localStorage`, under `mission-control-view-key`;
 - `/hub` and `/session` on the origin of the page.
 
-Persisted UI preferences (`mission-control-primary-sidebar`, `mission-control-sidebar-width`, `mission-control-secondary-sidebar`, `mission-control-secondary-sidebar-width`, `mission-control-companion-panel`, `mission-control-color-scheme`, `mission-control-appearance`, `mission-control-word-wrap`, and `mission-control-brand`) are read once at startup in `main.mbt` and written via `@state.Effect` commands.
+Persisted UI preferences (`mission-control-primary-sidebar`, `mission-control-sidebar-width`, `mission-control-secondary-sidebar`, `mission-control-secondary-sidebar-width`, `mission-control-companion-panel`, `mission-control-color-scheme`, `mission-control-appearance`, `mission-control-contrast`, `mission-control-word-wrap`, and `mission-control-brand`) are read once at startup in `main.mbt` and written via `@state.Effect` commands.
 
 The URL hash fragment encodes the open project and active workspace URN, for example `#/projects/urn:mc:proj:payments-a1b2c3d4` or `#/projects/urn:mc:proj:payments-a1b2c3d4/workspaces/urn:mc:ws:payments-billing-7c1f8a2b`.
 

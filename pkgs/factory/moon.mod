@@ -1,9 +1,9 @@
 name = "moonrockz/mission-control-factory"
 
-version = "0.17.0"
+version = "0.19.0"
 
 import {
-  "moonrockz/eventing@0.2.0",
+  "moonrockz/eventing@0.6.0",
   "moonrockz/expect@0.7.0",
 }
 

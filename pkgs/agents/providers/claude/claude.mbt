@@ -82,11 +82,15 @@ let required_claude_flags : ReadOnlyArray[String] = [
 
 ///|
 /// Probes the resolved Claude Code CLI executable for `--version` and `--help`
-/// fail-closed isolation flags under a bounded timeout.
+/// isolation flags under a bounded timeout. Setup also requires a private
+/// working directory and support for stateless turns without tools or hooks.
+/// An explicit API connection requires bare mode even for stateful turns.
 pub async fn probe_claude(
   config : ClaudeProviderConfig,
   env_vars : Map[String, String],
   platform : @common.HostPlatform,
+  setup_dir? : @core.WorkingDir,
+  require_bare~ : Bool = false,
 ) -> @common.ProviderAvailability {
   if !config.enabled {
     return Disabled
@@ -106,6 +110,7 @@ pub async fn probe_claude(
       exe,
       ["--version"],
       child_env,
+      working_dir?=setup_dir,
       timeout_ms=config.probe_timeout_ms,
     ) {
     Some((0, out, _)) => out.trim().to_owned()
@@ -120,9 +125,15 @@ pub async fn probe_claude(
       exe,
       ["--help"],
       child_env,
+      working_dir?=setup_dir,
       timeout_ms=config.probe_timeout_ms,
     ) {
-    Some((0, out, err)) => out + "\n" + err
+    Some((0, out, err)) =>
+      if setup_dir is Some(_) || require_bare {
+        out
+      } else {
+        out + "\n" + err
+      }
     Some((code, _, err)) =>
       return Unusable(
         reason="claude --help exited with code \{code}: \{err.trim().to_owned()}",
@@ -134,6 +145,30 @@ pub async fn probe_claude(
       return Unusable(
         reason="unsupported Claude CLI version or missing isolation flag \{flag}",
       )
+    }
+  }
+  if require_bare && !assist_options(help_text).contains("--bare") {
+    return Unusable(
+      reason="The API key connection requires Claude Code with --bare support.",
+    )
+  }
+  if setup_dir is Some(_) {
+    let options = assist_options(help_text)
+    if version.is_empty() {
+      return Unusable(reason="Missing version")
+    }
+    for flag in required_claude_flags {
+      if !options.contains(flag) {
+        return Unusable(reason="Missing isolation flag \{flag}")
+      }
+    }
+    for
+      flag in [
+        "--bare", "--no-session-persistence", "--json-schema", "--system-prompt",
+      ] {
+      if !options.contains(flag) {
+        return Unusable(reason="Missing setup isolation flag \{flag}")
+      }
     }
   }
   let supports_isolated_mcp = help_text.contains("--mcp-config") &&
@@ -212,6 +247,7 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
   sink : (@core.AgentStreamItem) -> Unit,
   cancel_signal? : async () -> Unit,
   on_spawn? : (Int32) -> () -> Unit,
+  on_assist_error? : (ClaudeAssistError) -> Unit,
 ) -> @core.TurnOutcome {
   let base_args = @claude_dialect.build_args(request) catch {
     err =>
@@ -243,6 +279,11 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
     None
   }
   let clf = @claude_dialect.ClaudeStreamClassifier()
+  let restricted = request.context().action_id().as_string()
+    is ("assist-setup" | "assist-restricted")
+  let stream = AssistStream()
+  let mut failed = false
+  let mut completed = false
   let res = @common.run_streaming_cli(
     self.executable,
     argv,
@@ -250,7 +291,30 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
     env=child_env,
     platform=self.platform,
     on_line=line => {
+      if restricted {
+        match assist_frame(line, stream~) {
+          Issue(reason) => {
+            if !failed && on_assist_error is Some(report) {
+              report(reason)
+            }
+            failed = true
+          }
+          Success => {
+            if completed {
+              failed = true
+            }
+            completed = true
+          }
+          Other => ()
+        }
+      }
       for item in clf.feed_line(line) {
+        if restricted &&
+          item is ToolActivity(name~, ..) &&
+          name != "StructuredOutput" {
+          failed = true
+          continue
+        }
         sink(item)
       }
     },
@@ -261,7 +325,11 @@ pub async fn ClaudeCliProvider::run_turn_with_cancel(
   )
   match res {
     Exited(exit_code~, stderr_summary~) =>
-      clf.finish(exit_code~, stderr_summary~)
+      if restricted && (exit_code != 0 || failed || !completed) {
+        @core.TurnOutcome(status=Failed("No usable provider result."))
+      } else {
+        clf.finish(exit_code~, stderr_summary~)
+      }
     FramingFailed(error~, stderr_summary~) => {
       let base = clf.finish(exit_code=1, stderr_summary~)
       @core.TurnOutcome(

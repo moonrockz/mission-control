@@ -201,6 +201,7 @@ pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
         }),
       })
     IntentHandoffRecorded(
+      workspace~,
       fact_id~,
       revision~,
       intent_uri~,
@@ -215,6 +216,10 @@ pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
     ) =>
       Json::object({
         "IntentHandoffRecorded": Json::object({
+          "workspace": match workspace {
+            Some(w) => w.to_json()
+            None => Json::null()
+          },
           "fact_id": Json::string(fact_id.as_str()),
           "revision": @json.to_json(revision.to_int()),
           "intent_uri": Json::string(intent_uri.as_str()),
@@ -406,6 +411,15 @@ pub fn decode_event_json(
       DiscoveryWithdrawn(fact_id~, producer~, rationale~, recorded_at~)
     }
     "IntentHandoffRecorded" => {
+      let workspace : @app.WorkspaceRef? = match body.get("workspace") {
+        None | Some(Null) => None
+        Some(raw) =>
+          Some(
+            @json.from_json(raw) catch {
+              _ => raise MalformedEnvelope(reason="invalid handoff workspace")
+            },
+          )
+      }
       let fact_raw = req_str(body, "fact_id")
       let rev_raw = req_int32(body, "revision")
       let uri_raw = req_str(body, "intent_uri")
@@ -457,6 +471,7 @@ pub fn decode_event_json(
         err => raise MalformedEnvelope(reason=err.message())
       }
       IntentHandoffRecorded(
+        workspace~,
         fact_id~,
         revision~,
         intent_uri~,
@@ -503,7 +518,7 @@ pub fn rejection_to_wire_code(
     GateNotSatisfied(..) => GateNotSatisfied
     MissingGateEvidence(..) => MissingGateEvidence
     HandoffAlreadyRecorded(..) => HandoffAlreadyRecorded
-    RevisionLimitReached(..) => InvalidInput
+    RevisionLimitReached(..) | DiscoveryKeyMismatch(..) => InvalidInput
   }
 }
 
@@ -622,6 +637,7 @@ fn wire_handoff(
     evidence_refs.push(wire_evidence_ref(e))
   }
   {
+    workspace: h.workspace(),
     fact_id: wire_fact_id(h.fact_id()),
     revision: wire_revision_number(h.revision()),
     intent_uri: wire_intent_uri(h.intent_uri()),
@@ -652,6 +668,7 @@ fn map_state_to_wire_detail(
   rec : RecordedDiscovery,
   verified_at~ : @app.UnixMillis,
   journal_configured~ : Bool,
+  publication_state~ : @app.WirePublicationState,
 ) -> @app.WireLedgerDiscoveryDetail raise @app.WorkflowLedgerWireError {
   let revisions : Array[@app.WireLedgerRevision] = []
   for rev in rec.revisions() {
@@ -720,7 +737,7 @@ fn map_state_to_wire_detail(
     freshness: {
       local_sequence: rec.last_sequence(),
       journal_configured,
-      publication_state: LocalOnly,
+      publication_state,
       verified_at,
     },
     created_at: rec.created_at(),
@@ -736,11 +753,19 @@ pub fn state_to_wire_detail(
   state : WorkflowLedgerState,
   verified_at~ : @app.UnixMillis,
   journal_configured~ : Bool = false,
+  publication_state~ : @app.WirePublicationState = LocalOnly,
 ) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError {
   match state {
     Empty => None
     Recorded(rec) =>
-      Some(map_state_to_wire_detail(rec, verified_at~, journal_configured~))
+      Some(
+        map_state_to_wire_detail(
+          rec,
+          verified_at~,
+          journal_configured~,
+          publication_state~,
+        ),
+      )
   }
 }
 
@@ -749,6 +774,7 @@ fn map_state_to_wire_summary(
   rec : RecordedDiscovery,
   verified_at~ : @app.UnixMillis,
   journal_configured~ : Bool,
+  publication_state~ : @app.WirePublicationState,
 ) -> @app.WireLedgerDiscoverySummary raise @app.WorkflowLedgerWireError {
   let handoffs = rec.handoffs()
   let latest_handoff : @app.WireRevisionNumber? = if handoffs.is_empty() {
@@ -773,7 +799,7 @@ fn map_state_to_wire_summary(
     freshness: {
       local_sequence: rec.last_sequence(),
       journal_configured,
-      publication_state: LocalOnly,
+      publication_state,
       verified_at,
     },
     created_at: rec.created_at(),
@@ -788,10 +814,18 @@ pub fn state_to_wire_summary(
   state : WorkflowLedgerState,
   verified_at~ : @app.UnixMillis,
   journal_configured~ : Bool = false,
+  publication_state~ : @app.WirePublicationState = LocalOnly,
 ) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError {
   match state {
     Empty => None
     Recorded(rec) =>
-      Some(map_state_to_wire_summary(rec, verified_at~, journal_configured~))
+      Some(
+        map_state_to_wire_summary(
+          rec,
+          verified_at~,
+          journal_configured~,
+          publication_state~,
+        ),
+      )
   }
 }

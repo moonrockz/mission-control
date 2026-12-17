@@ -25,6 +25,27 @@ fn put_some(fields : Map[String, Json], key : String, value : Json?) -> Unit {
 }
 
 ///|
+fn put_object_fields(fields : Map[String, Json], value : Json) -> Unit {
+  if value is Object(map) {
+    for k, v in map {
+      fields[k] = v
+    }
+  }
+}
+
+///|
+/// The fields of an item of `planning list`.
+fn[T : ToJson] put_planning(
+  fields : Map[String, Json],
+  record : PlanningRecord[T],
+) -> Unit {
+  fields["project"] = record.workspace.project.to_json()
+  fields["workspace"] = Json::string(record.workspace.workspace.to_string())
+  fields["scope"] = record.scope.to_json()
+  put_object_fields(fields, ToJson::to_json(record.item))
+}
+
+///|
 /// The subject fields of a finding: `subject`, then the fields of that kind.
 fn put_subject(fields : Map[String, Json], subject : Subject) -> Unit {
   match subject {
@@ -102,6 +123,7 @@ fn component_summary_json(comp : ProductComponentSummary) -> Json {
     )
   }
   put_some(obj, "policy_summary", comp.policy_summary.map(p => p.to_json()))
+  put_some(obj, "declared_type", comp.declared_type.map(t => t.to_json()))
   Json::object(obj)
 }
 
@@ -474,6 +496,7 @@ pub fn Record::payload(self : Record) -> Json {
     }
     TriggerEdit(edit) => fields["edit"] = ToJson::to_json(edit)
     TriggerEntry(entry) => fields["entry"] = ToJson::to_json(entry)
+    Improvement(report) => fields["report"] = ToJson::to_json(report)
     TriggerReceipt(receipt) => fields["receipt"] = ToJson::to_json(receipt)
     DeliveryRunAudit(d) => {
       fields["project"] = d.project.to_json()
@@ -545,6 +568,7 @@ pub fn Record::payload(self : Record) -> Json {
       }
       put_some(fields, "archived_at", p.archived_at.map(Json::string))
       put_some(fields, "archived_note", p.archived_note.map(Json::string))
+      put_some(fields, "declared_type", p.declared_type.map(t => t.to_json()))
     }
     ProductCapability(c) => {
       fields["project"] = c.project.to_json()
@@ -577,6 +601,7 @@ pub fn Record::payload(self : Record) -> Json {
       }
       put_some(fields, "archived_at", c.archived_at.map(Json::string))
       put_some(fields, "archived_note", c.archived_note.map(Json::string))
+      put_some(fields, "declared_type", c.declared_type.map(t => t.to_json()))
     }
     ProductPolicyBaseline(b) => {
       fields["project"] = b.project.to_json()
@@ -594,6 +619,9 @@ pub fn Record::payload(self : Record) -> Json {
         m.written_files.iter().map(Json::string).collect(),
       )
     }
+    PlanningRoadmap(r) => put_planning(fields, r)
+    PlanningMilestone(m) => put_planning(fields, m)
+    PlanningWorkstream(w) => put_planning(fields, w)
     ProductTrash(t) => {
       let e = t.entry
       fields["project"] = t.project.to_json()
@@ -859,6 +887,10 @@ pub fn Record::payload(self : Record) -> Json {
       )
       fields["reviews_summary"] = d.evidence.reviews_summary.to_json()
     }
+    WorkProject(item) => fields["item"] = ToJson::to_json(item)
+    WorkDiscussion(item) => fields["item"] = ToJson::to_json(item)
+    WorkActions(item) => fields["item"] = ToJson::to_json(item)
+    WorkItem(item) => fields["item"] = item.to_json()
     WorkflowLedgerDiscovery(d) => {
       fields["project"] = d.project.to_json()
       fields["discovery_id"] = d.discovery_id.to_json()
@@ -898,6 +930,106 @@ pub fn Record::payload(self : Record) -> Json {
         )
       }
     }
+    WorkflowLedgerLinks(l) => {
+      fields["project"] = l.project.to_json()
+      fields["effort_count"] = int_json(l.effort_count.to_int())
+      fields["active_link_count"] = int_json(l.active_link_count.to_int())
+      fields["discrepancy_count"] = int_json(l.discrepancy_count.to_int())
+      fields["freshness"] = l.freshness.to_json()
+      fields["efforts"] = Json::array(
+        l.efforts.iter().map(e => e.to_json()).collect(),
+      )
+      fields["links"] = Json::array(
+        l.links.iter().map(e => e.to_json()).collect(),
+      )
+      fields["observations"] = Json::array(
+        l.observations.iter().map(e => e.to_json()).collect(),
+      )
+      fields["discrepancies"] = Json::array(
+        l.discrepancies.iter().map(e => e.to_json()).collect(),
+      )
+      fields["corrections"] = Json::array(
+        l.corrections.iter().map(e => e.to_json()).collect(),
+      )
+      fields["releases"] = Json::array(
+        l.releases.iter().map(e => e.to_json()).collect(),
+      )
+    }
+    WorkflowLedgerPublicationPreview(p) => {
+      fields["project"] = p.project.to_json()
+      fields["branch"] = p.branch.to_json()
+      fields["workspace"] = p.workspace.to_json()
+      fields["selection"] = p.selection.to_json()
+      fields["selection_digest"] = p.selection_digest.to_json()
+      fields["batch_count"] = int_json(p.batch_count.to_int())
+      fields["excluded_count"] = int_json(p.excluded_count.to_int())
+      fields["already_published_count"] = int_json(
+        p.already_published_count.to_int(),
+      )
+      fields["already_pending_count"] = int_json(
+        p.already_pending_count.to_int(),
+      )
+      fields["batches"] = Json::array(
+        p.batches.iter().map(b => b.to_json()).collect(),
+      )
+      fields["excluded"] = Json::array(
+        p.excluded.iter().map(e => e.to_json()).collect(),
+      )
+      fields["verified_at"] = p.verified_at.to_json()
+    }
+    WorkflowLedgerPublicationStatus(s) => {
+      fields["project"] = s.project.to_json()
+      fields["journal_configured"] = Json::boolean(s.journal_configured)
+      put_some(fields, "branch", s.branch.map(b => b.to_json()))
+      fields["adapter_available"] = Json::boolean(s.adapter_available)
+      put_some(
+        fields,
+        "adapter_unavailable_reason",
+        s.adapter_unavailable_reason.map(Json::string),
+      )
+      fields["publication_state"] = s.publication_state.to_json()
+      put_some(
+        fields,
+        "published_commit_id",
+        s.published_commit_id.map(c => c.to_json()),
+      )
+      fields["published_stream_count"] = int_json(
+        s.published_stream_count.to_int(),
+      )
+      fields["published_fact_count"] = int_json(s.published_fact_count.to_int())
+      fields["pending_export_ids"] = Json::array(
+        s.pending_export_ids.iter().map(id => id.to_json()).collect(),
+      )
+      fields["conflicts"] = Json::array(
+        s.conflicts.iter().map(c => c.to_json()).collect(),
+      )
+      fields["receipts"] = Json::array(
+        s.receipts.iter().map(r => r.to_json()).collect(),
+      )
+      fields["verified_at"] = s.verified_at.to_json()
+    }
+    WorkflowLedgerReportHandoffs(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportProgress(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportOutcomes(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportHistory(r) => put_object_fields(fields, r.to_json())
+    WorkflowLedgerReportIndex(s) => put_object_fields(fields, s.to_json())
+    WorkflowLedgerArchiveCompletion(c) => put_object_fields(fields, c.to_json())
+    WorkflowLedgerArchiveHold(h) => put_object_fields(fields, h.to_json())
+    WorkflowLedgerArchivePreview(p) => put_object_fields(fields, p.to_json())
+    WorkflowLedgerArchiveSummary(s) => put_object_fields(fields, s.to_json())
+    WorkflowLedgerArchiveCompaction(c) => put_object_fields(fields, c.to_json())
+    WorkflowLedgerArchiveDetail(d) => put_object_fields(fields, d.to_json())
+    WorkflowLedgerArchiveRestoration(r) =>
+      put_object_fields(fields, r.to_json())
+    AttestationRecord(a) => put_object_fields(fields, a.to_json())
+    AttestationVerification(v) => put_object_fields(fields, v.to_json())
+    AttestationPublish(p) => put_object_fields(fields, p.to_json())
+    ReleaseStatus(s) => put_object_fields(fields, s.to_json())
+    ReleaseChannels(c) => put_object_fields(fields, c.to_json())
+    ReleaseVersion(v) => put_object_fields(fields, v.to_json())
+    FlagRecord(f) => put_object_fields(fields, f.to_json())
+    FlagEvaluation(e) => put_object_fields(fields, e.to_json())
+    FlagPublish(p) => put_object_fields(fields, p.to_json())
     ToolResult(r) => {
       fields["tool"] = Json::string(r.tool)
       fields["result"] = r.result

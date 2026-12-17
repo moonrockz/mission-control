@@ -1255,6 +1255,7 @@ fn audit_concept(
     ),
     exact_matches: [],
     different_from: [],
+    builtin_ancestor: None,
     constraints: [],
     turtle: "",
     jsonld: "",
@@ -1372,7 +1373,11 @@ test "Task 3.1: embedded mc: intrinsic vocabulary parses classes, properties, an
     expected in [
       "urn:mc:vocab#Resource", "urn:mc:vocab#KnowledgeBundle", "urn:mc:vocab#Product",
       "urn:mc:vocab#ProductSuite", "urn:mc:vocab#Component", "urn:mc:vocab#Charter",
-      "urn:mc:vocab#RequirementsDocument", "urn:mc:vocab#Connection",
+      "urn:mc:vocab#RequirementsDocument", "urn:mc:vocab#Connection", "urn:mc:vocab#Account",
+      "urn:mc:vocab#Individual", "urn:mc:vocab#Principal", "urn:mc:vocab#VerifiedExternalIdentity",
+      "urn:mc:vocab#DefaultPersona", "urn:mc:vocab#FeedbackWave", "urn:mc:vocab#FeedbackHandoff",
+      "urn:mc:vocab#ImprovementObservation", "urn:mc:vocab#Learning", "urn:mc:vocab#LearningRevision",
+      "urn:mc:vocab#ImprovementPlan", "urn:mc:vocab#User",
     ] {
     assert_true(class_iris.contains(expected), msg="missing class \{expected}")
   }
@@ -1420,6 +1425,9 @@ test "Task 3.2: intrinsic graph coexists with local mc:ProductSuite subclass and
     #|local:EnterpriseSuite a rdfs:Class ;
     #|  rdfs:subClassOf mc:ProductSuite ;
     #|  rdfs:label "Enterprise Suite" .
+    #|local:VisitingReviewer a rdfs:Class ;
+    #|  rdfs:subClassOf mc:User ;
+    #|  rdfs:label "Visiting reviewer" .
   let tree = DictTree([
     ("/repo/.mission-control/dictionary/local.ttl", custom_ttl),
   ])
@@ -1472,6 +1480,19 @@ test "Task 3.2: intrinsic graph coexists with local mc:ProductSuite subclass and
   )
   assert_eq(sub.origin, Local)
   assert_true(sub.broader.contains("urn:mc:vocab#ProductSuite"))
+  // Follow a workspace-defined role to its built-in meaning in Knowledge.
+  let visitor = find_concept(
+    dict, "https://mission-control.local/dict/VisitingReviewer",
+  )
+  assert_eq(visitor.broader, ["urn:mc:vocab#User"])
+  let user = find_concept(dict, visitor.broader[0])
+  assert_eq(user.origin, Intrinsic)
+  assert_eq(user.pref_label, "User")
+  assert_eq(
+    user.definition,
+    "A person using Mission Control, including before sign-in. Being a User grants no permissions.",
+  )
+  assert_true(user.broader.is_empty())
   // Even if an Intrinsic concept were marked deprecated or had alt_labels,
   // audit_intent_prose must skip Intrinsic concepts.
   let fake_intrinsic : @app.WireDictionaryConcept = {

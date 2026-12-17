@@ -176,10 +176,51 @@ pub async fn RunningServer::call_json(
   name : String,
   request : Json,
 ) -> Json raise ServerCallError {
+  if name == @app.setup_assist.name() || name == @app.issue_plan.name() {
+    // Keep work descriptions out of the URL. Allow time for bounded probes,
+    // the 40 second turn and process cleanup.
+    return self
+      .send(
+        Post,
+        if name == @app.issue_plan.name() {
+          "/api/issue/plan"
+        } else {
+          "/api/setup/assist"
+        },
+        call_limit,
+        body=@utf8.encode(request.stringify()),
+      )
+      .command_result(name)
+  }
   let name = @percent.encode(name)
   let request = @percent.encode(request.stringify())
   let path = "/control/call?command=\{name}&request=\{request}"
-  self.send(Post, path, call_limit).success()
+  self.send(Post, path, call_limit).command_result(name)
+}
+
+///|
+/// Retain the status before the generic transport maps a 404 to BadReply.
+fn ControlAnswer::command_result(
+  self : ControlAnswer,
+  name : String,
+) -> Json raise ServerCallError {
+  if self.status == 404 &&
+    (
+      name == @app.query_work.name() ||
+      name == @app.change_work.name() ||
+      name == @app.query_mixed_work.name() ||
+      name == @app.change_mixed_work.name() ||
+      name == @app.query_work_projects.name() ||
+      name == @app.link_work_project.name()
+    ) &&
+    (Some(@json.parse(self.text)) catch { _ => None })
+    is Some({ "error": String(reason), .. }) &&
+    !reason.is_empty() {
+    raise Refused(
+      "This server does not support this work command. Upgrade and restart the Mission Control server.",
+    )
+  }
+  self.success()
 }
 
 ///|
@@ -493,6 +534,7 @@ async fn RunningServer::send(
   method_ : @http.RequestMethod,
   path : String,
   limit : Duration,
+  body? : Bytes,
 ) -> ControlAnswer raise ServerCallError {
   let late = NotReachable("The server did not answer in \{limit.to_text()}.")
   @async.with_timeout(limit.millis(), error=late, () => {
@@ -500,8 +542,18 @@ async fn RunningServer::send(
       "X-Mission-Control-Secret": self.secret.to_text(),
     })
     defer client.close()
-    client.request(method_, path)
-    let status = client.end_request().code
+    let status = match body {
+      Some(payload) =>
+        client.post(path, payload, extra_headers={
+          "Content-Type": "application/json",
+          "Content-Length": payload.length().to_string(),
+          "Connection": "close",
+        }).code
+      None => {
+        client.request(method_, path)
+        client.end_request().code
+      }
+    }
     { status, text: @utf8.decode_lossy(client.read_all().binary()), }
   }) catch {
     NotReachable(_) as error => raise error

@@ -1,6 +1,6 @@
 ///|
 test "tool_registry has exact 1:1 order and name parity with server_commands" {
-  assert_eq(@app.tool_registry.length(), 99)
+  assert_eq(@app.tool_registry.length(), 156)
   assert_eq(@app.tool_registry.length(), @app.server_commands.length())
   for i = 0; i < @app.server_commands.length(); i = i + 1 {
     let spec = @app.tool_registry[i]
@@ -21,6 +21,21 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
     ("list_projects", ReadOnly, InstanceScoped, ExternalOnly, "projects"),
     (
       "guided_setup",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "projects",
+    ),
+    (
+      "setup_assist",
+      AdminOrControl,
+      InstanceScoped,
+      InternalRpcOnly,
+      "projects",
+    ),
+    ("issue_plan", AdminOrControl, WorkspaceScoped, InternalRpcOnly, "projects"),
+    (
+      "claude_preferences",
       AdminOrControl,
       InstanceScoped,
       InternalRpcOnly,
@@ -86,6 +101,20 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
     ("record_run_step", AdminOrControl, ProjectScoped, InternalRpcOnly, "runs"),
     ("show_live_run", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
     ("list_run_audit", ReadOnly, ProjectScoped, ExternalOnly, "runs"),
+    (
+      "improvements",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "improvements",
+    ),
+    (
+      "contribute_feedback",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      HostedAndExternal,
+      "improvements",
+    ),
     ("read_triggers", ReadOnly, ProjectScoped, InternalRpcOnly, "triggers"),
     (
       "preview_trigger_edit",
@@ -118,6 +147,28 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       "triggers",
     ),
     ("list_products", ReadOnly, WorkspaceScoped, HostedAndExternal, "products"),
+    ("list_planning", ReadOnly, WorkspaceScoped, InternalRpcOnly, "planning"),
+    (
+      "read_milestone_work",
+      ReadOnly,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
+    (
+      "change_milestone_work",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
+    (
+      "record_milestone_result",
+      WorkspaceMutation,
+      WorkspaceScoped,
+      InternalRpcOnly,
+      "planning",
+    ),
     (
       "preview_product_draft",
       ReadOnly,
@@ -536,6 +587,210 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       InternalRpcOnly,
       "ledger",
     ),
+    (
+      "register_ledger_effort",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "add_ledger_link",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "remove_ledger_link",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "record_ledger_observation",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "correct_ledger_fact",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    ("show_ledger_links", ReadOnly, ProjectScoped, InternalRpcOnly, "ledger"),
+    (
+      "preview_ledger_publication",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "confirm_ledger_publication",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "sync_ledger_publication",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "show_ledger_publication_status",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_handoffs_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_progress_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_outcomes_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "query_ledger_history_report",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "rebuild_ledger_report_index",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "record_ledger_completion",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "manage_ledger_retention_hold",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "preview_ledger_retention",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "confirm_ledger_archive",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "compact_ledger_detail",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "show_ledger_archive_detail",
+      ReadOnly,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "restore_ledger_detail",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "ledger",
+    ),
+    (
+      "state_store_status",
+      ReadOnly,
+      WorkspaceScoped,
+      ExternalOnly,
+      "state_store",
+    ),
+    ("attest_list", ReadOnly, ProjectScoped, ExternalOnly, "attest"),
+    ("attest_show", ReadOnly, ProjectScoped, ExternalOnly, "attest"),
+    ("attest_verify", ReadOnly, ProjectScoped, ExternalOnly, "attest"),
+    ("attest_record", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
+    ("attest_revoke", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
+    ("attest_publish", AdminOrControl, ProjectScoped, InternalRpcOnly, "attest"),
+    ("release_status", ReadOnly, ProjectScoped, ExternalOnly, "release"),
+    ("release_channels", ReadOnly, ProjectScoped, ExternalOnly, "release"),
+    (
+      "release_promote",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "release",
+    ),
+    (
+      "release_verify_post_release",
+      AdminOrControl,
+      ProjectScoped,
+      InternalRpcOnly,
+      "release",
+    ),
+    ("flag_list", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_show", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_evaluate", ReadOnly, ProjectScoped, ExternalOnly, "flag"),
+    ("flag_set", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_enable", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_disable", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("flag_publish", AdminOrControl, ProjectScoped, InternalRpcOnly, "flag"),
+    ("query_intake", ReadOnly, ProjectScoped, InternalRpcOnly, "work"),
+    ("change_intake", WorkspaceMutation, ProjectScoped, InternalRpcOnly, "work"),
+    ("query_work", ReadOnly, ProjectScoped, InternalRpcOnly, "work"),
+    ("change_work", WorkspaceMutation, ProjectScoped, InternalRpcOnly, "work"),
+    ("query_mixed_work", ReadOnly, ProjectScoped, InternalRpcOnly, "work"),
+    (
+      "change_mixed_work",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "work",
+    ),
+    ("query_work_projects", ReadOnly, ProjectScoped, InternalRpcOnly, "work"),
+    (
+      "link_work_project",
+      WorkspaceMutation,
+      ProjectScoped,
+      InternalRpcOnly,
+      "work",
+    ),
   ]
   assert_eq(@app.tool_registry.length(), expected.length())
   let mut exposed_count = 0
@@ -572,8 +827,8 @@ test "tool_registry matches the REG-1 classifications and internal trigger opera
       }
     }
   }
-  assert_eq(exposed_count, 50)
-  assert_eq(hosted_count, 26)
+  assert_eq(exposed_count, 60)
+  assert_eq(hosted_count, 27)
 }
 
 ///|
@@ -696,4 +951,47 @@ test "AgentMcpMode and HostedBridgeEnvelope JSON codecs round-trip cleanly" {
     final_env.to_json(),
   )
   assert_eq(final_rt, final_env)
+}
+
+///|
+test "state_store_status is registered as ReadOnly ExternalOnly in tool_registry" {
+  match @app.find_tool_spec("state_store_status") {
+    Some(spec) => {
+      assert_eq(spec.effect, ReadOnly)
+      assert_eq(spec.scope, WorkspaceScoped)
+      assert_eq(spec.exposure, ExternalOnly)
+      assert_eq(spec.namespace_name, "state_store")
+    }
+    None => fail("expected state_store_status in tool_registry")
+  }
+}
+
+///|
+test "attestation, release, and feature flag tool exposure matches contracts/tool-registry spec" {
+  for
+    ro_id in [
+      "attest_list", "attest_show", "attest_verify", "release_status", "release_channels",
+      "flag_list", "flag_show", "flag_evaluate", "state_store_status",
+    ] {
+    match @app.find_tool_spec(ro_id) {
+      Some(spec) => {
+        assert_eq(spec.effect, ReadOnly)
+        assert_eq(spec.exposure, ExternalOnly)
+      }
+      None => fail("expected \{ro_id} in tool_registry")
+    }
+  }
+  for
+    mut_id in [
+      "attest_record", "attest_revoke", "attest_publish", "release_promote", "release_verify_post_release",
+      "flag_set", "flag_enable", "flag_disable", "flag_publish",
+    ] {
+    match @app.find_tool_spec(mut_id) {
+      Some(spec) => {
+        assert_eq(spec.effect, AdminOrControl)
+        assert_eq(spec.exposure, InternalRpcOnly)
+      }
+      None => fail("expected \{mut_id} in tool_registry")
+    }
+  }
 }

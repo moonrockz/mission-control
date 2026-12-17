@@ -339,6 +339,7 @@ extern "js" fn scroll_to_speech_section_js(section_index : Int32) -> Unit =
   #| (sectionIndex) => {
   #|   try {
   #|     if (typeof document === "undefined") return;
+  #|     if (document.getElementById("mc-reading-scroll")) return;
   #|     const el = document.querySelector('[data-speech-section="' + String(sectionIndex) + '"]');
   #|     if (el && typeof el.scrollIntoView === "function") {
   #|       const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;

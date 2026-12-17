@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn build_description() -> String
+
 pub let commands : ReadOnlyArray[Command]
 
 pub let nouns : ReadOnlyArray[Noun]
@@ -62,20 +64,49 @@ pub(all) enum ApprovalCommand {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AttestCommand {
+  Record
+  List
+  Show
+  Verify
+  Revoke
+  Publish(StatePublishCommand)
+}
+pub fn AttestCommand::equal(Self, Self) -> Bool
+pub fn AttestCommand::not_equal(Self, Self) -> Bool
+pub fn AttestCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Channel {
-  Stable
-  Insiders
+  Dev
   Nightly
+  Insiders
+  Preview
+  Stable
 }
 pub fn Channel::current() -> Self
 pub fn Channel::equal(Self, Self) -> Bool
 pub fn Channel::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn Channel::grade(Self) -> ChannelGrade
 pub fn Channel::name(Self) -> String
 pub fn Channel::not_equal(Self, Self) -> Bool
 pub fn Channel::to_json(Self) -> @json.Json
 pub fn Channel::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Channel
 pub impl @json.ToJson for Channel
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelGrade {
+  NonProduction
+  Production
+}
+pub fn ChannelGrade::equal(Self, Self) -> Bool
+pub fn ChannelGrade::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ChannelGrade::not_equal(Self, Self) -> Bool
+pub fn ChannelGrade::to_json(Self) -> @json.Json
+pub fn ChannelGrade::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ChannelGrade
+pub impl @json.ToJson for ChannelGrade
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
@@ -86,17 +117,23 @@ pub(all) enum Command {
   Project(ProjectCommand)
   Workspace(WorkspaceCommand)
   Trigger(TriggerCommand)
+  Improve
   Approval(ApprovalCommand)
   Action(ActionCommand)
   Run(RunCommand)
   Product(ProductCommand)
   Workflow(WorkflowCommand)
+  Planning(PlanningCommand)
   Intent(IntentCommand)
+  Work(WorkCommand)
   Ledger(LedgerCommand)
   Dictionary(DictionaryCommand)
   Agent(AgentCommand)
   Tool(ToolCommand)
   Decision(DecisionCommand)
+  Attest(AttestCommand)
+  Release(ReleaseCommand)
+  Flag(FlagCommand)
   Web
   Token
   Desktop(DesktopCommand)
@@ -123,6 +160,7 @@ pub fn Command::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum ConfigCommand {
   Show
+  Claude
 }
 pub fn ConfigCommand::equal(Self, Self) -> Bool
 pub fn ConfigCommand::not_equal(Self, Self) -> Bool
@@ -161,6 +199,20 @@ pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
 pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FlagCommand {
+  List
+  Show
+  Set
+  Enable
+  Disable
+  Evaluate
+  Publish(StatePublishCommand)
+}
+pub fn FlagCommand::equal(Self, Self) -> Bool
+pub fn FlagCommand::not_equal(Self, Self) -> Bool
+pub fn FlagCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum HelpTarget {
   TopLevel
   Group(Noun)
@@ -192,6 +244,20 @@ pub fn KbCommand::not_equal(Self, Self) -> Bool
 pub fn KbCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerArchiveCommand {
+  Complete
+  Hold
+  Preview
+  Confirm
+  Compact
+  Show
+  Restore
+}
+pub fn LedgerArchiveCommand::equal(Self, Self) -> Bool
+pub fn LedgerArchiveCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerArchiveCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerCommand {
   Discover
   Revise
@@ -200,15 +266,48 @@ pub(all) enum LedgerCommand {
   Handoff
   Show
   List
+  Effort
+  Link
+  Unlink
+  Observe
+  Correct
+  Links
+  Publish(LedgerPublishCommand)
+  Report(LedgerReportCommand)
+  Archive(LedgerArchiveCommand)
 }
 pub fn LedgerCommand::equal(Self, Self) -> Bool
 pub fn LedgerCommand::not_equal(Self, Self) -> Bool
 pub fn LedgerCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerPublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+pub fn LedgerPublishCommand::equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerPublishCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerReportCommand {
+  Handoffs
+  Progress
+  Outcomes
+  History
+  RebuildIndex
+}
+pub fn LedgerReportCommand::equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerReportCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Noun {
   Kb
   KbRules
+  WorkProject
   KbProfiles
   Config
   Project
@@ -218,13 +317,23 @@ pub(all) enum Noun {
   Approval
   Action
   Product
+  Planning
   Workflow
   Intent
+  Work
   Ledger
+  LedgerPublish
+  LedgerReport
+  LedgerArchive
   Dictionary
   Agent
   Tool
   Decision
+  Attest
+  AttestPublish
+  Release
+  Flag
+  FlagPublish
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String
@@ -233,6 +342,14 @@ pub fn Noun::not_equal(Self, Self) -> Bool
 pub fn Noun::path(Self) -> Array[String]
 pub fn Noun::path_text(Self) -> String
 pub fn Noun::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanningCommand {
+  List
+}
+pub fn PlanningCommand::equal(Self, Self) -> Bool
+pub fn PlanningCommand::not_equal(Self, Self) -> Bool
+pub fn PlanningCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProductCommand {
@@ -270,6 +387,17 @@ pub fn ProjectCommand::not_equal(Self, Self) -> Bool
 pub fn ProjectCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReleaseCommand {
+  Status
+  Channels
+  Promote
+  VerifyPostRelease
+}
+pub fn ReleaseCommand::equal(Self, Self) -> Bool
+pub fn ReleaseCommand::not_equal(Self, Self) -> Bool
+pub fn ReleaseCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RulesCommand {
   List
   Show
@@ -292,6 +420,17 @@ pub(all) enum RunCommand {
 pub fn RunCommand::equal(Self, Self) -> Bool
 pub fn RunCommand::not_equal(Self, Self) -> Bool
 pub fn RunCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StatePublishCommand {
+  Preview
+  Confirm
+  Sync
+  Status
+}
+pub fn StatePublishCommand::equal(Self, Self) -> Bool
+pub fn StatePublishCommand::not_equal(Self, Self) -> Bool
+pub fn StatePublishCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ToolCommand {
@@ -342,6 +481,23 @@ pub fn Version::to_string(Self) -> String
 pub impl Show for Version
 pub impl @json.FromJson for Version
 pub impl @json.ToJson for Version
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkCommand {
+  Plan
+  ProjectInspect
+  ProjectLink
+  ProjectList
+  Inspect
+  Track
+  List
+  Show
+  Promote
+  Materialize
+}
+pub fn WorkCommand::equal(Self, Self) -> Bool
+pub fn WorkCommand::not_equal(Self, Self) -> Bool
+pub fn WorkCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WorkflowCommand {

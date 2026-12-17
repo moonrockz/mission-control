@@ -1,0 +1,23 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+  "moonrockz/expect",
+  "moonrockz/mission-control-cli/command",
+  "moonrockz/mission-control-cli/output",
+  "moonrockz/mission-control-cli/settings",
+  "moonrockz/mission-control-contracts" @contracts,
+  "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-desktop" @desktop,
+  "moonrockz/mission-control-knowledge/memory",
+  "moonrockz/mission-control-server" @server,
+  "moonrockz/mission-control-server/core",
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/okf",
+} for "wbtest"
+
+supported_targets = "native"

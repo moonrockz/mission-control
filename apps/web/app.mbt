@@ -37,6 +37,7 @@ fn effect_command(
             | ReadWorkspaceDictionary(_)
             | ReadWorkspaceKnowledge(_)
             | ReadWorkspaceProducts(_)
+            | ReadPlanning(_, _)
             | ReadWorkspaceComments(_)
             | EvaluateWorkspaceSdlc(_)
             | ReadUiConfig(_) => @state.Msg::ScopedReply(read_epoch, msg)
@@ -53,7 +54,10 @@ fn effect_command(
     ShowDialog(element) => @browser.show_dialog_cmd(element.id())
     HideDialog(element) => @browser.hide_dialog_cmd(element.id())
     ShowEntry(id) => @browser.show_element_cmd(id.element())
-    PushHash(route) => @browser.push_hash_cmd(route.to_hash())
+    // Process shares the project URL. Pushing it from Today must not
+    // synthesize a second navigation into the project's perspective.
+    PushHash(route) =>
+      @browser.push_hash_cmd(route.to_hash(), notify=model.strip != Process)
     ReplaceHash(route) => @browser.replace_hash_cmd(route.to_hash())
     FocusPath => @browser.focus_element_cmd(@state.add_path_id)
     FocusSettingsBack => @browser.focus_element_cmd(@state.settings_back_id)
@@ -178,6 +182,10 @@ fn effect_command(
       @cmd.custom_cmd(_ => {
         @browser.store_text(@theme.color_scheme_key, scheme.stored())
       })
+    StoreContrast(contrast) =>
+      @cmd.custom_cmd(_ => {
+        @browser.store_text(@theme.contrast_key, contrast.stored())
+      })
     StoreAppearance(appearance) =>
       @cmd.custom_cmd(_ => {
         @browser.store_text(@theme.appearance_key, appearance.stored())
@@ -233,6 +241,8 @@ fn effect_command(
       })
     CopyText(text, btn_id) =>
       @cmd.custom_cmd(_ => @browser.copy_code_text(text, btn_id))
+    CopyGitHubCode(choice) =>
+      @cmd.custom_cmd(_ => @browser.copy_github_code(choice))
     EndConnection => @connection.end_connection_cmd(connection)
     ReadSourceSelection(root_id) =>
       @browser.read_source_selection_cmd(root_id, points => {
@@ -264,11 +274,25 @@ fn update_with_sheet(
   connection : @connection.Connection,
   open_sheet : @cmd.Cmd,
 ) -> (@state.Model, @cmd.Cmd) {
+  let msg = match msg {
+    NarrationStartRequested(script, FromDocument) if model.focus_mode
+      is Reading(_) =>
+      @state.NarrationStartRequested(
+        script,
+        FromPassage(@browser.visible_passage()),
+      )
+    _ => msg
+  }
   let (next, effects) = @state.step(model, msg, now=Some(@browser.now_millis()))
   let cmds = effects
     .iter()
     .map(effect => effect_command(effect, next, open_sheet, emit, connection))
     .to_array()
+  // Retire pending clipboard work in this update, before the DOM repaints.
+  if model.setup.draft.github is Approval(code, _) &&
+    !(next.setup.draft.github is Approval(current, _) && current == code) {
+    cmds.push(@cmd.custom_cmd(_ => @browser.retire_github_copy()))
+  }
   cmds.push(@browser.sync_studio_editor_cmd(next, emit))
   cmds.push(@browser.sync_config_editor_cmd(next, emit))
   cmds.push(@browser.sync_sidebar_splitter_cmd(emit))
@@ -282,6 +306,9 @@ fn update_with_sheet(
   cmds.push(@browser.sync_diagram_pan_cmd())
   cmds.push(@browser.sync_review_files_cmd(next, emit))
   cmds.push(account_menu_sync(emit))
+  if model.focus_mode != next.focus_mode || next.focus_mode is Reading(_) {
+    cmds.push(@browser.focus_layout_cmd(model.focus_mode, next.focus_mode))
+  }
   (next, @cmd.batch(cmds))
 }
 
@@ -300,13 +327,27 @@ fn perspective_toggle(
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   match model.perspective {
-    Plan => @plan.view_switch(model.plan_view, emit)
+    Plan =>
+      @html.fragment([
+        @plan.view_switch(model.plan_view, emit),
+        if model.issues.plan is None {
+          @home.track_issue(model, emit)
+        } else {
+          @html.nothing
+        },
+      ])
     Build =>
       @html.span(
         style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
         "Click any row to inspect gates",
       )
-    Review => @review.read_mode_switch(model.read_mode, emit)
+    // A reading mode needs a document.
+    Review =>
+      if model.review_surface is ReviewReader {
+        @review.read_mode_switch(model.read_mode, emit)
+      } else {
+        @html.nothing
+      }
     Knowledge => @knowledge.view_switch(model.knowledge_view, emit)
   }
 }
@@ -323,7 +364,19 @@ fn perspective_view(
   let ws = model.active_mockup()
   let active_ws = model.active_workspace_value()
   let canvas_only = @ui.PerspectiveView::of_canvas
-  // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
+  if model.issues.plan is Some(plan) {
+    return canvas_only(@home.issue_view(model, plan, emit))
+  }
+  if model.strip is Process {
+    return canvas_only(
+      if model.process_view is Workflow {
+        @plan.workflow_view(model, emit)
+      } else {
+        @html.nothing
+      },
+    )
+  }
+  // The `Comments` and `Delivery checks` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&
     active_ws is Some(_) {
@@ -436,6 +489,7 @@ pub fn app(
   project_header~ : @state.ProjectHeader = HeaderExpanded,
   mac~ : Bool,
   color_scheme~ : @theme.ColorScheme = Moonrockz,
+  contrast~ : @theme.Contrast = System,
   appearance~ : @theme.Appearance = System,
   word_wrap~ : @ui.WordWrap = @ui.WordWrap::default(),
   section_reading_time~ : @ui.SectionReadingTime = @ui.SectionReadingTime::default(),
@@ -473,6 +527,7 @@ pub fn app(
           project_header~,
           window=@browser.window_size(),
           color_scheme~,
+          contrast~,
           appearance~,
           word_wrap~,
           section_reading_time~,
@@ -613,7 +668,12 @@ pub fn app(
         },
         products_view=if model.strip is Products {
           @html.div(class="mc-config-db", [
-            @home.config_records(model, emit, catalog=true),
+            // The plan of a project has nothing from the product catalog.
+            if model.products_mode is Roadmap && model.open_project() is Some(_) {
+              @html.nothing
+            } else {
+              @home.config_records(model, emit, catalog=true)
+            },
             if model.open_project() is Some(_) {
               @products.view(model, emit, host~)
             } else {

@@ -13,6 +13,9 @@ These commands require a server with an authenticated trigger session.
 Ask the host operator to [configure the server](trigger-authorization.md)
 for your project. An older server or one without a session returns an error.
 
+Use [`mission-control improve`](improvement-workbench.md) to review
+evidence, preview a trial and inspect each run after a change.
+
 ## Find the rule
 
 Run the commands from the project folder. You can also pass a project as

@@ -43,12 +43,223 @@ pub fn start_server_call(
   let client = connection.client
   let failed = error => send(@state.CallFailed(failure_text(error)))
   let _ = match call {
+    GitHub(epoch, intent) => {
+      connection.start_github(epoch, intent, send)
+      return
+    }
     ReadInfo =>
       client.invoke_with_callbacks(
         @app.app_info,
         @proton_contract.EmptyRequest::{ },
         info => send(@state.InfoRead(info)),
         failed,
+      )
+    ClaudeSettingsCall(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.claude_preferences,
+        request,
+        reply => send(@state.ClaudePreference(Reply(epoch, Ok(reply)))),
+        error => {
+          send(@state.ClaudePreference(Reply(epoch, Err(failure_text(error)))))
+        },
+      )
+    PlanIssue(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.issue_plan,
+        request,
+        reply => send(@state.IssuePlan(Reply(epoch, request.target, Ok(reply)))),
+        error => {
+          send(
+            @state.IssuePlan(
+              Reply(epoch, request.target, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
+    GovernanceCall(epoch, rpc) =>
+      match rpc {
+        ListAttestations(req) =>
+          client.invoke_with_callbacks(
+            @app.attest_list,
+            req,
+            reply => {
+              send(
+                @state.Governance(
+                  AttestationsLoaded(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  AttestationsLoaded(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
+              )
+            },
+          )
+        VerifyAttestation(req) =>
+          client.invoke_with_callbacks(
+            @app.attest_verify,
+            req,
+            reply => {
+              send(
+                @state.Governance(
+                  AttestationVerified(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  AttestationVerified(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
+              )
+            },
+          )
+        RecordAttestation(req) =>
+          client.invoke_with_callbacks(
+            @app.attest_record,
+            req,
+            reply => {
+              send(
+                @state.Governance(AttestRecorded(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  AttestRecorded(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        RevokeAttestation(req) =>
+          client.invoke_with_callbacks(
+            @app.attest_revoke,
+            req,
+            reply => {
+              send(
+                @state.Governance(AttestRevoked(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  AttestRevoked(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        ListFlags(req) =>
+          client.invoke_with_callbacks(
+            @app.flag_list,
+            req,
+            reply => {
+              send(
+                @state.Governance(FlagsLoaded(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  FlagsLoaded(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        EvaluateFlag(req) =>
+          client.invoke_with_callbacks(
+            @app.flag_evaluate,
+            req,
+            reply => {
+              send(
+                @state.Governance(FlagEvaluated(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  FlagEvaluated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        EnableFlag(req) =>
+          client.invoke_with_callbacks(
+            @app.flag_enable,
+            req,
+            reply => {
+              send(
+                @state.Governance(FlagMutated(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  FlagMutated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        DisableFlag(req) =>
+          client.invoke_with_callbacks(
+            @app.flag_disable,
+            req,
+            reply => {
+              send(
+                @state.Governance(FlagMutated(epoch, req.project, Ok(reply))),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  FlagMutated(epoch, req.project, Err(failure_text(error))),
+                ),
+              )
+            },
+          )
+        ReadReleaseStatus(req) =>
+          client.invoke_with_callbacks(
+            @app.release_status,
+            req,
+            reply => {
+              send(
+                @state.Governance(
+                  ReleaseStatusLoaded(epoch, req.project, Ok(reply)),
+                ),
+              )
+            },
+            error => {
+              send(
+                @state.Governance(
+                  ReleaseStatusLoaded(
+                    epoch,
+                    req.project,
+                    Err(failure_text(error)),
+                  ),
+                ),
+              )
+            },
+          )
+      }
+    AssistSetup(epoch, request) =>
+      client.invoke_with_callbacks(
+        @app.setup_assist,
+        request,
+        offer => send(@state.SetupChanged(Assist(Reply(epoch, Ok(offer))))),
+        error => {
+          send(
+            @state.SetupChanged(Assist(Reply(epoch, Err(failure_text(error))))),
+          )
+        },
       )
     GuidedSetup(epoch, request) =>
       client.invoke_with_callbacks(
@@ -146,6 +357,13 @@ pub fn start_server_call(
           send(@state.KnowledgeFailed(ws_ref.workspace, failure_text(error)))
         },
       )
+    ImprovementCall(input) =>
+      client.invoke_with_callbacks(
+        @app.improvements,
+        input,
+        r => send(@state.Improvements(Returned(input, Ok(r)))),
+        e => send(@state.Improvements(Returned(input, Err(failure_text(e))))),
+      )
     AutomationCall(seq, operation) => {
       let received = (reply : @state.AutomationReply) => {
         send(@state.Automation(Reply(seq, reply)))
@@ -202,6 +420,53 @@ pub fn start_server_call(
         reply => send(@state.ProductsListed(ws_ref.workspace, reply)),
         error => {
           send(@state.ProductsFailed(ws_ref.workspace, failure_text(error)))
+        },
+      )
+    ReadPlanning(call, request) => {
+      let received = (reply : Result[@app.WorkspacePlanning, String]) => {
+        send(
+          @state.Roadmap(
+            PlanningListed(
+              request.workspace.workspace,
+              request.scope,
+              call,
+              reply,
+            ),
+          ),
+        )
+      }
+      client.invoke_with_callbacks(
+        @app.list_planning,
+        request,
+        reply => received(Ok(reply)),
+        error => received(Err(failure_text(error))),
+      )
+    }
+    ReadMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.read_milestone_work,
+        request,
+        reply => send(@state.Roadmap(WorkListed(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(WorkListed(call, Err(failure_text(error)))))
+        },
+      )
+    ChangeMilestoneWork(call, request) =>
+      client.invoke_with_callbacks(
+        @app.change_milestone_work,
+        request,
+        reply => send(@state.Roadmap(LinksChanged(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(LinksChanged(call, Err(failure_text(error)))))
+        },
+      )
+    RecordMilestoneResult(call, request) =>
+      client.invoke_with_callbacks(
+        @app.record_milestone_result,
+        request,
+        reply => send(@state.Roadmap(ResultRecorded(call, Ok(reply)))),
+        error => {
+          send(@state.Roadmap(ResultRecorded(call, Err(failure_text(error)))))
         },
       )
     ReadWorkspaceWork(ws_ref, seq) =>

@@ -67,7 +67,7 @@ WHEN a user selects a display profile, the system SHALL keep authorship, runs, i
 
 ### Requirement: Personal GitHub links
 
-WHEN a user links an identity, the server SHALL verify the current GitHub user, compare its stable identifier with the reviewed identity and require separate confirmation to use an existing Individual.
+WHEN a user confirms a link, the server SHALL verify the current GitHub user again with the selected method, compare the provider and stable identifier with the reviewed identity and require separate confirmation to use an existing Individual. The server SHALL refuse a stale review or a link to another Account in this instance.
 
 #### Scenario: GitHub account changes
 
@@ -84,11 +84,170 @@ WHEN a user links an identity, the server SHALL verify the current GitHub user, 
 - **WHEN** a verified user sees two Individuals with the same name
 - **THEN** the user can inspect their identifiers and relationships and neither match is automatic
 
+#### Scenario: Login changes
+
+- **WHEN** a user confirms a new verification of a linked GitHub ID under a new login
+- **THEN** the Account shows the current login once and keeps the same Individual
+
+#### Scenario: Review changes
+
+- **WHEN** another client changes the target or its relationships after review
+- **THEN** confirmation fails without overwriting that change and the user can review the current facts
+
+#### Scenario: A newer link replaces the reviewed link
+
+- **WHEN** a second client links, disconnects or recreates the same GitHub identity after review
+- **THEN** the original confirmation or removal fails and preserves the newer link and storage choice
+
 ### Requirement: Account vocabulary
 
-The system SHALL distinguish Account, Individual, verified external identity and default persona in the dictionary and intrinsic Knowledge.
+The system SHALL distinguish Account, Individual, verified external identity, Principal and default persona in the dictionary and intrinsic Knowledge. The system SHALL define Account as access to one instance and Principal as the actor whose permissions it evaluates.
 
 #### Scenario: Create a colleague
 
 - **WHEN** a user adds a colleague
 - **THEN** the directory contains an Individual without a new login, invitation, identity link or permission
+
+#### Scenario: Review the account
+
+- **WHEN** a user opens Account and changes the active display profile or default persona
+- **THEN** the Account, Principal, authorship and permissions stay the same
+
+### Requirement: Personal account continuity
+
+WHEN a person uses a personal instance, the system SHALL keep a stable instance Account with or without GitHub. It SHALL preserve existing setup data, links and history. A verified identity SHALL belong to at most one Account in each instance.
+
+#### Scenario: Existing offline instance
+
+- **WHEN** a user opens a version 1 or version 2 setup without a network connection or GitHub CLI
+- **THEN** the user can continue locally and keeps all existing links, directory records and choices through the next save and restart
+
+#### Scenario: Independent instances
+
+- **WHEN** a user verifies the same GitHub ID on another instance
+- **THEN** the other instance requires its own confirmation and imports no memberships, assignments, credentials or permissions
+
+#### Scenario: Last link
+
+- **WHEN** the user confirms removal of the last GitHub link
+- **THEN** local access, the Account and its history remain available and the instance stops using that credential
+
+### Requirement: GitHub verification choices
+
+WHEN the user opens Account or the CLI setup command, the system SHALL offer GitHub App device authorization first, a personal access token (PAT), the current GitHub CLI login and a way to continue locally. Each method SHALL show the GitHub login, stable ID and proposed Individual for review before a link can change.
+
+#### Scenario: Device approval
+
+- **WHEN** the user selects device authorization on a computer without the GitHub CLI
+- **THEN** the initiating view shows the GitHub verification address, user code, expiry and cancel action
+- **AND** approval on GitHub leads to review with no automatic link or permission change
+
+#### Scenario: PAT verification
+
+- **WHEN** a user supplies a PAT through protected input
+- **THEN** the system verifies the authenticated GitHub user and requires confirmation without signing the user in to Mission Control or granting repository access
+
+#### Scenario: Existing command
+
+- **WHEN** the user chooses the active GitHub CLI login
+- **THEN** the system uses the personal login, refuses automation overrides and leaves GitHub CLI credentials under its control
+
+#### Scenario: Invalid verification
+
+- **WHEN** GitHub denies access or supplies an invalid user response
+- **THEN** the user can retry or continue locally and no method silently replaces the selected method
+
+### Requirement: Verification lifetime
+
+WHILE a GitHub verification is in progress, the system SHALL limit it to the initiating client and instance, enforce the provider polling interval and expiry, and accept at most one confirmation. It SHALL discard late results after cancellation, refusal, expiry or restart.
+
+#### Scenario: Provider asks the app to slow down
+
+- **WHEN** GitHub reports pending approval and then requests a longer interval
+- **THEN** the next poll respects the longer interval and polling stops at expiry
+
+#### Scenario: Cancel during verification
+
+- **WHEN** the user cancels before confirmation and a pending request succeeds later
+- **THEN** the system discards the result and saves no link or credential
+
+#### Scenario: Review reuse
+
+- **WHEN** a different client submits the review or the initiating client submits it after completion or restart
+- **THEN** the server refuses the request and leaves the Account unchanged
+
+### Requirement: Credential protection
+
+The system SHALL keep GitHub credentials temporary by default. It SHALL accept a PAT only through protected input and SHALL keep credentials and device codes out of profiles, setup data, command arguments, logs, browser storage, diagnostics and audit records. The system SHALL display the short user code only in the initiating view while approval is pending.
+
+#### Scenario: No secure store
+
+- **WHEN** the system cannot use a secure credential store
+- **THEN** it offers temporary verification, explains the limitation and writes no credential to disk
+
+#### Scenario: Save and remove
+
+- **WHEN** the user explicitly saves a credential for reuse and later disconnects that identity
+- **THEN** the system removes its own stored credential for that instance and link without disturbing another link or the external provider account
+
+#### Scenario: Store failure
+
+- **WHEN** secure save or deletion fails
+- **THEN** the system reports the actual link and storage states, disables use of any obsolete credential and offers a safe retry
+
+#### Scenario: Record link changes
+
+- **WHEN** a user connects, updates or disconnects an identity
+- **THEN** the instance records the actor, Account, provider subject, action, outcome and time without recording secrets
+
+### Requirement: Review repository reads
+
+WHEN a user chooses a linked GitHub identity in Account or native setup, the client SHALL offer an optional repository check with a known or exact owner/name and any nonempty selection of Issues, Discussions and Pull requests. The server SHALL use only the explicitly chosen protected token, device approval or saved credential after checking the current link and matching numeric subject. It SHALL request only confirmed lists, with at most one discarded node identifier each.
+
+#### Scenario: Product review
+
+- **WHEN** Sam starts from selected work and confirms Issues and Discussions
+- **THEN** the review shows the login, ID, repository and both lists, no pull requests are queried and Sam can return to the same selection
+
+#### Scenario: Changed authority
+
+- **WHEN** the subject differs or the link is disconnected during review
+- **THEN** the check stops without a fallback credential, further list requests or usable results
+
+### Requirement: Independent repository evidence
+
+WHEN a check finishes, the client SHALL show the subject, repository, time and separate results for readable lists including empty lists, public reads, confirmed disabled features, unconfirmed access, operational failures and omitted lists. The check SHALL leave links, grants, storage and tracked work unchanged.
+
+#### Scenario: Mixed access
+
+- **WHEN** issues are readable, discussions are disabled and pull requests return partial data with an error
+- **THEN** only issues are readable and each unsuccessful row offers its own next step without exposing provider details
+
+#### Scenario: Retry
+
+- **WHEN** the user cancels, changes the selection or retries
+- **THEN** the client discards prior results and late replies and requires fresh review before another check
+
+### Requirement: Copy a GitHub user code
+
+WHILE GitHub device approval is pending, the system SHALL offer explicit copy and copy-and-open actions for the displayed user code in Account and interactive native setup. The system SHALL keep manual entry, cancellation and review available. The system SHALL report success only after the clipboard accepts the write. The system SHALL NOT copy automatically, read or clear the clipboard or put codes in URLs or command arguments.
+
+#### Scenario: Copy only
+
+- **WHEN** the User selects Copy code or presses C in the terminal
+- **THEN** the client requests one clipboard write of the displayed user code and stays on the prompt without opening a page
+
+#### Scenario: Copy and open
+
+- **WHEN** the User selects Copy code and open GitHub or presses O in the terminal and copying succeeds
+- **THEN** the client requests https://github.com/login/device in a separate browser tab or the system browser and keeps the initiating view available
+
+#### Scenario: Clipboard unavailable
+
+- **WHEN** the clipboard is unavailable or refuses a write
+- **THEN** the client gives manual entry guidance without claiming success or opening GitHub automatically
+
+#### Scenario: Approval ends during copying
+
+- **WHEN** a pending web clipboard request finishes after the prompt is retired
+- **THEN** the response does not open GitHub or change a later prompt

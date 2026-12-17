@@ -1,0 +1,294 @@
+///|
+/// A browser preference independent of appearance and scheme.
+#derive(Eq, Debug)
+pub(all) enum Contrast {
+  System
+  Standard
+  High
+}
+
+///|
+pub extend Contrast with Eq::{equal, not_equal}
+
+///|
+pub extend Contrast with @debug.Debug::{to_repr}
+
+///|
+/// Key for the requested contrast, including System.
+pub let contrast_key : String = "mission-control-contrast"
+
+///|
+/// Decode the preference independently of the current OS setting.
+pub fn Contrast::of_stored(text : String) -> Contrast {
+  match text {
+    "standard" => Standard
+    "high" => High
+    _ => System
+  }
+}
+
+///|
+/// Stable value for storage and the shell attribute.
+pub fn Contrast::stored(self : Contrast) -> String {
+  match self {
+    System => "system"
+    Standard => "standard"
+    High => "high"
+  }
+}
+
+///|
+/// Visible choice in Appearance & Layout.
+pub fn Contrast::label(self : Contrast) -> String {
+  match self {
+    System => "System"
+    Standard => "Standard"
+    High => "High"
+  }
+}
+
+///|
+priv struct Palette {
+  background : Rgb
+  foreground : Rgb
+  card : Rgb
+  muted_foreground : Rgb
+  accent : Rgb
+  primary : Rgb
+  primary_foreground : Rgb
+  cool : Rgb
+  warm : Rgb
+  lime : Rgb
+  violet : Rgb
+  gold : Rgb
+  keyword : Rgb
+  hot : Rgb
+}
+
+///|
+fn swatch(hex : Int32) -> Rgb {
+  rgb_lit((hex >> 16) & 255, (hex >> 8) & 255, hex & 255)
+}
+
+///|
+fn palette(
+  background : Int32,
+  foreground : Int32,
+  card : Int32,
+  muted_foreground : Int32,
+  accent : Int32,
+  primary : Int32,
+  primary_foreground : Int32,
+  cool : Int32,
+  warm : Int32,
+  lime : Int32,
+  violet : Int32,
+  gold : Int32,
+  keyword : Int32,
+  hot : Int32,
+) -> Palette {
+  {
+    background: swatch(background),
+    foreground: swatch(foreground),
+    card: swatch(card),
+    muted_foreground: swatch(muted_foreground),
+    accent: swatch(accent),
+    primary: swatch(primary),
+    primary_foreground: swatch(primary_foreground),
+    cool: swatch(cool),
+    warm: swatch(warm),
+    lime: swatch(lime),
+    violet: swatch(violet),
+    gold: swatch(gold),
+    keyword: swatch(keyword),
+    hot: swatch(hot),
+  }
+}
+
+///|
+// Canvas, ink, card, secondary ink, selection, primary and its ink,
+// then the illustration and syntax colors in the order of palette().
+fn Palette::of(scheme : ColorScheme, dark : Bool, high : Bool) -> Palette {
+  match (scheme, dark, high) {
+    (Moonrockz, false, false) =>
+      palette(
+        0xf8faff, 0x0c172e, 0xffffff, 0x4a5c7d, 0xe7eef9, 0xc41e6f, 0xffffff, 0x0c172e,
+        0x4a5c7d, 0xc41e6f, 0xc41e6f, 0x0c172e, 0xc41e6f, 0xc41e6f,
+      )
+    (Moonrockz, true, false) =>
+      palette(
+        0x081124, 0xeef3ff, 0x0d1830, 0x93a5cb, 0x192a4f, 0xf25ca2, 0x140611, 0xeef3ff,
+        0x93a5cb, 0xf25ca2, 0xf25ca2, 0xeef3ff, 0xf25ca2, 0xf25ca2,
+      )
+    (Minimal, false, false) =>
+      palette(
+        0xfafafa, 0x18181b, 0xffffff, 0x52525b, 0xececef, 0x18181b, 0xffffff, 0x18181b,
+        0x52525b, 0x18181b, 0x18181b, 0x18181b, 0x18181b, 0x18181b,
+      )
+    (Minimal, true, false) =>
+      palette(
+        0x101012, 0xf4f4f5, 0x161619, 0xa1a1aa, 0x25252b, 0xe4e4e7, 0x09090b, 0xf4f4f5,
+        0xa1a1aa, 0xe4e4e7, 0xe4e4e7, 0xf4f4f5, 0xe4e4e7, 0xe4e4e7,
+      )
+    (Halloween, false, false) =>
+      palette(
+        0xf6f5f9, 0x110e16, 0xffffff, 0x575160, 0xffead6, 0xac3600, 0xffffff, 0x6631ac,
+        0x9f4000, 0x7d3500, 0x7032ac, 0x804600, 0xad3000, 0xff7000,
+      )
+    (Halloween, true, false) =>
+      palette(
+        0x000000, 0xfffbf5, 0x0b0a0e, 0xbcb7c4, 0x311800, 0xff7900, 0x080400, 0xbf93ff,
+        0xffac35, 0xffb04d, 0xcf9cff, 0xffce66, 0xff7300, 0xff7000,
+      )
+    (Cobalt, false, false) =>
+      palette(
+        0xfcfcfc, 0x27272a, 0xffffff, 0x6d6d77, 0xf4f4f5, 0x1b4ed8, 0xffffff, 0x27272a,
+        0x6d6d77, 0x1b4ed8, 0x1b4ed8, 0x27272a, 0x1b4ed8, 0x1b4ed8,
+      )
+    (Cobalt, true, false) =>
+      palette(
+        0x000000, 0xf5f5f5, 0x111111, 0x8e8e93, 0x1a1a1d, 0x346bf1, 0xffffff, 0xf5f5f5,
+        0x8e8e93, 0x346bf1, 0x346bf1, 0xf5f5f5, 0x346bf1, 0x346bf1,
+      )
+    (Emerald, false, false) =>
+      palette(
+        0xebf6f0, 0x102f28, 0xfafffc, 0x42665b, 0xd9f1e6, 0x006b4c, 0xffffff, 0x146678,
+        0x926009, 0x006b4c, 0x006b4c, 0x102f28, 0x006b4c, 0x006b4c,
+      )
+    (Emerald, true, false) =>
+      palette(
+        0x071c19, 0xedfdf6, 0x0d2924, 0xa2c6b9, 0x1c4339, 0x47e6ab, 0x06251c, 0x75dadd,
+        0xf8c572, 0x47e6ab, 0x47e6ab, 0xedfdf6, 0x47e6ab, 0x47e6ab,
+      )
+    (Monokai, false, false) =>
+      palette(
+        0xf3f1e6, 0x282820, 0xfffef8, 0x656355, 0xecebdc, 0xb01355, 0xffffff, 0x006b80,
+        0x974600, 0x4c6800, 0x6d40a1, 0x7e5c00, 0xb01355, 0xd51764,
+      )
+    (Monokai, true, false) =>
+      palette(
+        0x1d1d1b, 0xf8f8f2, 0x272822, 0xc1bfae, 0x414039, 0xff649b, 0x230b17, 0x66d9ef,
+        0xfd971f, 0xa6e22e, 0xc2a1ff, 0xe6db74, 0xff649b, 0xf92672,
+      )
+    (GitHub, false, false) =>
+      palette(
+        0xf6f8fa, 0x1f2328, 0xffffff, 0x59636e, 0xeaeff4, 0x075fbf, 0xffffff, 0x1a7f37,
+        0x953800, 0x6639ba, 0x0550ae, 0x0a3069, 0xcf222e, 0x075fbf,
+      )
+    (GitHub, true, false) =>
+      palette(
+        0x0d1117, 0xf0f6fc, 0x151b23, 0x99a6b4, 0x212830, 0x58a6ff, 0x0d1117, 0x3fb950,
+        0xffa657, 0xd2a8ff, 0x79c0ff, 0xa5d6ff, 0xff7b72, 0x58a6ff,
+      )
+    (VSCode, false, false) =>
+      palette(
+        0xf3f3f3, 0x242424, 0xffffff, 0x555555, 0xe5ebf1, 0x005fb8, 0xffffff, 0x26746d,
+        0x001080, 0x795e26, 0x096b49, 0xa31515, 0x0000c0, 0x005fb8,
+      )
+    (VSCode, true, false) =>
+      palette(
+        0x181818, 0xdcdcdc, 0x1f1f1f, 0xa6a6a6, 0x30343b, 0x60b4ff, 0x111820, 0x4ec9b0,
+        0x9cdcfe, 0xdcdcaa, 0xb5cea8, 0xce9178, 0xc586c0, 0x60b4ff,
+      )
+    (ClaudeCode, false, false) =>
+      palette(
+        0xf4f1e9, 0x282622, 0xfffdf7, 0x68635e, 0xefe7dc, 0xa14122, 0xffffff, 0x5553a2,
+        0x8b531f, 0x2a6a5b, 0x774c99, 0x765420, 0xa14122, 0xa14122,
+      )
+    (ClaudeCode, true, false) =>
+      palette(
+        0x1f1e1d, 0xf3efe7, 0x292825, 0xbcb6ac, 0x3d3934, 0xed906c, 0x27160c, 0xb6b4ff,
+        0xf1bf78, 0x8dd1b9, 0xd2a5f4, 0xebd599, 0xf39772, 0xed906c,
+      )
+    (Moonrockz, false, true) =>
+      palette(
+        0xfcfdff, 0x000000, 0xffffff, 0x333f56, 0xeeeeee, 0x951754, 0xffffff, 0x000000,
+        0x333f56, 0x951754, 0x951754, 0x000000, 0x951754, 0x951754,
+      )
+    (Moonrockz, true, true) =>
+      palette(
+        0x040810, 0xffffff, 0x091021, 0xb6c2dc, 0x19202f, 0xf688bb, 0x000000, 0xffffff,
+        0xb6c2dc, 0xf688bb, 0xf688bb, 0xffffff, 0xf688bb, 0xf688bb,
+      )
+    (Minimal, false, true) =>
+      palette(
+        0xfdfdfd, 0x000000, 0xffffff, 0x3f3f46, 0xeeeeee, 0x18181b, 0xffffff, 0x000000,
+        0x3f3f46, 0x18181b, 0x18181b, 0x000000, 0x18181b, 0x18181b,
+      )
+    (Minimal, true, true) =>
+      palette(
+        0x070708, 0xffffff, 0x0f0f11, 0xc0c0c6, 0x1f1f20, 0xe4e4e7, 0x000000, 0xffffff,
+        0xc0c0c6, 0xe4e4e7, 0xe4e4e7, 0xffffff, 0xe4e4e7, 0xe4e4e7,
+      )
+    (Halloween, false, true) =>
+      palette(
+        0xfbfbfc, 0x000000, 0xffffff, 0x413d48, 0xeeeeee, 0x8f2d00, 0xffffff, 0x6430a9,
+        0x863600, 0x7d3500, 0x692fa2, 0x774100, 0x912800, 0x823900,
+      )
+    (Halloween, true, true) =>
+      palette(
+        0x000000, 0xffffff, 0x07070a, 0xbcb7c4, 0x17171a, 0xff800d, 0x000000, 0xbf93ff,
+        0xffac35, 0xffb04d, 0xcf9cff, 0xffce66, 0xff8017, 0xff801c,
+      )
+    (Cobalt, false, true) =>
+      palette(
+        0xfefefe, 0x000000, 0xffffff, 0x3f3f45, 0xeeeeee, 0x1743ba, 0xffffff, 0x000000,
+        0x3f3f45, 0x1743ba, 0x1743ba, 0x000000, 0x1743ba, 0x1743ba,
+      )
+    (Cobalt, true, true) =>
+      palette(
+        0x000000, 0xffffff, 0x0c0c0c, 0xbdbdc0, 0x1c1c1c, 0x97b9ff, 0x000000, 0xffffff,
+        0xbdbdc0, 0x97b9ff, 0x97b9ff, 0xffffff, 0x97b9ff, 0x97b9ff,
+      )
+    (Emerald, false, true) =>
+      palette(
+        0xf6fbf8, 0x000000, 0xfcfffd, 0x2c443d, 0xeceeed, 0x005a40, 0xffffff, 0x115564,
+        0x6b4607, 0x005a40, 0x005a40, 0x000000, 0x005a40, 0x005a40,
+      )
+    (Emerald, true, true) =>
+      palette(
+        0x030d0b, 0xffffff, 0x091c18, 0xb3d0c6, 0x192b27, 0x47e6ab, 0x000000, 0x75dadd,
+        0xf8c572, 0x47e6ab, 0x47e6ab, 0xffffff, 0x47e6ab, 0x47e6ab,
+      )
+    (Monokai, false, true) =>
+      palette(
+        0xfaf9f4, 0x000000, 0xfffefa, 0x413f36, 0xeeedea, 0x971049, 0xffffff, 0x005666,
+        0x7d3a00, 0x3e5500, 0x61398f, 0x644900, 0x971049, 0x971047,
+      )
+    (Monokai, true, true) =>
+      palette(
+        0x0d0d0c, 0xffffff, 0x1b1b17, 0xcfcdc0, 0x2a2a26, 0xff97bc, 0x000000, 0x66d9ef,
+        0xfda238, 0xa6e22e, 0xc6a7ff, 0xe6db74, 0xff97bc, 0xfc99bd,
+      )
+    (GitHub, false, true) =>
+      palette(
+        0xfbfcfd, 0x000000, 0xffffff, 0x3a4048, 0xeeeeee, 0x064d9b, 0xffffff, 0x125a27,
+        0x883300, 0x5d34a9, 0x054ba4, 0x0a3069, 0x991922, 0x064d9b,
+      )
+    (GitHub, true, true) =>
+      palette(
+        0x06080a, 0xffffff, 0x0e1218, 0xbbc3cd, 0x1e2127, 0x6ab0ff, 0x000000, 0x58c267,
+        0xffa657, 0xd2a8ff, 0x79c0ff, 0xa5d6ff, 0xff8b83, 0x6ab0ff,
+      )
+    (VSCode, false, true) =>
+      palette(
+        0xfafafa, 0x000000, 0xffffff, 0x3f3f3f, 0xeeeeee, 0x004e97, 0xffffff, 0x1d5752,
+        0x001080, 0x614b1e, 0x085a3d, 0x9c1414, 0x0000c0, 0x004e97,
+      )
+    (VSCode, true, true) =>
+      palette(
+        0x0b0b0b, 0xffffff, 0x151515, 0xc6c6c6, 0x242424, 0x63b6ff, 0x000000, 0x4ec9b0,
+        0x9cdcfe, 0xdcdcaa, 0xb5cea8, 0xd7a590, 0xd2a1ce, 0x63b6ff,
+      )
+    (ClaudeCode, false, true) =>
+      palette(
+        0xfaf9f5, 0x000000, 0xfffefa, 0x423e3b, 0xeeedea, 0x84351c, 0xffffff, 0x474688,
+        0x714319, 0x22564a, 0x623e7d, 0x65481c, 0x84351c, 0x84351c,
+      )
+    (ClaudeCode, true, true) =>
+      palette(
+        0x0e0e0d, 0xffffff, 0x1c1b19, 0xd1cdc6, 0x2b2a28, 0xf0a588, 0x000000, 0xb6b4ff,
+        0xf1bf78, 0x8dd1b9, 0xd2a5f4, 0xebd599, 0xf4a383, 0xf0a588,
+      )
+  }
+}

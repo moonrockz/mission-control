@@ -427,6 +427,12 @@ fn config_use_required_root(
 /// A rule source specification prior to `ADMIT-1` admission-limited loading.
 priv enum CliSourceSpec {
   BuiltinSource(@packs.RuleSource)
+  /// The product profile. Its rules need the types that the workspace of the
+  /// bundle declares.
+  ProductSource
+  /// The planning profile. Its rules need the declared types, and the bundles
+  /// and mounts of the workspace of the bundle.
+  PlanningSource
   FileSource(
     origin~ : @packs.PackOrigin,
     file~ : @core.FolderPath,
@@ -473,8 +479,8 @@ fn cli_source_spec(
 ) -> CliSourceSpec raise Stop {
   match source {
     Builtin(OpenSpec) => BuiltinSource(ProfileSource(openspec))
-    Builtin(Product) =>
-      BuiltinSource(ProfileSource(@product.ProductProfile::ProductProfile()))
+    Builtin(Product) => ProductSource
+    Builtin(Planning) => PlanningSource
     BuiltinRuleSet(OpenSpecQuality) =>
       BuiltinSource(
         ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
@@ -635,6 +641,8 @@ async fn load_cli_plan_sources(
   bundle_label : @okf.BundleLabel,
   bundle_specs : Array[CliSourceSpec],
   cli_specs : Array[CliSourceSpec],
+  types : @types.TypeIndex,
+  planning : @planning.PlanningWorkspace?,
 ) -> (
   Array[@packs.RuleSource],
   Array[@packs.RuleSource],
@@ -741,6 +749,19 @@ async fn load_cli_plan_sources(
     for spec in specs {
       match spec {
         BuiltinSource(rs) => dest.push(rs)
+        ProductSource =>
+          dest.push(
+            ProfileSource(@product.ProductProfile::ProductProfile(types~)),
+          )
+        PlanningSource =>
+          dest.push(
+            ProfileSource(
+              @planning.PlanningProfile::PlanningProfile(
+                types~,
+                workspace?=planning,
+              ),
+            ),
+          )
         FileSource(..) => {
           dest.push(files[fi])
           fi += 1
@@ -772,6 +793,23 @@ fn config_invalid(
     _ => panic()
   }
   @knowledge.RuleSet("config", [
+    @knowledge.Rule::Rule(name, Warning, _ => issues),
+  ])
+}
+
+///|
+/// The rule that reports the type declarations with a problem.
+fn declared_type_invalid(
+  problems : ReadOnlyArray[String],
+) -> @knowledge.RuleSet {
+  let name = @knowledge.RuleName::RuleName("declared-type-invalid") catch {
+    _ => panic()
+  }
+  let issues = problems
+    .iter()
+    .map(problem => @knowledge.Issue::config(problem))
+    .collect()
+  @knowledge.RuleSet("types", [
     @knowledge.Rule::Rule(name, Warning, _ => issues),
   ])
 }
@@ -1044,6 +1082,94 @@ priv struct Prepared {
   problems : Array[@settings.SettingProblem]
   /// What the command tells the user about the permit, when a rule plan uses an extension.
   extension_warnings : ReadOnlyArray[@settings.SettingProblem]
+  /// The type declarations of the workspace that have no effect or no clear
+  /// meaning, each with its files.
+  type_problems : ReadOnlyArray[String]
+}
+
+///|
+/// The types that the files below one folder declare.
+priv struct DeclaredTypes {
+  /// The key of the workspace root, or of the bundle root when the bundle is in
+  /// no workspace.
+  root : String
+  /// The folder of the workspace. `None` when the bundle is in no workspace.
+  folder : @core.FolderPath?
+  types : @types.TypeIndex
+  /// The bundles and mounts of the workspace, when the command read them for
+  /// the planning rules.
+  mut planning : @planning.PlanningWorkspace?
+}
+
+///|
+/// The declared types for a bundle. `known` has the types that this run already
+/// read, so the command reads each workspace one time.
+async fn declared_types_of(
+  host : Host,
+  bundle_root : @core.FolderPath,
+  known : Array[DeclaredTypes],
+) -> DeclaredTypes noraise {
+  let workspace = host.ask(@core.find_workspace_root(bundle_root))
+  let root = workspace.unwrap_or(bundle_root).canonical_key()
+  if known.iter().find_first(item => item.root == root) is Some(item) {
+    return item
+  }
+  let types = match workspace {
+    Some(folder) => host.ask(@core.load_root_types(folder, host.host_env()))
+    None => host.ask(@core.load_bundle_types(bundle_root))
+  }
+  let found : DeclaredTypes = {
+    root,
+    folder: workspace,
+    types,
+    planning: None,
+  }
+  known.push(found)
+  found
+}
+
+///|
+/// The bundles and mounts in which the planning rules look for the target of a
+/// link and for a repeated identifier, as the server does. The command reads
+/// them one time for each workspace. `None` for a bundle that is in no
+/// workspace: the rules then look in the bundles of the run.
+async fn DeclaredTypes::planning_workspace(
+  self : DeclaredTypes,
+  host : Host,
+  paths : KbPaths,
+  roots : Array[@core.FolderPath],
+) -> @planning.PlanningWorkspace? noraise {
+  if self.planning is None && self.folder is Some(folder) {
+    let found = host.ask(
+      @core.load_root_planning_workspace(
+        folder,
+        host.host_env(),
+        types=self.types,
+        run_dir=path => Some(paths.dir(path)) catch { _ => None },
+        in_run=path => roots.iter().any(root => root.same_folder(path)),
+      ),
+    )
+    self.planning = Some(found)
+  }
+  self.planning
+}
+
+///|
+/// The report for the name `planning` in `kb.use` when a file is at the path
+/// `planning` in the folder: an earlier version read this file as a rule pack.
+async fn planning_name_problem(
+  host : Host,
+  folder : @core.FolderPath,
+  key~ : String,
+  origin~ : String?,
+) -> @settings.SettingProblem? noraise {
+  let path = folder.child(@request.BuiltinProfile::Planning.name())
+  let looked = host.ask(@core.Inquiry::Look(path, seen => Done(seen)))
+  if looked is File {
+    Some({ key, origin, message: @packs.planning_name_message(), })
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1051,6 +1177,10 @@ priv struct Prepared {
 /// group grows while the command reads the bundles, and the merge comes after the last one.
 priv struct PlanDraft {
   bundles : Array[@okf.Bundle]
+  /// The key of the workspace of these bundles.
+  root : String
+  /// The types that the workspace of these bundles declares.
+  types : @types.TypeIndex
   own : @settings.KbSettings
   root_sources : Array[@packs.RuleSource]
   sources : Array[@packs.RuleSource]
@@ -1189,10 +1319,31 @@ async fn prepare(
       ),
     )
   }
+  let uses_planning = (specs : Array[CliSourceSpec]) => {
+    specs.iter().any(spec => spec is PlanningSource)
+  }
+  let problems = loaded.problems.copy()
+  if uses_planning(root_specs) {
+    let origin = loaded.config_settings.origins
+      .iter()
+      .filter_map(entry => {
+        match entry {
+          ("kb.use", Setting(file~, ..)) => Some(file)
+          _ => None
+        }
+      })
+      .head()
+    if planning_name_problem(host, loaded.config_base, key="kb.use", origin~)
+      is Some(problem) {
+      problems.push(problem)
+    }
+  }
   // Group the bundles: bundles without their own settings and with the same
   // OKF version share one plan; a bundle with settings has its own.
-  let problems = loaded.problems.copy()
+  // The planning rules of a plan look in the workspace of its bundles.
+  let shared_planning = uses_planning(root_specs) || uses_planning(cli_specs)
   let drafts : Array[PlanDraft] = []
+  let declared_types : Array[DeclaredTypes] = []
   for bundle in knowledge.bundles() {
     let index_too_large = match bundle.root_index() {
       Some(index) => {
@@ -1217,11 +1368,16 @@ async fn prepare(
       @settings.KbSettings::of_bundle(bundle)
     }
     problems.append(bundle_problems)
+    let base = paths.of_dir(bundle.root())
+    let declared = declared_types_of(host, base, declared_types)
+    let types = declared.types
     let shared = own.is_empty()
     if shared {
       let same = drafts
         .iter()
         .find_first(draft => {
+          draft.types == types &&
+          (draft.root == declared.root || !shared_planning) &&
           draft.bundles[0].okf_version() == bundle.okf_version() &&
           @settings.KbSettings::of_bundle(draft.bundles[0]).0.is_empty()
         })
@@ -1230,7 +1386,6 @@ async fn prepare(
         continue
       }
     }
-    let base = paths.of_dir(bundle.root())
     let bundle_specs : Array[CliSourceSpec] = []
     for source in own.uses {
       // A bundle pack path is relative to the bundle root and stays inside it.
@@ -1259,6 +1414,21 @@ async fn prepare(
       }
       bundle_specs.push(spec)
     }
+    if uses_planning(bundle_specs) &&
+      planning_name_problem(
+        host,
+        base,
+        key=@settings.bundle_key + ".use",
+        origin=Some(bundle.label().to_string()),
+      )
+      is Some(problem) {
+      problems.push(problem)
+    }
+    let planning = if shared_planning || uses_planning(bundle_specs) {
+      declared.planning_workspace(host, paths, loaded.roots)
+    } else {
+      None
+    }
     let (root_sources, sources, cli_sources) = load_cli_plan_sources(
       host,
       paths,
@@ -1266,8 +1436,18 @@ async fn prepare(
       bundle.label(),
       bundle_specs,
       cli_specs,
+      types,
+      planning,
     )
-    drafts.push({ bundles: [bundle], own, root_sources, sources, cli_sources, })
+    drafts.push({
+      bundles: [bundle],
+      root: declared.root,
+      types,
+      own,
+      root_sources,
+      sources,
+      cli_sources,
+    })
   }
   // Use the project folder for selectors even when the command runs below it.
   // Keep the display labels relative to the working directory.
@@ -1288,7 +1468,7 @@ async fn prepare(
     source : @packs.ExtensionSource,
     root_only : Bool,
   ) => {
-    let { bundles, own, root_sources, sources, cli_sources, } = draft
+    let { bundles, own, root_sources, sources, cli_sources, .. } = draft
     let bundle = bundles[0]
     let policy = @packs.PolicyLayer(
       sources=root_sources,
@@ -1419,6 +1599,11 @@ async fn prepare(
     problems,
     stray_report,
     extension_warnings: extensions.warnings,
+    type_problems: ReadOnlyArray::from_iter(
+      declared_types
+      .iter()
+      .flat_map(item => @core.type_problem_texts(item.types).iter()),
+    ),
   }
 }
 
@@ -1429,11 +1614,15 @@ async fn kb_validate(
   request : @request.ValidateRequest,
 ) -> Outcome {
   let out = Writer::new(request.format)
-  let { paths, loaded, groups, problems, stray_report, extension_warnings, } = prepare(
-    host, request,
-  ) catch {
-    stop => return out.stop(stop)
-  }
+  let {
+    paths,
+    loaded,
+    groups,
+    problems,
+    stray_report,
+    extension_warnings,
+    type_problems,
+  } = prepare(host, request) catch { stop => return out.stop(stop) }
   out.warn_in(paths, extension_warnings)
   let knowledge = loaded.knowledge
   // One validation run for each group, over all the knowledge.
@@ -1442,7 +1631,8 @@ async fn kb_validate(
     let (bundles, plan) = group
     let report = @knowledge.validate(
       knowledge,
-      plan.rule_sets() + [config_invalid(paths, problems)],
+      plan.rule_sets() +
+      [config_invalid(paths, problems), declared_type_invalid(type_problems)],
       host.clock,
       config=plan.config(),
       profiles=plan.profiles(),

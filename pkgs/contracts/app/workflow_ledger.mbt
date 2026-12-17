@@ -22,6 +22,29 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidDiscoveryTitle(text~ : String, reason~ : String)
   InvalidRationale(text~ : String, reason~ : String)
   InvalidPortableIntentUri(text~ : String, reason~ : String)
+  InvalidEffortId(text~ : String, reason~ : String)
+  InvalidMilestoneId(text~ : String, reason~ : String)
+  InvalidEffortKind(text~ : String, reason~ : String)
+  InvalidWorkItemKey(text~ : String, reason~ : String)
+  InvalidForgeHost(text~ : String, reason~ : String)
+  InvalidRepositorySlug(text~ : String, reason~ : String)
+  InvalidPullRequestNumber(value~ : Int32, reason~ : String)
+  InvalidReleaseTag(text~ : String, reason~ : String)
+  InvalidSourceAuthorityId(text~ : String, reason~ : String)
+  InvalidSourceRevision(text~ : String, reason~ : String)
+  InvalidLinkId(text~ : String, reason~ : String)
+  InvalidJournalBranchName(text~ : String, reason~ : String)
+  InvalidExportId(text~ : String, reason~ : String)
+  InvalidPreviewDigest(text~ : String, reason~ : String)
+  InvalidGitCommitId(text~ : String, reason~ : String)
+  InvalidSyncAttempts(value~ : Int32, reason~ : String)
+  InvalidReleaseFilter(text~ : String, reason~ : String)
+  InvalidStreamKey(text~ : String, reason~ : String)
+  InvalidStreamPosition(value~ : Int64, reason~ : String)
+  InvalidStreamDigest(text~ : String, reason~ : String)
+  InvalidArchiveId(text~ : String, reason~ : String)
+  InvalidRetentionHoldId(text~ : String, reason~ : String)
+  EmptySelection(field~ : String)
 }
 
 ///|
@@ -52,6 +75,51 @@ pub fn WorkflowLedgerWireError::message(
       "the rationale \"\{text}\" is invalid: \{reason}"
     InvalidPortableIntentUri(text~, reason~) =>
       "the portable intent URI \"\{text}\" is invalid: \{reason}"
+    InvalidEffortId(text~, reason~) =>
+      "the effort id \"\{text}\" is invalid: \{reason}"
+    InvalidMilestoneId(text~, reason~) =>
+      "the milestone id \"\{text}\" is invalid: \{reason}"
+    InvalidEffortKind(text~, reason~) =>
+      "the kind of effort \"\{text}\" is invalid: \{reason}"
+    InvalidWorkItemKey(text~, reason~) =>
+      "the work item key \"\{text}\" is invalid: \{reason}"
+    InvalidForgeHost(text~, reason~) =>
+      "the forge host \"\{text}\" is invalid: \{reason}"
+    InvalidRepositorySlug(text~, reason~) =>
+      "the repository slug \"\{text}\" is invalid: \{reason}"
+    InvalidPullRequestNumber(value~, reason~) =>
+      "the pull request number \{value} is invalid: \{reason}"
+    InvalidReleaseTag(text~, reason~) =>
+      "the release tag \"\{text}\" is invalid: \{reason}"
+    InvalidSourceAuthorityId(text~, reason~) =>
+      "the source authority \"\{text}\" is invalid: \{reason}"
+    InvalidSourceRevision(text~, reason~) =>
+      "the source revision \"\{text}\" is invalid: \{reason}"
+    InvalidLinkId(text~, reason~) =>
+      "the link id \"\{text}\" is invalid: \{reason}"
+    InvalidJournalBranchName(text~, reason~) =>
+      "the journal branch name \"\{text}\" is invalid: \{reason}"
+    InvalidExportId(text~, reason~) =>
+      "the export id \"\{text}\" is invalid: \{reason}"
+    InvalidPreviewDigest(text~, reason~) =>
+      "the preview digest \"\{text}\" is invalid: \{reason}"
+    InvalidGitCommitId(text~, reason~) =>
+      "the git commit id \"\{text}\" is invalid: \{reason}"
+    InvalidSyncAttempts(value~, reason~) =>
+      "the sync attempts value \{value} is invalid: \{reason}"
+    InvalidReleaseFilter(text~, reason~) =>
+      "the release filter \"\{text}\" is invalid: \{reason}"
+    InvalidStreamKey(text~, reason~) =>
+      "the stream key \"\{text}\" is invalid: \{reason}"
+    InvalidStreamPosition(value~, reason~) =>
+      "the stream position \{value} is invalid: \{reason}"
+    InvalidStreamDigest(text~, reason~) =>
+      "the stream digest \"\{text}\" is invalid: \{reason}"
+    InvalidArchiveId(text~, reason~) =>
+      "the archive id \"\{text}\" is invalid: \{reason}"
+    InvalidRetentionHoldId(text~, reason~) =>
+      "the retention hold id \"\{text}\" is invalid: \{reason}"
+    EmptySelection(field~) => "\{field} must not be empty"
   }
 }
 
@@ -863,6 +931,7 @@ pub impl @json.FromJson for WireLedgerFreshness with fn from_json(json, path) {
 /// source digest, workflow digest, and verified gate evidence.
 #derive(Eq, Debug)
 pub(all) struct WireIntentHandoff {
+  workspace : WorkspaceRef?
   fact_id : WireFactId
   revision : WireRevisionNumber
   intent_uri : WirePortableIntentUri
@@ -879,6 +948,10 @@ pub(all) struct WireIntentHandoff {
 ///|
 pub impl ToJson for WireIntentHandoff with fn to_json(self) {
   Json::object({
+    "workspace": match self.workspace {
+      Some(w) => w.to_json()
+      None => Json::null()
+    },
     "fact_id": self.fact_id.to_json(),
     "revision": self.revision.to_json(),
     "intent_uri": self.intent_uri.to_json(),
@@ -901,6 +974,7 @@ pub impl @json.FromJson for WireIntentHandoff with fn from_json(json, path) {
     json, path, "evidence_refs",
   )
   {
+    workspace: optional_field(json, path, "workspace"),
     fact_id: required_field(json, path, "fact_id"),
     revision: required_field(json, path, "revision"),
     intent_uri: required_field(json, path, "intent_uri"),
@@ -1230,6 +1304,27 @@ pub(all) enum WireLedgerRefusalCode {
   GateNotSatisfied
   MissingGateEvidence
   HandoffAlreadyRecorded
+  CrossProjectBoundary
+  EffortAlreadyExists
+  LinkAlreadyExists
+  LinkNotFound
+  LinkAlreadyRemoved
+  FactNotFound
+  JournalNotConfigured
+  AdapterUnavailable
+  SelectionDigestMismatch
+  PermissionScopeMismatch
+  PublicationConflict
+  HistoryReplaced
+  JournalLimitExceeded
+  RetentionPolicyMissing
+  RetentionBlocked
+  ArchiveNotFound
+  ArchiveAlreadyExists
+  HoldAlreadyActive
+  HoldNotFound
+  UnrecoverableInput
+  TrialRebuildDiverged
   InvalidInput
   WorkspaceUnavailable
   StorageFailure
@@ -1248,6 +1343,27 @@ pub fn WireLedgerRefusalCode::label(self : WireLedgerRefusalCode) -> String {
     GateNotSatisfied => "GateNotSatisfied"
     MissingGateEvidence => "MissingGateEvidence"
     HandoffAlreadyRecorded => "HandoffAlreadyRecorded"
+    CrossProjectBoundary => "CrossProjectBoundary"
+    EffortAlreadyExists => "EffortAlreadyExists"
+    LinkAlreadyExists => "LinkAlreadyExists"
+    LinkNotFound => "LinkNotFound"
+    LinkAlreadyRemoved => "LinkAlreadyRemoved"
+    FactNotFound => "FactNotFound"
+    JournalNotConfigured => "JournalNotConfigured"
+    AdapterUnavailable => "AdapterUnavailable"
+    SelectionDigestMismatch => "SelectionDigestMismatch"
+    PermissionScopeMismatch => "PermissionScopeMismatch"
+    PublicationConflict => "PublicationConflict"
+    HistoryReplaced => "HistoryReplaced"
+    JournalLimitExceeded => "JournalLimitExceeded"
+    RetentionPolicyMissing => "RetentionPolicyMissing"
+    RetentionBlocked => "RetentionBlocked"
+    ArchiveNotFound => "ArchiveNotFound"
+    ArchiveAlreadyExists => "ArchiveAlreadyExists"
+    HoldAlreadyActive => "HoldAlreadyActive"
+    HoldNotFound => "HoldNotFound"
+    UnrecoverableInput => "UnrecoverableInput"
+    TrialRebuildDiverged => "TrialRebuildDiverged"
     InvalidInput => "InvalidInput"
     WorkspaceUnavailable => "WorkspaceUnavailable"
     StorageFailure => "StorageFailure"
@@ -1275,6 +1391,27 @@ pub impl @json.FromJson for WireLedgerRefusalCode with fn from_json(json, path) 
       GateNotSatisfied,
       MissingGateEvidence,
       HandoffAlreadyRecorded,
+      CrossProjectBoundary,
+      EffortAlreadyExists,
+      LinkAlreadyExists,
+      LinkNotFound,
+      LinkAlreadyRemoved,
+      FactNotFound,
+      JournalNotConfigured,
+      AdapterUnavailable,
+      SelectionDigestMismatch,
+      PermissionScopeMismatch,
+      PublicationConflict,
+      HistoryReplaced,
+      JournalLimitExceeded,
+      RetentionPolicyMissing,
+      RetentionBlocked,
+      ArchiveNotFound,
+      ArchiveAlreadyExists,
+      HoldAlreadyActive,
+      HoldNotFound,
+      UnrecoverableInput,
+      TrialRebuildDiverged,
       InvalidInput,
       WorkspaceUnavailable,
       StorageFailure,

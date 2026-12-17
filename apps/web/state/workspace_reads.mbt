@@ -64,6 +64,12 @@ fn Model::sync_workspace_reads(
       knowledge: self.knowledge.filter(pair => retain(pair.0, pair.1 is Loading)),
       products: self.products.filter(pair => retain(pair.0, pair.1 is Loading)),
       sources: self.sources.filter(pair => retain(pair.0, pair.1 is Loading)),
+      roadmap: {
+        ..self.roadmap,
+        reads: self.roadmap.reads.filter(read => {
+          retain(read.workspace, read.load is Loading)
+        }),
+      },
       resource_views: if moved || changed || refocus {
         ResourceViewsState::initial()
       } else {
@@ -128,6 +134,8 @@ fn Model::sync_workspace_reads(
     reconnect ||
     before.strip != self.strip ||
     before.plan_view != self.plan_view ||
+    before.process_view != self.process_view ||
+    (msg is IntentListed(_, _) && self.strip is Intent) ||
     before.live_inspector != self.live_inspector ||
     before.selected_live_intent != self.selected_live_intent ||
     before.perspective != self.perspective ||

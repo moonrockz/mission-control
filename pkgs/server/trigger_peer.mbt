@@ -4,6 +4,7 @@
 fn is_trigger_operation(name : String) -> Bool {
   [
     @app.read_triggers.name(),
+    @app.improvements.name(),
     @app.preview_trigger_edit.name(),
     @app.save_trigger_edit.name(),
     @app.preview_adoption.name(),

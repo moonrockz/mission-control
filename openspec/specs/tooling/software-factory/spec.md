@@ -927,3 +927,12 @@ The guide `SOFTWARE_FACTORY.md` SHALL document `run_failures`, `retry_cost`, and
 #### Scenario: Guide and script measurement keys match
 - **WHEN** `mise run test:scripts` verifies the `Metrics` section of `SOFTWARE_FACTORY.md` against `scripts/factory-metrics.mbtx`
 - **THEN** `run_failures`, `retry_cost`, and `failed_jobs` appear in both the guide table and the script's top-level measurements and the agreement test passes
+
+### Requirement: Continuous improvement across delivery
+
+The factory SHALL support capture, joint refinement, owner decisions, authorized handoff and individual return checks before, during and after delivery.
+
+#### Scenario: Two items travel together
+
+- **WHEN** two items travel together
+- **THEN** a failed outcome returns with evidence to its own review and leaves the other decision intact.

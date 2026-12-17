@@ -24,7 +24,9 @@ pub(all) struct ServeOptions {
 ///|
 /// What a server gets from the machine, and its limits.
 priv struct ServerRuntime {
+  github_store : GitHubStore?
   states : FolderStates
+  work_sources : WorkSources
   machine : &Machine
   backends : @core.Backends
   derivers : @core.MetadataDerivers
@@ -103,10 +105,17 @@ let reply_limit : Duration = Duration(100)
 ///
 /// Supply `worker_pool_size` for fixed modulo routing. Otherwise the server
 /// uses `worker_policy`. Without a starter, analysis remains in-process.
+/// The host may supply its own managed `github_store`. Keep it stable for
+/// the lifetime of the instance. Without one, verification is temporary.
 pub async fn[X] serve(
   options : ServeOptions,
   ready : async (RunningServer) -> Unit noraise,
   reads~ : @async.TaskGroup[X],
+  github_store? : GitHubStore,
+  issue_source~ : &@core.IssueSource = @core.GhCliSource::{ },
+  action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
+  discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
+  project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
@@ -115,11 +124,19 @@ pub async fn[X] serve(
   mcp_starter? : Starter,
   worker_pool_size? : @core.PoolSize,
   worker_policy~ : @core.AnalysisPoolPolicy = @core.AnalysisPoolPolicy::default(),
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit raise ServeError {
   if @env.get_env_var("MISSION_CONTROL_BACKGROUND") == Some("1") {
     @signal.set_global_cancellation_signals([SIGTERM])
   }
   let runtime : ServerRuntime = {
+    github_store,
+    work_sources: WorkSources(
+      issue_source~,
+      action_source~,
+      discussion_source~,
+      project_item_source~,
+    ),
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
     backends: default_backends(),
@@ -147,6 +164,7 @@ pub async fn[X] serve(
     trigger_sources~,
     trigger_host?,
     trigger_session?,
+    authority_verifier~,
   )
 }
 
@@ -189,6 +207,7 @@ async fn serve_with(
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit raise ServeError {
   // After a cancellation, `handle_cancellation` gives `None`, so this function
   // returns, and the caller can end the process.
@@ -200,6 +219,7 @@ async fn serve_with(
       trigger_sources,
       trigger_host?,
       trigger_session?,
+      authority_verifier~,
     )
   })
   |> ignore) catch {
@@ -218,6 +238,7 @@ async fn serve_instance(
   trigger_sources : TriggerSourcePorts,
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> Unit {
   let folder = options.folder
   make_private_folder(folder.path())
@@ -231,6 +252,7 @@ async fn serve_instance(
     machine,
     trigger_host?,
     trigger_session?,
+    authority_verifier~,
   ) catch {
     error => raise record_failure(folder, machine, error)
   }
@@ -331,6 +353,7 @@ async fn open_server(
   machine : ServerRuntime,
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
+  authority_verifier~ : &ActorAuthorityVerifier = default_actor_authority_verifier(),
 ) -> (Site, HubServer) {
   let folder = options.folder
   remove_left_files(folder, machine.log)
@@ -499,9 +522,11 @@ async fn open_server(
     folder,
     options.version,
     projects,
+    github_vault=GitHubVault(store?=machine.github_store),
     fresh_instance~,
     states=machine.states,
     trigger_session?,
+    work_sources=machine.work_sources,
     machine=machine.machine,
     backends=machine.backends,
     derivers=machine.derivers,
@@ -509,6 +534,7 @@ async fn open_server(
     mount_providers=machine.mount_providers,
     host_env=machine.host_env,
     extensions=machine.extensions,
+    authority_verifier~,
     publish=(name, payload) => views.publish(name, payload),
     publish_diagnostic=entry => {
       views.publish(@app.diagnostic_recorded.name(), entry.to_json())
@@ -526,7 +552,9 @@ async fn open_server(
     None => None
     Some(host) => {
       guard trigger_session is None else { raise ControlRefused }
-      Some(TriggerRuntime(app, host))
+      let runtime = TriggerRuntime(app, host)
+      app.agent_feedback.val = Some(runtime.improvements)
+      Some(runtime)
     }
   }
   app.agents.after_proposal_staged_hook.val = machine.after_proposal_staged_hook
@@ -543,7 +571,7 @@ async fn open_server(
     )
   })
   app.agents.call_tool_cb.val = Some(async fn(name, wire_req) {
-    app.call(name, wire_req)
+    app.invoke_operation(name, wire_req)
   })
   app.agents.test_provider_runner.val = machine.test_provider_runner
   app.agents.publish_run_nonce()
@@ -552,6 +580,7 @@ async fn open_server(
       bound_address.val = port.address().to_string()
       let made = Site::{
         app,
+        github: GitHubAttempts(),
         triggers,
         login: Login(
           folder.name(),
@@ -638,11 +667,22 @@ async fn run_until_stop(
   let failure : Ref[Error?] = Ref(None)
   @async.with_task_group(group => {
     site.app.agents.set_spawner(task => group.spawn_bg(no_wait=true, task))
+    site.app.capture_legacy_pins()
+    if site.triggers is Some(runtime) {
+      for entry in site.app.projects.entries() {
+        ignore(runtime.recover_trials(entry.id))
+      }
+    }
     let observer = group.spawn(no_wait=true, () => {
       site.app.observe_triggers(trigger_sources, runtime?=site.triggers)
     })
     // A slow provider cannot interrupt the observer's elapsed-time samples.
     // A single worker also keeps recovery separate from in-flight calls.
+    let evidence_worker = group.spawn(no_wait=true, () => {
+      if site.triggers is Some(runtime) {
+        runtime.observe_improvements()
+      }
+    })
     let trigger_worker = group.spawn(no_wait=true, () => {
       guard site.triggers is Some(runtime) else { return }
       while !@async.is_being_cancelled() {
@@ -671,9 +711,28 @@ async fn run_until_stop(
       }
       site.stop.request()
     })
+    // Drop idle reviews and credentials even when the initiating tab closed.
+    // Cleanup may wait for a locked keyring. Serve local requests meanwhile.
+    let recovery = group.spawn(no_wait=true, () => {
+      ignore(site.app.cleanup_github_store())
+    })
+    let expiry = group.spawn(no_wait=true, () => {
+      while !@async.is_being_cancelled() {
+        @async.sleep(1000)
+        site.github.expire()
+      }
+    })
     site.stop.wait()
+    recovery.cancel()
+    expiry.cancel()
+    site.github.live.clear()
     observer.cancel()
+    evidence_worker.cancel()
     trigger_worker.cancel()
+    evidence_worker.wait() catch {
+      @async.WaitedTaskAlreadyCancelled => ()
+      err => failure.val = Some(err)
+    }
     trigger_worker.wait() catch {
       @async.WaitedTaskAlreadyCancelled => ()
       err => failure.val = Some(err)

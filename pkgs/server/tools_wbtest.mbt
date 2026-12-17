@@ -410,7 +410,7 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       fail("expected 200 list reply")
     }
     let list_reply : @app.ToolListReply = @json.from_json(list_json)
-    assert_eq(list_reply.tools.length(), 35)
+    assert_eq(list_reply.tools.length(), 44)
 
     let ws_before = snapshot_tree(docs)
     let inst_before_non_bookkeeping = snapshot_tree(running.folder.path())
@@ -420,8 +420,29 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
     for summary in list_reply.tools {
       let args : Json = match summary.id {
         "app_info" | "list_projects" | "list_profiles" => {}
-        "list_workspaces" | "list_runs" =>
+        "list_workspaces"
+        | "list_runs"
+        | "attest_list"
+        | "release_status"
+        | "release_channels"
+        | "flag_list" =>
           { "project": Json::string(added.project.id.to_string()) }
+        "attest_show" | "attest_verify" =>
+          {
+            "project": Json::string(added.project.id.to_string()),
+            "id": "att-nonexistent",
+          }
+        "flag_show" =>
+          {
+            "project": Json::string(added.project.id.to_string()),
+            "key": "nonexistent.flag",
+          }
+        "flag_evaluate" =>
+          {
+            "project": Json::string(added.project.id.to_string()),
+            "key": "nonexistent.flag",
+            "platform": "DarwinArm64",
+          }
         "show_live_run" | "list_run_audit" =>
           {
             "project": Json::string(added.project.id.to_string()),
@@ -441,7 +462,8 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
         | "list_workspace_problems"
         | "list_workspace_work"
         | "list_workspace_reviews"
-        | "read_workspace_decision" => {}
+        | "read_workspace_decision"
+        | "state_store_status" => {}
         "plan_intent_reconcile" => { "product_intent": "nonexistent" }
         "show_workflow" => { "name": "standard-flow" }
         "preview_product_draft" =>
@@ -484,8 +506,11 @@ async test "tools: every ReadOnly exposed tool leaves workspace files unchanged"
       if summary.id == "read_agent_session" ||
         summary.id == "show_live_run" ||
         summary.id == "list_run_audit" ||
-        summary.id == "read_review_files" {
-        // Nonexistent session/run/review returns structured Refusal (422), still read-only.
+        summary.id == "read_review_files" ||
+        summary.id == "attest_show" ||
+        summary.id == "attest_verify" ||
+        summary.id == "flag_show" {
+        // Nonexistent session/run/review/attestation/flag returns structured Refusal (422), still read-only.
         assert_eq(status, 422)
       } else {
         assert_eq(

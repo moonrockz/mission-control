@@ -784,7 +784,9 @@ priv struct LoadedWorkspaceRulePlans {
   effective_settings : @packs.KbSettings
   config_failure : (String, String)?
   ordered_root_sources : ReadOnlyArray[@packs.RuleSource]
-  bundle_layers : Map[String, Array[@packs.Layer]]
+  /// The rule layers of each bundle, by its folder. The rules of the product and
+  /// the planning profile need more than the bundle.
+  bundle_layers : Map[String, (WorkspaceLookup) -> Array[@packs.Layer]]
   /// The extensions of the request, with the bytes that it read.
   extensions : WorkspaceExtensions
   /// The uses of an extension in the policy root. Each rule plan has them.
@@ -807,11 +809,71 @@ fn LoadedWorkspaceRulePlans::has_okf_bundle(
 }
 
 ///|
-/// Rebuilds the rule plans with an updated `dictionary` profile while reusing
-/// every already-loaded rule pack and policy file (no additional disk reads).
+/// What the rules of the built-in profiles read from the workspace and not from
+/// the bundle that they check.
+priv struct WorkspaceLookup {
+  /// The types that the workspace declares.
+  types : @types.TypeIndex
+  /// The bundles and mounts in which the planning rules look.
+  planning : @planning.PlanningWorkspace?
+}
+
+///|
+/// The rules of a built-in profile that read from the workspace.
+fn WorkspaceLookup::source(
+  self : WorkspaceLookup,
+  profile : @packs.BuiltinProfile,
+) -> @packs.RuleSource? {
+  match profile {
+    OpenSpec => None
+    Product => Some(ProfileSource(@product.ProductProfile(types=self.types)))
+    Planning =>
+      Some(
+        ProfileSource(
+          @planning.PlanningProfile(types=self.types, workspace?=self.planning),
+        ),
+      )
+  }
+}
+
+///|
+/// True when a file is at the path `planning` in the folder. The name selects
+/// the built-in profile, so the settings report such a file.
+async fn is_planning_name_a_file(
+  folder : @core.FolderPath,
+  real_folder : @core.FolderPath,
+) -> Bool noraise {
+  let name = @packs.BuiltinProfile::Planning.name()
+  guard resolve_candidate_path(folder, name) is Some(target) else {
+    return false
+  }
+  inspect_policy_file_checked(display_path=name, target, folder, real_folder)
+  is (InspectOk(..) | InspectTooLarge(..))
+}
+
+///|
+/// True when a rule plan of the workspace uses the profile `planning`.
+fn LoadedWorkspaceRulePlans::uses_planning(
+  self : LoadedWorkspaceRulePlans,
+) -> Bool {
+  let names_it = (settings : @packs.KbSettings) => {
+    settings.uses.iter().any(source => source is Builtin(Planning))
+  }
+  names_it(self.effective_settings) ||
+  self.bundle_rule_metas
+  .iter()
+  .any(entry => entry.1.has_layer && names_it(entry.1.own_settings))
+}
+
+///|
+/// Rebuilds the rule plans with an updated `dictionary` profile, the types that
+/// the workspace declares and the bundles for the planning rules, while reusing every already-loaded rule pack
+/// and policy file (no additional disk reads).
 fn LoadedWorkspaceRulePlans::with_dictionary(
   self : LoadedWorkspaceRulePlans,
   dictionary : @core.DictionaryProfile,
+  types~ : @types.TypeIndex,
+  planning? : @planning.PlanningWorkspace,
 ) -> LoadedWorkspaceRulePlans {
   let openspec = @openspec.OpenSpecProfile(lexicon?=self.lexicon)
   let policy = @core.build_server_policy_layer(
@@ -819,6 +881,8 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
     openspec~,
     dictionary~,
     ordered_root_sources=self.ordered_root_sources[:],
+    types~,
+    planning?,
   )
   // A new rule plan asks the host again, so it has its own call ports. It reads no file.
   //
@@ -846,7 +910,7 @@ fn LoadedWorkspaceRulePlans::with_dictionary(
   for b in self.bundles {
     let layers : Array[@packs.Layer] = match
       self.bundle_layers.get(b.root_rel) {
-      Some(l) => l
+      Some(layers_with) => layers_with({ types, planning, })
       None => []
     }
     let b_uses = self.bundle_uses.get(b.root_rel).unwrap_or(self.root_uses)
@@ -981,6 +1045,15 @@ async fn load_workspace_rule_plans(
   let root_extra_problems : Array[String] = []
   let root_setting_problems_arr : Array[@packs.SettingProblem] = []
   let root_pack_paths : Array[String] = []
+  // A setting problem of the policy root, also for the scorecard of a document.
+  let root_setting_problem = (p : @packs.SettingProblem) => {
+    root_setting_problems_arr.push(p)
+    let where_ = match p.origin {
+      Some(o) => " (\{o})"
+      None => ""
+    }
+    root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
+  }
   let (effective_settings, config_failure) : (
     @packs.KbSettings,
     (String, String)?,
@@ -988,12 +1061,23 @@ async fn load_workspace_rule_plans(
     Failed(file~, reason~) => (@packs.KbSettings::empty(), Some((file, reason)))
     Loaded(settings~, problems~, structure_problems~, ..) => {
       for p in problems {
-        root_setting_problems_arr.push(p)
-        let where_ = match p.origin {
-          Some(o) => " (\{o})"
-          None => ""
-        }
-        root_extra_problems.push("\{p.key}\{where_}: \{p.message}")
+        root_setting_problem(p)
+      }
+      if settings.uses.iter().any(source => source is Builtin(Planning)) &&
+        is_planning_name_a_file(paths.root, paths.real_root) {
+        root_setting_problem({
+          key: "kb.use",
+          origin: settings.origins
+          .iter()
+          .filter_map(entry => {
+            match entry {
+              ("kb.use", Setting(file~, ..)) => Some(file)
+              _ => None
+            }
+          })
+          .head(),
+          message: @packs.planning_name_message(),
+        })
       }
       // A refused structure declaration is a problem of the configuration. It is not a
       // problem of each document: `read_resource_view` gives it to the view of a document
@@ -1086,9 +1170,6 @@ async fn load_workspace_rule_plans(
       }
       None => @packs.KbSettings::of_bundle(plain)
     }
-    for sp in own_problems {
-      b_extra.push("\{index_rel} (\{sp.key}): \{sp.message}")
-    }
     let own_openspec = own.uses.iter().any(u => u is Builtin(OpenSpec))
     let loaded_bundle = if own_openspec {
       @knowledge.load_bundle(set, root=store_dir, label~, profiles=[openspec])
@@ -1103,6 +1184,19 @@ async fn load_workspace_rule_plans(
     let real_bundle_root : @core.FolderPath? = match bundle_folder {
       Some(bf) => Some(real_path(bf)) catch { _ => None }
       None => None
+    }
+    if bundle_folder is Some(folder) &&
+      real_bundle_root is Some(real_root) &&
+      own.uses.iter().any(source => source is Builtin(Planning)) &&
+      is_planning_name_a_file(folder, real_root) {
+      own_problems.push({
+        key: "\{@packs.bundle_key}.use",
+        origin: Some(index_rel),
+        message: @packs.planning_name_message(),
+      })
+    }
+    for sp in own_problems {
+      b_extra.push("\{index_rel} (\{sp.key}): \{sp.message}")
     }
     let pack_paths : Array[String] = []
     if index_failed is None {
@@ -1226,7 +1320,8 @@ async fn load_workspace_rule_plans(
   }
 
   let bundles : Array[@core.ScoringBundleInput] = []
-  let bundle_layers : Map[String, Array[@packs.Layer]] = Map([])
+  let bundle_layers : Map[String, (WorkspaceLookup) -> Array[@packs.Layer]] = Map([],
+  )
   let bundle_uses : Map[String, ReadOnlyArray[@packs.ExtensionUse]] = Map([])
   let bundle_rule_metas : Map[String, LoadedBundleRuleMeta] = Map([])
 
@@ -1285,7 +1380,7 @@ async fn load_workspace_rule_plans(
             extra_problems=os_extra[:],
           ),
         )
-        bundle_layers["openspec"] = []
+        bundle_layers["openspec"] = _ => []
         bundle_uses["openspec"] = root_uses
         bundle_rule_metas["openspec"] = {
           has_layer: false,
@@ -1335,12 +1430,20 @@ async fn load_workspace_rule_plans(
       b_slot += 1
     }
     let b_sources : Array[@packs.RuleSource] = []
+    let profile_slots : Array[(Int32, @packs.BuiltinProfile)] = []
+    let no_lookup : WorkspaceLookup = {
+      types: @types.TypeIndex::empty(),
+      planning: None,
+    }
     if meta.index_failed is None {
       for src_ref in meta.own.uses {
         match src_ref {
           Builtin(OpenSpec) => b_sources.push(ProfileSource(openspec))
-          Builtin(Product) =>
-            b_sources.push(ProfileSource(@product.ProductProfile()))
+          Builtin(profile) =>
+            if no_lookup.source(profile) is Some(source) {
+              profile_slots.push((b_sources.length(), profile))
+              b_sources.push(source)
+            }
           BuiltinRuleSet(OpenSpecQuality) =>
             b_sources.push(
               ProfileSource(@openspec.OpenSpecQualityProfile(profile=openspec)),
@@ -1400,13 +1503,20 @@ async fn load_workspace_rule_plans(
       }
     }
     let has_layer = meta.index_failed is None && !meta.own.is_empty()
-    let layers : Array[@packs.Layer] = if !has_layer {
-      []
-    } else {
+    let layers_with = (lookup : WorkspaceLookup) => {
+      if !has_layer {
+        return []
+      }
+      let sources = b_sources.copy()
+      for entry in profile_slots {
+        if lookup.source(entry.1) is Some(source) {
+          sources[entry.0] = source
+        }
+      }
       [
         @packs.Layer::bundle(
           meta.label,
-          sources=b_sources[:],
+          sources=sources[:],
           severities=meta.own.severities[:],
           scopes=meta.own.scopes[:],
           weights=meta.own.weights[:],
@@ -1415,6 +1525,7 @@ async fn load_workspace_rule_plans(
         ),
       ]
     }
+    let layers : Array[@packs.Layer] = layers_with(no_lookup)
     let b_uses = if has_layer {
       ReadOnlyArray::from_array(
         [
@@ -1468,7 +1579,7 @@ async fn load_workspace_rule_plans(
         extra_problems=meta.extra_problems[:],
       ),
     )
-    bundle_layers[meta.root_rel] = layers
+    bundle_layers[meta.root_rel] = layers_with
     bundle_uses[meta.root_rel] = b_uses
     bundle_rule_metas[meta.root_rel] = {
       has_layer,

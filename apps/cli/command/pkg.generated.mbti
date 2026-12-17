@@ -115,6 +115,14 @@ pub fn ClipboardOutcome::equal(Self, Self) -> Bool
 pub fn ClipboardOutcome::not_equal(Self, Self) -> Bool
 pub fn ClipboardOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum DevicePromptAction {
+  Cancel
+  Poll
+  Copy
+  CopyAndOpen
+}
+
 #derive(Eq, Hash, @debug.Debug)
 type ExitCode
 pub fn ExitCode::ExitCode(Int32) -> Self raise ExitCodeError
@@ -144,6 +152,11 @@ pub(all) enum FoundInstance {
 pub fn FoundInstance::equal(Self, Self) -> Bool
 pub fn FoundInstance::not_equal(Self, Self) -> Bool
 pub fn FoundInstance::to_repr(Self) -> @debug.Repr
+
+pub(all) struct GitHubSession {
+  prompt : (@app.GitHubUserCode, Int32) -> DevicePromptAction
+  send : async (@app.GitHubIntent) -> @app.GitHubAnswer raise LaunchFailure
+}
 
 pub(all) struct Host {
   store : &@provider.DocumentStore
@@ -375,6 +388,9 @@ pub fn ToolPostReply::to_repr(Self) -> @debug.Repr
 
 // Traits
 pub(open) trait Launcher {
+  async fn wait_for_issue(Self, async () -> @app.IssuePlanReply raise LaunchFailure, (async () -> StdinLine?)?) -> @app.IssuePlanReply? raise LaunchFailure = _
+  async fn wait_for_setup(Self, async () -> @app.SetupAssistOffer raise LaunchFailure, (async () -> StdinLine?)?) -> @app.SetupAssistOffer? raise LaunchFailure = _
+  async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   async fn start(Self, @app.InstanceName, @core.PortChoice, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn start_desktop(Self, @app.InstanceName, folder~ : @core.FolderPath?, late~ : async () -> Unit noraise) -> ServerInfo raise LaunchFailure
   async fn running(Self, @app.InstanceName?) -> Array[FoundInstance] raise LaunchFailure

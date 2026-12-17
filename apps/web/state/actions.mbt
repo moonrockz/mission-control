@@ -87,6 +87,7 @@ pub(all) enum Action {
   DeleteWorkspaceAction(@app.Project, @app.Workspace)
   /// Opens the dialog that asks for the path.
   AddProject
+  CaptureFeedback
   RemoveProject(@app.Project)
   /// Selects an item of the left strip, with or without an open project.
   SelectStripItem(StripItem)
@@ -202,6 +203,7 @@ pub(all) enum ActionId {
   ResetWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   DeleteWorkspaceId(@app.ProjectId, @app.WorkspaceId)
   AddId
+  FeedbackId
   RemoveId(@app.ProjectId)
   StripItemId(StripItem)
   PerspectiveId(Perspective)
@@ -262,6 +264,7 @@ pub fn Action::id(self : Action) -> ActionId {
       ResetWorkspaceId(project.id, workspace.id)
     DeleteWorkspaceAction(project, workspace) =>
       DeleteWorkspaceId(project.id, workspace.id)
+    CaptureFeedback => FeedbackId
     AddProject => AddId
     RemoveProject(project) => RemoveId(project.id)
     SelectStripItem(item) => StripItemId(item)
@@ -369,6 +372,7 @@ pub fn ActionId::key(self : ActionId) -> String {
       "reset-ws-\{project.short_id()}-\{workspace.short_id()}"
     DeleteWorkspaceId(project, workspace) =>
       "delete-ws-\{project.short_id()}-\{workspace.short_id()}"
+    FeedbackId => "feedback"
     AddId => "add"
     RemoveId(project) => "remove-\{project.short_id()}"
     StripItemId(Products) => "strip-products"
@@ -384,6 +388,7 @@ pub fn ActionId::key(self : ActionId) -> String {
     HomeViewId(view) => "home-view-\{view.key()}"
     ProductsModeId(Catalog) => "products-mode-catalog"
     ProductsModeId(Capabilities) => "products-mode-capabilities"
+    ProductsModeId(Roadmap) => "products-mode-roadmap"
     NavigateBackId => "nav-back"
     NavigateForwardId => "nav-forward"
     SettingsId => "settings"
@@ -452,7 +457,8 @@ fn look_same(
           opened: None,
         })
       RemoveProject(project) => RemoveProject({ ..project, opened: None, })
-      AddProject
+      CaptureFeedback
+      | AddProject
       | JumpToSymbol(..)
       | JumpToSpec(..)
       | JumpToKbDoc(..)
@@ -587,6 +593,9 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
   }
   commands.push(NavigateBack)
   commands.push(NavigateForward)
+  if Action::CaptureFeedback.enabled(model) {
+    commands.push(CaptureFeedback)
+  }
   commands.push(OpenSettings)
   commands.push(OpenConfigEditor(Project))
   commands.push(OpenConfigEditor(LocalOverride))
@@ -667,7 +676,8 @@ pub fn Action::category(self : Action) -> ActionCategory? {
     | NavigateForward
     | GoToNextProblem
     | GoToPreviousProblem => Some(Navigation)
-    AddProject
+    CaptureFeedback
+    | AddProject
     | RemoveProject(_)
     | AddWorkspaceAction(_)
     | ForgetWorkspaceAction(_, _)
@@ -705,6 +715,7 @@ pub fn Action::title(self : Action) -> String {
     RenameWorkspaceAction(_, _) => "Rename workspace branch…"
     ResetWorkspaceAction(_, _) => "Reset workspace…"
     DeleteWorkspaceAction(_, _) => "Delete workspace…"
+    CaptureFeedback => "Add feedback…"
     AddProject => "Add project…"
     RemoveProject(_) => "Remove project from list"
     SelectStripItem(item) => "Go to \{item.label()}"
@@ -719,6 +730,7 @@ pub fn Action::title(self : Action) -> String {
     SetHomeView(view) => "Home: \{view.label()}"
     SetProductsMode(Catalog) => "Products: Catalog"
     SetProductsMode(Capabilities) => "Products: Capabilities"
+    SetProductsMode(Roadmap) => "Products: Roadmap"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings (UI)"
@@ -795,7 +807,8 @@ pub fn Action::group(self : Action) -> ActionGroup {
     OpenWorkspace(_, _) => Workspaces
     JumpToSymbol(..) => Symbols
     JumpToSpec(..) | JumpToKbDoc(..) => Documents
-    AddProject
+    CaptureFeedback
+    | AddProject
     | AddWorkspaceAction(_)
     | ForgetWorkspaceAction(_, _)
     | DiscoverAction(_)
@@ -895,6 +908,7 @@ pub fn Action::search_words(self : Action) -> Array[String] {
         project.title.to_string(),
         workspace.name.to_string(),
       ]
+    CaptureFeedback => ["report", "improvements", "observation"]
     AddProject => ["create", "new", "folder"]
     RemoveProject(project) =>
       [
@@ -945,6 +959,8 @@ pub fn Action::search_words(self : Action) -> Array[String] {
     SetHomeView(MyReviews) =>
       ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
     SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
+    SetProductsMode(Roadmap) =>
+      ["products", "roadmap", "milestones", "workstreams", "plan", "target"]
     SetProductsMode(Capabilities) =>
       ["products", "capabilities", "outcomes", "policy", "reuse"]
     NavigateBack => ["history", "previous", "back"]
@@ -1056,6 +1072,11 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
     SetPerspective(_) | SetKnowledgeView(_) => model.has_perspectives()
     NavigateBack => model.history.can_go_back()
     NavigateForward => model.history.can_go_forward()
+    CaptureFeedback =>
+      model.connection is Connected &&
+      model.projects is Some(ps) &&
+      !ps.is_empty() &&
+      !model.improvements.busy()
     OpenSettings => true
     OpenConfigEditor(Project | LocalOverride) =>
       model.connection is Connected && model.active_workspace_ref() is Some(_)
@@ -1112,6 +1133,7 @@ pub fn Action::enabled(self : Action, model : Model) -> Bool {
 /// layout, and shortcut actions (PAL-1).
 pub fn Action::tool_id(self : Action) -> String? {
   match self {
+    CaptureFeedback => None
     AddProject => Some("add_project")
     RemoveProject(_) => Some("remove_project")
     AddWorkspaceAction(_) => Some("bind_workspace")

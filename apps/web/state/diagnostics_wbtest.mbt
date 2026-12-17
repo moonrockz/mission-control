@@ -363,7 +363,7 @@ test "interactive UI controls, palette execution, settings, dialogs, and pause q
   view.send(DiagnosticsPauseToggled)
   assert_eq(view.model.diagnostics.paused_queued_count(), 0)
   let frozen_len = view.model.diagnostics.visible_rows().length()
-  view.send(PlanViewChosen(Board))
+  view.send(PlanViewChosen(Intents))
   view.send(
     DiagnosticRecorded(
       diag_entry(99L, 9_999_999_999L, source=RpcCommand, name="open_workspace"),

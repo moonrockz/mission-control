@@ -1,20 +1,64 @@
 ///|
-async fn read_setup(path : String) -> @app.SetupData raise Refusal {
-  let text = @fs.read_file(path).text() catch {
-    @os_error.OSError(_) as err if err.is_ENOENT() =>
-      return @app.SetupData::empty()
-    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+/// The private file version is independent of the public setup contract.
+#derive(ToJson, FromJson)
+priv struct SetupFile {
+  version : Int32
+  account_id : String
+  setup : @app.SetupData
+  github_history : Array[GitHubLinkEvent]
+  github_store : Array[GitHubStoreFile]?
+}
+
+///|
+priv struct StoredSetup {
+  account_id : @app.AccountId?
+  data : @app.SetupData
+  history : ReadOnlyArray[GitHubLinkEvent]
+  entries : ReadOnlyArray[GitHubEntry]
+}
+
+///|
+fn decode_setup(text : String) -> StoredSetup raise {
+  let json = @json.parse(text, reject_duplicate_keys=true)
+  if json is { "version": 3, .. } {
+    let stored : SetupFile = @json.from_json(json)
+    guard stored.setup.version == 2 else {
+      raise Refusal("Unsupported nested setup version.")
+    }
+    let account = @app.AccountId(stored.account_id)
+    let data = @core.parse_setup(stored.setup)
+    check_github_history(account, data, stored.github_history)
+    return {
+      account_id: Some(account),
+      data,
+      history: ReadOnlyArray::from_array(stored.github_history),
+      entries: parse_github_entries(
+        stored.github_store.unwrap_or([]),
+        stored.github_history,
+      ),
+    }
   }
-  let data : @app.SetupData = @json.from_json(@json.parse(text)) catch {
-    _ =>
-      raise Refusal(
-        "Cannot read setup.json. Restore the instance file before saving setup.",
-      )
-  }
+  let data : @app.SetupData = @json.from_json(json)
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  @core.parse_setup(data) catch {
+  { account_id: None, data: @core.parse_setup(data), history: [], entries: [], }
+}
+
+///|
+async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
+  let text = @fs.read_file(path).text() catch {
+    @os_error.OSError(_) as err if err.is_ENOENT() =>
+      return {
+        account_id: None,
+        data: @app.SetupData::empty(),
+        history: [],
+        entries: [],
+      }
+    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+  }
+  decode_setup(text) catch {
+    Refusal(_) as err => raise err
     _ =>
       raise Refusal(
         "Cannot read setup.json. Restore the instance file before saving setup.",
@@ -23,16 +67,44 @@ async fn read_setup(path : String) -> @app.SetupData raise Refusal {
 }
 
 ///|
-async fn App::guided_setup(
+/// Generate an Account ID only for the first durable write under the setup lock.
+fn App::new_account_id(self : App) -> @app.AccountId raise Refusal {
+  guard (self.random)(32) is Some(bytes) && bytes.length() == 32 else {
+    raise Refusal("Cannot generate an Account ID. No setup changes were saved.")
+  }
+  @app.AccountId(@runs.sha256_hex(bytes)) catch {
+    _ => raise Refusal("Cannot create an Account ID.")
+  }
+}
+
+///|
+async fn App::public_setup(
   self : App,
   request : @app.SetupRequest,
 ) -> @app.SetupReport raise Refusal {
+  match request.action {
+    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | Unlink(_) =>
+      raise Refusal(
+        "Reopen Account with an updated client to review GitHub identities.",
+      )
+    _ => self.guided_setup(request)
+  }
+}
+
+///|
+async fn App::guided_setup(
+  self : App,
+  request : @app.SetupRequest,
+  fresh_catalog~ : Bool = false,
+) -> @app.SetupReport raise Refusal {
   let path = self.folder.file("setup.json")
-  let prior = read_setup(path)
+  let snapshot = read_stored_setup(path)
+  let prior = snapshot.data
   let verified = match request.action {
     VerifyGitHub | LinkNew(_) | ConfirmExisting(_) => Some(self.verify_github())
     _ => None
   }
+  let review = snapshot.github_review(request.action, verified)
   let added = match request.action {
     Register(path) =>
       Some(self.add_project({ path, title: None, caption: None, }))
@@ -98,11 +170,24 @@ async fn App::guided_setup(
         }
       }
       repo_setup = self.inspect_workspace_factory(target)
-      match
-        (self.list_products(target) catch {
+      let read : AnalysisRead = if fresh_catalog {
+        FreshSnapshot
+      } else {
+        Normal
+      }
+      let products = self.analysis_executor().list_products(target, read) catch {
           Refusal(reason) => @app.WorkspaceProducts::Unavailable(reason)
-        }) {
-        Available(report) =>
+        }
+      match products {
+        Available(report) => {
+          if fresh_catalog &&
+            (
+              !report.problems.is_empty() ||
+              !report.archived_products.is_empty() ||
+              !report.trashed_items.is_empty()
+            ) {
+            notice = Some("Check the Studio catalog before creating a product.")
+          }
           for item in report.products {
             if item.kind is Product {
               overviews.push({
@@ -114,6 +199,9 @@ async fn App::guided_setup(
                 description: item.description,
                 owner: item.owner,
                 components: item.components.map(c => c.title),
+                github_repositories: @app.github_catalog_repositories(
+                  item.repositories,
+                ),
               })
               catalog.push({
                 name: item.title,
@@ -125,6 +213,7 @@ async fn App::guided_setup(
               })
             }
           }
+        }
         Unavailable(reason) => notice = Some(reason)
       }
     }
@@ -203,12 +292,22 @@ async fn App::guided_setup(
   }
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
-  let before = read_setup(path)
-  let current = @core.refresh_catalog(before, catalog)
+  let stored = read_stored_setup(path)
+  let current = @core.refresh_catalog(stored.data, catalog)
   let updated = try {
-    match (action, verified) {
-      (LinkNew(_) | ConfirmExisting(_), Some(identity)) =>
-        @core.link_personal_identity(current, action, identity)
+    match review {
+      Some(review) => {
+        let evidence : @core.GitHubLinkEvidence = match verified {
+          Some(identity) => Verified(GitHubCli, identity)
+          None => Disconnect
+        }
+        review.confirm(
+          current,
+          stored.account_id,
+          stored.revision(review.subject()),
+          evidence,
+        )
+      }
       _ => @core.apply_setup(current, action)
     }
   } catch {
@@ -224,10 +323,13 @@ async fn App::guided_setup(
     None => updated
   }
   let data = if data != current { { ..data, version: 2, } } else { data }
-  if data != current {
-    write_private(path, ToJson::to_json(data).stringify()) catch {
-      err => raise Refusal("Cannot save setup.json. " + reason_of(err))
+  if data != current || review is Some(_) {
+    // Older setup clients cannot review a storage change or report cleanup.
+    if review is Some(change) &&
+      stored.entries.iter().any(e => e.subject == change.subject()) {
+      raise Refusal("Reopen Account to change this GitHub link.")
     }
+    ignore(self.save_setup(stored, data, review))
   }
   {
     data,
@@ -399,5 +501,64 @@ async fn App::create_reviewed_product(
     }
     Refused(message~, ..) => raise Refusal(message)
     _ => raise Refusal("Refresh the catalog before continuing.")
+  }
+}
+
+///|
+/// All callers hold the configuration lock from the latest read through
+/// this replacement. A link and its audit event always commit together.
+async fn App::save_setup(
+  self : App,
+  stored : StoredSetup,
+  data : @app.SetupData,
+  review : @core.GitHubReview?,
+  remember? : GitHubStoreMethod,
+) -> StoredSetup raise Refusal {
+  let id = match stored.account_id {
+    Some(id) => id
+    None => self.new_account_id()
+  }
+  let history = stored.history.iter().to_array()
+  let entries = stored.entries.iter().to_array()
+  if review is Some(change) {
+    let subject = change.subject()
+    history.push(link_event(id, subject, stored.data, data, (self.now)()))
+    for i, entry in entries {
+      if entry.subject == subject {
+        entries[i] = { ..entry, phase: Retired, }
+      }
+    }
+    if remember is Some(origin) {
+      entries.push(self.new_github_entry(subject, history.length(), origin))
+    }
+  }
+  let next : StoredSetup = {
+    account_id: Some(id),
+    data,
+    history: ReadOnlyArray::from_array(history),
+    entries: ReadOnlyArray::from_array(entries),
+  }
+  self.write_stored_setup(next)
+  next
+}
+
+///|
+async fn App::write_stored_setup(
+  self : App,
+  stored : StoredSetup,
+) -> Unit raise Refusal {
+  guard stored.account_id is Some(id) else {
+    raise Refusal("Missing Account ID.")
+  }
+  let path = self.folder.file("setup.json")
+  let file : SetupFile = {
+    version: 3,
+    account_id: id.to_string(),
+    setup: stored.data,
+    github_history: stored.history.iter().to_array(),
+    github_store: Some(stored.entries.iter().map(e => e.file()).to_array()),
+  }
+  (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
+    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
   }
 }

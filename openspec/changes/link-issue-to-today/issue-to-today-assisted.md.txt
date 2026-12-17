@@ -1,0 +1,72 @@
+# From a GitHub issue to Today with optional AI assistance
+
+[Interactive design reference](./issue-to-today-assisted.html) · Calendar #42 · simulated data
+
+The goal is to open one item in Today and see what prompted the change, what the team agreed to, what is underway and what still needs proof.
+
+## What exists
+
+Checked against `36d727ab` and the changes through `7ae329ff`.
+
+- [Issue intake](https://github.com/moonrockz/mission-control/blob/36d727ab/docs/guides/track-github-issues.md) goes from a privately tracked GitHub issue to Discovery and a draft Product Intent in the knowledge base (KB). A reviewed Ready revision can then produce an OpenSpec change. Tracking alone leaves Today unchanged.
+- [Intent sync](https://github.com/moonrockz/mission-control/blob/36d727ab/docs/guides/intent-sync.md) can adopt an unlinked proposal and reconcile later differences. The [current renderer](https://github.com/moonrockz/mission-control/blob/36d727ab/pkgs/server/core/openspec_sync_adapter.mbt#L250) writes Ready. That status by itself does not authorize a handoff.
+- [Today](https://github.com/moonrockz/mission-control/blob/36d727ab/docs/guides/home.md#L236) can list configured personal assignments. The GitHub source excludes review-only requests. It does not follow this whole chain.
+
+## Proposed journey
+
+Keep the KB-first route. Add a second entry into the same work item for teams that start with an OpenSpec proposal. Use the existing perspectives.
+
+| Location | What the user does | What persists |
+| --- | --- | --- |
+| Today or Intent → Plan | Open an assigned issue or paste its URL. Inspect the repository and workspace. Track only, or continue. | One private snapshot keyed by workspace and verified GitHub identity. Keep the source URL, title, state and observation time. Exclude body and comments. |
+| Plan → OpenSpec | Review Why and What changes, preview the file and create a proposal. Alternatively, link an existing change. | Associate the same work item with the selected change. Reopen a match. Stop on conflicting links or an occupied path. |
+| Knowledge | Choose a writable product bundle. Review Purpose and Scope beside their source. Confirm the destination. | Create one draft Product Intent and retain the change and source references. Reuse an existing link. Leave the proposal intact. |
+| Knowledge → Handoff | Request review. Compare any later differences before updating. | Bind approval and required checks to the reviewed revision. Reuse the existing change without generating a second proposal. |
+| Home → Today | Open the item, follow its links, then return to the same selection. | Read task progress, handoff, PR, merge and verification from their respective sources. Keep personal follow state private. |
+
+**Recommendation for approval** — Add an explicit draft import for this route. This costs an extra import option and a way to bind the handoff to an existing change. It keeps the current adoption behavior available while letting someone explore an issue without declaring the intent Ready.
+
+## Assistance at each decision
+
+Use [Assist setup](https://github.com/moonrockz/mission-control/blob/36d727ab/docs/guides/assist-setup.md) as the interaction model. The user opens assistance, reviews what the provider would receive, requests suggestions, inspects the evidence and chooses what to apply. This is a proposed capability. The opening scene shows an example result after a permitted request.
+
+| Action | Selected context | User decision |
+| --- | --- | --- |
+| Find related work | Issue title and a local candidate proposal excerpt | Compare before linking or start a new proposal. A similar title cannot establish identity. |
+| Draft with AI | Issue title and an optional excerpt the user chose | Edit or omit Why and What changes separately. Answer a scope question to see its effect on the text, or leave it open. Review the unsaved draft. |
+| Check scope | Current proposal and a permitted Knowledge excerpt | Identify a missing acceptance example or scope conflict. Review it before importing. Keep the original proposal and any draft distinct. |
+| Explain changes | Current and proposed scope | Decide whether to reconcile. A proposed expansion cannot silently supersede an exclusion. |
+| What needs me? | The selected row’s work state and issue facts | Read the reason for a next step, return to the underlying record or wait. Personal follow alone creates no obligation. |
+| Explain checks | Safe summary of required results and the revision each covers | Inspect missing evidence. Actual check results determine verification. |
+
+### Controls and parity
+
+- Retrieve candidates locally within the selected workspace and permissions. Replace private paths and identifiers with local references. Only send the displayed excerpts after confirmation. Treat issue text as untrusted content. Never collect full threads or hidden attachments. Do not persist a temporary excerpt as part of issue tracking.
+- Show unresolved questions when sources disagree or are too thin. Preserve manual edits by default. Recheck permissions and source revisions before application. Offer a fresh comparison if they changed.
+- Use a verified provider with tools and session storage disabled. No silent fallback. On cancellation, timeout or provider failure, preserve the draft and manual controls.
+- Mirror source preview, consent, editable suggestions, comparison and ordinary save in the interactive CLI. Existing scripted commands must never initiate provider calls implicitly.
+- Test cancellation and no provider with zero external calls before consent. Reject invented links and stale revisions. Test title-only suggestions without the reminder details from the unselected excerpt. Verify that reopening suggestions cannot overwrite existing edits without explicit selection.
+
+### Agreed scope — native Windows and WSL
+
+Enable AI assistance for both Assist setup and the GitHub issue → OpenSpec → Knowledge → Today journey in the web UI and interactive CLI. The current setup adapter excludes both environments. Provider selection remains open.
+
+Verify native Windows and WSL separately, based on where the provider runs. Record the environment, provider version and outcome for each.
+
+- Demonstrate a successful request with a qualifying provider on each platform using approved sample content. Review, edit and apply a suggestion in each journey. Confirm it remains a draft until saved. A simulated response or manual fallback alone cannot establish platform support.
+- Verify that provider policy, source isolation, tool access, automatic discovery and session storage meet the existing protections. If a check cannot be completed, explain why assistance is unavailable and keep manual editing available without sending a request.
+- Verify cancellation and provider failure preserve edits in both clients. Check that existing macOS and Linux support still works.
+
+## Acceptance walkthrough
+
+1. Start with assigned Calendar #42. Create a proposal and import a draft. Repeat intake and return from Knowledge. Expect one work item, one proposal, one intent and one selected row. Match by identity within the workspace, never by title.
+2. Repeat unassigned with **Link existing**. Tracking alone leaves Today unchanged. Following adds a private entry under Following. Assignment replaces it with one action item. Unfollowing leaves the links intact. Keep independently assigned work distinct.
+3. Edit the proposal after import. Show a comparison, reject stale writes and let the user defer or reconcile. Approval of an older revision cannot carry forward silently.
+4. Simulate a merge with only branch evidence for one required check. Keep verification pending until every required check passes on the merged revision. Show issue closure independently.
+5. Exercise offline, lost access, a read-only bundle and ambiguous links. Show the reason, last safe observation and recovery action. Avoid exposing private tracking data in shared documents. No automatic GitHub writes, assignment or execution.
+
+## Design handoff
+
+Attach this exact [interactive HTML](./issue-to-today-assisted.html) to the proposal and design. Implementers and reviewers should stay true to its visual hierarchy, navigation, evidence and decision points. Use Mission Control’s shell and theme tokens. Verify narrow layouts, keyboard focus return, screen readers, light, dark and high contrast. Keep the scene switcher and simulated provider or delivery events out of the product.
+
+HTML SHA-256 `e7bac7d91680ed9fd40daf6f9727cc6edbcfb1bad46ebb26f3a38be5db771289`

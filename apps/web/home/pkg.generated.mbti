@@ -12,6 +12,8 @@ pub fn config_records(@state.Model, @cmd.Emit[@state.Msg], catalog? : Bool) -> @
 
 pub fn home_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
+pub fn issue_view(@state.Model, @state.IssuePlan, @cmd.Emit[@state.Msg]) -> @html.Html
+
 pub fn my_reviews_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub let parked_folder_id : String
@@ -21,6 +23,8 @@ pub let parked_rows_id : String
 pub fn people_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub fn today_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn track_issue(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
 
 // Errors
 

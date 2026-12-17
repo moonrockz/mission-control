@@ -353,6 +353,18 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
             _ => abort("valid live run id")
           },
         } : @app.ListRunAuditRequest).to_json()
+    "contribute_feedback" =>
+      ToJson::to_json(@app.AgentFeedback::{
+        workspace: make_workspace_ref(d),
+        request: "agent-note",
+        target: "general",
+        text: "Review the label",
+        context: Some("Plan"),
+        scope: Some(make_project_id(d)),
+        links: None,
+        build: None,
+        environment: None,
+      })
     "list_products"
     | "list_workspace_sources"
     | "list_workspace_intent"
@@ -366,6 +378,7 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
     | "list_workspace_work"
     | "list_workspace_reviews"
     | "read_workspace_decision"
+    | "state_store_status"
     | "convert_notes_log" => make_workspace_ref(d).to_json()
     "intent_sync_status" =>
       (
@@ -662,6 +675,70 @@ fn sample_contract_request_json(tool_id : String, d : Dice) -> Json {
             None
           },
         } : @app.ReadAgentSessionRequest).to_json()
+    "attest_list" =>
+      (
+        {
+          project: make_project_id(d),
+          include_published: if d.bool() {
+            Some(d.bool())
+          } else {
+            None
+          },
+        } : @app.WireAttestListRequest).to_json()
+    "attest_show" =>
+      (
+        {
+          project: make_project_id(d),
+          id: try! @app.WireAttestationId("att-demo-1"),
+        } : @app.WireAttestShowRequest).to_json()
+    "attest_verify" =>
+      (
+        {
+          project: make_project_id(d),
+          id: try! @app.WireAttestationId("att-demo-1"),
+          now_ms: if d.bool() {
+            Some(try! @app.UnixMillis(1780272000000L))
+          } else {
+            None
+          },
+        } : @app.WireAttestVerifyRequest).to_json()
+    "release_status" =>
+      (
+        {
+          project: make_project_id(d),
+          version: if d.bool() {
+            Some(try! @contracts.Version::Version("0.19.0"))
+          } else {
+            None
+          },
+        } : @app.WireReleaseStatusRequest).to_json()
+    "release_channels" =>
+      ({ project: make_project_id(d), } : @app.WireReleaseChannelsRequest).to_json()
+    "flag_list" =>
+      ({ project: make_project_id(d), } : @app.WireFlagListRequest).to_json()
+    "flag_show" =>
+      (
+        {
+          project: make_project_id(d),
+          key: try! @app.WireFlagKey("desktop.auto-update"),
+        } : @app.WireFlagShowRequest).to_json()
+    "flag_evaluate" =>
+      (
+        {
+          project: make_project_id(d),
+          key: try! @app.WireFlagKey("desktop.auto-update"),
+          platform: DarwinArm64,
+          version: if d.bool() {
+            Some(try! @contracts.Version::Version("0.19.0"))
+          } else {
+            None
+          },
+          allow_local_overrides: if d.bool() {
+            Some(d.bool())
+          } else {
+            None
+          },
+        } : @app.WireFlagEvaluateRequest).to_json()
     _ => abort("unhandled exposed tool in forward law: \{tool_id}")
   }
 }
@@ -688,6 +765,10 @@ fn gen_json_for_schema(schema : @app.ParamSchema, d : Dice) -> Json {
           SourceUrn => Json::string(make_source_id(d).to_string())
           CommentUrn => Json::string(make_comment_id(d).to_string())
           ResourceUrn => Json::string(make_resource_id(d).to_string())
+          Semver =>
+            Json::string(
+              d.pick(["0.18.0", "0.18.1", "0.19.0", "0.20.0", "1.0.0"]),
+            )
         }
       }
     Integer(min~, max~, ..) => {
@@ -780,6 +861,10 @@ fn decode_contract_request(
         let _ : @app.ListRunAuditRequest = @json.from_json(wire_json)
         ()
       }
+      "contribute_feedback" => {
+        let _ : @app.AgentFeedback = @json.from_json(wire_json)
+        ()
+      }
       "list_products"
       | "list_workspace_sources"
       | "list_workspace_intent"
@@ -793,8 +878,41 @@ fn decode_contract_request(
       | "list_workspace_work"
       | "list_workspace_reviews"
       | "read_workspace_decision"
+      | "state_store_status"
       | "convert_notes_log" => {
         let _ : @app.WorkspaceRef = @json.from_json(wire_json)
+        ()
+      }
+      "attest_list" => {
+        let _ : @app.WireAttestListRequest = @json.from_json(wire_json)
+        ()
+      }
+      "attest_show" => {
+        let _ : @app.WireAttestShowRequest = @json.from_json(wire_json)
+        ()
+      }
+      "attest_verify" => {
+        let _ : @app.WireAttestVerifyRequest = @json.from_json(wire_json)
+        ()
+      }
+      "release_status" => {
+        let _ : @app.WireReleaseStatusRequest = @json.from_json(wire_json)
+        ()
+      }
+      "release_channels" => {
+        let _ : @app.WireReleaseChannelsRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_list" => {
+        let _ : @app.WireFlagListRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_show" => {
+        let _ : @app.WireFlagShowRequest = @json.from_json(wire_json)
+        ()
+      }
+      "flag_evaluate" => {
+        let _ : @app.WireFlagEvaluateRequest = @json.from_json(wire_json)
         ()
       }
       "intent_sync_status" => {

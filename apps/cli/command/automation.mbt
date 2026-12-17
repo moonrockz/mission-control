@@ -179,6 +179,84 @@ async fn automation(
     Err(outcome) => return outcome
   }
   match req.operation {
+    Improve(verb, id, fields) => {
+      guard @app.improvement_request(project, id, verb, fields) is Some(input) else {
+        raise @request.UsageError::InvalidValue(
+          "operation",
+          verb.name(),
+          "check the operation fields and request ID",
+        )
+      }
+      let report = host.call(server, @app.improvements, input) catch {
+        failure => return command.launch_failure(failure)
+      }
+      guard report.project == project &&
+        report.request == id &&
+        report.operation == verb else {
+        raise @request.UsageError::InvalidValue(
+          "response", "", "mismatched improvement response",
+        )
+      }
+      let lines = [
+        verb.label() + " · " + project.to_string() + " · request " + id,
+      ]
+      if report.preview is Some(preview) {
+        lines.push("Preview " + preview.to_string())
+      }
+      for row in report.rows {
+        // Older servers only send the original evidence and learning rows.
+        if !report.feedback.is_empty() && row.kind is (Evidence | Learning) {
+          continue
+        }
+        lines.push(
+          row.title +
+          "  " +
+          row.id +
+          "\n" +
+          row.detail +
+          row.next
+          .map(n => {
+            "\n" + (if row.waiting { "Waiting · " } else { "Next · " }) + n
+          })
+          .unwrap_or(""),
+        )
+      }
+      for item in report.feedback {
+        let next = match item.action {
+          Some(Review) => "\nYour decision · Review"
+          Some(Check) => "\nYour check · Return to the journey"
+          Some(FollowUp) => "\nYour check · Follow up"
+          None => ""
+        }
+        let kind = match item.kind {
+          Observation => "Observation"
+          Claim => "Claim"
+          Decision => "Decision"
+          Wave => "Feedback wave"
+          IntentLink => "Outcome"
+          Preview => "Preview"
+          Handoff => "Feedback handoff"
+          Delivery => "Delivery"
+          Attempt => "Return check"
+        }
+        lines.push(
+          kind +
+          " · " +
+          item.state +
+          " · " +
+          item.title +
+          "  " +
+          item.id +
+          "\n" +
+          item.detail +
+          next,
+        )
+      }
+      if report.rows.is_empty() && report.feedback.is_empty() {
+        lines.push("No visible improvement work.")
+      }
+      command.writer.record(Improvement(report), lines.join("\n\n"))
+    }
     Draft(draft) => {
       guard draft.workspace.project == project else {
         raise @request.UsageError::Conflict("--draft", "selected project")

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/attestation.verification/0.1.json",
+  "title": "attestation.verification record, version 0.1",
+  "description": "Attestation cryptographic and lifecycle verification result emitted by attest verify. The object under the key \"attestation.verification\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "id",
+    "canonical_digest",
+    "status",
+    "verified_at_ms"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "id": {
+      "description": "Attestation identifier verified.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "canonical_digest": {
+      "description": "Domain-separated SHA-256 canonical digest (sha256:<64 hex>).",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "status": {
+      "description": "Verification status (Active, Expired, Revoked, or Rejected).",
+      "oneOf": [
+        { "type": "string", "enum": ["Active"] },
+        { "type": "object" }
+      ],
+      "x-since": "0.1.0"
+    },
+    "verified_at_ms": {
+      "description": "Unix epoch milliseconds as a decimal string at which verification was evaluated.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

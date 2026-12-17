@@ -9,7 +9,7 @@ fn step_info(
     Profile =>
       (
         "My profile", "Link my identity", "Account", "My profile", "Connect your own GitHub identity to an Individual in Config DB.",
-        "Verify with GitHub",
+        "",
       )
     Teams =>
       (
@@ -272,6 +272,9 @@ fn setup_checklist(
 ) -> @html.Html {
   let s = model.setup
   let send = event => emit(SetupChanged(event))
+  if s.panel.visible() {
+    return setup_assist_view(s, event => send(Assist(event)))
+  }
   let r : @app.SetupReport = s.report.unwrap_or({
     data: @app.SetupData::empty(),
     first_use: false,
@@ -336,7 +339,13 @@ fn setup_checklist(
         },
         steps.iter().to_array(),
         step,
-        v => step_info(v).0,
+        v => {
+          if s.staged.iter().any(row => @state.advice_step(row) == v) {
+            step_info(v).0 + " · Draft"
+          } else {
+            step_info(v).0
+          }
+        },
         v => send(Go(v)),
       ),
     ),
@@ -348,13 +357,12 @@ fn setup_checklist(
     }
     let info = step_info(v)
     let saved = s.saved(v)
-    let detail = saved.unwrap_or(
-      if s.skipped(v) {
-        "Skipped for now"
-      } else {
-        info.1
-      },
-    )
+    let detail = if s.edits.iter().any(e => e.0 == v) ||
+      s.staged.iter().any(row => @state.advice_step(row) == v) {
+      "Draft · Review before saving"
+    } else {
+      saved.unwrap_or(if s.skipped(v) { "Skipped for now" } else { info.1 })
+    }
     let attrs = @html.Attrs::build()
     nav.push(
       @html.button(
@@ -384,21 +392,35 @@ fn setup_checklist(
   let fields = setup_form(model, step, s.draft, r, send)
   let (_, _, scope, heading, hint, label) = step_info(step)
   let d = s.draft
-  let (title, desc, button) = setup_caption(step, d, r, heading, hint, label)
-  let back = if step is Profile &&
-    d.phase is Confirm &&
-    r.data.account is Some(_) {
-    Some(@state.SetupPhase::Start)
+  let (title, desc, standard) = setup_caption(step, d, r, heading, hint, label)
+  let button = if step is Profile {
+    match d.github {
+      ReadForm =>
+        if d.reading is Some({ credential: Pat, .. }) {
+          "Enter token"
+        } else {
+          "Verify identity"
+        }
+      ReviewReads(_, _) => "Check selected reads"
+      Password => "Verify token"
+      Selection(_) if d.phase is (Create | Inspect) => "Review link"
+      ReviewLink(review) => review.confirmation()
+      _ => ""
+    }
   } else {
-    setup_back(step, d)
+    standard
   }
+  let back = if step is Profile { None } else { setup_back(step, d) }
   let welcome = step is Profile &&
+    s.report is Some(_) &&
     d.phase is Start &&
     r.data.account is None &&
     !s.account_view
   let standalone = step is Catalog && r.project is None
   let actions : Array[@html.Html] = []
-  if back is Some(_) || (index > 0 && !s.account_view) {
+  if step is Profile && d.github is ReviewLink({ disconnect: false, .. }) {
+    actions.push(setup_button("Back", send(GitHub(Reselect))))
+  } else if back is Some(_) || (index > 0 && !s.account_view) {
     actions.push(
       @html.button(
         class="back",
@@ -414,7 +436,38 @@ fn setup_checklist(
       ),
     )
   }
-  if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {
+  if step is Profile && d.github.active() {
+    if !(d.github is Busy(Confirm(..))) {
+      if d.github is (ReviewReads(_, _) | ReadResult(_) | Password) &&
+        d.reading is Some(_) {
+        actions.push(
+          setup_button(
+            if d.github is ReadResult(_) {
+              "Review and retry"
+            } else {
+              "Change selection"
+            },
+            send(RepositoryRead(Change)),
+          ),
+        )
+      }
+      actions.push(
+        setup_button(
+          if d.github is ReadResult(_) {
+            "Done"
+          } else {
+            "Cancel"
+          },
+          send(GitHub(Cancel)),
+        ),
+      )
+    }
+  } else if step is Profile && s.report is None {
+    // Refresh the unknown outcome before offering another link.
+    ()
+  } else if step is Profile && r.data.account is Some(_) && !s.account_view {
+    actions.push(setup_button("Continue", send(Go(Role))))
+  } else if step != ReviewSetup && !s.account_view && !(d.phase is Saved) {
     actions.push(
       @html.button(
         type_="button",
@@ -439,8 +492,7 @@ fn setup_checklist(
       ),
     )
   }
-  if button != "" &&
-    !(step is Profile && d.phase is Start && r.data.account is None) {
+  if button != "" {
     actions.push(
       @rui.button(type_="submit", class="primary", disabled=s.pending, [
         @html.text(button),
@@ -474,6 +526,22 @@ fn setup_checklist(
             "Home › Setup"
           },
         ),
+        if !s.account_view && s.report is Some(_) && !d.github.active() {
+          @html.button(
+            type_="button",
+            class="link push",
+            disabled=s.pending,
+            on_click=send(Assist(Open)),
+            [@assets.decorative_icon(Bot, size=Sm), @html.text("Assist setup")],
+          )
+        } else {
+          @html.nothing
+        },
+        if s.panel is Manual(_) {
+          setup_button("Back to suggestions", send(Assist(Back)))
+        } else {
+          @html.nothing
+        },
         @html.button(
           class="link",
           type_="button",
@@ -485,7 +553,9 @@ fn setup_checklist(
               Save(Skip({ project, step: "later", }), None)
             },
           ),
-          if s.account_view {
+          if d.source_read is Some(_) {
+            "Return to work"
+          } else if s.account_view {
             "Close Account"
           } else {
             "Finish later"
@@ -558,9 +628,52 @@ fn setup_checklist(
                 desc
               },
             ),
+            if s.staged
+              .iter()
+              .find_first(row => @state.advice_step(row) == step)
+              is Some(row) &&
+              (step is Profile || step is Teams) &&
+              !d.github.active() {
+              @html.p(class="sample", row.preview(r))
+            } else {
+              @html.nothing
+            },
             ..fields,
             if step is ReviewSetup {
-              setup_review(r, s.persona())
+              @html.div([
+                setup_review(r, s.persona()),
+                if !s.staged.is_empty() || !s.edits.is_empty() {
+                  @html.div(
+                    class="sample",
+                    [
+                      @html.b("Unsaved drafts"),
+                      @html.p(
+                        "Review these steps before leaving setup to keep your changes.",
+                      ),
+                      ..@state.SetupStep::steps()
+                      .iter()
+                      .filter(editor => {
+                        s.edits.iter().any(e => e.0 == editor) ||
+                        s.staged
+                        .iter()
+                        .any(row => @state.advice_step(row) == editor)
+                      })
+                      .map(editor => {
+                        @html.div(
+                          class="flow",
+                          setup_button(
+                            "Review " + step_info(editor).0,
+                            send(Go(editor)),
+                          ),
+                        )
+                      })
+                      .to_array(),
+                    ],
+                  )
+                } else {
+                  @html.nothing
+                },
+              ])
             } else {
               @html.nothing
             },
@@ -603,6 +716,31 @@ fn setup_checklist(
 }
 
 ///|
+/// True when no setup step has an answer yet, so Home starts with a welcome.
+fn first_setup(s : @state.Setup) -> Bool {
+  s.report.map(r => r.first_use).unwrap_or(true) &&
+  s.saved(Role) is None &&
+  !s.skipped(Role) &&
+  !s.skipped(ReviewSetup)
+}
+
+///|
+/// True when Home tells that the open project has no product yet.
+fn welcomes_project(s : @state.Setup) -> Bool {
+  s.report is Some({ project: Some(_), .. }) &&
+  s.saved(Catalog) is None &&
+  !s.skipped(Catalog) &&
+  !s.skipped(ReviewSetup)
+}
+
+///|
+/// True when the setup records on Home have more than controls: a welcome, a
+/// project without a product, or a problem. They then get their own row.
+fn setup_needs_space(s : @state.Setup) -> Bool {
+  first_setup(s) || welcomes_project(s) || s.problem is Some(_)
+}
+
+///|
 /// The same records remain available on Home and in Config DB.
 pub fn config_records(
   model : Model,
@@ -611,10 +749,7 @@ pub fn config_records(
 ) -> @html.Html {
   let s = model.setup
   let body : Array[@html.Html] = []
-  let first = s.report.map(r => r.first_use).unwrap_or(true) &&
-    s.saved(Role) is None &&
-    !s.skipped(Role) &&
-    !s.skipped(ReviewSetup)
+  let first = first_setup(s)
   if catalog {
     body.push(@html.h2("Config DB"))
     body.push(
@@ -630,11 +765,7 @@ pub fn config_records(
     body.push(@html.p(attrs=@html.Attrs::build().role("alert"), text))
   }
   if s.report is Some(r) {
-    if !catalog &&
-      r.project is Some(p) &&
-      s.saved(Catalog) is None &&
-      !s.skipped(Catalog) &&
-      !s.skipped(ReviewSetup) {
+    if !catalog && welcomes_project(s) && r.project is Some(p) {
       body.push(
         @html.p(
           "Welcome to " +

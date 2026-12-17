@@ -44,10 +44,11 @@ Feature: Workflow CLI commands
       """
     When I run "mission-control workflow list --format jsonl"
     Then the exit code is 0
-    And standard output has 5 "workflow.pack" records
+    And standard output has 6 "workflow.pack" records
     And each line has the key v and one record key
     And the "workflow.pack" records have the version "0.1.0"
     And standard output mentions "\"name\":\"product-lifecycle-v1\""
+    And standard output mentions "\"name\":\"improvement-v1\""
     And standard output mentions "\"active\":true"
 
   Scenario: Unknown project on workflow list

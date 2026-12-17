@@ -2,7 +2,7 @@
 @prefix local: <https://mission-control.local/dict/> .
 
 local:account a skos:Concept ;
-    skos:definition "The personal view of the current instance that connects your Individual, verified identities, teams and default persona."@en ;
+    skos:definition "The record of access to one instance. An Account can link an Individual to verified external identities."@en ;
     skos:prefLabel "Account"@en .
 
 local:company a skos:Concept ;
@@ -49,9 +49,17 @@ local:perspective a skos:Concept ;
     skos:definition "A part of Mission Control that groups the information and actions needed for a particular kind of work."@en ;
     skos:prefLabel "Perspective"@en .
 
+local:principal a skos:Concept ;
+    skos:definition "The actor whose permissions the system evaluates. A Principal can be a person, a service or an agent."@en ;
+    skos:prefLabel "Principal"@en .
+
 local:team a skos:Concept ;
     skos:definition "A group of people working together on shared goals."@en ;
     skos:prefLabel "Team"@en .
+
+local:user a skos:Concept ;
+    skos:definition "A person using Mission Control, including before sign-in. Being a User grants no permissions."@en ;
+    skos:prefLabel "User"@en .
 
 local:verified-external-identity a skos:Concept ;
     skos:definition "A provider and stable user identifier that the provider verified at link time. A display name alone gives no proof."@en ;

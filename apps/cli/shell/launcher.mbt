@@ -442,10 +442,15 @@ impl @command.Launcher for MachineLauncher with fn serve(
   }
   let extensions = @server.ServerExtensions(permit~, host?=extension_host)
   let worker_starter = self.worker_starter()
+  let github_store = match this_build() {
+    Native(program) => Some(@server.GitHubStore::worker(program, folder))
+    Wasm(_) => None
+  }
   let mcp_starter = self.mcp_starter()
   @server.serve(
     options,
     reads=self.reads,
+    github_store?,
     trigger_host?=self.trigger_host,
     extensions~,
     worker_starter?,
@@ -509,4 +514,38 @@ async fn MachineLauncher::home(self : MachineLauncher) -> String? noraise {
     return None
   }
   Some(path)
+}
+
+///|
+/// Only a live terminal can spend an input line on cancellation. Race the
+/// bounded line reader with the request and stop the losing task.
+async fn[T] wait_for_suggestions(
+  send : async () -> T raise @command.LaunchFailure,
+  read : (async () -> @command.StdinLine?)?,
+  subject : String,
+) -> T? raise @command.LaunchFailure {
+  guard interactive_account() && read is Some(next) else { return Some(send()) }
+  write_lines([
+    Stderr("Requesting \{subject} suggestions. Press Enter to cancel."),
+  ])
+  @async.any([
+    () => Some(send()),
+    () => {
+      ignore(next())
+      None
+    },
+  ]) catch {
+    @command.LaunchFailure::Refused(text) => raise Refused(text)
+    _ => raise Refused("Could not get \{subject} suggestions.")
+  }
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn wait_for_setup(_, send, read) {
+  wait_for_suggestions(send, read, "setup")
+}
+
+///|
+impl @command.Launcher for MachineLauncher with fn wait_for_issue(_, send, read) {
+  wait_for_suggestions(send, read, "issue")
 }

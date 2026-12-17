@@ -107,6 +107,8 @@ pub fn project_trigger(
     RunCheck(check) => RunCheck(@execution.Reference(check.to_string()))
     EnlistAgent(role) => EnlistAgent(@execution.Reference(role.pack_text()))
     CreateActionItem(template) => CreateActionItem(template.to_string())
+    DraftImprovement(_) =>
+      DraftImprovement(@execution.Reference(rule.revision().to_string()))
     OpenIssue(repository, template) =>
       OpenIssue(
         @execution.Reference(repository.to_string()),
@@ -256,7 +258,13 @@ async fn TriggerExecution::refresh_binding(
     Completed => Completed
     Cancelled => Cancelled
   }
-  self.advance(project, run, pinned.summary.version, life)
+  self.advance(
+    project,
+    run,
+    pinned.summary.version,
+    life,
+    terminal_at=pinned.summary.updated_at,
+  )
   guard self.current(project, run) is Some(current) else {
     raise @execution.ExecutionError::MissingSnapshot(run)
   }
@@ -293,9 +301,11 @@ async fn TriggerExecution::live_transaction(
   project : @app.ProjectId,
   run : @app.LiveRunId,
   decide : (@execution.Ledger, PinnedRun?) -> @execution.Event? raise,
+  entered? : async (Transaction) -> Unit,
+  origin~ : @app.LiveRunId? = None,
 ) -> Transaction {
   guard self.live_runs is Some(runs) else {
-    return self.transact(project, view => {
+    return self.transact(project, entered?, view => {
       if view.current(run) is Some(current) && current.live {
         raise ControlRefused
       }
@@ -305,9 +315,12 @@ async fn TriggerExecution::live_transaction(
   let result : Ref[Result[Transaction, Error]?] = Ref(None)
   runs.store.val.with_project_lock(project, () => {
     result.val = try {
+      if origin is Some(source) && source != run {
+        ignore(self.refresh_binding(runs.trigger_binding(project, source)))
+      }
       let pinned = runs.trigger_binding(project, run)
       ignore(self.refresh_binding(pinned))
-      self.transact(project, view => decide(view, Some(pinned)))
+      self.transact(project, entered?, view => decide(view, Some(pinned)))
     } catch {
       err => Some(Err(err))
     } noraise {

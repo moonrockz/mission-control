@@ -8,6 +8,12 @@ kind:approval a skos:Concept, delivery:ArtifactKind ;
     skos:inScheme kind:scheme ;
     skos:prefLabel "Approval"@en .
 
+kind:attestation a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "An immutable, typed, actor- or CI-attributed, commit- or artifact-digest-bound statement asserting that a named scope meets policy under an explicit policy context and rationale."@en ;
+    skos:inScheme kind:scheme ;
+    skos:prefLabel "Attestation"@en ;
+    skos:scopeNote "Distinct from Approval and Owner approval (human continuation decisions, including trigger-authorization approvals), Review verdict (independent review outcome), Intent handoff (workflow ledger delivery offer), and Finding exception (temporary verification-ledger finding waiver)."@en .
+
 kind:check-result a skos:Concept, delivery:ArtifactKind ;
     skos:definition "The result of one automatic check on one commit."@en ;
     skos:inScheme kind:scheme ;

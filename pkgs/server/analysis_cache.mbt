@@ -132,8 +132,9 @@ priv struct CachedSourcesEntry {
 
 ///|
 /// Cached loaded OKF product bundles + raw-byte fingerprints for one workspace,
-/// validated without a TTL against `sources_digest`, committed KB settings, and
-/// open-once `FileStamp` hashes of every Markdown file in discovered KB bundles.
+/// validated without a TTL against `sources_digest`, committed KB settings,
+/// open-once `FileStamp` hashes of every Markdown file in discovered KB bundles,
+/// and the types that the RDF files of the workspace declare (`loaded.types`).
 priv struct CachedProductsEntry {
   real_root : @core.FolderPath
   sources_digest : String
@@ -158,6 +159,9 @@ priv struct AnalysisCache {
   views : Map[@core.ViewCacheKey, CachedViewEntry]
   sources : Map[(@app.WorkspaceId, Bool), CachedSourcesEntry]
   products : Map[@app.WorkspaceId, CachedProductsEntry]
+  /// The statements about classes of the RDF files of the workspaces that
+  /// `products` has.
+  class_files : Map[@app.WorkspaceId, @core.ClassFileCache]
   mut seq : Int64
   now : () -> @app.UnixMillis
   stats : AnalysisCacheStats
@@ -178,6 +182,7 @@ fn AnalysisCache::AnalysisCache(
     views: Map([]),
     sources: Map([]),
     products: Map([]),
+    class_files: Map([]),
     seq: 0L,
     now,
     stats: AnalysisCacheStats::zero(),
@@ -257,7 +262,10 @@ fn AnalysisCache::evict_products_if_needed(self : AnalysisCache) -> Unit {
       }
     }
     match oldest_key {
-      Some(k) => self.products.remove(k)
+      Some(k) => {
+        self.products.remove(k)
+        self.class_files.remove(k)
+      }
       None => break
     }
   }
@@ -582,6 +590,10 @@ async fn compute_workspace_policy_signature(
         let h = hash_policy_candidate(path, paths.root, paths.real_root)
         entries.push(("root_pack:\{path}", h))
       }
+      if src_ref is Builtin(Planning) {
+        let is_file = is_planning_name_a_file(paths.root, paths.real_root)
+        entries.push(("root_planning_name", is_file.to_string()))
+      }
     }
     for decl in settings.extensions {
       entries.push(("ext_decl:\{decl.name.as_str()}", decl.file.as_str()))
@@ -642,6 +654,11 @@ async fn compute_workspace_policy_signature(
                   _ => "unresolved"
                 }
                 entries.push(("bpack:\{b_root}:\{p}", h))
+              }
+              if src_ref is Builtin(Planning) &&
+                (bf, rbr) is (Some(folder), Some(real_b)) {
+                let is_file = is_planning_name_a_file(folder, real_b)
+                entries.push(("planning_name:\{b_root}", is_file.to_string()))
               }
             }
           }
@@ -2259,6 +2276,31 @@ async fn stamp_product_bundles(
 }
 
 ///|
+/// Reads the types that the RDF files of the workspace declare. Each call reads
+/// the files, so a new declaration has an effect on the next request. Only a
+/// changed file is parsed again.
+async fn AnalysisCache::declared_types(
+  self : AnalysisCache,
+  workspace_id : @app.WorkspaceId,
+  ws_root : @core.FolderPath,
+  composed : @core.DomainWorkspaceSources,
+  machine : &Machine,
+) -> @types.TypeIndex noraise {
+  let cache = self.class_files
+    .get(workspace_id)
+    .unwrap_or(@core.ClassFileCache())
+  let types = answer(
+    @core.load_declared_types(ws_root, composed, cache~),
+    machine,
+  )
+  if self.products.contains(workspace_id) ||
+    self.class_files.length() < self.max_workspaces {
+    self.class_files[workspace_id] = cache
+  }
+  types
+}
+
+///|
 /// Loads or reuses cached `LoadedWorkspaceProducts` and raw-byte fingerprints
 /// for `workspace_id`, sharing cached source discovery and validating every
 /// bundle Markdown file via open-once `FileStamp` + racy-clean `needs_rehash`.
@@ -2288,10 +2330,11 @@ async fn AnalysisCache::load_workspace_products_cached(
     force_rehash~,
     machine~,
   )
+  let types = self.declared_types(workspace_id, ws_root, composed, machine)
   guard sources_digest_opt is Some(sources_digest) else {
     self.stats.product_bundle_loads += 1
     let loaded = answer(
-      @core.load_workspace_product_bundles(ws_root, composed),
+      @core.load_workspace_product_bundles(ws_root, composed, types~),
       machine,
     )
     let raw_fps = compute_raw_product_fingerprints(loaded)
@@ -2301,7 +2344,7 @@ async fn AnalysisCache::load_workspace_products_cached(
     _ => {
       self.stats.product_bundle_loads += 1
       let loaded = answer(
-        @core.load_workspace_product_bundles(ws_root, composed),
+        @core.load_workspace_product_bundles(ws_root, composed, types~),
         machine,
       )
       let raw_fps = compute_raw_product_fingerprints(loaded)
@@ -2333,7 +2376,7 @@ async fn AnalysisCache::load_workspace_products_cached(
     self.stats.stat_walk_ms += (self.now)().to_int64() - t_walk
     self.stats.product_bundle_loads += 1
     let loaded = answer(
-      @core.load_workspace_product_bundles(ws_root, composed),
+      @core.load_workspace_product_bundles(ws_root, composed, types~),
       machine,
     )
     let raw_fps = compute_raw_product_fingerprints(loaded)
@@ -2353,7 +2396,8 @@ async fn AnalysisCache::load_workspace_products_cached(
     Some(hit) if hit.real_root == real_root &&
       hit.sources_digest == sources_digest &&
       hit.kb_config_digest == kb_config_digest &&
-      hit.bundle_files_digest == bundle_files_digest => {
+      hit.bundle_files_digest == bundle_files_digest &&
+      hit.loaded.types == types => {
       let refreshed : CachedProductsEntry = {
         ..hit,
         files: next_files,
@@ -2367,7 +2411,7 @@ async fn AnalysisCache::load_workspace_products_cached(
   }
   self.stats.product_bundle_loads += 1
   let loaded = answer(
-    @core.load_workspace_product_bundles(ws_root, composed),
+    @core.load_workspace_product_bundles(ws_root, composed, types~),
     machine,
   )
   let raw_fingerprints = compute_raw_product_fingerprints(loaded)

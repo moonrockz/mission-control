@@ -1,0 +1,92 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_publication_preview/0.1.json",
+  "title": "workflow.ledger_publication_preview record, version 0.1",
+  "description": "Read-only preview of selected shareable workflow ledger facts, allowlist exclusions, target Git journal branch, and confirmation digest emitted by ledger publish preview. The object under the key \"workflow.ledger_publication_preview\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "branch",
+    "workspace",
+    "selection",
+    "selection_digest",
+    "batch_count",
+    "excluded_count",
+    "already_published_count",
+    "already_pending_count",
+    "batches",
+    "excluded",
+    "verified_at"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "branch": {
+      "description": "Configured dedicated orphan Git branch for workflow ledger publication.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The workspace ID bound to this preview permission scope.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "selection": {
+      "description": "Explicit publication selection filter encoded as a constructor-wrapper JSON union.",
+      "x-since": "0.1.0"
+    },
+    "selection_digest": {
+      "description": "SHA-256 digest (sha256:<64 hex>) binding confirmation to this exact preview.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "batch_count": {
+      "description": "Number of self-contained stream batches planned for export.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "excluded_count": {
+      "description": "Number of local facts excluded by the allowlist or selection filter.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "already_published_count": {
+      "description": "Number of local facts already present on the published journal branch.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "already_pending_count": {
+      "description": "Number of local facts already queued in the local publication journal.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "batches": {
+      "description": "Self-contained stream batches carrying allowlisted shareable fact summaries.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "excluded": {
+      "description": "Notices explaining why local facts were excluded (LocalDraft, PrivatePath, AlreadyPublished, AlreadyQueued, NotSelected, StreamConflicted).",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "x-since": "0.1.0"
+    },
+    "verified_at": {
+      "description": "Unix epoch milliseconds encoded as a decimal string when the preview was verified.",
+      "type": "string",
+      "x-since": "0.1.0"
+    }
+  }
+}

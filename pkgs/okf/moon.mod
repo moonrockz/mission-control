@@ -1,9 +1,9 @@
 name = "moonrockz/okf"
 
-version = "0.17.0"
+version = "0.19.0"
 
 import {
-  "moonrockz/mdc@0.17.0",
+  "moonrockz/mdc@0.19.0",
   "moonbit-community/cmark@0.4.17",
   "moonbit-community/yaml@0.0.10",
 }

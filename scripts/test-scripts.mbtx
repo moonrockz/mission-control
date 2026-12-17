@@ -235,6 +235,18 @@ async test "the build and the test scripts keep the same backends" {
 }
 
 ///|
+async test "the browser and the picture scripts keep the same npm layouts" {
+  let start = "/// Where the packages of an npm prefix are."
+  let end = "// End of the npm layouts."
+  let browser = shared_block(@fs.read_file("browser.mbtx").text(), start, end)
+  assert_true(browser is Some(_))
+  assert_eq(
+    shared_block(@fs.read_file("site-pictures.mbtx").text(), start, end),
+    browser,
+  )
+}
+
+///|
 /// Each script that can reuse a prebuilt native release CLI keeps the same
 /// `NativeCliSource` definition and parsing rule so CI and local tasks never
 /// drift on how `MISSION_CONTROL_PREBUILT_NATIVE_CLI` is interpreted.

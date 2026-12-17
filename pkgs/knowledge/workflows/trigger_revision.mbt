@@ -114,6 +114,25 @@ fn action_yaml(action : TriggerAction) -> Json {
       { "kind": "enlist_agent", "role": Json::string(role.pack_text()) }
     CreateActionItem(template) =>
       { "kind": "create_action_item", "template": Json::string(template.text) }
+    DraftImprovement(draft) => {
+      let target : Json = match draft.target {
+        Current => "current"
+        Product(p) => { "product": p.text }
+        Work(w) => { "work": w.text }
+      }
+      {
+        "kind": "draft_improvement",
+        "mode": if draft.target is Current {
+          "child"
+        } else {
+          "independent"
+        },
+        "target": target,
+        "learnings": ToJson::to_json(draft.learnings),
+        "change": draft.change.text,
+        "measure": draft.measure.text,
+      }
+    }
     OpenIssue(repository, template) =>
       {
         "kind": "open_issue",

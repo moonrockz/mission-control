@@ -1,0 +1,197 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/planning.workstream/0.1.json",
+  "title": "planning.workstream record, version 0.1",
+  "description": "One workstream of a project: a document, an effort of the workflow ledger, or both with the same identifier. The object under the key \"planning.workstream\" of a JSONL line with v 0.1.x.",
+  "type": "object",
+  "required": [
+    "project",
+    "workspace",
+    "scope",
+    "title",
+    "work"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "workspace": {
+      "description": "The deterministic URN identifier of the workspace.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "scope": {
+      "description": "The scope of the workflow ledger that the command used.",
+      "type": "string",
+      "enum": [
+        "Private",
+        "Published"
+      ],
+      "x-since": "0.1.0"
+    },
+    "title": {
+      "description": "The title of the document, or else the registered title of the effort.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "id": {
+      "description": "The identifier of the document and of the effort.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "document": {
+      "description": "The document of the workstream. Absent for a workstream that only the ledger has.",
+      "type": "object",
+      "required": [
+        "title",
+        "name",
+        "bundle_label",
+        "document_path"
+      ],
+      "properties": {
+        "title": {
+          "description": "The title of the document.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The text that names the document in a message and in a link, such as kb/plans:/beta.md.",
+          "type": "string"
+        },
+        "bundle_label": {
+          "description": "Stable bundle location key.",
+          "type": "string"
+        },
+        "document_path": {
+          "description": "Bundle-rooted Markdown path of the document.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "The owner that the document has.",
+          "type": "string"
+        },
+        "declared_type": {
+          "description": "The declared type of the document: the IRI and the preferred label of a subtype that the workspace declares. Absent for a built-in type.",
+          "type": "object",
+          "required": [
+            "iri",
+            "label"
+          ],
+          "properties": {
+            "iri": {
+              "description": "The IRI of the class in the Data Dictionary.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The preferred label of the class, such as Release Gate.",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "x-since": "0.1.0"
+    },
+    "kind": {
+      "description": "The kind of the effort: a string for a built-in kind, or an object for a kind that the project declares.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1
+        }
+      ],
+      "x-since": "0.1.0"
+    },
+    "work": {
+      "description": "The distinct work that contributes: {\"Counted\": {...}}, or {\"Unknown\": reason} when the ledger cannot give it. An unknown number is not zero.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "Counted"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "Counted": {
+              "type": "object",
+              "required": [
+                "efforts",
+                "work_items",
+                "pull_requests",
+                "merged_pull_requests"
+              ],
+              "properties": {
+                "efforts": {
+                  "description": "The efforts, one time for each identifier.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "kind"
+                    ],
+                    "properties": {
+                      "id": {
+                        "description": "The identifier of the effort.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "The kind of the effort: a string for a built-in kind, or an object for a kind that the project declares.",
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "minProperties": 1,
+                            "maxProperties": 1
+                          }
+                        ]
+                      },
+                      "title": {
+                        "description": "The registered title. Absent for an effort that only a link names.",
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "work_items": {
+                  "description": "The number of work items.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pull_requests": {
+                  "description": "The number of pull requests.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "merged_pull_requests": {
+                  "description": "The number of the pull requests that are merged.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "Unknown"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "Unknown": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "x-since": "0.1.0"
+    }
+  }
+}

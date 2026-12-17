@@ -307,7 +307,7 @@ pub fn recover_rule_scopes(
 /// One problem of the section `workflow` of the committed project
 /// configuration: the key, the committed file that gives the key, and a
 /// sentence that says what is wrong.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct WorkflowSectionProblem {
   key : String
   file : String
@@ -323,7 +323,7 @@ pub extend WorkflowSectionProblem with @debug.Debug::{to_repr}
 ///|
 /// What the key `preset` of the section `workflow` of the committed project
 /// configuration states. The key names the workflow of the policy root.
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum CommittedPreset {
   /// The section does not have the key.
   NotStated
@@ -345,7 +345,7 @@ pub extend CommittedPreset with @debug.Debug::{to_repr}
 /// policy: either the file itself failed to read or parse (`LoadFailed`), or
 /// it parsed cleanly as a table/mapping but its `workflow` key had an invalid
 /// schema (`SchemaError`).
-#derive(Eq, Debug)
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum WorkflowUnreadableCause {
   LoadFailed
   SchemaError
@@ -561,13 +561,17 @@ pub fn parse_committed_project_workflow_policy(
 /// Builds the server's policy-root layer from committed project `kb` settings,
 /// adding `openspec`, `openspec-quality`, and `dictionary` as policy-root
 /// sources (never built-in rule sets). Adds `openspec` and `openspec-quality`
-/// only when `settings.uses` does not already name them.
+/// only when `settings.uses` does not already name them. `types` has the types
+/// that the workspace declares, for the rules of the product and the planning
+/// profile. `planning` has the bundles in which the planning rules look.
 pub fn build_server_policy_layer(
   settings : @packs.KbSettings,
   openspec~ : @openspec.OpenSpecProfile,
   dictionary~ : DictionaryProfile,
   loaded_root_sources~ : Map[String, @packs.RuleSource] = Map([]),
   ordered_root_sources~ : ArrayView[@packs.RuleSource] = [],
+  types~ : @types.TypeIndex = @types.TypeIndex::empty(),
+  planning? : @planning.PlanningWorkspace,
 ) -> @packs.PolicyLayer {
   let sources : Array[@packs.RuleSource] = []
   let mut has_openspec = false
@@ -579,7 +583,12 @@ pub fn build_server_policy_layer(
         has_openspec = true
         sources.push(ProfileSource(openspec))
       }
-      Builtin(Product) => sources.push(ProfileSource(@product.ProductProfile()))
+      Builtin(Product) =>
+        sources.push(ProfileSource(@product.ProductProfile(types~)))
+      Builtin(Planning) =>
+        sources.push(
+          ProfileSource(@planning.PlanningProfile(types~, workspace?=planning)),
+        )
       BuiltinRuleSet(OpenSpecQuality) => {
         has_openspec_quality = true
         sources.push(

@@ -211,3 +211,12 @@ Each server-backed action in the Command Palette (including Add workspace, Forge
 #### Scenario: UI-local palette actions have no server tool identifier
 - **WHEN** a test inspects UI-local navigation and layout actions such as `SetPerspective`, `NavigateBack`, and `SetPrimarySidebar`
 - **THEN** each declares no server tool identifier and remains enabled according to UI state
+
+### Requirement: Feedback from the palette
+
+The UI SHALL use the same Feedback action in the palette and in context.
+
+#### Scenario: A user cancels capture
+
+- **WHEN** a user cancels capture
+- **THEN** the previous task and unsaved edits remain available.

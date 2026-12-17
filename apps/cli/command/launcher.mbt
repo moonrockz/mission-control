@@ -116,6 +116,21 @@ pub(all) enum StopOutcome {
 /// The servers, the browser and the desktop app of the machine. The shell gives the real ones, and tests
 /// give a launcher in memory.
 pub(open) trait Launcher {
+  /// Wait for a confirmed suggestion, or return None on terminal cancellation.
+  async fn wait_for_issue(
+    Self,
+    async () -> @app.IssuePlanReply raise LaunchFailure,
+    (async () -> StdinLine?)?,
+  ) -> @app.IssuePlanReply? raise LaunchFailure = _
+  /// The interactive terminal can cancel a pending setup request. Scripted
+  /// clients leave their next answer in the input stream until review.
+  async fn wait_for_setup(
+    Self,
+    async () -> @app.SetupAssistOffer raise LaunchFailure,
+    (async () -> StdinLine?)?,
+  ) -> @app.SetupAssistOffer? raise LaunchFailure = _
+  /// A private interaction. The host owns protected input and review handles.
+  async fn github(Self, ServerInfo) -> GitHubSession raise LaunchFailure = _
   /// Finds the server of an instance, or starts one in the background, and waits until
   /// it answers. The port is only for a new server. The launcher calls `late` one time
   /// when this needs more than a second and a person looks at the terminal.
@@ -193,6 +208,28 @@ pub(open) trait Launcher {
 pub extend ServerInfo with Eq::{not_equal, equal}
 
 ///|
+/// A key pressed during approval, or the next poll when no key was pressed.
+#derive(Eq, Debug)
+pub(all) enum DevicePromptAction {
+  Cancel
+  Poll
+  Copy
+  CopyAndOpen
+}
+
+///|
+/// Private setup channel. Only the shell handles protected token input.
+pub(all) struct GitHubSession {
+  prompt : (@app.GitHubUserCode, Int32) -> DevicePromptAction
+  send : async (@app.GitHubIntent) -> @app.GitHubAnswer raise LaunchFailure
+}
+
+///|
+impl Launcher with fn github(_, _) {
+  raise Refused("GitHub verification is unavailable. Continue locally.")
+}
+
+///|
 pub extend ServerInfo with @debug.Debug::{to_repr}
 
 ///|
@@ -242,3 +279,13 @@ pub extend ToolPostReply with Eq::{not_equal, equal}
 
 ///|
 pub extend ToolPostReply with @debug.Debug::{to_repr}
+
+///|
+impl Launcher with fn wait_for_setup(_, send, _) {
+  Some(send())
+}
+
+///|
+impl Launcher with fn wait_for_issue(_, send, _) {
+  Some(send())
+}

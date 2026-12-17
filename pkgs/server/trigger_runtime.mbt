@@ -2,6 +2,9 @@
 /// One execution journal, observation cache and worker per locked instance.
 /// Requests get an immutable access adapter over the same shared storage.
 priv struct TriggerRuntime {
+  workbench : ImprovementWorkbench
+  improvements : ImprovementService
+  collected : Map[(@app.ProjectId, @app.LiveRunId), Int64]
   app : App
   access : HostAccess
   service : TriggerExecution
@@ -54,10 +57,32 @@ fn TriggerRuntime::TriggerRuntime(
       Some(link)
     },
   )
+  let improvements = ImprovementService(
+    available=host.evidence_available,
+    dir=@core.FolderPath(app.folder.path(), app.folder.platform()).child(
+      "improvement-evidence",
+    ),
+    workspace_roots=() => app.registered_roots.val,
+    authority=project => {
+      if (access.registered)(project) {
+        (host.authority)(project)
+      } else {
+        None
+      }
+    },
+    now=app.now,
+  )
+  let drafts : DraftHost = { app, improvements, access, journal: service, }
   {
+    workbench: ImprovementWorkbench(
+      WorkflowTrials(improvements, service),
+      host.workbench,
+    ),
+    collected: Map([]),
+    improvements,
     app,
     access,
-    service: { ..service, hosted: Some(access), },
+    service: { ..service, hosted: Some(access), drafts: Some(drafts), },
     latest: Map([]),
     failures: Set([]),
     cursor: Map([]),
@@ -92,7 +117,20 @@ fn TriggerRuntime::session(
 ///|
 impl TriggerSession for HostSession with fn current(self, _) {
   guard self.access.caller is Some(_) else { return None }
-  Some({ ..self.runtime.service, access: Some(self.access), })
+  Some({
+    ..self.runtime.service,
+    access: Some(self.access),
+    workbench: Some(input => {
+      guard self.access.caller is Some(caller) &&
+        (self.access.registered)(input.project) else {
+        raise Denied
+      }
+      let folder = self.runtime.app.entry_of(input.project).folder()
+      self.runtime.workbench.call(input, folder, caller, active=() => {
+        (self.access.registered)(input.project)
+      })
+    }),
+  })
 }
 
 ///|
@@ -132,10 +170,36 @@ fn TriggerRuntime::worktree(
 }
 
 ///|
+async fn TriggerRuntime::recover_trials(
+  self : TriggerRuntime,
+  project : @app.ProjectId,
+) -> Bool noraise {
+  try {
+    WorkflowTrials(self.improvements, self.service).recover(project)
+    true
+  } catch {
+    _ => {
+      if !self.failures.contains(project) {
+        self.failures.insert(project)
+        self.app.record_diagnostic(
+          source=ServerLifecycle,
+          severity=Warn,
+          name="trial_recovery_interrupted",
+          summary="Trial recovery stopped for a project. Check its private trigger journal.",
+          ok=false,
+        )
+      }
+      false
+    }
+  }
+}
+
+///|
 impl TriggerObservationHost for TriggerRuntime with fn watches(self) {
   let result = []
   let watched = Map([])
   for entry in self.app.projects.entries() {
+    guard self.recover_trials(entry.id) else { continue }
     guard (self.access.host.authority)(entry.id) is Some(policy) &&
       policy.project == entry.id &&
       self.app.live_runs.list_project_summaries(entry.id) is Known(summaries) else {

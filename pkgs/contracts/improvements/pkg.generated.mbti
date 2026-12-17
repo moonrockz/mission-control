@@ -1,0 +1,196 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-contracts/improvements"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/mission-control-contracts/app",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror EvidenceError {
+  InvalidReference
+  EmptyFeedback
+  InvalidObservation
+  Conflict
+  MissingRange(Int64, Int64)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ActionResult {
+  Agent
+  Item
+  Issue
+  Draft
+  Failed
+  Unavailable
+  Forbidden
+  Obsolete
+  InvalidResponse
+}
+pub impl @json.FromJson for ActionResult
+pub impl @json.ToJson for ActionResult
+
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Attempt {
+  provider : Reference
+  repository : Reference
+  check : Reference
+  attempt : Reference
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Attribution {
+  trial : Reference
+  participant : @app.LiveRunId
+  phase : Reference
+  action : Reference
+}
+
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Author {
+  issuer : Reference
+  subject : Reference
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BudgetKind {
+  Commits
+  RequirementLines
+}
+pub impl @json.FromJson for BudgetKind
+pub impl @json.ToJson for BudgetKind
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Capture {
+  context : String?
+  scope : @app.ProjectId?
+  build : Reference?
+  environment : Reference?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Check {
+  attempt : Attempt?
+  passed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckState {
+  Pending
+  Passed
+  Failed
+  Cancelled
+  Skipped
+}
+pub impl @json.FromJson for CheckState
+pub impl @json.ToJson for CheckState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Fact {
+  Started(@app.WireStageId)
+  Advanced(@app.WireStageId)
+  PolicyNarrowed
+  Recorded(@app.StepExecutionOutcome)
+  Blocked
+  Resolved
+  Completed
+  Cancelled
+  Health(@app.RunHealth)
+  Budget(BudgetKind)
+  Verdict(ReviewVerdict)
+  Check(Check)
+  ChecksChanged(CheckState)
+  Outcome(ActionResult)
+  Reported(Feedback)
+}
+pub impl @json.FromJson for Fact
+pub impl @json.ToJson for Fact
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Feedback {
+  text : String
+  supporting : ReadOnlyArray[Reference]
+  capture : Capture?
+}
+pub fn Feedback::Feedback(String, supporting? : ReadOnlyArray[Reference], capture? : Capture) -> Self raise EvidenceError
+pub impl @json.FromJson for Feedback
+
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Key {
+  project : @app.ProjectId
+  source : Source
+  subject : Subject
+  occurrence : Reference
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Record {
+  key : Key
+  at : @app.UnixMillis
+  evidence : Reference
+  fact : Fact
+  trial : Attribution?
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Reference {
+  text : String
+}
+pub fn Reference::Reference(String) -> Self raise EvidenceError
+pub impl @json.FromJson for Reference
+pub impl @json.ToJson for Reference
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewVerdict {
+  Continue
+  CutScope
+  AskOwner
+}
+pub impl @json.FromJson for ReviewVerdict
+pub impl @json.ToJson for ReviewVerdict
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Source {
+  RunLog
+  Delivery(Reference)
+  Automation(Reference)
+  Ci(Reference)
+  Agent(Author)
+  Person(Author)
+}
+pub impl @json.FromJson for Source
+pub impl @json.ToJson for Source
+
+#derive(Eq, Hash, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Step {
+  run : @app.LiveRunId
+  stage : @app.WireStageId
+  step : @app.WireStepId
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Subject {
+  General
+  Project(Reference)
+  Component(Reference)
+  Capability(Reference)
+  Journey(Reference)
+  Workflow(Reference)
+  Practice(Reference)
+  Intent(Reference)
+  Run(@app.LiveRunId)
+  Step(Step)
+  Product(@app.RunProductRef)
+  Work(@app.WorkItemRef)
+}
+pub impl @json.FromJson for Subject
+pub impl @json.ToJson for Subject
+
+// Type aliases
+
+// Traits

@@ -125,7 +125,15 @@ pub fn Shortcut::aria(self : Shortcut, mac~ : Bool) -> String {
 /// Resolves a `Shortcut` into the corresponding `Msg` for the current `Model`,
 /// or `None` when the shortcut does nothing in this state.
 pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
-  let diag_maximized = self.diagnostics.open && self.diagnostics.is_maximized()
+  let diag_maximized = self.focus_mode is Work(Workspace) &&
+    self.diagnostics.open &&
+    self.diagnostics.is_maximized()
+  if self.focus_mode is Reading(_) && !(shortcut is DismissOverlay) {
+    return None
+  }
+  if self.focus_mode is Work(Zen) && shortcut is ChangePrimarySidebar {
+    return None
+  }
   match shortcut {
     OpenPalette => Some(PaletteOpened)
     ChangePrimarySidebar => {
@@ -198,8 +206,16 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(DiagramOverlayClosed)
         } else if diag_maximized {
           Some(DiagnosticsClosed)
+        } else if self.settings is Open(ClaudeCode) &&
+          self.claude.editor is Some(_) {
+          Some(ClaudePreference(Cancel))
         } else if self.settings is Open(_) {
           Some(CloseSettings)
+        } else if self.focus_mode is Reading(_) &&
+          self.review_files.attachment is Some(_) {
+          Some(CloseReviewAttachment)
+        } else if !(self.focus_mode is Work(Workspace)) {
+          Some(FocusChanged(Leave))
         } else if (self.agents.open || self.strip is Agents) &&
           self.agents.agent_menu {
           Some(AgentMenuChanged(false))
@@ -208,6 +224,13 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.issues.plan is Some(plan) && !(plan.assist is Closed) {
+          Some(IssuePlan(EndAssist))
+        } else if self.strip is Home &&
+          self.home_view is Today &&
+          self.setup.screen is Some(_) &&
+          (self.setup.panel.visible() || self.setup.panel is Manual(_)) {
+          Some(SetupChanged(Assist(Back)))
         } else if self.strip is Products &&
           self.products_authoring.draft is Some(_) &&
           self.products_authoring.studio_tab is Form &&
@@ -215,6 +238,10 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(FormAssistAction(CloseAssistPanel))
         } else if self.is_live_inspector_open() {
           Some(CloseLiveInspector)
+        } else if self.strip is Process &&
+          self.process_view is Workflow &&
+          self.inspected_stage() is Some(_) {
+          Some(StageDismissed)
         } else if self.active_mockup().inspector_open() {
           Some(CloseInspector)
         } else if self.diagnostics.open {

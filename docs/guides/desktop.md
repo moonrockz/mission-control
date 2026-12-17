@@ -13,6 +13,12 @@ The app runs on Windows x64, on a Mac with an Apple processor and on Linux x64.
 
 ![Mission Control workspace showing the Home Today view that opens in both the desktop window and the browser](/assets/screenshots/home-today.png)
 
+During [GitHub approval](home.md#approve-on-github), **Copy code and open GitHub**
+requests the device page in your system browser. **Copy code** leaves you in
+Mission Control. If either action is unavailable, enter the displayed code at
+[github.com/login/device](https://github.com/login/device). Return to the
+desktop window to review before confirming.
+
 ## Install the app
 
 You need [the command](getting-started.md), and no administrator rights:
@@ -156,7 +162,7 @@ In the window, **Add project…** has the button **Browse…**, which opens the 
 dialog of the system. Press Ctrl+K (Cmd+K on macOS) to switch projects or run
 workspace commands from anywhere in the window.
 
-![Mission Control command palette showing available projects and workspace commands including Add project](/assets/screenshots/command-palette.png)
+![Mission Control command palette showing the Add project command](/assets/screenshots/command-palette.png)
 
 ## Which app the command starts
 
