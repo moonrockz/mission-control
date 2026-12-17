@@ -436,6 +436,12 @@ fn coverage_table() -> Array[Entry] {
   )
   add(site, "build", "Assemble the versioned site", NotRun(pages_reason))
   add(site, "build", "Check the assembled site", NotRun(pages_reason))
+  add(
+    site,
+    "build",
+    "Test the public homepage and version navigation",
+    NotRun(pages_reason),
+  )
   add(site, "build", "Upload Pages artifact", NotRun(pages_reason))
   out
 }
