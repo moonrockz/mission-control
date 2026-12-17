@@ -43,6 +43,19 @@ for its layout. Scope styles below `.mc-home` and use Telescope's existing theme
 tokens so the documentation and landing page keep the same light/dark colors.
 Use logical routes such as `/docs/`; the build adds the active tree base.
 
+The public homepage updates from main on each Site deployment. Its ordinary
+links open the stable guides and API. When you show a feature that has not
+shipped, label it as an unreleased preview and link to the guide on next.
+Keep the stable instructions available.
+
+The assembler fills the preview comments in the Home and Review pictures when
+their files differ from the release. It also links to the new Delivery checks
+screen when the release guide still calls it Decision and DRY. Keep these
+comments with the pictures and the guide link. If you add an asset, check that
+the assembler copies it into the homepage directory.
+
+### Write the story
+
 The page follows one example idea through the stages of the built-in workflow
 `product-lifecycle-v1`. Each step has a name, a short heading, the text, the part "What
 is checked here" and a record of what Mission Control then knows. Write about what a
