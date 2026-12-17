@@ -2,28 +2,27 @@
 
 ## Why
 
-Sam can link GitHub to a personal Account today. A browser link admits a view, but it cannot tell Sam from Lee when they use the same instance. Each needs an independent sign-in, scope and way to leave.
+A personal Mission Control instance currently binds GitHub links only after choosing a directory Individual and offers no clear way to start an Account with an OS login, an email address, or an external system login like GitHub and then link other accounts to it, nor to sign out a single browser or desktop window.
 
 ## What Changes
 
-- Keep personal use available offline by default. Let the owner require explicit sign-in after verifying an alternative.
-- Create a new shared instance with a named first administrator. Require authenticated access for each user. Keep the current loopback listener.
-- Support a trusted operating system session, a local password and interactive GitHub device approval. Keep personal access tokens, saved GitHub credentials and the GitHub CLI for link verification only.
-- Create Accounts on first personal use, by invitation, by enabled self-registration or on an eligible first provider sign-in. Start shared registration with invitations only.
-- Bind each client to its own Account. Evaluate the Principal with Moon-Lander. Keep directory choices, display profiles and links separate from permissions. Provide sign-out, expiry, recovery from interrupted enrollment and safe audit evidence.
+- Simplify Wave 2 of Accounts to **one-user personal instances** centered on starting an Account and linking other accounts to it — with **no invite flow, no local passwords, and no shared multi-user instances**.
+- Let a user start a personal Account with one of three identities:
+  1. **OS login** (offline default, no extra setup)
+  2. **Specific email address** (stored as an unverified local Account email identifier, with no password required)
+  3. **Username (login) to an external system such as GitHub** (verified via GitHub device approval, PAT, or `gh` CLI; structured open-closed so other external systems can plug in later)
+- Let a personal Account hold linked external accounts (such as GitHub) and an optional email without requiring a directory `Individual` first, and associate or update an `Individual` explicitly at any time.
+- Upgrade `setup.json` versions 1–3 to a lean version 4 envelope on write while preserving offline continuity, Account history, existing links, and a `setup.before-version-4.json` backup.
+- Check every protected server operation against the caller's `Account` through Moon-Lander and support **Sign out** of a single browser or desktop window (`POST /session/end`) without stopping the server or affecting other browsers, the CLI, or running agents.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `app/account-enrollment` covers initial ownership, registration policy, invitations and creation on provider sign-in.
-
 ### Modified Capabilities
 
-- `app/account` covers continuity, scoped links, verification choices and the last usable sign-in method.
-- `app/access` covers connection and sign-in, protected operations, session lifetime and client behavior.
-- `app/server` and `cli/launch` cover compatible startup, verified shared attachment and folder authorization.
-- `app/diagnostics` and `app/ui` restrict host controls and diagnostic streams to personal operators.
+- `app/account` covers starting an Account with an OS login, email address, or external system login (such as GitHub), linking additional accounts without requiring an `Individual` first, version 1–3 to version 4 offline continuity, and showing the Account summary and **Sign out** in the Account menu.
+- `app/access` covers per-caller Moon-Lander authorization across server paths and **Sign out** of a single browser or desktop window while keeping other clients running.
 
 ## Tracking
 
@@ -31,8 +30,6 @@ Sam can link GitHub to a personal Account today. A browser link admits a view, b
 
 ## Impact
 
-Affected published modules are `moonrockz/mission-control-contracts`, `moonrockz/mission-control-server`, `moonrockz/mission-control-cli`, `moonrockz/mission-control-web` and `moonrockz/mission-control-desktop`. Reuse Moon-Lander device and authorization support. Local passwords need a reviewed password verifier. See [design](design.md) for storage and upgrade details.
+Affected published modules are `moonrockz/mission-control-contracts`, `moonrockz/mission-control-server`, `moonrockz/mission-control-cli`, `moonrockz/mission-control-web` and `moonrockz/mission-control-desktop`. Reuse `Account`, `Individual`, `Principal`, `verified external identity` and `default persona` from the dictionary and intrinsic Knowledge. No `Invitation` concept and no password verifier dependency are added.
 
-Reuse Account, Individual, Principal and verified external identity. An invitation offers access to one instance. It can refer to an Individual. It grants no authority. A workspace can specialize the invitation concept in RDF and use its inherited meaning in Knowledge queries. Only the private instance service can issue or accept an invitation.
-
-Out of scope are [remote access (#255)](https://github.com/moonrockz/mission-control/issues/255), additional identity providers, repository credentials (#126), email delivery, recovery by administrators, approval queues, suspension, transfer and conversion. Wave 3 owns account administration and conversion.
+Out of scope are multi-user shared instances, verified multi-OS-user launch ([#271](https://github.com/moonrockz/mission-control/issues/271), deferred), invitation flows, local passwords, [remote access (#255)](https://github.com/moonrockz/mission-control/issues/255), repository credentials ([#126](https://github.com/moonrockz/mission-control/issues/126)), email delivery, and multi-user administration (Wave 3).
