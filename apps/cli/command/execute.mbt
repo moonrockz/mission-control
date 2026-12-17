@@ -54,7 +54,7 @@ pub async fn execute_with_provider(
       { lines: [Stdout(command_usage(c))], exit: ExitCode::success(), }
     Version =>
       {
-        lines: [Stdout("mission-control " + @contracts.version().to_string())],
+        lines: [Stdout("mission-control " + @contracts.build_description())],
         exit: ExitCode::success(),
       }
     ConfigShow(format) => config_show(host, format)

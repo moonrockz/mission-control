@@ -18,10 +18,10 @@ pub fn today_view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   let body : Array[@html.Html] = [
     header(model, emit),
     repository_actions(model, emit),
-    if model.demo_project() is Some(_) {
-      @html.nothing
-    } else {
+    if setup_needs_space(model.setup) {
       config_records(model, emit)
+    } else {
+      @html.nothing
     },
   ]
   match model.projects {
@@ -401,10 +401,13 @@ fn header(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   @html.header(class="mc-today-head", [
     home_navigation(model, emit),
     @html.div(class="mc-today-trail", [
-      @html.strong("Today"),
-      @assets.decorative_icon(ChevronRight, size=Sm),
-      @html.text(model.home_persona.label()),
+      @html.strong(model.home_persona.label()),
       track_issue(model, emit),
+      if setup_needs_space(model.setup) {
+        @html.nothing
+      } else {
+        config_records(model, emit)
+      },
     ]),
     @html.h1(
       id=@state.main_title_id,
@@ -700,13 +703,18 @@ fn work_in_flight(
           },
           @html.text(run.name.to_string()),
         ]),
-        @html.span(
-          class="mc-today-branch",
-          match run.branch {
-            Some(branch) => branch.to_string()
-            None => "\{@state.run_kind_label(run.kind)} on the base"
-          },
-        ),
+        match run.branch {
+          // A run often has the name of its branch.
+          Some(branch) if branch.to_string() == run.name.to_string() =>
+            @html.nothing
+          Some(branch) =>
+            @html.span(class="mc-today-branch", branch.to_string())
+          None =>
+            @html.span(
+              class="mc-today-branch",
+              "\{@state.run_kind_label(run.kind)} on the base",
+            )
+        },
       ]),
       @html.td(class="mc-today-num", tasks_text),
       @html.td(size_cell(run)),

@@ -88,6 +88,8 @@ module.exports = ({ test, expect, open, stripItem }) => {
     test("makes a starter, rejects an occupied destination and preserves a different selected project", async ({ page, machine }) => {
       const hosts = await home(page, machine);
       const repo = machine.gitRepo("planner");
+      await expect(page.locator(".mc-today-trail #mc-open-setup")).toBeVisible();
+      await expect(button(page, "Set up existing repository")).toBeVisible();
       await button(page, "New repository").click();
       const name = form(page).getByLabel("Repository name");
       await name.fill("my-starter");
@@ -232,6 +234,8 @@ module.exports = ({ test, expect, open, stripItem }) => {
       fs.writeFileSync(saved, "User draft\n");
       await page.reload();
       await expect(example).toBeVisible();
+      await expect(today.getByText("Orbit Calendar · Local demo", { exact: true })).toHaveCount(1);
+      await expect(today.locator("#mc-open-setup")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /OpenSpec.*add-calendar-reminder/ })).toBeVisible();
       await example.click();
       const focused = page.getByRole("region", { name: "Focused work" });

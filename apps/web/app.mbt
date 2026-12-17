@@ -345,7 +345,13 @@ fn perspective_toggle(
         style=["font-size:0.75rem;color:var(--rui-muted-foreground)"],
         "Click any row to inspect gates",
       )
-    Review => @review.read_mode_switch(model.read_mode, emit)
+    // A reading mode needs a document.
+    Review =>
+      if model.review_surface is ReviewReader {
+        @review.read_mode_switch(model.read_mode, emit)
+      } else {
+        @html.nothing
+      }
     Knowledge => @knowledge.view_switch(model.knowledge_view, emit)
   }
 }
@@ -374,7 +380,7 @@ fn perspective_view(
       },
     )
   }
-  // The `Comments` and `Decision & DRY` surfaces of Review need no OpenSpec packet.
+  // The `Comments` and `Delivery checks` surfaces of Review need no OpenSpec packet.
   if model.perspective is Review &&
     model.review_surface is ReviewComments &&
     active_ws is Some(_) {

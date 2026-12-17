@@ -128,22 +128,6 @@ pub fn HomePersona::question(self : HomePersona) -> String {
 }
 
 ///|
-/// Short emphasis subtitle describing what each perspective prioritizes.
-pub fn HomePersona::emphasis(self : HomePersona) -> String {
-  match self {
-    ProductOwner => "Intent, charters, and declared capabilities"
-    EngineeringDirector =>
-      "Off-plan runs, assurance gaps, and cross-product dependencies"
-    Architect => "Shared components, architecture connections, and ADRs"
-    ProductDirector =>
-      "Product priorities, delivery risks and portfolio commitments"
-    TeamLead => "Blocked work, assignments and team dependencies"
-    EngineeringLead => "Stuck changes, off-plan runs, and pending reviews"
-    Engineer => "Assigned work items, source paths, and reusable components"
-  }
-}
-
-///|
 /// Per-project loading state for `list_workspace_work` guarded by a per-project
 /// sequence number (`Model.work_epochs`).
 #derive(Eq, Debug)

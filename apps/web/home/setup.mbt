@@ -721,6 +721,31 @@ fn setup_checklist(
 }
 
 ///|
+/// True when no setup step has an answer yet, so Home starts with a welcome.
+fn first_setup(s : @state.Setup) -> Bool {
+  s.report.map(r => r.first_use).unwrap_or(true) &&
+  s.saved(Role) is None &&
+  !s.skipped(Role) &&
+  !s.skipped(ReviewSetup)
+}
+
+///|
+/// True when Home tells that the open project has no product yet.
+fn welcomes_project(s : @state.Setup) -> Bool {
+  s.report is Some({ project: Some(_), .. }) &&
+  s.saved(Catalog) is None &&
+  !s.skipped(Catalog) &&
+  !s.skipped(ReviewSetup)
+}
+
+///|
+/// True when the setup records on Home have more than controls: a welcome, a
+/// project without a product, or a problem. They then get their own row.
+fn setup_needs_space(s : @state.Setup) -> Bool {
+  first_setup(s) || welcomes_project(s) || s.problem is Some(_)
+}
+
+///|
 /// The same records remain available on Home and in Config DB.
 pub fn config_records(
   model : Model,
@@ -728,6 +753,10 @@ pub fn config_records(
   catalog~ : Bool = false,
 ) -> @html.Html {
   if model.demo_project() is Some(_) {
+    // Today already identifies the demo beside its reset and exit controls.
+    if !catalog {
+      return @html.nothing
+    }
     return @html.div(class="mc-setup-entry", [
       @html.h2("Orbit Calendar · Local demo"),
       @html.p("Sample product and roadmap"),
@@ -735,10 +764,7 @@ pub fn config_records(
   }
   let s = model.setup
   let body : Array[@html.Html] = []
-  let first = s.report.map(r => r.first_use).unwrap_or(true) &&
-    s.saved(Role) is None &&
-    !s.skipped(Role) &&
-    !s.skipped(ReviewSetup)
+  let first = first_setup(s)
   if catalog {
     body.push(@html.h2("Config DB"))
     body.push(
@@ -754,11 +780,7 @@ pub fn config_records(
     body.push(@html.p(attrs=@html.Attrs::build().role("alert"), text))
   }
   if s.report is Some(r) {
-    if !catalog &&
-      r.project is Some(p) &&
-      s.saved(Catalog) is None &&
-      !s.skipped(Catalog) &&
-      !s.skipped(ReviewSetup) {
+    if !catalog && welcomes_project(s) && r.project is Some(p) {
       body.push(
         @html.p(
           "Welcome to " +

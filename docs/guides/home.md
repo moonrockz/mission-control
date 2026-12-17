@@ -5,10 +5,9 @@ order: 2
 ---
 # Home, Today and My reviews
 
-Press `1` or select **Home** in the left strip. The address ends in
-`#/home`. Use **Today** to choose your next action and **My reviews** to
-see who needs a response. Home remembers your open project and workspace
-when you return to **Delivery**.
+Press `1` or select **Home** in the left strip (`#/home`). **Today** helps you
+choose your next action. **My reviews** shows who needs a response.
+**Delivery** remembers your project and workspace.
 
 For a trial decision, look under **Your improvement work** or
 **Waiting on others**. Choose a plan to [review its evidence and
@@ -20,12 +19,12 @@ compare the results](improvement-workbench.md).
 
 ## Set up from Home
 
-When you first open Home in a new instance, setup opens automatically.
-A link to a project still takes you there. If you already use Mission Control,
-open the checklist from **Today**. You can start without a repository.
-Choose **Skip for now** to move past a question or **Finish later** to return
-to Today. **Resume setup** keeps your saved choices. Select any checklist
-entry to revisit it. On a small screen, use **Setup step**.
+Setup opens on your first visit to Home. Project links still open the project.
+You can start without a repository.
+
+Choose **Skip for now** to skip a question or **Finish later** to return to
+**Today**. Above the question, **Resume setup** reopens your saved checklist.
+Select any entry to revisit it. On a small screen, use **Setup step**.
 
 ![Welcome screen with GitHub verification and the option to skip setup](/assets/screenshots/first-use.png)
 
@@ -43,14 +42,12 @@ entry to revisit it. On a small screen, use **Setup step**.
 
 ![Skills and factory setup screen for the moonbase repository showing the 7-step setup checklist and agent tool selection](/assets/screenshots/setup-skills-factory.png)
 
-A **perspective** groups information and actions for a kind of work. Home
-helps you choose what to do next. Knowledge helps you understand project
-documents. A **persona** sets priorities within a perspective. You can switch
-personas without changing permissions.
+A **perspective** groups related actions. Home helps you choose your next task.
+Knowledge helps you read project documents. Your **persona** sets priorities
+within a perspective. Switching personas keeps your permissions.
 
 You can also [resume in a terminal](project-commands.md#resume-setup).
-To see assignments on Today, [connect a personal work source](#connect-personal-work-sources)
-when you are ready.
+To see assignments on Today, [connect a personal work source](#connect-personal-work-sources).
 
 ## Assist setup
 
@@ -210,7 +207,7 @@ You can also open **Find** with Ctrl+K (Cmd+K on macOS) and search for
 
 ![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
 
-The breadcrumb shows the current persona. The question, ordering and
+The line above the question shows the current persona. The question, ordering and
 main button change with it. Your selected item, profile and permissions stay
 the same.
 
@@ -262,7 +259,7 @@ Select the run count to jump to **Work in flight**.
 
 | Section | What to look for |
 | --- | --- |
-| **Work in flight** | Each active run’s name, branch, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
+| **Work in flight** | Each active run’s name, its branch if that has a different name, tasks, idle time and health. A full red bar means the run exceeds 2,000 requirement lines or 5 commits since the last delivery commit. |
 | **Parked (N)** | Expand the folder with `Enter` or `Space` to see the branch, reason and time since the last commit. Parked runs do not count toward active runs. The folder stays open or closed across Home and Delivery. |
 | **Recent** | Up to 10 events, newest first. The list combines merges from the last 24 hours with the latest commits of active runs. |
 
@@ -298,13 +295,14 @@ The server parks two kinds of runs to keep active work easy to find.
 ### Runs in Delivery
 
 In **Delivery**, the primary sidebar lists the active runs of the open project,
-in the order of Home, each with its name, its branch (or **On the base** for a
-change with no branch), its kind and its health, and then the folder
-**Parked (N)** of Home. Two runs of one change have the same name, and their
-branches tell them apart. Select a run to open the peer
-workspace of its branch. When no workspace has the branch, the page marks the
-run and shows its numbers above the view, and the open workspace does not
-change.
+in the order of Home. Each run shows its name, its kind and its health. It also
+shows its branch if the branch has a different name, or **On the base** if the
+change has no branch. The folder **Parked (N)** comes after the runs.
+
+Two runs of one change have the same name, and their branches tell them apart.
+Select a run to open the peer workspace of its branch. When no workspace has the
+branch, the page marks the run and shows its numbers above the view, and the open
+workspace does not change.
 
 ## My reviews and Approval
 

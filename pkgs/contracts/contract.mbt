@@ -1954,7 +1954,7 @@ pub fn Channel::grade(self : Channel) -> ChannelGrade {
 ///|
 /// The channel of this build. A build from the repository is `Stable`.
 pub fn Channel::current() -> Channel {
-  Stable
+  build_stamp.map(build => build.runtime_channel()).unwrap_or(Stable)
 }
 
 ///|

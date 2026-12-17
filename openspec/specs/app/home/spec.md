@@ -6,7 +6,7 @@ Give the person one place that shows the work that needs them and the health of 
 
 ```text
 Home     Today   My reviews (3)                 [Entire suite]
-         Today > Engineer
+         Engineer
          What should I work on, and what can I reuse?
          Runs in flight   Off plan   Open pull requests
          ----------------------------------------------------

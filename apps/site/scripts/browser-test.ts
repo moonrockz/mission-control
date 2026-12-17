@@ -1,6 +1,7 @@
 // Browser smoke test of the Mission Control docs site. `moonx scripts/site.mbtx test` serves the
 // built `_site/` with `scripts/serve-site.mbtx --no-watch --port 4174`, gives the origin in
 // SITE_ORIGIN and the base path of the tree in SITE_BASE, and runs this file with the pinned Node.
+import { readFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 
 const origin = process.env.SITE_ORIGIN ?? 'http://127.0.0.1:4174';
@@ -36,8 +37,28 @@ const pathAndHash = (url: string | URL) => {
   return u.pathname + u.hash;
 };
 
+// Git can write CR LF in a checkout on Windows.
+const readText = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+
+// The stages of the built-in product lifecycle in order, with each gate between its two stages.
+function lifecycleSteps() {
+  const source = readText('pkgs/knowledge/workflows/builtin.mbt');
+  const start = source.indexOf('#|workflow: product-lifecycle-v1\n');
+  const text = source.slice(start, source.indexOf('\n\n', start)).replace(/^ *#\|/gm, '');
+  const part = (key: string) => text.split(new RegExp(`^${key}:\n`, 'm'))[1]?.split(/^\S/m)[0] ?? '';
+  const stages = [...part('stages').matchAll(/^  - id: (\S+)\n    label: (.+)$/gm)];
+  const gates = [...part('transitions').matchAll(/^  - \{ from: (\S+), to: \S+, gate: (\S+) \}$/gm)];
+  // These patterns know one form of YAML. An entry in a different form must not disappear.
+  check(stages.length > 0 && stages.length === (part('stages').match(/^  - /gm) ?? []).length, 'the test reads each stage');
+  check(gates.length === (part('transitions').match(/\bgate:/g) ?? []).length, 'the test reads each gate');
+  return stages.flatMap(([, id, label]) => [
+    label,
+    ...gates.filter(([, from]) => from === id).map(([, , gate]) => `${gate[0].toUpperCase()}${gate.slice(1)} gate`),
+  ]);
+}
+
 await waitForSite(180_000);
-// The commands in the hero of the landing page.
+// The commands in the installation section of the landing page.
 const installation = 'mise use -g github:moonrockz/mission-control\nmission-control web .';
 
 const browser = await chromium.launch();
@@ -52,7 +73,7 @@ try {
   // Landing and branding belong to Mission Control, including the API-index adapter.
   check((await page.locator('h1').count()) === 1, 'the landing page has one main heading');
   check(
-    (await page.locator('#landing-title').innerText()).includes('Mission Control'),
+    (await page.locator('#landing-title').innerText()).startsWith('Follow one idea'),
     'the landing headline is present',
   );
   check(
@@ -74,36 +95,96 @@ try {
   check(!published.includes('mission-control-route://'), 'no compatibility marker reaches published HTML');
   check((await page.request.get(site + 'docs/assets/brand/')).status() === 404, 'brand notes are not documentation pages');
 
-  const apiAction = page.getByRole('link', { name: 'Explore the API', exact: true });
+  const apiAction = page.locator('.mc-home').getByRole('link', { name: 'API reference', exact: true });
   check((await apiAction.getAttribute('href')) === base + 'api/', 'the API action points to the generated index');
   await apiAction.click();
   check(new URL(page.url()).pathname === base + 'api/', 'the landing API action navigates');
 
+  // The landing page keeps the way to each part, and each link of the site stays in its version.
   await page.goto(site);
-  const packageLinks = await page
-    .locator('.mc-card')
+  const landingLinks = await page
+    .locator('.mc-home a')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
-  for (const name of ['contracts', 'mdc', 'ears', 'okf', 'rego', 'server']) {
-    check(packageLinks.includes(base + 'docs/packages/' + name + '/'), 'landing links to ' + name);
+  const { packages } = JSON.parse(readFileSync('site/site.json', 'utf8')) as { packages: string[] };
+  for (const route of [
+    'docs/',
+    'api/',
+    ...packages.map((name) => `docs/packages/${name}/`),
+    ...['web-ui', 'desktop', 'project-commands', 'validate-knowledge', 'okf-and-openspec'].map(
+      (name) => `docs/guides/${name}/`,
+    ),
+  ]) {
+    check(landingLinks.includes(base + route), 'landing links to ' + route);
   }
-  for (const name of ['web-ui', 'desktop', 'validate-knowledge']) {
-    check(packageLinks.includes(base + 'docs/guides/' + name + '/'), 'landing links to the guide ' + name);
-  }
-  const sections = await page.locator('.mc-section .mc-eyebrow').allTextContents();
-  check(
-    JSON.stringify(sections) === JSON.stringify(['Apps and tools', 'Composable libraries']),
-    'the apps and tools come before the libraries',
-  );
-  for (const href of packageLinks) {
-    check((await page.request.get(origin + href)).ok(), 'package guide resolves: ' + href);
+  for (const href of new Set(landingLinks)) {
+    if (href.startsWith('https://github.com/moonrockz/mission-control/')) continue;
+    if (href.startsWith('#')) {
+      check((await page.locator(href).count()) === 1, 'landing anchor resolves: ' + href);
+      continue;
+    }
+    check(href.startsWith(base), 'landing link stays in the active tree: ' + href);
+    const reply = await page.request.get(origin + href);
+    check(reply.ok(), 'landing link resolves: ' + href);
+    const anchor = href.split('#')[1];
+    if (anchor) check((await reply.text()).includes(`id="${anchor}"`), 'landing link has its section: ' + href);
   }
 
+  // Each step of the story has a guide of this version, or the mark of a planned step.
+  const steps = await page.locator('.mc-step').evaluateAll((all) =>
+    all.map((step) => ({
+      name: step.querySelector('.mc-step-name')!.firstChild!.textContent!.trim(),
+      guides: [...step.querySelectorAll('.mc-more')].map((link) => link.getAttribute('href')!),
+      marked: step.querySelector('.mc-soon')?.textContent === 'Not released yet',
+      awaited: step.querySelector('.mc-soon')?.getAttribute('data-guide') ?? '',
+      titled: step.querySelector('.mc-seen h4')?.textContent === 'What is checked here',
+      checks: [...step.querySelectorAll('.mc-checks li')].map((item) => item.textContent!),
+      noGate: /\bno gate\b/.test(step.querySelector('.mc-seen')?.textContent ?? ''),
+    })),
+  );
+  const lifecycle = lifecycleSteps();
+  check(
+    JSON.stringify(steps.map((step) => step.name)) === JSON.stringify(lifecycle),
+    `the story has the steps ${lifecycle.join(', ')}, not ${steps.map((step) => step.name).join(', ')}`,
+  );
+  const isReleased = (route: string) => {
+    let text: string;
+    try {
+      text = readText(route.slice(base.length).split('#')[0].replace(/\/$/, '.md'));
+    } catch {
+      return false;
+    }
+    const frontMatter = text.match(/^---\n([^]*?)\n---\n/)?.[1];
+    check(frontMatter !== undefined, `the guide ${route} has front matter`);
+    return !/^status:\s*proposed\s*$/m.test(frontMatter ?? '');
+  };
+  for (const { name, guides, marked, awaited, titled, checks, noGate } of steps) {
+    check(titled && checks.length > 0 !== noGate, `the step ${name} says what is checked, or that it has no gate`);
+    check(marked !== guides.length > 0, `the step ${name} has a link to a guide or the mark, and not both`);
+    for (const guide of guides) check(isReleased(guide), `the guide of the step ${name} is there and not proposed`);
+    if (marked) {
+      check(awaited.startsWith('/docs/'), `the mark of the step ${name} names the guide that it waits for`);
+      check(!isReleased(base + awaited.slice(1)), `the step ${name} has a mark, but its guide is there`);
+    }
+  }
+  const refined = steps.find((step) => step.name === 'Refine')?.checks.join(' ') ?? '';
+  for (const word of ['requirement', 'score', 'plan']) check(refined.includes(word), 'Refine checks: ' + word);
+
   // The landing and docs use the shared Smithy palettes, including readable text and controls.
-  for (const [theme, palette] of [
-    ['light', ['#f9fafb', '#ffffff', '#111827', '#4f46e5']],
-    ['dark', ['#0f1014', '#17181f', '#e5e7eb', '#a5b4fc']],
+  // The colors of a theme come from the stored choice, or from the system when nothing is stored.
+  const palettes = {
+    light: ['#f9fafb', '#ffffff', '#111827', '#4f46e5'],
+    dark: ['#0f1014', '#17181f', '#e5e7eb', '#a5b4fc'],
+  };
+  for (const [shown, stored, system] of [
+    ['light', 'light', 'dark'],
+    ['dark', 'dark', 'light'],
+    ['light', null, 'light'],
+    ['dark', null, 'dark'],
   ] as const) {
-    await page.evaluate((t) => localStorage.setItem('site-theme', t), theme);
+    const palette = palettes[shown];
+    const theme = `${shown} (${stored ? 'stored' : 'system'})`;
+    await page.emulateMedia({ colorScheme: system });
+    await page.evaluate((t) => (t ? localStorage.setItem('site-theme', t) : localStorage.removeItem('site-theme')), stored);
     for (const route of ['', 'docs/design/overview/']) {
       await page.goto(site + route);
       const tokens = await page.evaluate(() =>
@@ -135,43 +216,45 @@ try {
             if (values.length === 3 || values[3] === 1) return color;
             return element.parentElement ? background(element.parentElement) : 'rgb(255,255,255)';
           };
+          const opacity = (element: Element | null): number =>
+            element ? Number(getComputedStyle(element).opacity) * opacity(element.parentElement) : 1;
           return selectors.flatMap((selector) =>
             [...document.querySelectorAll(selector)].map((element) => ({
               selector,
               text: contrast(getComputedStyle(element).color, background(element)),
+              clear:
+                (element as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+                opacity(element) === 1,
+              words: element.textContent!.trim().slice(0, 30),
             })),
           );
         },
         route === ''
           ? [
-              '.mc-home h1',
-              '.mc-lead',
-              '.mc-card p',
-              '.mc-card-label',
-              '.mc-card-link',
-              '.mc-eyebrow',
-              '.mc-facts',
-              '.mc-install p',
-              '.mc-button',
+              '.mc-home :is(h1, h2, h3, h4, p, li, dt, dd, a, span, strong, code)',
             ]
           : ['.brand', '.docs-article p', '.docs-sidebar a'],
       );
       for (const sample of contrasts) {
         check(
           sample.text >= 4.5,
-          theme + ' text contrast ' + sample.selector + ': ' + sample.text.toFixed(2),
+          theme + ' text contrast of "' + sample.words + '": ' + sample.text.toFixed(2),
         );
+        if (route === '') check(sample.clear, theme + ' text is not transparent: ' + sample.words);
       }
       if (route === '') {
         // The browser does not load the hidden picture of the other theme, so only the visible one decodes.
         const shots = page.locator('.mc-shot img:visible');
-        const shown = await shots.evaluateAll((all) => all.map((image) => image.className));
-        check(JSON.stringify(shown) === JSON.stringify(['mc-shot-' + theme]), theme + ' shows its own picture of the app');
-        await shots.first().scrollIntoViewIfNeeded();
-        await shots.first().evaluate((img: HTMLImageElement) => img.decode());
+        const pictures: string[] = [];
+        for (const shot of await shots.all()) {
+          await shot.scrollIntoViewIfNeeded();
+          await shot.evaluate((img: HTMLImageElement) => img.decode());
+          pictures.push((await shot.getAttribute('src'))!);
+        }
         check(
-          (await shots.first().getAttribute('src')) === base + 'assets/app-' + theme + '.png',
-          theme + ' picture of the app uses the active tree',
+          JSON.stringify(pictures) ===
+            JSON.stringify(['home', 'review'].map((name) => `${base}assets/front-page/${name}-${shown}.webp`)),
+          theme + ' shows its own pictures of the app: ' + pictures.join(', '),
         );
         await page.getByRole('link', { name: 'Read the docs', exact: true }).focus();
         await page.keyboard.press('Shift+Tab');
@@ -200,18 +283,6 @@ try {
         );
       }
     }
-  }
-  await page.evaluate(() => localStorage.removeItem('site-theme'));
-  for (const [colorScheme, background] of [
-    ['dark', '#0f1014'],
-    ['light', '#f9fafb'],
-  ] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.goto(site);
-    const actual = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--page-bg').trim().toLowerCase(),
-    );
-    check(actual === background, 'system theme follows the ' + colorScheme + ' preference');
   }
   await page.emulateMedia({ colorScheme: null });
   await page.goto(site);
@@ -286,8 +357,85 @@ try {
       await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${base}${path} has no horizontal scroll at 390 px`,
     );
+    if (path !== '') continue;
+    const order = await phone.locator('.mc-step').evaluateAll((all) =>
+      all.map(
+        (step) =>
+          step.querySelector('.mc-record')!.getBoundingClientRect().top >=
+          step.querySelector('.mc-say')!.getBoundingClientRect().bottom,
+      ),
+    );
+    check(order.length > 0 && order.every(Boolean), 'at 390 px the record of each step is below its text');
+    for (const name of ['home', 'review']) {
+      const closeUp = phone.locator(`.mc-shot img[src*="/${name}-"]:visible`);
+      await closeUp.scrollIntoViewIfNeeded();
+      await closeUp.evaluate((img: HTMLImageElement) => img.decode());
+      check(
+        (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)).includes(`/${name}-phone-`),
+        `at 390 px the picture ${name} shows its close-up`,
+      );
+    }
+    // Include the first width where the record sits beside the story.
+    for (const width of [320, 390, 641, 1024]) {
+      await phone.setViewportSize({ width, height: 844 });
+      const wide = await phone.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+        return document.documentElement.scrollWidth - innerWidth;
+      });
+      check(wide <= 0, `with text of 200% the landing page has no horizontal scroll at ${width} px, not ${wide} px more`);
+      if (width === 320) {
+        // Exercise long words in the checklists even with a narrow system font.
+        const spacing = await phone.addStyleTag({ content: '.mc-checks { letter-spacing: 0.12em; }' });
+        const fits = await phone.locator('.mc-checks').evaluateAll((lists) =>
+          lists.every((list) => list.scrollWidth <= list.clientWidth),
+        );
+        check(fits, 'at 320 px with 200% text and increased letter spacing, each checklist fits its column');
+        await spacing.evaluate((style) => style.remove());
+      }
+    }
+    await phone.setViewportSize({ width: 390, height: 844 });
   }
   await phone.close();
+
+  // The keyboard reaches each link of the landing page in reading order, with a visible outline.
+  await page.goto(site);
+  const expected = await page.locator('.mc-home a').evaluateAll((links) => links.map((link) => link.textContent!.trim()));
+  await page.evaluate(() => {
+    const start = document.querySelector('main')!;
+    start.tabIndex = -1;
+    start.focus();
+  });
+  const visited: string[] = [];
+  for (let i = 0; i < expected.length; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const element = document.activeElement!;
+      const style = getComputedStyle(element);
+      return {
+        name: element.textContent!.trim(),
+        outlined: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+      };
+    });
+    visited.push(at.name);
+    check(at.outlined, 'the keyboard focus is visible on ' + at.name);
+  }
+  check(JSON.stringify(visited) === JSON.stringify(expected), 'the Tab key visits the links in order: ' + visited.join(', '));
+
+  // With reduced motion nothing on the landing page runs an animation or a transition.
+  const still = await browser.newPage({ reducedMotion: 'reduce' });
+  await still.goto(site);
+  check(
+    await still.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += innerHeight) {
+        scrollTo(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        if (document.getAnimations().length > 0) return false;
+      }
+      return true;
+    }),
+    'the landing page has no animation with reduced motion',
+  );
+  await still.close();
 
   // The copy button of a code block.
   const copyContext = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -315,12 +463,22 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.mc-art img').count()) === 1, 'without JavaScript the mascot shows');
-  check((await plainPage.locator('.mc-card').count()) === 12, 'without JavaScript the cards show');
+  const textOf = (from: Page) =>
+    from
+      .locator('.mc-home :is(h1, h2, h3, h4, p, li, dt, dd, a, pre)')
+      .evaluateAll((all) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => e.textContent));
+  await page.goto(site);
+  const withScript = await textOf(page);
+  check(
+    withScript.length > 0 && JSON.stringify(await textOf(plainPage)) === JSON.stringify(withScript),
+    'without JavaScript the landing page shows the same text',
+  );
+  check((await plainPage.locator('.mc-shot img:visible').count()) === 2, 'without JavaScript the pictures show');
   check(
     (await plainPage.locator('.mc-install pre code').innerText()) === installation,
     'without JavaScript installation text shows',
   );
-  await plainPage.getByRole('link', { name: 'Explore the API', exact: true }).click();
+  await plainPage.locator('.mc-home').getByRole('link', { name: 'API reference', exact: true }).click();
   check(new URL(plainPage.url()).pathname === base + 'api/', 'without JavaScript the API action navigates');
   await plainPage.goto(overview);
   check((await plainPage.locator('.docs-sidebar a').count()) > 0, 'without JavaScript the sidebar has links');

@@ -429,6 +429,8 @@ suberror InputError {
   NotAVersionTag(String)
   /// A release channel other than dev, nightly, insiders, preview, or stable.
   UnknownChannel(String)
+  FastTrackOnly
+  FastPromotion
   /// A `promote_version` input that is not a valid version.
   InvalidPromoteVersion(String)
   /// `promote_version` was supplied without `attestation_id`.
@@ -448,6 +450,8 @@ fn InputError::message(self : InputError) -> String {
       "the ref type `\{ref_type}` is not branch or tag"
     UnknownDryRun(text) => "the dry_run input `\{text}` is not true or false"
     NotAVersionTag(name) => "the tag `\{name}` is not v and a version"
+    FastTrackOnly => "Use fast-track.yml for dev or insiders builds."
+    FastPromotion => "A fast-track build cannot be promoted. Stable needs its own build and checks."
     UnknownChannel(name) =>
       "the channel `\{name}` is not dev, nightly, insiders, preview, or stable"
     InvalidPromoteVersion(name) =>
@@ -565,10 +569,14 @@ fn resolve_release_channel(
   toml_text : String,
 ) -> ReleaseChannel raise InputError {
   let trimmed = channel_input.trim().to_owned()
-  if trimmed != "" {
+  let selected = if trimmed != "" {
     ReleaseChannel::parse(trimmed)
   } else {
     parse_default_channel_toml(toml_text)
+  }
+  match selected {
+    Dev | Insiders => raise FastTrackOnly
+    _ => selected
   }
 }
 
@@ -597,6 +605,7 @@ fn PromotionRequest::parse(
   if dry_run {
     raise PromoteNotDispatch("dry_run=true is not compatible with promotion")
   }
+  if pv.has_prefix("insiders-") || pv.has_prefix("dev-") { raise FastPromotion }
   let version = match parse_version(pv) {
     Ok(v) => v
     Err(_) => raise InvalidPromoteVersion(pv)
@@ -9384,4 +9393,16 @@ test "extract_active_revocation_candidate enforces expiry parity with server eva
   @expect.expect(
     extract_active_revocation_candidate(permanent_rev, now_ms=2500L) is Some(_),
   ).to_equal(true)
+}
+
+///|
+test "fast-track builds cannot enter a version release or promotion" {
+  for name in ["dev", "insiders"] {
+    let refused = try { ignore(resolve_release_channel(name, "")); false } catch { FastTrackOnly => true; _ => false }
+    assert_true(refused)
+    let configured = try { ignore(resolve_release_channel("", "[release]\ndefault_channel = \"" + name + "\"")); false } catch { FastTrackOnly => true; _ => false }
+    assert_true(configured)
+    let promotion = try { ignore(PromotionRequest::parse("workflow_dispatch",false,name+"-42","att")); false } catch { FastPromotion => true; _ => false }
+    assert_true(promotion)
+  }
 }
