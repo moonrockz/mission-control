@@ -274,3 +274,159 @@ async test "Old version page and Page in latest" {
     "{ \"latest\": \"0.4\", \"next\": true, \"versions\": [\"0.4\", \"0.3\"] }\n",
   )
 }
+
+///|
+async test "a later release advances stable content without replacing the main homepage" {
+  let dir = test_dir("homepage")
+  let routes = ["", "docs/", "api/"]
+  write_tree(dir, "next/", routes)
+  let main = tree_page("/mc/next/", "docs/").replace(
+    old="</body>",
+    new=(
+      #|<h1>Main story</h1><a href="/mc/next/api/">API</a>
+      #|<link rel="stylesheet" href="/mc/next/assets/landing.css">
+      #|<picture><source srcset="assets/front-page/phone.webp"><img src="/mc/next/assets/front-page/full.webp"></picture></body>
+    ),
+  )
+  write_text(dir + "/next/index.html", main)
+  for
+    file in [
+      "landing.css", "fonts/font.woff2", "front-page/phone.webp", "front-page/full.webp",
+      "screenshots/shared.png",
+    ] {
+    write_text(dir + "/next/assets/" + file, "main")
+  }
+  let lines = []
+  for version in ["0.19", "0.20"] {
+    let line = MinorLine(version)
+    lines.insert(0, line)
+    let path = line.tree_path()
+    write_tree(dir, path, routes)
+    for route in routes {
+      write_text(
+        dir + "/" + path + route + "index.html",
+        tree_page("/mc/" + path, route).replace(
+          old=">x</a>",
+          new=">\{version}</a>",
+        ),
+      )
+    }
+    for file in ["landing.css", "site.css", "screenshots/shared.png"] {
+      write_text(dir + "/" + path + "assets/" + file, version)
+    }
+    write_text(dir + "/" + path + "search-index.json", "[\"\{version}\"]")
+    assemble_site(dir, { base: "/mc/", site_url: "https://e.org/mc/", lines, })
+    assert_eq(@host.check(dir, "/mc/"), [])
+    let root = @fs.read_file(dir + "/index.html").text()
+    let latest = @fs.read_file(dir + "/latest/index.html").text()
+    let archive = @fs.read_file(dir + "/" + path + "index.html").text()
+    let next = @fs.read_file(dir + "/next/index.html").text()
+    let search = @fs.read_file(dir + "/search-index.json").text()
+    let docs = @fs.read_file(dir + "/docs/index.html").text()
+    let api = @fs.read_file(dir + "/api/index.html").text()
+    let shared = @fs.exists(dir + "/homepage/screenshots")
+    @expect.expect_all(s => {
+      s.expect(root).to_contain("Main story")
+      s.expect(root).to_contain("data-base=\"/mc/\"")
+      s.expect(root).to_contain("href=\"/mc/docs/\"")
+      s.expect(root).to_contain("href=\"/mc/api/\"")
+      s.expect(root).to_contain("srcset=\"/mc/homepage/front-page/phone.webp\"")
+      s.expect(root).to_contain("src=\"/mc/homepage/front-page/full.webp\"")
+      s.expect(root).to_contain("href=\"/mc/homepage/landing.css\"")
+      s
+      .expect(root)
+      .to_contain("<link rel=\"canonical\" href=\"https://e.org/mc/\">")
+      s.expect(root.contains("latest/")).to_be_false()
+      s.expect(root.contains("next/")).to_be_false()
+      s.expect(root).to_contain(@model.banner_start + "</div>")
+      s.expect(shared).to_be_false()
+      s.expect(next).to_contain("which is not released")
+      s.expect(latest).to_contain(">\{version}</a>")
+      s.expect(archive).to_contain(">\{version}</a>")
+      s.expect(search).to_equal("[\"\{version}\"]")
+      s.expect(docs).to_contain(">\{version}</a>")
+      s.expect(api).to_contain(">\{version}</a>")
+    })
+    for file in ["landing.css", "site.css", "screenshots/shared.png"] {
+      assert_eq(@fs.read_file(dir + "/assets/" + file).text(), version)
+    }
+    assert_eq(@fs.read_file(dir + "/homepage/fonts/font.woff2").text(), "main")
+  }
+}
+
+///|
+async test "preview labels follow the released pictures and guide section" {
+  let dir = test_dir("previews")
+  let plan = {
+    base: "/mc/",
+    site_url: "https://e.org/mc/",
+    lines: [MinorLine("0.19")],
+  }
+  let page =
+    #|<!-- preview:home --><!-- preview:review -->
+    #|<a href="/mc/docs/guides/review-documents/#delivery-checks">Checks</a>
+    #|<!-- preview:delivery -->
+  let guide = dir + "/docs/guides/review-documents/index.html"
+  write_text(
+    guide, "<h2 id=\"decision-and-dry-in-review\">Decision and DRY</h2>",
+  )
+  let before = label_previews(dir, plan, page)
+  @expect.expect_all(s => {
+    s.expect(before).to_contain("Unreleased preview")
+    s
+    .expect(before)
+    .to_contain("href=\"https://e.org/mc/next/docs/guides/home/\"")
+    s
+    .expect(before)
+    .to_contain("href=\"https://e.org/mc/next/docs/guides/review-documents/\"")
+    s
+    .expect(before)
+    .to_contain(
+      "href=\"https://e.org/mc/next/docs/guides/review-documents/#delivery-checks\"",
+    )
+    s
+    .expect(before)
+    .to_contain(
+      "href=\"/mc/docs/guides/review-documents/#decision-and-dry-in-review\"",
+    )
+  })
+  write_text(guide, "<h2 id=\"delivery-checks\">Delivery checks</h2>")
+  for name in ["home", "review"] {
+    for variant in ["light", "dark", "phone-light", "phone-dark"] {
+      let path = "/assets/front-page/\{name}-\{variant}.webp"
+      write_text(dir + path, "same")
+      write_text(dir + "/next" + path, "same")
+    }
+  }
+  assert_eq(label_previews(dir, plan, page), page)
+  write_text(dir + "/next/assets/front-page/review-phone-dark.webp", "changed")
+  let changed = label_previews(dir, plan, page)
+  @expect.expect_all(s => {
+    s.expect(changed).to_contain("Review in the development version")
+    s.expect(changed.contains("Home in the development version")).to_be_false()
+    s
+    .expect(changed)
+    .to_contain("href=\"/mc/docs/guides/review-documents/#delivery-checks\"")
+  })
+}
+
+///|
+async test "a release asset at the homepage destination stops assembly" {
+  let dir = test_dir("collision")
+  write_tree(dir, "next/", [""])
+  write_tree(dir, "v/0.19/", [""])
+  write_text(dir + "/v/0.19/homepage/site.css", "release")
+  let rejected = try {
+    assemble_site(dir, {
+      base: "/mc/",
+      site_url: "https://e.org/mc/",
+      lines: [MinorLine("0.19")],
+    })
+    false
+  } catch {
+    @model.Invalid(problems) => problems[0].file == dir + "/homepage"
+    error => raise error
+  }
+  assert_true(rejected)
+  assert_eq(@fs.read_file(dir + "/homepage/site.css").text(), "release")
+}

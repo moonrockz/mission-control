@@ -14,9 +14,16 @@ async fn write_text(path : String, text : String) -> Unit {
 
 ///|
 /// Stage retained archives outside the destination so a failed assembly keeps the old site.
-async fn stage_tree(from : String, to : String) -> Unit {
+async fn stage_tree(
+  from : String,
+  to : String,
+  only~ : ReadOnlyArray[String]? = None,
+) -> Unit {
   @fs.mkdir(to, recursive=true, allow_exist=true)
   for name in @fs.readdir(from, include_hidden=true) {
+    if only is Some(names) && !names.contains(name) {
+      continue
+    }
     let source = "\{from}/\{name}"
     let target = "\{to}/\{name}"
     match @fs.kind(source, follow_symlink=false) {
@@ -71,6 +78,7 @@ async fn assemble_site(dir : String, plan : Plan) -> Unit {
   }
   if !plan.lines.is_empty() {
     label_pages(dir, plan, "latest/")
+    publish_homepage(input, dir, plan)
   }
 }
 

@@ -1,7 +1,7 @@
 // Browser smoke test of the Mission Control docs site. `moonx scripts/site.mbtx test` serves the
 // built `_site/` with `scripts/serve-site.mbtx --no-watch --port 4174`, gives the origin in
 // SITE_ORIGIN and the base path of the tree in SITE_BASE, and runs this file with the pinned Node.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright';
 
 const origin = process.env.SITE_ORIGIN ?? 'http://127.0.0.1:4174';
@@ -69,6 +69,36 @@ try {
 
   await page.goto(site);
   check((await page.title()) === 'Mission Control', 'the landing page title is "Mission Control"');
+  const { packages, site_url: publicRoot } = JSON.parse(readText('site/site.json')) as {
+    packages: string[];
+    site_url: string;
+  };
+  const manifest = await page.request.get(site + 'versions.json');
+  const versions = manifest.ok() ? await manifest.json() : null;
+  if (process.env.SITE_ASSEMBLED === 'true') check(!!versions, 'the assembled site has versions.json');
+  const assets = base + (versions?.latest ? 'homepage/' : 'assets/');
+  if (versions?.latest) {
+    const canonical = await page.locator('link[rel="canonical"]').evaluateAll((links) =>
+      links.map((link) => link.getAttribute('href')),
+    );
+    check(canonical.length === 1 && canonical[0] === publicRoot, 'only the public root is canonical');
+    check((await page.locator('.version-banner').innerText()).trim() === '', 'the homepage has no version warning');
+    const selected = page.getByRole('combobox', { name: 'Docs version' });
+    check((await selected.inputValue()) === 'latest', 'the root uses stable documentation');
+    const choices = [['next', 'next/'], ['latest', 'latest/'], [versions.latest, `v/${versions.latest}/`]];
+    for (const [choice, path] of choices) {
+      await selected.selectOption(choice);
+      await page.waitForURL(site + path);
+      check((await selected.inputValue()) === choice, 'the version selector opens ' + path);
+    }
+    await page.goto(site);
+    for (const route of ['docs/', 'api/']) {
+      check((await page.locator(`.site-links a[href="${base}${route}"]`).count()) === 1, 'stable header link to ' + route);
+    }
+    const stableIndex = await page.request.get(site + 'latest/search-index.json');
+    const rootIndex = await page.request.get(site + 'search-index.json');
+    check(stableIndex.ok() && (await rootIndex.body()).equals(await stableIndex.body()), 'root search uses the release index');
+  }
 
   // Landing and branding belong to Mission Control, including the API-index adapter.
   check((await page.locator('h1').count()) === 1, 'the landing page has one main heading');
@@ -86,10 +116,14 @@ try {
   for (const selector of ['.brand img', '.mc-art img']) {
     await page.locator(selector).evaluate((img: HTMLImageElement) => img.decode());
     const src = await page.locator(selector).getAttribute('src');
-    check(src?.startsWith(base) === true, selector + ' uses the active tree');
+    check(src?.startsWith(assets) === true, selector + ' uses the active assets');
   }
   const favicon = await page.locator('link[rel="icon"]').getAttribute('href');
-  check(favicon === base + 'assets/brand/favicon.ico', 'the favicon follows the active tree');
+  check(favicon === assets + 'brand/favicon.ico', 'the favicon follows the active tree');
+  check((await page.locator('link[rel="stylesheet"]').last().getAttribute('href')) === assets + 'landing.css',
+    'the homepage loads its own stylesheet');
+  check(await page.evaluate(async () => (await document.fonts.load('800 32px Gabarito')).length > 0),
+    'the landing font loads');
   check((await page.request.get(origin + favicon)).ok(), 'the favicon is served');
   const published = await (await page.request.get(site)).text();
   check(!published.includes('mission-control-route://'), 'no compatibility marker reaches published HTML');
@@ -105,12 +139,34 @@ try {
   const landingLinks = await page
     .locator('.mc-home a')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
-  const { packages } = JSON.parse(readFileSync('site/site.json', 'utf8')) as { packages: string[] };
+  const previews = await page.locator('.mc-preview a').evaluateAll((links) =>
+    links.map((link) => ({ href: link.getAttribute('href'), label: link.parentElement!.innerText })),
+  );
+  if (versions?.latest) {
+    const review = 'docs/guides/review-documents/';
+    const released = readText('_site/latest/' + review + 'index.html').includes('id="delivery-checks"');
+    const section = released ? '#delivery-checks' : '#decision-and-dry-in-review';
+    const deliver = page.locator('.mc-step').filter({ has: page.getByText('Deliver', { exact: true }) });
+    check((await deliver.locator(`.mc-more[href="${base}${review}${section}"]`).count()) === 1,
+      'Deliver links to the release guide section');
+    const preview = publicRoot + 'next/' + review + '#delivery-checks';
+    check((await deliver.locator(`.mc-preview a[href="${preview}"]`).count()) === (released ? 0 : 1),
+      'Deliver links to the unreleased Delivery checks screen only while the release uses the old name');
+    for (const [name, guide] of [['home', 'home/'], ['review', 'review-documents/']]) {
+      const changed = ['light', 'dark', 'phone-light', 'phone-dark'].some((variant) => {
+        const path = `assets/front-page/${name}-${variant}.webp`;
+        const released = '_site/latest/' + path;
+        return !existsSync(released) || !readFileSync(released).equals(readFileSync('_site/next/' + path));
+      });
+      check(previews.some((p) => p.href === publicRoot + 'next/docs/guides/' + guide) === changed,
+        name + ' picture has a preview guide only when it differs from the release');
+    }
+  }
   for (const route of [
     'docs/',
     'api/',
     ...packages.map((name) => `docs/packages/${name}/`),
-    ...['web-ui', 'desktop', 'project-commands', 'validate-knowledge', 'okf-and-openspec'].map(
+    ...['getting-started', 'web-ui', 'desktop', 'project-commands', 'validate-knowledge', 'okf-and-openspec'].map(
       (name) => `docs/guides/${name}/`,
     ),
   ]) {
@@ -122,8 +178,15 @@ try {
       check((await page.locator(href).count()) === 1, 'landing anchor resolves: ' + href);
       continue;
     }
-    check(href.startsWith(base), 'landing link stays in the active tree: ' + href);
-    const reply = await page.request.get(origin + href);
+    const preview = previews.find((item) => item.href === href);
+    if (preview) {
+      check(versions?.latest && preview.label.includes('Unreleased preview') &&
+        href.startsWith(publicRoot + 'next/docs/guides/'), 'preview links to a development guide: ' + href);
+    } else {
+      check(href.startsWith(base) && !href.startsWith(base + 'next/'), 'landing link stays in the active tree: ' + href);
+    }
+    // Resolve public preview URLs against this build before it goes live.
+    const reply = await page.request.get(origin + pathAndHash(new URL(href, site)));
     check(reply.ok(), 'landing link resolves: ' + href);
     const anchor = href.split('#')[1];
     if (anchor) check((await reply.text()).includes(`id="${anchor}"`), 'landing link has its section: ' + href);
@@ -253,7 +316,7 @@ try {
         }
         check(
           JSON.stringify(pictures) ===
-            JSON.stringify(['home', 'review'].map((name) => `${base}assets/front-page/${name}-${shown}.webp`)),
+            JSON.stringify(['home', 'review'].map((name) => `${assets}front-page/${name}-${shown}.webp`)),
           theme + ' shows its own pictures of the app: ' + pictures.join(', '),
         );
         await page.getByRole('link', { name: 'Read the docs', exact: true }).focus();
@@ -366,14 +429,18 @@ try {
       ),
     );
     check(order.length > 0 && order.every(Boolean), 'at 390 px the record of each step is below its text');
-    for (const name of ['home', 'review']) {
-      const closeUp = phone.locator(`.mc-shot img[src*="/${name}-"]:visible`);
-      await closeUp.scrollIntoViewIfNeeded();
-      await closeUp.evaluate((img: HTMLImageElement) => img.decode());
-      check(
-        (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)).includes(`/${name}-phone-`),
-        `at 390 px the picture ${name} shows its close-up`,
-      );
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await phone.emulateMedia({ colorScheme });
+      for (const name of ['home', 'review']) {
+        const closeUp = phone.locator(`.mc-shot img[src*="/${name}-"]:visible`);
+        await closeUp.scrollIntoViewIfNeeded();
+        await closeUp.evaluate((img: HTMLImageElement) => img.decode());
+        check(
+          (await closeUp.evaluate((img: HTMLImageElement) => img.currentSrc)) ===
+            `${origin}${assets}front-page/${name}-phone-${colorScheme}.webp`,
+          `at 390 px the picture ${name} shows its ${colorScheme} close-up`,
+        );
+      }
     }
     // Include the first width where the record sits beside the story.
     for (const width of [320, 390, 641, 1024]) {
