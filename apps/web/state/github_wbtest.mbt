@@ -144,7 +144,7 @@ test "an Account without an Individual goes to the review without a choice of pe
     SetupChanged(Submit(Profile, None)),
   )
   assert_true(sent[0] is Call(GitHub(_, SelectAccount(remember=false))))
-  // The owner of a personal instance still chooses a record first.
+  // An Account with an Individual still reviews that record.
   let owner = answer(busy, { ..selection, needs_individual: true, })
   assert_true(owner.setup.draft.phase is Find)
   let (_, none) = step(owner, SetupChanged(Submit(Profile, None)))

@@ -25,7 +25,6 @@ Feature: Keep a personal instance through an upgrade
     Given Sam has a setup file of version 3
     When Sam chooses the persona "engineer" and restarts the server
     Then the Account keeps its ID, link history and saved credential references
-    And no GitHub link can sign in
 
   @account_records
   Scenario: Two clients save first at the same time
@@ -51,11 +50,11 @@ Feature: Keep a personal instance through an upgrade
     And a restart does not create another owner
 
     Examples:
-      | damage            |
-      | cut short         |
-      | from the future   |
-      | without its owner |
-      | set to sign-in    |
+      | damage                   |
+      | cut short                |
+      | from the future          |
+      | of another Account       |
+      | set to require a sign-in |
 
   @account_records
   Scenario: Return to the earlier file in a separate instance

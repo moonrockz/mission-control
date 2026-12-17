@@ -29,10 +29,6 @@ local:individual a skos:Concept ;
     skos:definition "One person who can belong to a team or own a product."@en ;
     skos:prefLabel "Individual"@en .
 
-local:invitation a skos:Concept ;
-    skos:definition "An offer to join one instance. The instance issues it. A description of an invitation in a workspace grants no access."@en ;
-    skos:prefLabel "Invitation"@en .
-
 local:line-of-business a skos:Concept ;
     skos:definition "A business area responsible for a related set of products or services."@en ;
     skos:prefLabel "Line of Business (LOB)"@en .

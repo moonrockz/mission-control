@@ -5,7 +5,6 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/mission-control-contracts/app",
-  "moonrockz/mission-control-server/accounts",
   "moonrockz/moon-lander-core/authorization",
 }
 
@@ -29,15 +28,13 @@ pub fn CommandAccess::of(String) -> Self?
 pub struct InstancePolicy {
   // private fields
 }
-pub fn InstancePolicy::InstancePolicy(@accounts.Instance, ArrayView[@app.ProjectId]) -> Self raise @authorization.NameError
+pub fn InstancePolicy::InstancePolicy(@app.AccountId, ArrayView[@app.ProjectId]) -> Self raise @authorization.NameError
 pub fn InstancePolicy::decide(Self, @app.AccountId, Need, now~ : @app.UnixMillis) -> @authorization.Decision raise @authorization.NameError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Need {
   Visit
   UseAccount(@app.AccountId)
-  ManageInvitations
-  ManageRegistration
   UseProject(@app.ProjectId, @app.ToolEffect)
   Operate
 }

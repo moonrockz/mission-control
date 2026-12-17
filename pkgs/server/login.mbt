@@ -224,8 +224,8 @@ fn Login::surface_of(self : Login, key : String) -> @app.Surface? {
 ///|
 /// The client with a view key. Each opened link gives its own key, so each view
 /// is its own client. The identifier cannot give the key back.
-fn client_of_key(key : String) -> @accounts.ClientId? {
-  Some(@accounts.ClientId(@runs.sha256_hex(@utf8.encode("client/" + key)))) catch {
+fn client_of_key(key : String) -> @core.ClientId? {
+  Some(@core.ClientId(@runs.sha256_hex(@utf8.encode("client/" + key)))) catch {
     _ => None
   }
 }
@@ -330,12 +330,11 @@ fn Login::redeem(
 
 ///|
 /// Ends each session of the browser that asks, and each link of the server. A link
-/// works many times, so the next person could open it from the history. Gives the clients that ended, and none when the request does not have the
+/// works many times, so the next person could open it from the history.
+///
+/// Gives the clients that ended, and none when the request does not have the
 /// cookie and the view key of one browser.
-fn Login::end_session(
-  self : Login,
-  request : Request,
-) -> Array[@accounts.ClientId] {
+fn Login::end_session(self : Login, request : Request) -> Array[@core.ClientId] {
   guard self.sessions.end(
       self.cookie,
       cookie_header=(request.header)("Cookie"),

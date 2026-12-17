@@ -77,10 +77,7 @@ priv struct App {
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
   github_vault : GitHubVault
-  passwords : PasswordGate
-  /// The GitHub approvals for sign-in that wait.
-  github_sign_ins : GitHubSignIns
-  /// The signed-in users of this run.
+  /// The clients of this run that can act for the owner.
   sessions : SessionGate
   replace_setup : async (String, String) -> Unit nocancel
   /// One request at a time builds resource views, for all the workspaces of
@@ -290,8 +287,6 @@ fn App::App(
     dictionary_locks: Map([]),
     config_write_lock: @async.Mutex(),
     github_vault,
-    passwords: PasswordGate(),
-    github_sign_ins: GitHubSignIns(),
     sessions: SessionGate(),
     replace_setup,
     view_build_lock: @async.Mutex(),

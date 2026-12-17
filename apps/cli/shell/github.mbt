@@ -60,7 +60,7 @@ impl @command.Launcher for MachineLauncher with fn github(self, info) {
         )
       }
       let token = if action is (Token | PrepareReads({ credential: Pat, .. })) {
-        Some(Secret::GitHubToken.read().secret())
+        Some(TokenEntry::read().token())
       } else {
         None
       }

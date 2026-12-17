@@ -113,18 +113,10 @@ fn StoredSetup::github_review(
   let id = @app.GitHubUserId(identity.id) catch {
     _ => raise Refusal("Invalid GitHub user ID.")
   }
-  if action is (LinkNew(link) | ConfirmExisting(link)) &&
-    self.owner is Recorded(state) &&
-    !state.can_link(link.person) {
-    raise Refusal("Link only to your own Individual.")
-  }
-  if action is LinkAccount(_) && self.needs_individual() {
-    raise Refusal("Choose your own Individual for this link.")
-  }
   Some(
     @core.GitHubReview::prepare(
       self.data,
-      self.account_id(),
+      self.account_id,
       self.revision(id),
       action,
       evidence,

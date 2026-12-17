@@ -44,14 +44,14 @@ fn ClaudePreferenceScope::ClaudePreferenceScope(
   host : ClaudePreferenceHost,
   folder : @core.InstanceFolder,
 ) -> ClaudePreferenceScope {
-  let owner = match setup.account_id() {
+  let owner = match setup.account_id {
     Some(id) => "account/" + id.to_string()
     None => "unconfigured/" + folder.path()
   }
   let key : Json = ["claude", Json::string(owner), Json::string(host.key)]
   {
     digest: intake_hash(key.stringify()),
-    durable: setup.account_id() is Some(_),
+    durable: setup.account_id is Some(_),
   }
 }
 
@@ -216,7 +216,12 @@ async fn App::claude_owner(
     let path = self.folder.file("setup.json")
     let present = claude_regular_file(path)
     if ordinary && !present {
-      return StoredSetup::empty()
+      return {
+        account_id: None,
+        data: @app.SetupData::empty(),
+        history: [],
+        entries: [],
+      }
     }
     self.check_work_store()
     read_stored_setup(path)
@@ -234,7 +239,7 @@ async fn App::claude_account_profile(
   self.config_write_lock.acquire()
   defer self.config_write_lock.release()
   let setup = self.claude_owner(ordinary=true)
-  if setup.account_id() is None {
+  if setup.account_id is None {
     return (None, None)
   }
   let host = ClaudePreferenceHost(self.assist_host_label(), self.host_env)
@@ -288,7 +293,7 @@ async fn App::claude_preference_record(
       "The Claude Code preference or connection changed. Reload settings and review your choice again.",
     )
   }
-  if choice is None && stored.account_id() is None {
+  if choice is None && stored.account_id is None {
     return (current, route)
   }
   let selected = match (choice, route) {
@@ -306,7 +311,7 @@ async fn App::claude_preference_record(
       "Cannot create a private preference revision. Retry the save.",
     )
   }
-  let setup = match stored.account_id() {
+  let setup = match stored.account_id {
     Some(_) => stored
     None => self.save_setup(stored, { ..stored.data, version: 2, }, None)
   }

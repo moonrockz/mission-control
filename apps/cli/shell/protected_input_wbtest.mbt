@@ -1,4 +1,4 @@
-// The tests do not call `Secret::read`, because it waits for a person when the
+// The tests do not call `TokenEntry::read`, because it waits for a person when the
 // tests run in a terminal.
 
 ///|
@@ -11,7 +11,7 @@ fn entry(result : Int32, bytes : Bytes) -> (String?, String?) {
       0
     }
   })
-  try SecretEntry::of_native(result, buffer).secret() catch {
+  try TokenEntry::of_native(result, buffer).token() catch {
     Refused(reason) => (None, Some(reason))
     _ => (None, None)
   } noraise {
@@ -22,15 +22,15 @@ fn entry(result : Int32, bytes : Bytes) -> (String?, String?) {
 ///|
 #cfg(target="native")
 test "a hidden entry gives the exact text or the reason that it stopped" {
-  assert_eq(entry(5, b"a b\xc3\xa9"), (Some("a bé"), None))
-  // An empty entry is not a secret.
+  assert_eq(entry(5, b"ghp_x"), (Some("ghp_x"), None))
+  // An empty entry is not a token.
   for result in [0, -2] {
     assert_eq(
       entry(result, b"abc"),
       (None, Some("Cancelled. Nothing was sent.")),
     )
   }
-  // A cut character and a refused one do not become a different secret.
+  // A cut character and a refused one do not become a different token.
   for case in [(1, b"\xc3"), (-3, b"abc")] {
     guard entry(case.0, case.1) is (None, Some(reason)) else {
       fail("accepted an unusable entry")

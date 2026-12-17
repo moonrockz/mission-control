@@ -24,7 +24,7 @@ priv struct Handlers {
   /// The event that only this new view gets: its name in the contract and its payload.
   greeting : (ViewLogin) -> (String, Json)?
   /// Whether a client still has a user.
-  has_session : (@accounts.ClientId) -> Bool
+  has_session : (@core.ClientId) -> Bool
   /// Answers a request for a path that is not of the hub.
   answer : async (Request) -> Reply
   /// Streams an authenticated agent session NDJSON response. Returns `Some(reply)`
@@ -38,21 +38,21 @@ priv struct Handlers {
   private_request : async (Request, async () -> Result[Bytes, Reply]) -> Reply
   /// Does a command of the client of a connection. The name is the name in the
   /// contract.
-  call : async (String, @accounts.ClientId, String, Json) -> Json
+  call : async (String, @core.ClientId, String, Json) -> Json
 }
 
 ///|
 /// What the login of a view says about it.
 priv struct ViewLogin {
   surface : @app.Surface
-  client : @accounts.ClientId
+  client : @core.ClientId
 }
 
 ///|
 /// A view that is connected to the hub.
 priv struct ConnectedView {
   surface : @app.Surface
-  client : @accounts.ClientId
+  client : @core.ClientId
   /// Puts a message in the queue of the connection.
   post : (@signalr.MethodName, Array[@signalr.HubValue]) -> Unit
   close : () -> Unit
@@ -63,14 +63,12 @@ priv struct ConnectedView {
 priv struct Views {
   /// The keys are the connection IDs.
   connections : Map[String, ConnectedView]
-  /// Whether a client can get the events. Nobody can before the server sets it.
-  mut sees_events : (@accounts.ClientId) -> Bool
 }
 
 ///|
 /// No views.
 fn Views::Views() -> Views {
-  { connections: Map([]), sees_events: _ => false, }
+  { connections: Map([]), }
 }
 
 ///|
@@ -117,7 +115,7 @@ fn Views::clients(self : Views) -> ReadOnlyArray[@app.ConnectedClientEntry] {
 ///|
 /// Ends each connection of a client. A call that runs now gets no reply, and no
 /// event reaches the client after this.
-fn Views::leave(self : Views, client : @accounts.ClientId) -> Unit {
+fn Views::leave(self : Views, client : @core.ClientId) -> Unit {
   // A copy, because the map loses entries here.
   for entry in self.connections.iter().to_array() {
     let (id, view) = entry
@@ -129,13 +127,12 @@ fn Views::leave(self : Views, client : @accounts.ClientId) -> Unit {
 }
 
 ///|
-/// Sends an event of the contract to each view whose user can see it.
+/// Sends an event of the contract to each view. `connected` refuses a view
+/// without a session, and `leave` removes a view that signs out.
 fn Views::publish(self : Views, name : String, payload : Json) -> Unit {
   // A copy, because a connection that ends leaves the map.
   for view in self.connections.values().collect() {
-    if (self.sees_events)(view.client) {
-      view.send(name, payload)
-    }
+    view.send(name, payload)
   }
 }
 
@@ -186,7 +183,7 @@ fn ConnectedView::ConnectedView(
     } else {
       Browser
     },
-    client: @accounts.ClientId(user.to_string()),
+    client: @core.ClientId(user.to_string()),
     post: (name, values) => connection.send(name, values),
     close: () => connection.close(),
   }
@@ -397,9 +394,9 @@ fn request_of(request : @signalr_server.HttpRequest) -> Request {
 fn hub_service(
   views : Views,
   commands : Array[String],
-  has_session~ : (@accounts.ClientId) -> Bool,
+  has_session~ : (@core.ClientId) -> Bool,
   greeting~ : (ViewLogin) -> (String, Json)?,
-  call~ : async (String, @accounts.ClientId, String, Json) -> Json,
+  call~ : async (String, @core.ClientId, String, Json) -> Json,
 ) -> @signalr_server.HubService raise {
   let names : Map[@signalr.MethodName, String] = Map([])
   let mut contract = @signalr.HubContract::new(

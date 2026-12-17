@@ -46,37 +46,3 @@ async fn App::list_profiles(self : App) -> @app.Profiles noraise {
   self.profiles_cache = Some((now, profiles))
   profiles
 }
-
-///|
-/// Gives the profiles that the Account of a view can see. The sources of the
-/// host describe the person who runs the server, so a user of a shared instance
-/// gets only their own display name, also when it is the same person.
-///
-/// Task 3.2 gives each request the Account of its caller.
-#warnings("-unused_value")
-async fn App::profiles_for(
-  self : App,
-  stored : StoredSetup,
-) -> @app.Profiles noraise {
-  guard stored.owner is Recorded(state) && state.instance.access() is Shared(_) else {
-    return self.list_profiles()
-  }
-  let login = stored.passwords.keys().map(l => l.to_string()).head()
-  let name = match (state.person(), login, stored.data.account) {
-    (Some(person), _, _) => person.name
-    (None, Some(login), _) => login
-    (None, None, Some({ identities: [user, ..], .. })) => user.login
-    _ => return @app.Profiles::none()
-  }
-  try {
-    let profile = @app.Profile::Profile(
-      id=@app.ProfileId::of(Local, name),
-      display_name=name,
-      detail=None,
-      source=Local,
-    )
-    @app.Profiles::Profiles([profile], default=Some(profile.id))
-  } catch {
-    _ => @app.Profiles::none()
-  }
-}

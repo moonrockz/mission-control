@@ -133,20 +133,9 @@ fn same_choices(data : @app.SetupData, persona : String) -> Unit raise {
 ///|
 async fn Upgrade::owner(self : Upgrade) -> String {
   guard @json.parse(self.text())
-    is {
-      "version": 4,
-      "instance": {
-        "owner": String(id),
-        "access": "PersonalLaunch",
-        "accounts": [_],
-        ..
-      },
-      "profiles": [{ "account": String(profile), .. }],
-      ..
-    } else {
+    is { "version": 4, "account_id": String(id), .. } else {
     fail("expected one Account in version 4")
   }
-  assert_eq(profile, id)
   id
 }
 
@@ -246,16 +235,7 @@ impl @moonspec.World for Upgrade with fn configure(self, setup) {
         guard @json.parse(self.original)
           is { "github_history": events, "github_store": entries, .. } &&
           @json.parse(self.text())
-          is {
-            "profiles": [
-              {
-                "github_history": kept_events,
-                "github_store": kept_entries,
-                ..
-              },
-            ],
-            ..
-          } else {
+          is { "github_history": kept_events, "github_store": kept_entries, .. } else {
           fail("expected the link history")
         }
         assert_eq(kept_events, events)
@@ -263,22 +243,6 @@ impl @moonspec.World for Upgrade with fn configure(self, setup) {
       })
     },
   )
-  setup.then0("no GitHub link can sign in", () => {
-    step(() => {
-      guard @json.parse(self.text())
-        is { "instance": { "methods": methods, .. }, .. } else {
-        fail("expected methods")
-      }
-      assert_eq(methods, [
-        {
-          "key": { "GitHub": "9007199254740993" },
-          "generation": "1",
-          "binding": { "LinkOnly": Json::string(owner) },
-        },
-        { "key": { "GitHub": "8" }, "generation": "2", "binding": "Removed" },
-      ])
-    })
-  })
   setup.then0("both choices are in one Account", () => {
     step(() => {
       self.account = self.owner()
@@ -326,18 +290,17 @@ fn damaged(good : String, damage : String) -> String raise {
   match damage {
     "cut short" => good[:good.length() - 20].to_owned()
     "from the future" => good.replace(old="\"version\":4", new="\"version\":5")
-    "without its owner" =>
+    "of another Account" =>
       good.replace(
-        old="\"owner\":\"\{owner}\"",
-        new="\"owner\":\"" + "d".repeat(64) + "\"",
+        old="\"account_id\":\"\{owner}\",\"setup\"",
+        new="\"account_id\":\"" + "d".repeat(64) + "\",\"setup\"",
       )
-    "set to sign-in" =>
-      good
-      .replace(
-        old="\"PersonalLaunch\"",
-        new="{\"PersonalSignIn\":\"GitHubOnly\"}",
+    // A later release can have such a setting, and it must not get lost.
+    "set to require a sign-in" =>
+      good.replace(
+        old="\"version\":4",
+        new="\"version\":4,\"access\":\"SignIn\"",
       )
-      .replace(old="\"LinkOnly\"", new="\"SignIn\"")
     other => fail("unknown damage: \{other}")
   }
 }

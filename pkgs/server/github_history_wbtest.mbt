@@ -135,7 +135,7 @@ async test "GitHub link history survives restart and disconnect and rejects stal
       ignore(app.guided_setup(same))
       let latest = read_stored_setup(path)
       assert_eq(latest.data, first.data)
-      assert_eq(latest.account_id(), old.account_id())
+      assert_eq(latest.account_id, old.account_id)
       let revision = latest.revision(subject)
       let proof = @core.GitHubLinkEvidence::Verified(GitHubCli, identity)
       for
@@ -145,7 +145,7 @@ async test "GitHub link history survives restart and disconnect and rejects stal
           (new_link, proof),
         ] {
         let stale = Some(
-          review.confirm(latest.data, latest.account_id(), revision, evidence),
+          review.confirm(latest.data, latest.account_id, revision, evidence),
         ) catch {
           _ => None
         }
@@ -172,7 +172,7 @@ async test "GitHub link history survives restart and disconnect and rejects stal
       reopened.history
       .iter()
       .all(e => {
-        e.account_id == reopened.account_id().unwrap().to_string() &&
+        e.account_id == reopened.account_id.unwrap().to_string() &&
         e.subject == identity.id &&
         e.provider == "github.com" &&
         e.actor == "local" &&
@@ -181,9 +181,7 @@ async test "GitHub link history survives restart and disconnect and rejects stal
     )
     let public_json = ToJson::to_json(report).stringify()
     assert_false(public_json.contains("github_history"))
-    assert_false(
-      public_json.contains(reopened.account_id().unwrap().to_string()),
-    )
+    assert_false(public_json.contains(reopened.account_id.unwrap().to_string()))
     let bytes = @fs.read_file(path).text()
     assert_false(bytes.contains("synthetic-private-diagnostic"))
     for

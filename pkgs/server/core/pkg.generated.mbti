@@ -426,8 +426,6 @@ pub fn intrinsic_vocabulary_terms() -> ReadOnlyArray[@rdf.VocabularyTerm]
 
 pub let intrinsic_vocabulary_turtle : String
 
-pub let invitation_class_iri : String
-
 pub fn is_action_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
@@ -957,6 +955,11 @@ pub(all) suberror BaseFolderError {
   NotAbsolute(variable~ : String, value~ : String)
 }
 pub fn BaseFolderError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClientIdError {
+  InvalidClientId
+}
 
 #derive(Eq, @debug.Debug)
 pub suberror ConfigFileSyntaxError {
@@ -1802,6 +1805,11 @@ pub struct ClassFileCache {
 }
 pub fn ClassFileCache::ClassFileCache() -> Self
 pub fn ClassFileCache::parsed_files(Self) -> Int32
+
+#derive(Eq, Hash, @debug.Debug)
+type ClientId
+pub fn ClientId::ClientId(String) -> Self raise ClientIdError
+pub fn ClientId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CollectedFormEvidence {

@@ -1,11 +1,8 @@
-// The Moon-Lander policy of one instance, made from its account records. Only
-// an Allow of this policy admits work. The records are the facts: this file
-// adds no name, role or default that the records do not give.
+// The Moon-Lander policy of one personal instance. Only an Allow of this policy
+// admits work.
 
 ///|
-/// The current authority of one instance. Make it again from the latest
-/// records before each decision, because a method, a grant or an Account can
-/// change between two decisions.
+/// The current authority of one instance. Make it again before each decision.
 pub struct InstancePolicy {
   priv authority : @auth.Authority
   priv profile : @auth.Profile
@@ -35,8 +32,6 @@ fn Need::entitlement(self : Need) -> String {
   match self {
     Visit => "instance.visit"
     UseAccount(_) => "account.use"
-    ManageInvitations => "invitation.manage"
-    ManageRegistration => "registration.manage"
     UseProject(_, effect) => project_entitlement(effect)
     Operate => "instance.operate"
   }
@@ -63,8 +58,7 @@ fn Need::resource(
   match self {
     UseAccount(id) => resource(tenant, "account", id.to_string())
     UseProject(id, _) => resource(tenant, "project", id.to_string())
-    Visit | ManageInvitations | ManageRegistration | Operate =>
-      resource(tenant, "instance", tenant.text())
+    Visit | Operate => resource(tenant, "instance", tenant.text())
   }
 }
 
@@ -81,81 +75,56 @@ fn principal(
 }
 
 ///|
-/// The policy of an instance with these projects.
-///
-/// The owner of a personal instance can do all work of the instance. On a
-/// shared instance each user can use only their own Account, and the stored
-/// grants add the management of invitations and of registration. Nobody gets a
-/// project, because no record can grant one yet.
+/// The policy of a personal instance with these projects. Its owner can do all
+/// classified work of the instance, and no other Account can do anything.
 pub fn InstancePolicy::InstancePolicy(
-  instance : @accounts.Instance,
+  owner : @app.AccountId,
   projects : ArrayView[@app.ProjectId],
 ) -> InstancePolicy raise @auth.NameError {
-  let id = instance.id().to_string()
+  // A server decides for one instance, so the Account ID of its owner names it.
+  let id = owner.to_string()
   let tenant = @auth.Tenant::parse(id)
   let profile : @auth.Profile = {
     issuer: @auth.Issuer::parse("mission-control"),
     audience: @auth.Audience::parse(id),
   }
   let root = Need::Visit.resource(tenant)
-  let resources : Array[(@auth.Resource, @auth.Resource?)] = [(root, None)]
+  let resources : Array[(@auth.Resource, @auth.Resource?)] = [
+    (root, None),
+    (Need::UseAccount(owner).resource(tenant), Some(root)),
+  ]
   let grants : Array[@auth.Grant] = []
-  fn permit(
-    account : @app.AccountId,
-    need : Need,
-    extent : @auth.Extent,
-  ) -> Unit raise @auth.NameError {
+  fn permit(need : Need) -> Unit raise @auth.NameError {
     grants.push(
       @auth.Grant::new(
         @auth.GrantId::parse("grant-\{grants.length()}"),
-        actor=principal(profile, account),
+        actor=principal(profile, owner),
         resource=need.resource(tenant),
         entitlement=@auth.Entitlement::parse(need.entitlement()),
-        extent~,
+        extent=Exact,
       ),
     )
   }
 
-  for account in instance.accounts() {
-    resources.push((Need::UseAccount(account.id).resource(tenant), Some(root)))
-    permit(account.id, Visit, Exact)
-    permit(account.id, UseAccount(account.id), Exact)
+  for need in [Need::Visit, UseAccount(owner), Operate] {
+    permit(need)
   }
   for project in projects {
     resources.push(
       (Need::UseProject(project, ReadOnly).resource(tenant), Some(root)),
     )
-  }
-  if instance.access() is Shared(_) {
-    for grant in instance.grants() {
-      permit(
-        grant.account,
-        match grant.right {
-          ManageInvitations => ManageInvitations
-          ManageRegistration => ManageRegistration
-        },
-        Exact,
-      )
-    }
-  } else {
-    permit(instance.owner(), Operate, Exact)
-    for project in projects {
-      for effect in operations {
-        permit(instance.owner(), UseProject(project, effect), Exact)
-      }
+    for effect in operations {
+      permit(UseProject(project, effect))
     }
   }
   let entitlements = [
     Need::Visit.entitlement(),
     "account.use",
-    Need::ManageInvitations.entitlement(),
-    Need::ManageRegistration.entitlement(),
     Need::Operate.entitlement(),
     ..operations.map(project_entitlement),
   ].map(text => @auth.Entitlement::parse(text))
-  let revision = @auth.Revision::parse(
-    instance.policy().to_uint64().to_string(),
-  )
+  // The rules never change while the server runs.
+  let revision = @auth.Revision::parse("1")
   // A policy that Moon-Lander refuses decides nothing, so nobody gets access.
   let authority : @auth.Authority = Current(
     @auth.Policy::new(profile, revision, entitlements~, resources~, grants~),
@@ -166,8 +135,7 @@ pub fn InstancePolicy::InstancePolicy(
 }
 
 ///|
-/// Decide for the Account of a live user session. The caller reads the session
-/// and the records at `now`, and asks again before each delayed effect.
+/// Decide for the Account of a caller with a session at `now`.
 pub fn InstancePolicy::decide(
   self : InstancePolicy,
   account : @app.AccountId,

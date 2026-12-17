@@ -39,6 +39,37 @@ fn CookieName::values(
 }
 
 ///|
+/// Raised when a text does not name a client. It does not show the text.
+#derive(Eq, Debug)
+pub(all) suberror ClientIdError {
+  InvalidClientId
+}
+
+///|
+/// One browser view or desktop window. It is a digest of the view key, so it
+/// cannot give the key back, and it is not a login.
+#derive(Eq, Hash, Debug)
+struct ClientId {
+  text : String
+}
+
+///|
+/// Parse the lower-case hexadecimal digest of 32 bytes.
+pub fn ClientId::ClientId(text : String) -> ClientId raise ClientIdError {
+  guard text.length() == 64 &&
+    text.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+    raise InvalidClientId
+  }
+  { text, }
+}
+
+///|
+/// The exact text, for the connection of the client.
+pub fn ClientId::to_string(self : ClientId) -> String {
+  self.text
+}
+
+///|
 /// A session has two secrets. The browser sends the cookie to each port of the
 /// machine, so another local server can read it. The browser keeps the view key
 /// in the storage of the origin of the server, so another server cannot read it.
@@ -55,7 +86,8 @@ priv struct Session {
 }
 
 ///|
-/// The sessions that the server gave. A session is valid until the server ends.
+/// The sessions that the server gave. A session is valid until its browser signs
+/// out or the server ends.
 #derive(Eq, Debug)
 struct Sessions {
   sessions : Array[Session]
@@ -177,10 +209,11 @@ pub fn Sessions::surface_of(self : Sessions, key : String) -> @app.Surface? {
 
 ///|
 /// The sessions without those of one browser, and the view keys that ended, which
-/// name its clients. The request needs
-/// the cookie of one session of this browser, and the view key of the same or of
-/// another one: a page that was open before a new link has the older key. `None`
-/// if the two are not of one browser.
+/// name its clients.
+///
+/// The request needs the cookie of one session of this browser, and the view key
+/// of the same or of another one: a page that was open before a new link has the
+/// older key. `None` if the two are not of one browser.
 pub fn Sessions::end(
   self : Sessions,
   name : CookieName,

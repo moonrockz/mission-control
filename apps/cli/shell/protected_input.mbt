@@ -1,33 +1,15 @@
-// Secrets from a native interactive terminal. The terminal does not show them.
-// There is no other way in: a pipe, an argument, an environment variable and an
-// ordinary line are never read as a secret.
-
-///|
-/// What a person enters.
-// Password sign-in is not a command yet. Task 5.1 adds it.
-#warnings("-unused_constructor")
-priv enum Secret {
-  GitHubToken
-  Password
-}
-
-///|
-#cfg(target="native")
-fn Secret::prompt(self : Secret) -> String {
-  match self {
-    GitHubToken => "GitHub personal access token"
-    Password => "Password"
-  }
-}
+// A GitHub token from a native interactive terminal. The terminal does not show
+// it. There is no other way in: a pipe, an argument, an environment variable and
+// an ordinary line are never read as a token.
 
 ///|
 /// The end of one entry.
 // The Wasm build only has `Unavailable`.
 #warnings("-unused_constructor")
-priv enum SecretEntry {
+priv enum TokenEntry {
   Entered(String)
   Cancelled
-  /// A character that the secret cannot have, or an input that is too long.
+  /// A character that a token cannot have, or an input that is too long.
   Unusable
   /// The program cannot hide what the person types here.
   Unavailable
@@ -35,44 +17,33 @@ priv enum SecretEntry {
 
 ///|
 #cfg(target="native")
-#borrow(prompt, buffer)
-extern "C" fn read_hidden(
-  prompt : Bytes,
-  prompt_length : Int32,
-  text : Int32,
-  buffer : FixedArray[Byte],
-  size : Int32,
-) -> Int32 = "mc_read_secret"
+#borrow(buffer)
+extern "C" fn read_hidden(buffer : FixedArray[Byte], size : Int32) -> Int32 = "mc_read_github_token"
 
 ///|
-/// Ask for a secret and wait for the person.
+/// Ask for a token and wait for the person.
 #cfg(target="native")
-fn Secret::read(self : Secret) -> SecretEntry {
+fn TokenEntry::read() -> TokenEntry {
   let bytes : FixedArray[Byte] = FixedArray::make(2560, 0)
   defer (for i in 0..<bytes.length() {
     bytes[i] = 0
   })
-  let prompt = @utf8.encode(self.prompt())
-  let text = if self is Password { 1 } else { 0 }
-  SecretEntry::of_native(
-    read_hidden(prompt, prompt.length(), text, bytes, bytes.length()),
-    bytes,
-  )
+  TokenEntry::of_native(read_hidden(bytes, bytes.length()), bytes)
 }
 
 ///|
 #cfg(target="wasm")
-fn Secret::read(_ : Secret) -> SecretEntry {
+fn TokenEntry::read() -> TokenEntry {
   Unavailable
 }
 
 ///|
 /// Read the result of the terminal code. An empty entry is a cancelled one.
 #cfg(target="native")
-fn SecretEntry::of_native(
+fn TokenEntry::of_native(
   result : Int32,
   bytes : FixedArray[Byte],
-) -> SecretEntry {
+) -> TokenEntry {
   match result {
     0 | -2 => Cancelled
     -3 => Unusable
@@ -85,10 +56,8 @@ fn SecretEntry::of_native(
 }
 
 ///|
-/// The secret, or the reason that the command stops.
-fn SecretEntry::secret(
-  self : SecretEntry,
-) -> String raise @command.LaunchFailure {
+/// The token, or the reason that the command stops.
+fn TokenEntry::token(self : TokenEntry) -> String raise @command.LaunchFailure {
   match self {
     Entered(value) => value
     Cancelled => raise Refused("Cancelled. Nothing was sent.")

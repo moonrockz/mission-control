@@ -72,6 +72,7 @@ async fn Site::call(
   }
   let actor = self.app.actor(caller)
   self.app.permit(actor, name, request)
+  guard self.app.is_current(actor) else { raise Refusal(SIGNED_OUT) }
   // The access can end while the command runs. Then a result and the text of an
   // error are both private.
   let outcome : Result[Json, Error] = Ok(
@@ -143,7 +144,6 @@ fn Site::handlers(self : Site) -> Handlers {
       Some({ surface, client, })
     },
     greeting: view => {
-      guard self.app.sees_events(view.client) else { return None }
       self.app
       .greeting(view.surface)
       .map(shown => (@app.project_shown.name(), shown.to_json()))
@@ -336,8 +336,8 @@ fn Site::end_session(self : Site, request : Request) -> Reply {
 }
 
 ///|
-/// Gives a view its user. A trusted link is enough for the owner of a personal
-/// instance. Without account records the view gets no login.
+/// Gives a view its user. A trusted link is enough for the owner of the instance.
+/// Without a readable setup file the view gets no login.
 async fn Site::open_user(self : Site, entrance : Entrance) -> Unit {
   guard client_of_key(entrance.key.to_text()) is Some(client) else {
     raise Refusal(SIGNED_OUT)

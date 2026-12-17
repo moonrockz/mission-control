@@ -30,8 +30,8 @@ The owner made the Account model smaller on 2026-12-17:
 
 A personal instance has one `Account` with a stable `AccountId`. The Account has:
 
-- The verified external identities that the user linked. The key of an identity is its provider and its stable subject, never its login. Each key keeps a generation that only increases, also after a removal. An old review therefore never agrees with a later link.
-- At most one `Individual`, with the revision of the directory record that the user confirmed. The user selects or changes it with its own review. The server never selects it from a name, a login or an email address. A change of the Individual keeps the linked identities.
+- The verified external identities that the user linked. The key of an identity is its provider and its stable subject, never its login. The history keeps each change of a subject, also after a removal. A review names the history that it saw, so an old review never agrees with a later link.
+- At most one `Individual`. The user selects or changes it with its own review. The server never selects it from a name, a login or an email address. A change of the Individual keeps the linked identities.
 - At most one email address. It is a text that the user gave. It is not a verified external identity, and no rule of access reads it.
 
 `Principal` is the Account ID. An OS login, an email address, a display profile and a GitHub login never decide access.
@@ -42,23 +42,24 @@ A personal instance has one `Account` with a stable `AccountId`. The Account has
 
 ### ACC-2. Setup file version 4
 
-The package `pkgs/server/accounts` has the records and their transitions, without I/O and without a clock. The types of the file are separate from the types of the domain.
+Version 4 has the same parts as version 3, and its Account can have no Individual:
 
-| Section | Content |
+| Part | Content |
 | --- | --- |
-| `instance` | The instance ID, the Account with its optional Individual, each identity key with its generation, and the private history |
-| `directory` | Products, parties and the permanent reference of each Individual that the Account names |
-| `profile` | Persona, skipped steps, current project, GitHub identities, GitHub history and references to saved credentials |
+| `account_id` | The stable Account ID |
+| `setup` | Persona, skipped steps, products, directory records, and the Account with its optional Individual and its GitHub identities |
+| `github_history` | Each change of a GitHub link, in order |
+| `github_store` | The references to saved credentials and their pending cleanup |
 
-Version 4 has no password, invitation, right, registration or access mode. Version 4 was never released, so the smaller form needs no migration of its own.
+An earlier plan had three sections with an instance ID, a list of Accounts, a generation for each identity key, a permanent reference and a revision for each Individual, and a second history. Those facts separate several users. With one user, no code reads them, so they go. A later wave for shared instances adds them in a new version of the file, with the code that reads them.
 
 - A status read never writes the file. The first save writes version 4. The server can save without a user, when it completes a pending cleanup of a credential at its start.
 - Before that save the server copies the exact old text to `setup.before-version-4.json`. It refuses the save when the copy fails.
-- The reader refuses an unknown field or case, and each disagreement between the sections. It does not change the file. This also refuses a file of a later version that requires sign-in.
-- A new provider is a new case of the identity key, and it needs a new version of the file. The key of GitHub is `GitHub` in `instance`. The history of versions 2 and 3 keeps its value `github.com`.
-- Each change of an identity writes one history event with its time, Account, action and result. An event has no login, email address, token, device code or session key.
+- The reader refuses a field that it does not know, a history of another Account, and a saved credential without its link in the history. It does not change the file. So this release never opens a file of a later release that requires a sign-in.
+- The email address and the history of changes that are not a GitHub link come with task 1.3. Version 4 was never released, so they can still go into it.
+- A new provider needs a new version of the file.
+- An event has no login, email address, token, device code or session key.
 - Releases 0.18.0 and 0.19.0 refuse version 4 and do not change the file.
-
 ### SES-1. Authorization and sign-out
 
 The loopback listener, the `Host` and `Origin` checks, the cookie and the view key do not change.
@@ -67,7 +68,7 @@ The loopback listener, the `Host` and `Origin` checks, the cookie and the view k
 - The server gets the scope and the effect of each command from the tool registry. It asks Moon-Lander before it executes a command of a user or a program, and it refuses a command without a class. It checks the client again before a late effect and before a private reply.
 - A hosted agent uses only the grant of its turn. It never uses the session of a user.
 - With one user, the policy permits each classified operation. What the check still gives is the refusal of unclassified commands, the separation of agents, and a stop of work and events after a sign-out.
-- The server reads the setup records at its start and after a failed save. When it cannot read them, it refuses protected work. Status, repair and stop of the operator still work.
+- The server reads the setup file at the first request and after a failed save. When it cannot read them, it refuses protected work. Status, repair and stop of the operator still work.
 
 **Sign out** is `POST /session/end`. It needs the cookie and the view key of one browser.
 

@@ -1,7 +1,12 @@
 ///|
-/// Version 3 of the private file. The server reads it and writes version 4.
-#derive(FromJson)
+/// The private file. Version 4 has the same parts as version 3, and its Account
+/// can have no Individual. The public setup contract does not depend on it.
+///
+/// The server reads versions 1 to 4 and writes version 4 at a save, never at a
+/// read. An older server refuses version 4 and does not change the file.
+#derive(ToJson, FromJson)
 priv struct SetupFile {
+  version : Int32
   account_id : String
   setup : @app.SetupData
   github_history : Array[GitHubLinkEvent]
@@ -9,100 +14,42 @@ priv struct SetupFile {
 }
 
 ///|
-priv struct IndividualRecord {
-  version : @accounts.IndividualVersion
-  party : @app.Party
-}
-
-///|
-/// The account records, the permanent references into the directory, and whose
-/// private facts the rest of `StoredSetup` holds.
-priv struct InstanceState {
-  instance : @accounts.Instance
-  individuals : ReadOnlyArray[IndividualRecord]
-  account : @app.AccountId
-  /// The checked private facts of the other Accounts. Only a save and the check
-  /// of a password read them, so an operation of one Account cannot show them.
-  others : ReadOnlyArray[ProfileFile]
-}
-
-///|
-/// The Individual that the Account confirmed.
-fn InstanceState::person(self : InstanceState) -> @app.Party? {
-  guard self.instance.account(self.account) is Some({ individual: Some(v), .. }) else {
-    return None
-  }
-  self.individuals
-  .iter()
-  .find_first(i => i.version.id == v.id)
-  .map(i => i.party)
-}
-
-///|
-/// True when a link operation of the Account can name this person. On a shared
-/// instance only an invitation connects an Account to a person, so a link can
-/// name no other one. The owner of a personal instance chooses freely.
-fn InstanceState::can_link(self : InstanceState, party : @app.Party) -> Bool {
-  !(self.instance.access() is Shared(_)) || self.person() == Some(party)
-}
-
-///|
-/// What the file says about the owner. An older file has no account records.
-priv enum StoredOwner {
-  Unassigned
-  Assigned(@app.AccountId)
-  Recorded(InstanceState)
-}
-
-///|
-/// The setup as one Account sees it. The directory in `data` is for all.
 priv struct StoredSetup {
-  owner : StoredOwner
+  /// The Account of the owner, after the first saved change.
+  account_id : @app.AccountId?
   data : @app.SetupData
   history : ReadOnlyArray[GitHubLinkEvent]
   entries : ReadOnlyArray[GitHubEntry]
-  /// One verifier for each local login of the Account.
-  passwords : Map[@accounts.LocalLogin, @passwords.PasswordVerifier]
 }
 
 ///|
 fn StoredSetup::empty() -> StoredSetup {
-  {
-    owner: Unassigned,
-    data: @app.SetupData::empty(),
-    history: [],
-    entries: [],
-    passwords: Map([]),
-  }
-}
-
-///|
-/// The Account whose facts these are, after the first saved change.
-fn StoredSetup::account_id(self : StoredSetup) -> @app.AccountId? {
-  match self.owner {
-    Unassigned => None
-    Assigned(id) => Some(id)
-    Recorded(state) => Some(state.account)
-  }
+  { account_id: None, data: @app.SetupData::empty(), history: [], entries: [], }
 }
 
 ///|
 fn decode_setup(text : String) -> StoredSetup raise {
   let json = @json.parse(text, reject_duplicate_keys=true)
-  if json is { "version": 4, .. } {
-    return SetupEnvelope::read(json).open()
-  }
-  if json is { "version": 3, .. } {
+  if json is { "version": 3 | 4, .. } {
     let stored : SetupFile = @json.from_json(json)
     guard stored.setup.version == 2 else {
       raise Refusal("Unsupported nested setup version.")
     }
+    // The next save would lose a setting that this reader does not know.
+    guard stored.version == 3 || is_kept(json, ToJson::to_json(stored)) else {
+      raise Refusal(
+        "setup.json has settings that this version of Mission Control does not know. Update Mission Control.",
+      )
+    }
     let account = @app.AccountId(stored.account_id)
-    let data = parse_older_setup(stored.setup)
+    let data = if stored.version == 3 {
+      parse_older_setup(stored.setup)
+    } else {
+      @core.parse_setup(stored.setup)
+    }
     check_github_history(account, data, stored.github_history)
     return {
-      ..StoredSetup::empty(),
-      owner: Assigned(account),
+      account_id: Some(account),
       data,
       history: ReadOnlyArray::from_array(stored.github_history),
       entries: parse_github_entries(
@@ -116,6 +63,26 @@ fn decode_setup(text : String) -> StoredSetup raise {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
   { ..StoredSetup::empty(), data: parse_older_setup(data), }
+}
+
+///|
+/// True when `saved` has each value of `read`. `saved` can have more keys.
+fn is_kept(read : Json, saved : Json) -> Bool {
+  match (read, saved) {
+    (Object(read), Object(saved)) =>
+      read
+      .iter()
+      .all(field => {
+        match saved.get(field.0) {
+          Some(value) => is_kept(field.1, value)
+          None => field.1 is Null
+        }
+      })
+    (Array(read), Array(saved)) =>
+      read.length() == saved.length() &&
+      read.iter().zip(saved.iter()).all(pair => is_kept(pair.0, pair.1))
+    _ => read == saved
+  }
 }
 
 ///|
@@ -144,212 +111,7 @@ async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
 }
 
 ///|
-/// Give a setup of an older version its account records, without a change of the
-/// file. The Account ID of version 3 stays, and older files get their one owner
-/// here. Each link becomes a method that cannot sign in.
-///
-/// The instance ID comes from the private, random Account ID. A review of an
-/// older file therefore still agrees when the confirmation upgrades it again.
-fn App::upgrade_setup(
-  self : App,
-  stored : StoredSetup,
-) -> StoredSetup raise Refusal {
-  let owner = match stored.owner {
-    Recorded(_) => return stored
-    Assigned(id) => id
-    Unassigned => self.first_owner()
-  }
-  let state : InstanceState = {
-    instance: personal_instance(owner),
-    individuals: [],
-    account: owner,
-    others: [],
-  }
-  let state = match stored.data.person() {
-    Some(person) => self.confirm_person(state, person)
-    None => state
-  }
-  let instance = import_links(state.instance, stored, (self.now)()) catch {
-    _ =>
-      raise Refusal("Cannot upgrade setup.json. No setup changes were saved.")
-  }
-  { ..stored, owner: Recorded({ ..state, instance, }), }
-}
-
-///|
-/// The instance of one owner without a link or a change.
-fn personal_instance(
-  owner : @app.AccountId,
-) -> @accounts.Instance raise Refusal {
-  let id = @accounts.InstanceId(
-    @runs.sha256_hex(@utf8.encode("instance/" + owner.to_string())),
-  ) catch {
-    err => raise Refusal(reason_of(err))
-  }
-  @accounts.Instance::personal(id, owner)
-}
-
-///|
-/// Repeat the link history, so that each subject starts at the position that
-/// its changes gave. A link from before the history counts as one change.
-fn import_links(
-  start : @accounts.Instance,
-  stored : StoredSetup,
-  now : @app.UnixMillis,
-) -> @accounts.Instance raise {
-  let owner = start.owner()
-  let mut instance = start
-  fn linked(instance : @accounts.Instance, key : @accounts.MethodKey) -> Bool {
-    instance.account(owner) is Some(account) &&
-    account.methods.iter().any(m => m.key == key)
-  }
-
-  for event in stored.history {
-    let key : @accounts.MethodKey = GitHub(@app.GitHubUserId(event.subject))
-    let linked = linked(instance, key)
-    if !linked {
-      instance = change_method(instance, key, Link, now)
-      if event.action == "link" {
-        continue
-      }
-    }
-    let change : @accounts.MethodChange = if event.action == "disconnect" {
-      Remove
-    } else {
-      Replace
-    }
-    instance = change_method(instance, key, change, now)
-  }
-  if stored.data.account is Some(account) {
-    for identity in account.identities {
-      let key : @accounts.MethodKey = GitHub(@app.GitHubUserId(identity.id))
-      if !linked(instance, key) {
-        instance = change_method(instance, key, Link, now)
-      }
-    }
-  }
-  // These changes are older than the records. The profile keeps their history
-  // with the correct times.
-  @accounts.Instance::restore({ ..instance.records(), history: [], })
-}
-
-///|
-/// One change of an Account, by default of the owner.
-fn change_method(
-  instance : @accounts.Instance,
-  key : @accounts.MethodKey,
-  change : @accounts.MethodChange,
-  now : @app.UnixMillis,
-  account~ : @app.AccountId = instance.owner(),
-) -> @accounts.Instance raise @accounts.ChangeError {
-  let review = instance.review_method(account, key, change, now~)
-  instance.commit_method(review, caller=account, now~)
-}
-
-///|
-/// The permanent reference of a directory record. The first Account or
-/// invitation that names the record makes it.
-fn App::individual_of(
-  self : App,
-  state : InstanceState,
-  party : @app.Party,
-) -> (IndividualRecord, ReadOnlyArray[IndividualRecord]) raise Refusal {
-  if state.individuals.iter().find_first(i => i.party == party) is Some(found) {
-    return (found, state.individuals)
-  }
-  let id = @accounts.IndividualId(self.new_private_id()) catch {
-    err => raise Refusal(reason_of(err))
-  }
-  let made : IndividualRecord = {
-    version: { id, revision: @accounts.IndividualRevision(1UL), },
-    party,
-  }
-  (made, ReadOnlyArray::from_array([..state.individuals, made]))
-}
-
-///|
-/// Bind the owner to the current version of their directory record.
-fn App::confirm_person(
-  self : App,
-  state : InstanceState,
-  party : @app.Party,
-) -> InstanceState raise Refusal {
-  guard state.can_link(party) else {
-    raise Refusal("Link only to your own Individual.")
-  }
-  // The invitation made this connection, and a link does not change it.
-  if state.instance.access() is Shared(_) {
-    return state
-  }
-  let (record, individuals) = self.individual_of(state, party)
-  let instance = state.instance.confirm_individual(record.version) catch {
-    _ => raise Refusal("Link only to your own Individual.")
-  }
-  { ..state, instance, individuals, }
-}
-
-///|
-/// Carry one saved change into the account records. A changed relationship
-/// advances the version of its Individual, so an older review of that person
-/// is stale.
-fn App::record_change(
-  self : App,
-  state : InstanceState,
-  before : @app.SetupData,
-  after : @app.SetupData,
-  review : @core.GitHubReview?,
-) -> InstanceState raise Refusal {
-  let individuals = state.individuals.map(i => {
-    if @core.same_party_links(before, after, i.party) {
-      i
-    } else {
-      let revision = @accounts.IndividualRevision(
-        i.version.revision.to_uint64() + 1UL,
-      )
-      { ..i, version: { ..i.version, revision, }, }
-    }
-  })
-  let state = { ..state, individuals, }
-  guard review is Some(review) else { return state }
-  let subject = review.subject()
-  let change : @accounts.MethodChange = match
-    (has_github_link(before, subject), has_github_link(after, subject)) {
-    (false, true) => Link
-    (true, true) => Replace
-    (_, false) => Remove
-  }
-  let state = if !(change is Remove) && after.person() is Some(person) {
-    self.confirm_person(state, person)
-  } else {
-    state
-  }
-  let instance = change_method(
-    state.instance,
-    GitHub(subject),
-    change,
-    (self.now)(),
-    account=state.account,
-  ) catch {
-    LastMethod =>
-      raise Refusal(
-        "Add a different way to sign in before you remove this one.",
-      )
-    _ => raise Refusal("The GitHub link changed. Review it again.")
-  }
-  { ..state, instance, }
-}
-
-///|
-/// A permanent random identifier of 64 hexadecimal digits.
-fn App::new_private_id(self : App) -> String raise Refusal {
-  guard (self.random)(32) is Some(bytes) && bytes.length() == 32 else {
-    raise Refusal("Cannot generate an identifier. No setup changes were saved.")
-  }
-  @runs.sha256_hex(bytes)
-}
-
-///|
-/// Generate an Account ID only for the first durable write under the setup lock.
+/// A new Account ID. `first_owner` keeps it for the first saved change.
 fn App::new_account_id(self : App) -> @app.AccountId raise Refusal {
   guard (self.random)(32) is Some(bytes) && bytes.length() == 32 else {
     raise Refusal("Cannot generate an Account ID. No setup changes were saved.")
@@ -590,7 +352,7 @@ async fn App::guided_setup(
         }
         review.confirm(
           current,
-          stored.account_id(),
+          stored.account_id,
           stored.revision(review.subject()),
           evidence,
         )
@@ -801,11 +563,10 @@ async fn App::save_setup(
   review : @core.GitHubReview?,
   remember? : GitHubStoreMethod,
 ) -> StoredSetup raise Refusal {
-  let stored = self.upgrade_setup(stored)
-  guard stored.owner is Recorded(state) else {
-    raise Refusal("Missing Account ID.")
+  let id = match stored.account_id {
+    Some(id) => id
+    None => self.first_owner()
   }
-  let id = state.account
   let history = stored.history.iter().to_array()
   let entries = stored.entries.iter().to_array()
   if review is Some(change) {
@@ -821,8 +582,7 @@ async fn App::save_setup(
     }
   }
   let next : StoredSetup = {
-    ..stored,
-    owner: Recorded(self.record_change(state, stored.data, data, review)),
+    account_id: Some(id),
     data,
     history: ReadOnlyArray::from_array(history),
     entries: ReadOnlyArray::from_array(entries),
@@ -858,12 +618,17 @@ async fn App::write_stored_setup(
   self : App,
   stored : StoredSetup,
 ) -> Unit raise Refusal {
-  let stored = self.upgrade_setup(stored)
-  guard stored.owner is Recorded(state) else {
+  guard stored.account_id is Some(id) else {
     raise Refusal("Missing Account ID.")
   }
   let path = self.folder.file("setup.json")
-  let file = SetupEnvelope::of(state, stored)
+  let file : SetupFile = {
+    version: 4,
+    account_id: id.to_string(),
+    setup: { ..stored.data, version: 2, },
+    github_history: stored.history.iter().to_array(),
+    github_store: Some(stored.entries.iter().map(e => e.file()).to_array()),
+  }
   self.keep_older_setup(path)
   (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
     _ => {
@@ -871,6 +636,5 @@ async fn App::write_stored_setup(
       raise Refusal("Cannot save setup.json. Check the instance folder.")
     }
   }
-  self.sessions.saved(state.instance)
-  self.settle_sessions(state.instance)
+  self.sessions.saved(id)
 }

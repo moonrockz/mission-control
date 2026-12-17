@@ -541,7 +541,7 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
   assert_true(landing_html.contains("okf-scan"))
 
   // A document of a declared type is in the list of the built-in type too.
-  let offers : @app.WorkspaceKnowledge = {
+  let typed : @app.WorkspaceKnowledge = {
     ..kb,
     documents: ReadOnlyArray::from_iter(
       kb.documents
@@ -550,12 +550,12 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
         if d.id == rev_id {
           {
             ..d,
-            concept_type: Some("https://acme.example/terms#SupplierOffer"),
+            concept_type: Some("https://acme.example/terms#SupplierSuite"),
             declared_type: Some({
-              iri: "https://acme.example/terms#SupplierOffer",
-              label: "Supplier offer",
+              iri: "https://acme.example/terms#SupplierSuite",
+              label: "Supplier set",
             }),
-            builtin_type: Some("Invitation"),
+            builtin_type: Some("Product Suite"),
           }
         } else {
           d
@@ -563,25 +563,25 @@ test "live knowledge base renders navigable bundles, folders, inline links, and 
       }),
     ),
   }
-  let (with_offers, _) = @state.step(model, KnowledgeListed(w1.id, offers))
+  let (with_types, _) = @state.step(model, KnowledgeListed(w1.id, typed))
   let shown_on_landing = fn(model : @state.Model) -> String {
     whole_html(@knowledge.view(model, @state.MockupWorkspace::seed(), emit))
   }
-  let all_types = shown_on_landing(with_offers)
-  assert_true(all_types.contains("Supplier offer (1)"))
-  assert_true(all_types.contains("Invitation (1)"))
+  let all_types = shown_on_landing(with_types)
+  assert_true(all_types.contains("Supplier set (1)"))
+  assert_true(all_types.contains("Product Suite (1)"))
   for
     msg in [
-      @state.Msg::LiveKbTypeSelected(Some("Invitation")),
-      KbQueryChanged("invitation"),
+      @state.Msg::LiveKbTypeSelected(Some("Product Suite")),
+      KbQueryChanged("product suite"),
     ] {
-    let found = shown_on_landing(@state.step(with_offers, msg).0)
+    let found = shown_on_landing(@state.step(with_types, msg).0)
     assert_true(found.contains("Entries (1)"))
   }
-  let (offer, _) = @state.step(with_offers, LiveKbDocSelected(rev_id))
-  let offer_html = shown_on_landing(offer)
-  assert_true(offer_html.contains(">Supplier offer<"))
-  assert_true(offer_html.contains(">Invitation<"))
+  let (opened, _) = @state.step(with_types, LiveKbDocSelected(rev_id))
+  let opened_html = shown_on_landing(opened)
+  assert_true(opened_html.contains(">Supplier set<"))
+  assert_true(opened_html.contains(">Product Suite<"))
 
   // Opening a bundle transitions to the three-pane Reader at its root index.
   let (model1, _) = @state.step(model, LiveKbBundleOpened(bundle_id))

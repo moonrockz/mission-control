@@ -5,7 +5,7 @@
 priv struct GitHubClient {
   digest : String
   /// The client that signs out with its reviews. A program has none.
-  view : @accounts.ClientId?
+  view : @core.ClientId?
 }
 
 ///|
@@ -122,10 +122,7 @@ fn GitHubAttempts::discard(
 ///|
 /// End the reviews of each tab of a client that signs out. A late reply of
 /// GitHub then finds nothing. A save that started completes.
-fn GitHubAttempts::forget(
-  self : GitHubAttempts,
-  view : @accounts.ClientId,
-) -> Unit {
+fn GitHubAttempts::forget(self : GitHubAttempts, view : @core.ClientId) -> Unit {
   for client in self.live.keys().to_array() {
     if client.view == Some(view) {
       self.live.remove(client)
@@ -240,29 +237,9 @@ fn selection_reply(
   {
     "state": "select",
     "can_remember": ToJson::to_json(available),
-    "needs_individual": ToJson::to_json(setup.needs_individual()),
+    "needs_individual": ToJson::to_json(setup.data.person() is Some(_)),
     "identity": ToJson::to_json(identity),
-    "directory": ToJson::to_json(setup.offered_people()),
+    "directory": ToJson::to_json(setup.data.records),
     "account": ToJson::to_json(setup.data.account),
   }
-}
-
-///|
-/// False for a person who joined a shared instance without a directory entry.
-/// Nothing but an invitation can give them an Individual, so their links have
-/// none. The owner of a personal instance chooses their Individual first.
-fn StoredSetup::needs_individual(self : StoredSetup) -> Bool {
-  guard self.owner is Recorded(state) else { return true }
-  !(state.instance.access() is Shared(_)) || state.person() is Some(_)
-}
-
-///|
-/// The directory records that a person can choose from for a link. A shared
-/// instance offers only the records of the own Individual.
-fn StoredSetup::offered_people(
-  self : StoredSetup,
-) -> ReadOnlyArray[@app.PartyLink] {
-  guard self.owner is Recorded(state) else { return self.data.records }
-  guard state.instance.access() is Shared(_) else { return self.data.records }
-  self.data.records.filter(r => state.can_link(r.party))
 }

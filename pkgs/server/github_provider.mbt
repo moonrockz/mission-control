@@ -56,7 +56,7 @@ async fn App::verified_github_identity(
       let user = @core.github_rest_user(text)
       let current = read_stored_setup(self.folder.file("setup.json"))
       guard user.id == entry.subject.to_string() &&
-        current.account_id() == Some(account) &&
+        current.account_id == Some(account) &&
         current.entries.contains(entry) else {
         raise Refusal("Verify the GitHub user again.")
       }

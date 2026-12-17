@@ -12,7 +12,7 @@ A personal Mission Control instance currently binds GitHub links only after choo
   2. **Specific email address** (stored as an unverified local Account email identifier, with no password required)
   3. **Username (login) to an external system such as GitHub** (verified via GitHub device approval, PAT, or `gh` CLI; structured open-closed so other external systems can plug in later)
 - Let a personal Account hold linked external accounts (such as GitHub) and an optional email without requiring a directory `Individual` first, and associate or update an `Individual` explicitly at any time.
-- Upgrade `setup.json` versions 1–3 to a lean version 4 envelope on write while preserving offline continuity, Account history, existing links, and a `setup.before-version-4.json` backup.
+- Upgrade `setup.json` versions 1–3 to version 4, which has the same parts and an optional `Individual`, on write while preserving offline continuity, Account history, existing links, and a `setup.before-version-4.json` backup.
 - Check every protected server operation against the caller's `Account` through Moon-Lander and support **Sign out** of a single browser or desktop window (`POST /session/end`) without stopping the server or affecting other browsers, the CLI, or running agents.
 
 ## Capabilities

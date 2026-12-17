@@ -10,7 +10,7 @@ const NOT_PERMITTED : String = "You do not have permission to do this."
 /// Who sent a request, as its login shows. No part of a request can choose it.
 priv enum Caller {
   /// A browser view or a desktop window.
-  View(@accounts.ClientId)
+  View(@core.ClientId)
   /// A program with the secret of the server, such as the command line.
   Program
   /// An agent of this server. Its own grant already limited the command, and it
@@ -22,83 +22,55 @@ priv enum Caller {
 /// A user whom the server accepted for one request.
 priv struct Actor {
   account : @app.AccountId
-  /// The session at the start of the request. A program has none.
-  session : (@accounts.ClientId, @accounts.UserSessionId)?
+  /// The view of the request. A program has none.
+  client : @core.ClientId?
 }
 
 ///|
-/// Give the owner a session on a client that opened a trusted link.
+/// Let a client that opened a trusted link act for the owner.
 async fn App::open_launch(
   self : App,
-  client : @accounts.ClientId,
+  client : @core.ClientId,
 ) -> Unit raise Refusal {
-  let instance = self.current_instance()
-  let text = self.new_private_id()
-  let server = self.server_run()
-  let session = instance.open_launch(
-    client,
-    @accounts.UserSessionId(text),
-    server~,
-  ) catch {
-    _ => raise Refusal(SIGNED_OUT)
-  }
-  self.admit(session)
+  ignore(self.current_owner())
+  self.sessions.clients.insert(client)
 }
 
 ///|
 /// True while the client has a session. Only its login proves who asks.
-fn App::has_session(self : App, client : @accounts.ClientId) -> Bool {
-  self.sessions.live.of(client) is Some(_)
-}
-
-///|
-/// True when a client can get the events of the server. The events have no kind
-/// yet, so only the owner of a personal instance gets them.
-fn App::sees_events(self : App, client : @accounts.ClientId) -> Bool {
-  self.sessions.live.is_launch(client)
+fn App::has_session(self : App, client : @core.ClientId) -> Bool {
+  self.sessions.clients.contains(client)
 }
 
 ///|
 /// The user of a view or a program. An agent is not a user.
 async fn App::actor(self : App, caller : Caller) -> Actor raise Refusal {
-  match caller {
-    View(client) => {
-      guard self.sessions.live.of(client) is Some(id) else {
-        raise Refusal(SIGNED_OUT)
-      }
-      // The server cannot tell an action from a poll, so no request keeps a
-      // session alive. A trusted launch has no time limit.
-      let account = self.session_account(client, id, by=Background)
-      { account, session: Some((client, id)), }
-    }
-    Program => {
-      let instance = self.current_instance()
-      let account = instance.launch_account() catch {
-        _ => raise Refusal(SIGNED_OUT)
-      }
-      { account, session: None, }
-    }
+  let client = match caller {
+    View(client) => Some(client)
+    Program => None
     Agent => raise Refusal(NOT_PERMITTED)
   }
+  // A client without a session does not make the server read the file.
+  if client is Some(client) && !self.has_session(client) {
+    raise Refusal(SIGNED_OUT)
+  }
+  { account: self.current_owner(), client, }
 }
 
 ///|
-/// True when the user of a request still has access. Ask before a late effect
-/// and before a private reply. It reads no file, so there is no wait between
-/// the question and the effect. It does not ask the policy again.
+/// True when the user of a request still has access. Ask before the work, before
+/// a late effect and before a private reply. It reads no file, so there is no
+/// wait between the question and the effect.
 fn App::is_current(self : App, actor : Actor) -> Bool {
-  match actor.session {
-    Some((client, id)) => self.sessions.live.of(client) == Some(id)
-    None =>
-      self.sessions.records is Some(instance) &&
-      instance.access() is PersonalLaunch &&
-      instance.owner() == actor.account
+  match actor.client {
+    Some(client) => self.has_session(client)
+    None => true
   }
 }
 
 ///|
-/// Decide if the user can send this command, from the latest records. The text
-/// of the refusal does not show which part of the request was wrong.
+/// Decide if the user can send this command. The text of the refusal does not
+/// show which part of the request was wrong.
 async fn App::permit(
   self : App,
   actor : Actor,
@@ -131,7 +103,7 @@ async fn App::allows(
   actor : Actor,
   needs : ReadOnlyArray[@access.Need],
 ) -> Bool raise Refusal {
-  let instance = self.current_instance()
+  let owner = self.current_owner()
   let projects : Array[@app.ProjectId] = []
   for need in needs {
     if need is UseProject(project, _) {
@@ -141,7 +113,7 @@ async fn App::allows(
   let now = (self.now)()
   // A policy that nobody can read decides nothing.
   try {
-    let policy = @access.InstancePolicy(instance, projects)
+    let policy = @access.InstancePolicy(owner, projects)
     for need in needs {
       guard policy.decide(actor.account, need, now~).allowed() else {
         return false

@@ -265,7 +265,7 @@ async test "a save that a sign-out overtakes completes, and its result stays pri
     assert_eq(reply.body.length(), 0)
     assert_eq(backend.writes, 1)
     let saved = read_stored_setup(site.app.folder.file("setup.json"))
-    assert_true(saved.account_id() is Some(_))
+    assert_true(saved.account_id is Some(_))
   })
 }
 
@@ -283,7 +283,7 @@ async test "a sign-out removes what the client left waiting" {
         close: () => closed.push(id),
       }
     }
-    let other = @accounts.ClientId("7".repeat(64))
+    let other = @core.ClientId("7".repeat(64))
     site.views.connections["three"] = {
       surface: Browser,
       client: other,

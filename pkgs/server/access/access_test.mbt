@@ -17,36 +17,15 @@ let effects : ReadOnlyArray[@app.ToolEffect] = [
 ]
 
 ///|
+/// What `who` can do in the personal instance of Sam, `a`.
 fn allows(
-  instance : @accounts.Instance,
   who : Char,
   need : @access.Need,
   projects~ : Array[@app.ProjectId] = [],
 ) -> Bool raise {
-  @access.InstancePolicy(instance, projects)
+  @access.InstancePolicy(account('a'), projects)
   .decide(account(who), need, now=@app.UnixMillis(1_000_000L))
   .allowed()
-}
-
-///|
-/// A shared instance of Sam, `a`, with Lee, `b`, who used an invitation.
-fn shared_with_lee() -> @accounts.Instance raise {
-  let now = @app.UnixMillis(0L)
-  let key : @accounts.MethodKey = GitHub(@app.GitHubUserId("7"))
-  let value = @accounts.InvitationDigest(digest('d'))
-  @accounts.Instance::shared(
-    @accounts.InstanceId(digest('1')),
-    account('a'),
-    Password(@accounts.LocalLogin("sam")),
-    PasswordOrGitHub,
-  )
-  .issue_invitation(
-    account('a'),
-    @accounts.InvitationId(digest('e')),
-    { digest: value, key, individual: None, expires: @app.UnixMillis(9L), },
-    now~,
-  )
-  .accept_invitation(value, key, account('b'), None, now~)
 }
 
 ///|
@@ -58,7 +37,7 @@ test "each command of the server has a kind, and an unknown command has none" {
 }
 
 ///|
-test "only three commands of the whole instance are for every user" {
+test "only three commands of the whole instance do not need the operator" {
   let open = @app.server_commands.filter(command => {
     @access.CommandAccess::of(command) is Some(Visit | OwnAccount | Setup)
   })
@@ -74,7 +53,7 @@ test "only three commands of the whole instance are for every user" {
 }
 
 ///|
-test "a user can change their own setup, and not the directory" {
+test "a change to your own setup needs no operator, and work outside it does" {
   @expect.expect(@access.CommandAccess::of("guided_setup")).to_equal(
     Some(Setup),
   )
@@ -118,7 +97,7 @@ test "a user can change their own setup, and not the directory" {
 ///|
 test "the permission for one effect is not the permission for another effect" {
   let project = @app.ProjectId("urn:mc:proj:search-11223344")
-  let policy = @access.InstancePolicy(shared_with_lee(), [project])
+  let policy = @access.InstancePolicy(account('a'), [project])
   let names = effects.map(effect => {
     policy.decide(
       account('a'),
@@ -132,78 +111,31 @@ test "the permission for one effect is not the permission for another effect" {
 }
 
 ///|
-test "Lee can read the Account of Lee, and not the one of Sam" {
-  let instance = shared_with_lee()
-  @expect.expect_all(s => {
-    s.expect(try! allows(instance, 'b', Visit)).to_equal(true)
-    s
-    .expect(try! allows(instance, 'b', UseAccount(try! account('b'))))
-    .to_equal(true)
-    s
-    .expect(try! allows(instance, 'b', UseAccount(try! account('a'))))
-    .to_equal(false)
-    // The administrator cannot open the Account of Lee.
-    s
-    .expect(try! allows(instance, 'a', UseAccount(try! account('b'))))
-    .to_equal(false)
-    // Nobody gets a right over an Account that is not there.
-    s
-    .expect(try! allows(instance, 'a', UseAccount(try! account('c'))))
-    .to_equal(false)
-    s.expect(try! allows(instance, 'c', Visit)).to_equal(false)
-  })
-}
-
-///|
-test "only a stored grant manages invitations and registration" {
-  let instance = shared_with_lee()
-  let without = @accounts.Instance::restore({
-    ..instance.records(),
-    grants: [{ account: account('b'), right: ManageInvitations, }],
-  })
-  @expect.expect_all(s => {
-    for need in ([ManageInvitations, ManageRegistration] : Array[@access.Need]) {
-      s.expect(try! allows(instance, 'a', need)).to_equal(true)
-      s.expect(try! allows(instance, 'b', need)).to_equal(false)
-      s.expect(try! allows(without, 'a', need)).to_equal(false)
-      s
-      .expect(try! allows(without, 'b', need))
-      .to_equal(need == ManageInvitations)
-    }
-  })
-}
-
-///|
-test "the owner of a personal instance can work on its projects and nobody else can" {
+test "the owner can do all work of the instance and nobody else can do anything" {
   let known = @app.ProjectId("urn:mc:proj:search-11223344")
   let other = @app.ProjectId("urn:mc:proj:search-11223342")
-  let personal = @accounts.Instance::personal(
-    @accounts.InstanceId(digest('1')),
-    account('a'),
-  )
-  let shared = shared_with_lee()
   let projects = [known]
+  let needs : Array[@access.Need] = [
+    Visit,
+    UseAccount(account('a')),
+    Operate,
+    ..effects.map(effect => @access.Need::UseProject(known, effect)),
+  ]
   @expect.expect_all(s => {
-    s.expect(try! allows(personal, 'a', Operate, projects~)).to_equal(true)
-    s.expect(try! allows(personal, 'b', Operate, projects~)).to_equal(false)
-    s
-    .expect(try! allows(personal, 'a', ManageInvitations, projects~))
-    .to_equal(false)
-    for effect in effects {
+    for need in needs {
+      s.expect(try! allows('a', need, projects~)).to_equal(true)
+      s.expect(try! allows('b', need, projects~)).to_equal(false)
+    }
+    // Nobody gets a right over an Account or a project that is not there.
+    for who in ['a', 'b'] {
       s
-      .expect(try! allows(personal, 'a', UseProject(known, effect), projects~))
-      .to_equal(true)
-      s
-      .expect(try! allows(personal, 'a', UseProject(other, effect), projects~))
+      .expect(try! allows(who, UseAccount(try! account('b')), projects~))
       .to_equal(false)
-      for who in ['a', 'b'] {
+      for effect in effects {
         s
-        .expect(try! allows(shared, who, UseProject(known, effect), projects~))
+        .expect(try! allows(who, UseProject(other, effect), projects~))
         .to_equal(false)
       }
-    }
-    for who in ['a', 'b'] {
-      s.expect(try! allows(shared, who, Operate, projects~)).to_equal(false)
     }
   })
 }

@@ -227,7 +227,7 @@ pub(all) struct WireKnowledgeDocument {
   /// The type that the workspace declares below a built-in type, for a document
   /// that names one.
   declared_type : DeclaredType?
-  /// The label of the built-in type of the document, such as `Invitation`. A
+  /// The label of the built-in type of the document, such as `Product Suite`. A
   /// reply has it only together with `declared_type`.
   builtin_type : String?
   status : String?

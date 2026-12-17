@@ -76,7 +76,7 @@ async test "Account rechecks the active login, honors cancellation before commit
     )
     let initial = @fs.read_file(path).text()
     let attempts = site.github
-    // The owner of a personal instance cannot skip the choice of a record.
+    // An Account without an Individual can link a GitHub user by itself.
     let handle = site.test_start()
     let verified = site.account_test_call(
       { "operation": "verify", "method": "gh" },
@@ -85,15 +85,15 @@ async test "Account rechecks the active login, honors cancellation before commit
     entered.get()
     assert_true(
       @json.parse(@utf8.decode(verified.body))
-      is { "needs_individual": true, .. },
+      is { "needs_individual": false, .. },
     )
     let choose = request => site.account_test_call(request, handle~).status
-    assert_true(choose({ "operation": "select", "person": null }) is Refused)
     assert_true(
       choose({ "operation": "select", "person": null, "existing": true })
       is BadInput,
     )
     assert_true(choose({ "operation": "select" }) is BadInput)
+    assert_true(choose({ "operation": "select", "person": null }) is Success)
     let prepare = async fn() -> String {
       let handle = site.test_start()
       let verified = site.account_test_call(

@@ -1,4 +1,4 @@
-// What a command needs before it can run for a signed-in user (design SES-1).
+// What a command needs before it can run for a user (design SES-1).
 // The tool registry already gives the scope and the effect of each command, so
 // this file adds only the exceptions. A new command without a place in the
 // registry has no need here, and then nobody can run it.
@@ -9,17 +9,12 @@
 pub(all) enum Need {
   /// See the name and the version of the instance.
   Visit
-  /// Use the profile, the methods and the links of this Account.
+  /// Use the profile and the links of this Account.
   UseAccount(@app.AccountId)
-  /// Issue and withdraw invitations.
-  ManageInvitations
-  /// Change the sign-in methods of the instance and who can register.
-  ManageRegistration
   /// Work on one project. The effect is a part of the permission, so a
   /// permission to read never permits a change.
   UseProject(@app.ProjectId, @app.ToolEffect)
-  /// Use the computer of the operator, or what belongs to no one project. A
-  /// shared instance gives this to nobody, also not to its administrator.
+  /// Use the computer of the operator, or what belongs to no one project.
   Operate
 }
 
@@ -130,9 +125,8 @@ pub fn setup_access(
 }
 
 ///|
-/// An action on the directory changes what all users see. A verification or a
-/// link through this command uses the GitHub CLI of the operator. A user links
-/// GitHub through the private endpoint of the Account.
+/// A verification or a link through this command uses the GitHub CLI of the
+/// operator. A user links GitHub through the private endpoint of the Account.
 fn setup_action_access(action : @app.SetupAction) -> CommandAccess {
   match action {
     Status | Unlink(_) | Persona(_) | Skip(_) => OwnAccount

@@ -157,46 +157,18 @@ control request has no body. Each failure has the body `{"error":…}`. After th
 stop starts, a page and a control request get 503, except `POST /control/stop`, and a
 view gets a refusal for each new call except `stop_app`.
 
-## `moonrockz/mission-control-server/accounts`
+## `moonrockz/mission-control-server/access`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
-holds the private records of one instance: its Accounts, their sign-in methods,
-its invitations and the binding of a user session (design ACC-1, JOIN-1, AUTH-1
-and SES-1 of the OpenSpec change `add-account-sign-in`). The server
-stores it in version 4 of `setup.json`. The caller gives the time, the identifiers and the result of each
-verification, and holds one writer lock from the read through the replacement.
+decides what the owner of an instance can do (design SES-1 of the OpenSpec
+change `add-account-sign-in`).
 
-- `Instance::personal` and `Instance::shared` make the records of a new instance.
-- `review_method` and `review_access` keep the facts that a user reviewed.
-  `commit_method` and `commit_access` refuse a review that is no longer current
-  and a change that leaves an Account with no permitted way in.
-- `issue_invitation`, `withdraw_invitation` and `accept_invitation` follow an
-  offer to its end. One accepted offer gives one Account.
-- `begin_sign_in`, `sign_in` and `open_launch` give a `UserSession`. `caller`
-  gives the Account of a session, or `SessionEnded`.
-- `records` gives every fact for the store. `Instance::restore` is the only way
-  back, and it refuses facts that no sequence of changes can give.
-
-## `moonrockz/mission-control-server/passwords`
-
-This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
-holds the password of a local login (design AUTH-1 of the OpenSpec change
-`add-account-sign-in`). No server operation uses it yet. The caller gives the
-time and 16 fresh random bytes for each salt.
-
-- `NewPassword` checks the rules of a new password. `TypedPassword::read` reads
-  the password of a sign-in and checks only its size.
-- `PasswordHasher` is the port of the hash function, and `Argon2id` is its
-  implementation. `ReadyHasher::probe` checks the function against a known
-  result. Only a probed function can `enroll` a password or say that one
-  `agrees`.
-- Give `agrees` no verifier for an unknown login. It then does the same work
-  and answers false.
-- `PasswordVerifier::to_stored` and `of_stored` are the form for the private
-  instance file.
-- `AttemptLimits::begin` records an attempt before its check, or says how long
-  to wait. `succeed` ends the delay of a login and its client.
-
+- `CommandAccess::of` gives the kind of a command from the tool registry.
+  `CommandAccess::needs` gives each permission that one request needs. A command
+  without a kind has none, and the server refuses it.
+- `InstancePolicy` gives the owner each permission on the instance and on its
+  registered projects. `InstancePolicy::decide` asks Moon-Lander about one
+  permission for one Account.
 ## `moonrockz/mission-control-server/runs`
 
 This package is pure and builds on `wasm`, `wasm-gc`, `js` and `native`. It
