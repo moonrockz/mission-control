@@ -6913,8 +6913,8 @@ test("Account refreshes after a CLI disconnect during a browser review", async (
   await expect(setup).not.toContainText("@sample");
   await expect(setup).toContainText("Sam Lee");
   const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-  expect(saved.setup.account.identities).toEqual([]);
-  expect(saved.setup.records).toHaveLength(1);
+  expect(saved.profiles.map(profile => profile.identities)).toEqual([[]]);
+  expect(saved.directory.records).toHaveLength(1);
   machine.run("stop");
   expect(machine.run("setup", "--status")).not.toContain("@sample");
 });
@@ -6932,7 +6932,7 @@ test("Account retries protected token entry and distinguishes a link from a fail
   const marker = "synthetic-token-account-retry";
   const identity = { id: "9007199254740993", login: "sample" };
   const person = { kind: "Individual", name: "Sam Lee" };
-  const selection = { state: "select", account: null, directory: [], identity, can_remember: true };
+  const selection = { state: "select", account: null, directory: [], identity, can_remember: true, needs_individual: true };
   const operations = [];
   let tries = 0;
   await page.route("**/api/account/github", async route => {
@@ -6955,7 +6955,7 @@ test("Account retries protected token entry and distinguishes a link from a fail
         expect(body.person.name).toBe(operations.includes("reselect") ? person.name : "Wrong record");
         expect(body.remember).toBe(true);
         return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-          remember: true, disconnect: false, link: { identity, person: body.person } } });
+          remember: true, disconnect: false, identity, person: body.person } });
       case "confirm":
         expect(route.request().headers()["x-mission-control-review"]).toBe("c".repeat(43));
         expect(body.remember).toBe(true);
@@ -7025,7 +7025,7 @@ test("Account returns from device approval to review and ignores an abandoned lo
         if (current === 1) return route.fulfill({ status: 403 });
         if (current === 2) await late;
         return route.fulfill({ json: { state: "select", account: null, directory: [],
-          identity: { id: String(current), login: current === 4 ? "sample" : "other" }, can_remember: true } });
+          identity: { id: String(current), login: current === 4 ? "sample" : "other" }, can_remember: true, needs_individual: true } });
       }
       case "cancel":
         return route.fulfill({ status: 204 });
@@ -7033,7 +7033,7 @@ test("Account returns from device approval to review and ignores an abandoned lo
         expect(body.remember).toBe(false);
         expect(body.person).toMatchObject(person);
         return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-          remember: false, disconnect: false, link: { identity: { id: "4", login: "sample" }, person } } });
+          remember: false, disconnect: false, identity: { id: "4", login: "sample" }, person } });
       case "confirm":
         return route.fulfill({ json: { state: "saved", storage: "temporary", cleanup_pending: false } });
       default:
@@ -7159,13 +7159,13 @@ test("Account protects token entry, cancels device approval and keeps setup loca
       received = token === marker;
       return route.fulfill({ json: { state: "select", account: null,
         directory: [{ party: { kind: "Individual", name: "Sam" } }],
-        identity: { id: "123", login: "sample" }, can_remember: true } });
+        identity: { id: "123", login: "sample" }, can_remember: true, needs_individual: true } });
     }
     if (operation === "select") {
       const { person } = request.postDataJSON();
       expect(person.identifier).toBe("sam-2");
       return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-        remember: false, disconnect: false, link: { identity: { id: "123", login: "sample" }, person } } });
+        remember: false, disconnect: false, identity: { id: "123", login: "sample" }, person } });
     }
     if (operation === "poll" && expires) return route.fulfill({ status: 403 });
     return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
@@ -7290,9 +7290,10 @@ test("guided setup verifies the active user twice and keeps the Individual on di
   await expect(setup).not.toContainText("@sample");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("Sam");
-  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).setup;
-  expect(persisted.records).toHaveLength(1);
-  expect(persisted.skipped.some(item => item.step === "profile")).toBe(false);
+  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8"));
+  expect(persisted.directory.records).toHaveLength(1);
+  expect(persisted.profiles).toHaveLength(1);
+  expect(persisted.profiles[0].skipped.some(item => item.step === "profile")).toBe(false);
 });
 
 test("guided setup shares memberships in both directions and keeps same-name colleagues separate", async ({ page, machine }) => {
