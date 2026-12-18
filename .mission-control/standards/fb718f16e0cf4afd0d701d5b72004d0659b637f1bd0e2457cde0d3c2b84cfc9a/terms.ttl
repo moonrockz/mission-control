@@ -2,7 +2,7 @@
 @prefix delivery: <https://mission-control.local/ns/delivery#> .
 @prefix kind: <https://mission-control.local/ns/artifact-kind#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
-@prefix suite: <https://moonrockz.org/standards/mission-control/artifacts#> .
+@prefix suite: <https://moonrockz.github.io/standards/mission-control/artifacts#> .
 
 suite:adr a skos:Concept, delivery:ArtifactKind ;
     skos:broadMatch kind:design ;
