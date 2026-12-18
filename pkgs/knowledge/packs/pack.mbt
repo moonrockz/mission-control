@@ -175,6 +175,7 @@ pub fn Selector::matches_with_view(
 /// A validated, pre-compiled inline Rego v1 check embedded in a YAML rule pack.
 struct RegoCheck {
   source : String
+  markdown : Bool
   rule_name : String
   rule_path : ReadOnlyArray[String]
   budget : @vm.StepBudget
@@ -184,6 +185,7 @@ struct RegoCheck {
 ///|
 pub impl Eq for RegoCheck with fn equal(self, other) {
   self.source == other.source &&
+  self.markdown == other.markdown &&
   self.rule_name == other.rule_name &&
   self.budget == other.budget
 }
@@ -192,6 +194,7 @@ pub impl Eq for RegoCheck with fn equal(self, other) {
 pub impl @debug.Debug for RegoCheck with fn to_repr(self) {
   @debug.Repr::ctor("RegoCheck", [
     (Some("rule_name"), @debug.Repr(self.rule_name)),
+    (Some("markdown"), @debug.Repr(self.markdown)),
     (Some("budget"), @debug.Repr(self.budget)),
   ])
 }
@@ -219,6 +222,7 @@ fn compile_rego_check(
   pack_rule_name : String,
   line : Int32,
   source : String,
+  markdown : Bool,
   target_rule : String,
   budget : @vm.StepBudget,
 ) -> RegoCheck raise PackError {
@@ -257,6 +261,7 @@ fn compile_rego_check(
   }
   {
     source,
+    markdown,
     rule_name: target_rule,
     rule_path: ReadOnlyArray::from_array(rule_path),
     budget,
@@ -861,12 +866,21 @@ fn check(
     }
     ["rego"] => {
       let node = require(entries, "rego", line)
-      let (source, target_rule, budget) : (String, String, @vm.StepBudget) = match
-        node {
-        Scalar(_) => (text(node, "rego"), "deny", @vm.StepBudget::default())
+      let (source, target_rule, budget, markdown) : (
+        String,
+        String,
+        @vm.StepBudget,
+        Bool,
+      ) = match node {
+        Scalar(_) =>
+          (text(node, "rego"), "deny", @vm.StepBudget::default(), false)
         Mapping(_) => {
           let spec = mapping(node, "rego")
-          only_keys(spec, ["module", "rule", "budget"])
+          only_keys(spec, ["module", "rule", "budget", "markdown"])
+          let markdown = match get(spec, "markdown") {
+            Some(n) => boolean(n, "markdown")
+            None => false
+          }
           let src = text(require(spec, "module", node.line()), "module")
           let r_name = match get(spec, "rule") {
             Some(rn) => text(rn, "rule")
@@ -881,7 +895,7 @@ fn check(
             }
             None => @vm.StepBudget::default()
           }
-          (src, r_name, b)
+          (src, r_name, b, markdown)
         }
         _ =>
           raise problem_at(
@@ -889,7 +903,16 @@ fn check(
             WrongShape("rego", "a Rego source string or a mapping"),
           )
       }
-      Rego(compile_rego_check(name, node.line(), source, target_rule, budget))
+      Rego(
+        compile_rego_check(
+          name,
+          node.line(),
+          source,
+          markdown,
+          target_rule,
+          budget,
+        ),
+      )
     }
     ["extension"] => {
       let node = require(entries, "extension", line)

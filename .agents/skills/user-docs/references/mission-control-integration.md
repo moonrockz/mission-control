@@ -55,7 +55,10 @@ mission-control kb validate docs-kb --format jsonl
 - Set `has_ui: true` to explicitly require UI orientation screenshots on a page, or `has_ui: false` to opt a non-UI architectural discussion out of the UI screenshot heuristic.
 
 > [!NOTE]
-> Embedded Rego checks in `rules/user-docs.yaml` inspect `input.document.body` (which omits frontmatter), so they intentionally omit file line numbers and include heading/snippet context in each message and hint instead.
+> The pack needs a reader that supports `rego.markdown: true`. Rego checks share
+> `input.document.markdown` for prose, breaks between prose segments and fence
+> labels. Fence numbers follow the opening lines in source order. Keep heading
+> or snippet context in findings because the prose omits frontmatter and code blocks.
 
 ---
 

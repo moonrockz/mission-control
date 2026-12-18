@@ -41,6 +41,13 @@ The library SHALL project `ValidationContext` (`knowledge`, `graph`, and `now`) 
 ### Requirement: Embedded Rego check in YAML rule packs
 WHEN a YAML rule pack defines a rule with a `rego` key (either an inline Rego source string or a mapping with `module`, optional `rule` defaulting to `"deny"`, and optional positive `budget`), the library SHALL parse and compile the Rego module once during `RulePack` parsing, SHALL reject rules that combine `rego` with another check, and SHALL evaluate the compiled rule for each selected document.
 
+#### Scenario: Share Markdown analysis between checks on a selected document
+- **WHEN** embedded checks set the optional boolean `markdown: true` alongside `module`
+- **THEN** the host derives `input.document.markdown` once per selected document per validation and shares it across those checks
+- **AND** `fences` holds the trimmed info strings in source order and `prose_segments` holds the text around the parsed fenced blocks, including empty segments, with CRLF normalized to LF
+- **AND** `prose` joins those segments without a separator
+- **AND** the raw body, collection entries and checks without the option keep their existing inputs
+
 #### Scenario: Inline Rego string shorthand reports document findings
 - **WHEN** a YAML rule pack rule has `select: { type: Decision }` and a `rego:` module whose `deny` rule emits a violation message for decisions without a valid semver `version` field
 - **THEN** validation reports one finding with the pack rule name and severity for each matching decision whose `version` is invalid

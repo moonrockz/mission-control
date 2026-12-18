@@ -500,3 +500,43 @@ test "user-docs pack matches five-backtick closing fence length and ignores inne
     .to_equal(Some(("100", @scoring.Grade::A)))
   })
 }
+
+///|
+test "user-docs pack numbers unlabeled fences in source order and ignores examples" {
+  let plan = load_user_docs_plan()
+  let doc =
+    #|---
+    #|type: Guide
+    #|title: Two examples
+    #|summary: Check the second example.
+    #|---
+    #|# Two examples
+    #|
+    #|```math
+    #|![](not-a-picture.png)
+    #|```
+    #|
+    #|~~~~~
+    #|# Example only
+    #|~~~~~
+    #|
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# Examples\n"),
+      ("guide.md", doc),
+    ]),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let card = cards.get("/guide.md").unwrap()
+  let messages = report
+    .findings()
+    .iter()
+    .filter(f => f.rule.to_string().has_prefix("user-docs-"))
+    .map(f => f.message)
+    .collect()
+  @expect.expect_all(s => {
+    s.expect(messages).to_equal(["fenced code block #2 has no language tag"])
+    s.expect(card.rule_problems.length()).to_equal(0)
+    s.expect(score_text(card.outcome)).to_equal(Some(("95", @scoring.Grade::A)))
+  })
+}

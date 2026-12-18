@@ -105,6 +105,31 @@ The [rule pack format](../../pkgs/knowledge/packs/README.mbt.md) lists every che
 `extension`. The [configuration guide](../../apps/cli/settings/README.mbt.md) lists
 every file that the command reads.
 
+### Skip code examples when checking prose
+
+Suppose a guide shows a sample file that contains `TODO`. Your team wants
+to find unfinished instructions without flagging that example. Add
+`markdown: true` to the Rego check and search the prose.
+
+```yaml
+pack: guide-review
+rules:
+  - name: unfinished-guide
+    select: { type: Guide }
+    rego:
+      markdown: true
+      module: |
+        package check
+        deny contains "Finish the TODO in the guide." if {
+          contains(input.document.markdown.prose, "TODO")
+        }
+```
+
+This skips fenced blocks. Inline code and indented code still count.
+Use `input.document.body` to check the original Markdown, including examples.
+The [rule pack reference](../../pkgs/knowledge/packs/README.mbt.md#embedded-rego-check-in-a-rule-pack)
+shows how to check fence labels and keep paragraph breaks.
+
 ### Extension checks
 
 A rule can ask an extension for its findings. An extension is a WebAssembly module

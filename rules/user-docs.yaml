@@ -74,25 +74,10 @@ rules:
     severity: warn
     weight: 8
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
 
         heading_level(h) := lvl if {
           t := trim_space(h)
@@ -100,7 +85,7 @@ rules:
           lvl := count(hashes)
         }
 
-        cleaned := strip_fences(input.document.body)
+        cleaned := input.document.markdown.prose
         headings := regex.find_n("(?m)^ {0,3}#{1,6}[ \\t]+[^\\n]+$", cleaned, -1)
         levels := [heading_level(h) | some h in headings]
 
@@ -130,28 +115,13 @@ rules:
     severity: warn
     weight: 12
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
-
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           words := count(regex.find_n("\\S+", cleaned, -1))
           words > 250
           h2s := count(regex.find_n("(?m)^ {0,3}##[ \\t]+[^\\n]+$", cleaned, -1))
@@ -167,26 +137,10 @@ rules:
     severity: warn
     weight: 6
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          sep := "\n\n<<<FENCE>>>\n\n"
-          s1 := regex.replace(regex.replace(s0, p6b, sep), p6t, sep)
-          s2 := regex.replace(regex.replace(s1, p5b, sep), p5t, sep)
-          s3 := regex.replace(regex.replace(s2, p4b, sep), p4t, sep)
-          out := regex.replace(regex.replace(s3, p3b, sep), p3t, sep)
-        }
 
         non_prose := concat("", [
           "(?m)^ {0,3}(?:",
@@ -203,7 +157,7 @@ rules:
         item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n\n<<<FENCE>>>\n\n", input.document.markdown.prose_segments)
           no_struct := regex.replace(cleaned, non_prose, "\n\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
           prose := regex.replace(tagged, item_re, "\n\n")
@@ -225,26 +179,10 @@ rules:
     severity: warn
     weight: 4
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          brk := "\n<<<BREAK>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, brk), p6t, brk)
-          s2 := regex.replace(regex.replace(s1, p5b, brk), p5t, brk)
-          s3 := regex.replace(regex.replace(s2, p4b, brk), p4t, brk)
-          out := regex.replace(regex.replace(s3, p3b, brk), p3t, brk)
-        }
 
         breaker := concat("", [
           "(?m)^ {0,3}(?:",
@@ -259,7 +197,7 @@ rules:
         item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
           no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
           no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
@@ -288,26 +226,10 @@ rules:
     severity: warn
     weight: 10
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          brk := "\n<<<BREAK>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, brk), p6t, brk)
-          s2 := regex.replace(regex.replace(s1, p5b, brk), p5t, brk)
-          s3 := regex.replace(regex.replace(s2, p4b, brk), p4t, brk)
-          out := regex.replace(regex.replace(s3, p3b, brk), p3t, brk)
-        }
 
         breaker := concat("", [
           "(?m)^ {0,3}(?:",
@@ -322,7 +244,7 @@ rules:
         item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
           no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
           no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
@@ -349,26 +271,10 @@ rules:
     severity: warn
     weight: 4
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          brk := "\n<<<BREAK>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, brk), p6t, brk)
-          s2 := regex.replace(regex.replace(s1, p5b, brk), p5t, brk)
-          s3 := regex.replace(regex.replace(s2, p4b, brk), p4t, brk)
-          out := regex.replace(regex.replace(s3, p3b, brk), p3t, brk)
-        }
 
         struct_re := concat("", [
           "(?m)^ {0,3}(?:",
@@ -384,7 +290,7 @@ rules:
         item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
           no_struct := regex.replace(cleaned, struct_re, "\n<<<BREAK>>>\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
           items := regex.find_n(item_re, tagged, -1)
@@ -404,26 +310,10 @@ rules:
     severity: warn
     weight: 6
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          brk := "\n<<<BREAK>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, brk), p6t, brk)
-          s2 := regex.replace(regex.replace(s1, p5b, brk), p5t, brk)
-          s3 := regex.replace(regex.replace(s2, p4b, brk), p4t, brk)
-          out := regex.replace(regex.replace(s3, p3b, brk), p3t, brk)
-        }
 
         struct_re := concat("", [
           "(?m)^ {0,3}(?:",
@@ -440,7 +330,7 @@ rules:
         block_re := concat("", ["(?m)^", item_body, "(?:\\n(?:[ \\t]*\\n)*", item_body, ")*"])
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
           no_struct := regex.replace(cleaned, struct_re, "\n<<<BREAK>>>\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
           blocks := regex.find_n(block_re, tagged, -1)
@@ -455,7 +345,10 @@ rules:
               "dense list block #%d has %d items and %d words (avg > 30 words/item, limit 200 words)",
               [idx + 1, item_count, words],
             ),
-            "hint": "Replace multi-sentence bullet walls with a table, short bold-lead bullets, or subsections with examples.",
+            "hint": concat("", [
+              "Replace multi-sentence bullet walls with a table, ",
+              "short bold-lead bullets, or subsections with examples.",
+            ]),
           }
         }
 
@@ -464,32 +357,16 @@ rules:
     severity: warn
     weight: 5
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          anc := "\n<<<ANCHOR>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, anc), p6t, anc)
-          s2 := regex.replace(regex.replace(s1, p5b, anc), p5t, anc)
-          s3 := regex.replace(regex.replace(s2, p4b, anc), p4t, anc)
-          out := regex.replace(regex.replace(s3, p3b, anc), p3t, anc)
-        }
 
         anchor_lines := "(?m)^ {0,3}(?:>|\\||!\\[[^\\]\\n]*\\]\\([^\\)\\n]+\\)[ \\t]*$).*$"
         non_text_lines := "(?m)^ {0,3}(?:#{1,6}(?:[ \\t]|$)|(?:---+|_{3,}|\\*{3,})[ \\t]*$|<!--).*$"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<ANCHOR>>>\n", input.document.markdown.prose_segments)
           with_img_anc := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<ANCHOR>>>\n")
           with_anc := regex.replace(with_img_anc, anchor_lines, "\n<<<ANCHOR>>>\n")
           stripped := regex.replace(with_anc, non_text_lines, "")
@@ -501,10 +378,16 @@ rules:
           w <= 650
           res := {
             "message": sprintf(
-              "unanchored text span #%d has %d words without a code block, table, diagram, callout, or image (moderate band 401-650)",
+              concat("", [
+                "unanchored text span #%d has %d words without a code block, ",
+                "table, diagram, callout, or image (moderate band 401-650)",
+              ]),
               [idx + 1, w],
             ),
-            "hint": "Add a concrete example, table, diagram, callout, or screenshot to break up long prose and bullet stretches.",
+            "hint": concat("", [
+              "Add a concrete example, table, diagram, callout, or screenshot ",
+              "to break up long prose and bullet stretches.",
+            ]),
           }
         }
 
@@ -513,32 +396,16 @@ rules:
     severity: warn
     weight: 10
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          anc := "\n<<<ANCHOR>>>\n"
-          s1 := regex.replace(regex.replace(s0, p6b, anc), p6t, anc)
-          s2 := regex.replace(regex.replace(s1, p5b, anc), p5t, anc)
-          s3 := regex.replace(regex.replace(s2, p4b, anc), p4t, anc)
-          out := regex.replace(regex.replace(s3, p3b, anc), p3t, anc)
-        }
 
         anchor_lines := "(?m)^ {0,3}(?:>|\\||!\\[[^\\]\\n]*\\]\\([^\\)\\n]+\\)[ \\t]*$).*$"
         non_text_lines := "(?m)^ {0,3}(?:#{1,6}(?:[ \\t]|$)|(?:---+|_{3,}|\\*{3,})[ \\t]*$|<!--).*$"
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := concat("\n<<<ANCHOR>>>\n", input.document.markdown.prose_segments)
           with_img_anc := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<ANCHOR>>>\n")
           with_anc := regex.replace(with_img_anc, anchor_lines, "\n<<<ANCHOR>>>\n")
           stripped := regex.replace(with_anc, non_text_lines, "")
@@ -549,10 +416,16 @@ rules:
           w > 650
           res := {
             "message": sprintf(
-              "unanchored text span #%d has %d words without a code block, table, diagram, callout, or image (limit 650)",
+              concat("", [
+                "unanchored text span #%d has %d words without a code block, ",
+                "table, diagram, callout, or image (limit 650)",
+              ]),
               [idx + 1, w],
             ),
-            "hint": "Break up long stretches of prose and bullets with worked examples, tables, diagrams, callouts, or screenshots.",
+            "hint": concat("", [
+              "Break up long stretches of prose and bullets with worked examples, ",
+              "tables, diagrams, callouts, or screenshots.",
+            ]),
           }
         }
 
@@ -561,28 +434,12 @@ rules:
     severity: warn
     weight: 10
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
-
-        raw := replace(input.document.body, "\r\n", "\n")
-        cleaned := strip_fences(raw)
+        cleaned := input.document.markdown.prose
 
         has_kind("table") if {
           regex.match("(?m)^ {0,3}\\|.+\\|[ \\t]*\\n {0,3}\\|[ :\\-|]+\\|", cleaned)
@@ -606,51 +463,18 @@ rules:
           regex.match("(?i)<img\\b[^>]*>", no_inline)
         }
 
-        p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-        p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-        p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-        p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-        p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-        p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-        p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-        p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-        blocks6 := array.concat(
-          regex.find_n(p6b, raw, -1),
-          regex.find_n(p6t, raw, -1),
-        )
-        w6 := regex.replace(regex.replace(raw, p6b, ""), p6t, "")
-        blocks5 := array.concat(
-          regex.find_n(p5b, w6, -1),
-          regex.find_n(p5t, w6, -1),
-        )
-        w5 := regex.replace(regex.replace(w6, p5b, ""), p5t, "")
-        blocks4 := array.concat(
-          regex.find_n(p4b, w5, -1),
-          regex.find_n(p4t, w5, -1),
-        )
-        w4 := regex.replace(regex.replace(w5, p4b, ""), p4t, "")
-        blocks3 := array.concat(
-          regex.find_n(p3b, w4, -1),
-          regex.find_n(p3t, w4, -1),
-        )
-        outer_fences := array.concat(
-          array.concat(blocks6, blocks5),
-          array.concat(blocks4, blocks3),
-        )
-
-        is_diagram_fence(blk) if {
-          first := lower(split(blk, "\n")[0])
-          regex.match("^ {0,3}(?:`{3,}|~{3,})[ \\t]*(?:mermaid|layers)(?:[ \\t]|$)", first)
+        is_diagram_fence(info) if {
+          regex.match("(?i)^(?:mermaid|layers)(?:[ \\t]|$)", info)
         }
 
         has_kind("diagram") if {
-          some blk in outer_fences
-          is_diagram_fence(blk)
+          some info in input.document.markdown.fences
+          is_diagram_fence(info)
         }
 
         has_kind("code-block") if {
-          some blk in outer_fences
-          not is_diagram_fence(blk)
+          some info in input.document.markdown.fences
+          not is_diagram_fence(info)
         }
 
         all_kinds := ["table", "list", "callout-or-quote", "image", "diagram", "code-block"]
@@ -674,53 +498,14 @@ rules:
     severity: warn
     weight: 5
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        raw := replace(input.document.body, "\r\n", "\n")
-
-        p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-        p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-        p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-        p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-        p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-        p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-        p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-        p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-
-        blocks6 := array.concat(
-          regex.find_n(p6b, raw, -1),
-          regex.find_n(p6t, raw, -1),
-        )
-        w6 := regex.replace(regex.replace(raw, p6b, ""), p6t, "")
-
-        blocks5 := array.concat(
-          regex.find_n(p5b, w6, -1),
-          regex.find_n(p5t, w6, -1),
-        )
-        w5 := regex.replace(regex.replace(w6, p5b, ""), p5t, "")
-
-        blocks4 := array.concat(
-          regex.find_n(p4b, w5, -1),
-          regex.find_n(p4t, w5, -1),
-        )
-        w4 := regex.replace(regex.replace(w5, p4b, ""), p4t, "")
-
-        blocks3 := array.concat(
-          regex.find_n(p3b, w4, -1),
-          regex.find_n(p3t, w4, -1),
-        )
-
-        all_blocks := array.concat(
-          array.concat(blocks6, blocks5),
-          array.concat(blocks4, blocks3),
-        )
-
         deny contains res if {
-          some idx, blk in all_blocks
-          first := split(blk, "\n")[0]
-          regex.match("^ {0,3}(?:`{3,}|~{3,})[ \\t]*$", first)
+          some idx, info in input.document.markdown.fences
+          info == ""
           res := {
             "message": sprintf("fenced code block #%d has no language tag", [idx + 1]),
             "hint": "Add a language/info string such as `shell`, `yaml`, `json`, or `text`.",
@@ -732,28 +517,13 @@ rules:
     severity: error
     weight: 10
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
-
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
           bad := regex.find_n("!\\[[ \\t]*\\]\\([^\\)]+\\)", no_inline, -1)
           some idx, img in bad
@@ -768,25 +538,10 @@ rules:
     severity: warn
     weight: 5
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
 
         heading_re := "(?m)^ {0,3}#{1,6}[ \\t]+[^\\n]+$"
 
@@ -795,7 +550,7 @@ rules:
         } else := trim_space(headings[idx - 1])
 
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           headings := regex.find_n(heading_re, cleaned, -1)
           sections := regex.split(heading_re, cleaned)
           some idx, sec in sections
@@ -813,28 +568,13 @@ rules:
     severity: warn
     weight: 8
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
-
         deny contains res if {
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           w := count(regex.find_n("\\S+", cleaned, -1))
           w > 3000
           res := {
@@ -848,27 +588,12 @@ rules:
     severity: warn
     weight: 10
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
 
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
-
-        cleaned := strip_fences(input.document.body)
+        cleaned := input.document.markdown.prose
         lower_body := lower(cleaned)
         no_inline := regex.replace(cleaned, "`[^`\\n]+`", "")
 
@@ -974,25 +699,10 @@ rules:
     severity: warn
     weight: 8
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
 
         is_tutorial if {
           dt := object.get(input.document.fields, "doc_type", "")
@@ -1000,8 +710,7 @@ rules:
           lower(trim_space(dt)) in {"tutorial", "walkthrough"}
         }
 
-        raw := replace(input.document.body, "\r\n", "\n")
-        cleaned := strip_fences(raw)
+        cleaned := input.document.markdown.prose
 
         tutorial_incomplete if {
           ordered := count(regex.find_n("(?m)^ {0,3}\\d+[.)][ \\t]+\\S", cleaned, -1))
@@ -1011,7 +720,7 @@ rules:
         }
 
         tutorial_incomplete if {
-          not regex.match("(?m)^ {0,3}(?:`{3,}|~{3,})", raw)
+          count(input.document.markdown.fences) == 0
         }
 
         deny contains res if {
@@ -1028,25 +737,10 @@ rules:
     severity: warn
     weight: 8
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
 
         is_troubleshoot if {
           dt := object.get(input.document.fields, "doc_type", "")
@@ -1056,7 +750,7 @@ rules:
 
         deny contains res if {
           is_troubleshoot
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           subheads := count(regex.find_n("(?m)^ {0,3}#{2,3}[ \\t]+\\S", cleaned, -1))
           table_lines := count(regex.find_n("(?m)^ {0,3}\\|[^\\n]+\\|[ \\t]*$", cleaned, -1))
           subheads < 2
@@ -1072,25 +766,10 @@ rules:
     severity: warn
     weight: 8
     rego:
+      markdown: true
       budget: 250000
       module: |
         package check
-
-        strip_fences(raw) := out if {
-          s0 := replace(raw, "\r\n", "\n")
-          p6b := "(?ms)^ {0,3}`{6,}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{6,}[ \\t]*$"
-          p6t := "(?ms)^ {0,3}~{6,}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{6,}[ \\t]*$"
-          p5b := "(?ms)^ {0,3}`{5}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{5,}[ \\t]*$"
-          p5t := "(?ms)^ {0,3}~{5}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{5,}[ \\t]*$"
-          p4b := "(?ms)^ {0,3}`{4}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{4,}[ \\t]*$"
-          p4t := "(?ms)^ {0,3}~{4}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{4,}[ \\t]*$"
-          p3b := "(?ms)^ {0,3}`{3}[^`\\n]*\\n(?:.*?\\n)? {0,3}`{3,}[ \\t]*$"
-          p3t := "(?ms)^ {0,3}~{3}[^~\\n]*\\n(?:.*?\\n)? {0,3}~{3,}[ \\t]*$"
-          s1 := regex.replace(regex.replace(s0, p6b, ""), p6t, "")
-          s2 := regex.replace(regex.replace(s1, p5b, ""), p5t, "")
-          s3 := regex.replace(regex.replace(s2, p4b, ""), p4t, "")
-          out := regex.replace(regex.replace(s3, p3b, ""), p3t, "")
-        }
 
         is_reference if {
           dt := object.get(input.document.fields, "doc_type", "")
@@ -1100,7 +779,7 @@ rules:
 
         deny contains res if {
           is_reference
-          cleaned := strip_fences(input.document.body)
+          cleaned := input.document.markdown.prose
           has_table := regex.match("(?m)^ {0,3}\\|.+\\|[ \\t]*\\n {0,3}\\|[ :\\-|]+\\|", cleaned)
           items := count(regex.find_n("(?m)^ {0,3}(?:[-*+]|\\d+[.)])[ \\t]+\\S", cleaned, -1))
           not has_table

@@ -221,6 +221,25 @@ pub struct ValidationContext {
   profiles : ReadOnlyArray[&Profile]
   priv eligible : ((@okf.Bundle, @okf.Document) -> Bool)?
   priv views : ((@okf.Bundle, @okf.Document) -> @view.ResourceView)?
+  priv fenced_bodies : Map[@okf.DocKey, (@okf.Document, @okf.FencedBody)]
+}
+
+///|
+/// Get the Markdown segments of a selected document. All rule contexts
+/// for this validation share the same analysis of each document.
+pub fn ValidationContext::fenced_body(
+  self : ValidationContext,
+  bundle : @okf.Bundle,
+  doc : @okf.Document,
+) -> @okf.FencedBody {
+  let key = @okf.DocKey::of(bundle, doc)
+  if self.fenced_bodies.get(key) is Some((cached, body)) &&
+    physical_equal(cached, doc) {
+    return body
+  }
+  let body = doc.fenced_body()
+  self.fenced_bodies[key] = (doc, body)
+  body
 }
 
 ///|
@@ -644,6 +663,7 @@ pub fn validate(
     profiles: ReadOnlyArray::from_array(profiles.to_owned()),
     eligible: None,
     views: None,
+    fenced_bodies: Map([]),
   }
   let findings : Array[Finding] = []
   // The findings of the built-in rules, before the config applies.

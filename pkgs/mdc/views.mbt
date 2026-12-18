@@ -117,6 +117,22 @@ pub fn InlineView::location(self : InlineView) -> @cmark_base.TextLoc {
 }
 
 ///|
+/// Return the trimmed info string of a fenced block, or the empty string
+/// for a fence without a label. Read it without copying the code lines.
+pub fn BlockView::fence_info(self : BlockView) -> String? {
+  match self.block {
+    CodeBlock(block) | ExtMathBlock(block) if block.v.layout is Fenced(_) =>
+      Some(
+        match block.v.info_string {
+          Some(info) => info.v.trim().to_owned()
+          None => ""
+        },
+      )
+    _ => None
+  }
+}
+
+///|
 /// Export an owned cmark subtree. Mutating it cannot change the view or document.
 /// Use `kind()` and `location()` for inspection without copying the subtree.
 pub fn BlockView::to_cmark(self : BlockView) -> @cmark.Block {

@@ -197,6 +197,25 @@ test "a test case of a program without an extension host" {
 
 ## Embedded Rego check in a rule pack
 
+Set `markdown: true` beside `module` to read `input.document.markdown`.
+The host shares the analysis across checks on the same document during
+one validation. The default is off. Older readers reject the unknown key.
+
+| Field | What the check receives |
+| --- | --- |
+| `prose` | The Markdown body with fenced code blocks removed. Inline code and indented code remain. |
+| `prose_segments` | Text before, between and after the fences, including empty strings. One more segment than fences. |
+| `fences` | The trimmed info string of each opening fence in source order, including any attributes. An empty string means there is no label. |
+
+Use `concat("\n\n", input.document.markdown.prose_segments)` to separate
+paragraphs at every fence. The segments preserve surrounding newlines and
+normalize CRLF to LF. The Markdown parser determines the boundaries, including
+the end of an unclosed block. Without a parse tree the whole body is one segment.
+
+Only the selected document gets these fields. The raw `input.document.body`,
+`input.documents`, standalone policies and classifiers keep their existing
+shape. Match documents by bundle and path when comparing the two projections.
+
 ```mbt check
 ///|
 test "validate a decision with an embedded rego check" {

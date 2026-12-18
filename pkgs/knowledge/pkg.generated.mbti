@@ -297,6 +297,7 @@ pub struct ValidationContext {
   profiles : ReadOnlyArray[&Profile]
   // private fields
 }
+pub fn ValidationContext::fenced_body(Self, @okf.Bundle, @okf.Document) -> @okf.FencedBody
 pub fn ValidationContext::selected(Self, @okf.Bundle, @okf.Document) -> Bool
 pub fn ValidationContext::view_of(Self, @okf.Bundle, @okf.Document) -> @view.ResourceView?
 pub fn ValidationContext::with_views(Self, (@okf.Bundle, @okf.Document) -> @view.ResourceView) -> Self

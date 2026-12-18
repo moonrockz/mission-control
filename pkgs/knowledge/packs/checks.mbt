@@ -544,6 +544,11 @@ fn run_check(
           documents,
           bundles,
           links,
+          markdown?=if rc.markdown {
+            Some(ctx.fenced_body(bundle, doc))
+          } else {
+            None
+          },
         )
         let issues = eval_rego_rule_issues(
           ctx,

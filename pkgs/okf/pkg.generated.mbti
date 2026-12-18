@@ -404,6 +404,7 @@ pub fn Document::concept_type(Self) -> ConceptType?
 pub fn Document::derived_metadata(Self) -> Metadata?
 pub fn Document::display_title(Self) -> String
 pub fn Document::equal(Self, Self) -> Bool
+pub fn Document::fenced_body(Self) -> FencedBody
 pub fn Document::has_frontmatter_block(Self) -> Bool
 pub fn Document::header(Self) -> Header
 pub fn Document::index_model(Self) -> IndexModel
@@ -498,6 +499,12 @@ pub(all) enum Facet {
 pub fn Facet::equal(Self, Self) -> Bool
 pub fn Facet::not_equal(Self, Self) -> Bool
 pub fn Facet::to_repr(Self) -> @debug.Repr
+
+pub struct FencedBody {
+  prose : String
+  segments : ReadOnlyArray[String]
+  fences : ReadOnlyArray[String]
+}
 
 #derive(Eq, Hash, @debug.Debug)
 type FieldKey

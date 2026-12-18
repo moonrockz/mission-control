@@ -129,6 +129,7 @@ fn project_document(
   bundle : @okf.Bundle,
   doc : @okf.Document,
   graph : @okf.Graph,
+  markdown? : @okf.FencedBody,
 ) -> @value.Value {
   let meta = doc.metadata()
   let ctype : @value.Value = match doc.concept_type() {
@@ -156,7 +157,7 @@ fn project_document(
   for edge in graph.outbound(@okf.DocKey::of(bundle, doc)) {
     links.push(project_edge(edge))
   }
-  @value.Value::string_object([
+  let fields = [
     ("bundle", @value.Value::String(bundle.label().to_string())),
     ("path", @value.Value::String(doc.path().to_string())),
     ("store_path", @value.Value::String(doc.store_path().to_string())),
@@ -170,7 +171,26 @@ fn project_document(
     ("headings", @value.Value::array(headings)),
     ("body", @value.Value::String(doc.body())),
     ("links", @value.Value::array(links)),
-  ])
+  ]
+  if markdown is Some(body) {
+    fields.push(
+      (
+        "markdown",
+        @value.Value::string_object([
+          ("prose", @value.Value::String(body.prose)),
+          (
+            "prose_segments",
+            @value.Value::Array(body.segments.map(s => @value.Value::String(s))),
+          ),
+          (
+            "fences",
+            @value.Value::Array(body.fences.map(s => @value.Value::String(s))),
+          ),
+        ]),
+      ),
+    )
+  }
+  @value.Value::string_object(fields)
 }
 
 ///|
@@ -277,9 +297,10 @@ fn embedded_rego_input(
   documents : @value.Value,
   bundles : @value.Value,
   links : @value.Value,
+  markdown? : @okf.FencedBody,
 ) -> @value.Value {
   @value.Value::string_object([
-    ("document", project_document(bundle, doc, graph)),
+    ("document", project_document(bundle, doc, graph, markdown?)),
     ("bundle", project_bundle(bundle)),
     ("documents", documents),
     ("bundles", bundles),
