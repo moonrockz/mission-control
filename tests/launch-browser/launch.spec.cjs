@@ -5619,8 +5619,9 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
   await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
   // The selected action owns its detail, even when another action follows.
+  const detailFor = row => row.locator("..").getByRole("region", { name: "Focused work" });
   const expectInlineDetail = async () => {
-    await expect(workBtn.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+    await expect(detailFor(workBtn)).toHaveCount(1);
     // Take all three measurements in the same frame while focus scrolls into view.
     const positions = await workBtn.evaluate(button => {
       const panel = button.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect();
@@ -5702,11 +5703,14 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await workBtn.press("Enter");
+  // NW-42 is already expanded. Wait for its post-render focus before sending Enter to NW-54.
+  await expect(detailFor(workBtn)).toBeFocused();
   await expectInlineDetail();
   await other.press("Enter");
-  await expect(detail).toBeFocused();
-  await expect(detail).toBeInViewport({ ratio: 0.8 });
-  await expect(other.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(detailFor(other)).toHaveCount(1);
+  await expect(detailFor(other)).toBeFocused();
+  await expect(detailFor(other)).toBeInViewport({ ratio: 0.8 });
   expect(await other.evaluate(row => row.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1)).toBe(true);
   expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -8885,4 +8889,32 @@ test("Issue planning in the web client cancels, retries and edits an isolated re
   await expect(field("What changes")).toHaveValue("Keep the time");
   expect(fs.readFileSync(exe + ".stdin", "utf8")).not.toMatch(/Keep the time|I_PRIVATE_42|github\.com/);
   expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders"))).toBe(false);
+});
+
+test("Settings shows build identity for both a stable and an insiders build", async ({ page, machine }) => {
+  await open(page, machine.link(), "#/home");
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const buildCard = page.getByRole("group", { name: "Build identity" });
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("stable");
+  await expect(buildCard).not.toContainText("Commit");
+
+  const commit = "d00531840aa725dc6a84b3b60e3e72f0c7f32944";
+  await page.route("**/*", async route => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      /<meta name="mc-build" content="[^"]*">/,
+      `<meta name="mc-build" content="0.19.0 insiders-42 ${commit}">`,
+    );
+    await route.fulfill({ response, body: html });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("0.19.0");
+  await expect(buildCard).toContainText("insiders");
+  await expect(buildCard).toContainText("insiders-42");
+  await expect(buildCard).toContainText("42");
+  await expect(buildCard).toContainText(commit);
 });

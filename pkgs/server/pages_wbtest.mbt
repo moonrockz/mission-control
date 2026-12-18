@@ -98,6 +98,11 @@ async test "the page and its script" {
         "<!doctype html>\n<html lang=\"en\" data-instance=\"dev\">\n",
       ),
     )
+    assert_true(
+      page.body.contains(
+        "<meta name=\"mc-build\" content=\"\{@contracts.build_description()}\">",
+      ),
+    )
     assert_true(page.body.contains("<title>Mission Control (dev)</title>"))
     assert_true(page.body.contains("<div id=\"app\"></div>"))
     assert_true(page.body.contains("<script src=\"/app.js\"></script>"))

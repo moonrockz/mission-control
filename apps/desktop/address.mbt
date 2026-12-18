@@ -518,6 +518,8 @@ pub fn SourceAddress::to_string(self : SourceAddress) -> String {
 pub(all) enum ReleaseFolder {
   LatestFolder
   VersionFolder(@contracts.Version)
+  ChannelFolder(@contracts.FastTrackChannel)
+  BuildFolder(@contracts.FastBuildIdentity)
 }
 
 ///|
@@ -526,7 +528,8 @@ pub(all) enum ReleaseFolder {
 pub(all) enum ReleaseSite {
   /// The GitHub releases of Mission Control.
   GitHub
-  /// The newest release is in the folder `latest`, and the version 0.6.0 in `v0.6.0`.
+  /// The newest release is in the folder `latest`, version 0.6.0 in `v0.6.0`,
+  /// channel index in `<channel>`, and fast-track build in `<channel>-<number>`.
   Mirror(SourceAddress)
 }
 
@@ -553,8 +556,12 @@ pub fn ReleaseSite::file(
   let folder = match (self, folder) {
     (GitHub, LatestFolder) => "latest/download"
     (GitHub, VersionFolder(version)) => "download/v\{version.to_string()}"
+    (GitHub, ChannelFolder(channel)) => "download/\{channel.name()}"
+    (GitHub, BuildFolder(build)) => "download/\{build.tag()}"
     (Mirror(_), LatestFolder) => "latest"
     (Mirror(_), VersionFolder(version)) => "v\{version.to_string()}"
+    (Mirror(_), ChannelFolder(channel)) => channel.name()
+    (Mirror(_), BuildFolder(build)) => build.tag()
   }
   FileAddress::parse("\{self.to_string()}/\{folder}/\{name.to_string()}")
 }

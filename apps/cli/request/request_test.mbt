@@ -280,6 +280,7 @@ test "desktop install takes an instance, a version, a folder and the format" {
     DesktopInstall({
       instance: None,
       version: None,
+      channel: None,
       from: None,
       steps: LogFileOnly,
       format: Text,
@@ -294,6 +295,7 @@ test "desktop install takes an instance, a version, a folder and the format" {
     DesktopInstall({
       instance: Some(@app.InstanceName("dev")),
       version: Some(@contracts.Version::Version("0.6.0")),
+      channel: None,
       from: Some(@request.TargetPath("C:\\release")),
       steps: LogFileOnly,
       format: Jsonl,
@@ -301,9 +303,58 @@ test "desktop install takes an instance, a version, a folder and the format" {
   )
   assert_eq(request.format(), Jsonl)
   assert_eq(
+    @request.Request::parse(Desktop(Install), ["--channel", "insiders"]),
+    DesktopInstall({
+      instance: None,
+      version: None,
+      channel: Some(FastTrack(Insiders)),
+      from: None,
+      steps: LogFileOnly,
+      format: Text,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Desktop(Install), ["--channel", "stable"]),
+    DesktopInstall({
+      instance: None,
+      version: None,
+      channel: Some(Stable),
+      from: None,
+      steps: LogFileOnly,
+      format: Text,
+    }),
+  )
+  assert_true(
+    refusal(Desktop(Install), ["--channel", "stable", "--version", "0.19.0"])
+    is Some(InvalidValue("--channel", "stable", _)),
+  )
+  assert_true(
+    refusal(Desktop(Install), ["--channel", "stable", "--from", "/tmp/rel"])
+    is Some(InvalidValue("--channel", "stable", _)),
+  )
+  assert_eq(
     @request.Request::parse(Desktop(Update), ["--instance", "dev"]),
     DesktopUpdate({
       instance: Some(@app.InstanceName("dev")),
+      channel: None,
+      steps: LogFileOnly,
+      format: Text,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Desktop(Update), ["--channel=dev"]),
+    DesktopUpdate({
+      instance: None,
+      channel: Some(FastTrack(Dev)),
+      steps: LogFileOnly,
+      format: Text,
+    }),
+  )
+  assert_eq(
+    @request.Request::parse(Desktop(Update), ["--channel=stable"]),
+    DesktopUpdate({
+      instance: None,
+      channel: Some(Stable),
       steps: LogFileOnly,
       format: Text,
     }),
@@ -317,6 +368,7 @@ test "both installations can show their steps" {
     DesktopInstall({
       instance: None,
       version: None,
+      channel: None,
       from: None,
       steps: Verbose,
       format: Text,
@@ -324,7 +376,12 @@ test "both installations can show their steps" {
   )
   assert_eq(
     @request.Request::parse(Desktop(Update), ["--verbose", "--format=jsonl"]),
-    DesktopUpdate({ instance: None, steps: Verbose, format: Jsonl, }),
+    DesktopUpdate({
+      instance: None,
+      channel: None,
+      steps: Verbose,
+      format: Jsonl,
+    }),
   )
   for command in [@contracts.Command::Desktop(Install), Desktop(Update)] {
     assert_eq(

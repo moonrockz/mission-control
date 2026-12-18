@@ -97,13 +97,15 @@ async test "an archive comes from the folder of its version or of the newest one
     guard list.files(LinuxX64) is Some(archives) else { fail("no archives") }
     for item in [(archives.app, "new"), (archives.engine, "engine")] {
       let parts = []
-      source.fetch(version, item.0, write=bytes => {
+      source.fetch(VersionFolder(version), item.0, write=bytes => {
         parts.push(@utf8.decode(bytes))
       })
       @expect.expect(parts.join("")).to_equal(item.1)
     }
     files.remove("/m/latest/app.tar.gz")
-    let text = try source.fetch(version, archives.app, write=_ => ()) catch {
+    let text = try
+      source.fetch(VersionFolder(version), archives.app, write=_ => ())
+    catch {
       @desktop.NotReceived(text) => text
       error => raise error
     } noraise {

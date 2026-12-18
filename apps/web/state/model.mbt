@@ -514,6 +514,8 @@ pub struct Model {
   surface : @app.Surface
   /// The instance whose server gave the page.
   instance : @app.InstanceName
+  /// The build identity reported by the running server.
+  build : @contracts.BuildIdentity
   /// The HTTP origin of the loaded page (e.g. `http://127.0.0.1:3090`), captured
   /// once at the imperative shell boundary.
   origin : String
@@ -868,6 +870,7 @@ pub extend Model with @debug.Debug::{to_repr}
 pub fn Model::Model(
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  build~ : @contracts.BuildIdentity = @contracts.BuildIdentity::current(),
   origin~ : String = "",
   default_icon_url~ : String? = None,
   primary_sidebar~ : PrimarySidebar,
@@ -910,6 +913,7 @@ pub fn Model::Model(
     connection: Connecting,
     surface,
     instance,
+    build,
     origin,
     default_icon_url,
     info: None,

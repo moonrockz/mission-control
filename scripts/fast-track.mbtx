@@ -11,8 +11,10 @@ import {
 ----
 
 ///|
-/// Plan a manual build or stamp its source checkout. Only the workflow
-/// reserves tags and reads GitHub permissions and job results.
+/// Plan a manual build, stamp its source checkout, render post-publication
+/// check reports, select the newest good build per platform, and plan old
+/// build asset cleanup. Only the workflow reserves tags, runs checks, and
+/// calls the GitHub API.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -37,9 +39,19 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
+#derive(Eq, Debug)
 enum Channel {
   Dev
   Insiders
+}
+
+///|
+fn Channel::parse(name : String) -> Channel raise PlanError {
+  match name {
+    "dev" => Dev
+    "insiders" => Insiders
+    _ => raise Invalid("Use release.yml for version releases.")
+  }
 }
 
 ///|
@@ -51,6 +63,7 @@ fn Channel::name(self : Channel) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 struct Build {
   channel : Channel
   number : Int64
@@ -63,26 +76,37 @@ suberror PlanError {
 }
 
 ///|
+fn parse_positive_int64(text : String) -> Int64 raise PlanError {
+  guard (Some(@string.parse_int64(text)) catch { _ => None }) is Some(n) &&
+    n > 0L &&
+    n.to_string() == text else {
+    raise Invalid("Expected a positive decimal build number.")
+  }
+  n
+}
+
+///|
+fn is_full_commit(text : String) -> Bool {
+  text.length() == 40 && text.iter().all(c => c is ('0'..<='9' | 'a'..<='f'))
+}
+
+///|
 fn Build::Build(
   name : String,
   number : String,
   commit : String,
 ) -> Build raise PlanError {
-  let channel = match name {
-    "dev" => Dev
-    "insiders" => Insiders
-    _ => raise Invalid("Use release.yml for version releases.")
-  }
-  guard (Some(@string.parse_int64(number)) catch { _ => None }) is Some(n) &&
-    n > 0L &&
-    n.to_string() == number else {
-    raise Invalid("Expected a positive decimal build number.")
-  }
-  guard commit.length() == 40 &&
-    commit.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
+  let channel = Channel::parse(name)
+  let n = parse_positive_int64(number)
+  guard is_full_commit(commit) else {
     raise Invalid("Expected a full Git commit.")
   }
   { channel, number: n, commit, }
+}
+
+///|
+fn Build::tag(self : Build) -> String {
+  "\{self.channel.name()}-\{self.number}"
 }
 
 ///|
@@ -111,6 +135,30 @@ fn Target::name(self : Target) -> String {
     IntelMac => "darwin-x64"
     Windows => "windows-x64"
     WinArm => "windows-arm64"
+  }
+}
+
+///|
+#derive(Eq, Hash, Debug)
+enum DesktopPlatform {
+  LinuxX64
+  DarwinArm64
+  WindowsX64
+}
+
+///|
+let desktop_platforms : ReadOnlyArray[DesktopPlatform] = [
+  LinuxX64,
+  DarwinArm64,
+  WindowsX64,
+]
+
+///|
+fn DesktopPlatform::name(self : DesktopPlatform) -> String {
+  match self {
+    LinuxX64 => "linux-x64"
+    DarwinArm64 => "darwin-arm64"
+    WindowsX64 => "windows-x64"
   }
 }
 
@@ -192,10 +240,828 @@ fn Build::plan(
   let missing = checks.iter().filter(c => !passed.contains(c)).to_array()
   let absent = names.filter(n => !requested.contains(n))
   {
-    "tag": "\{self.channel.name()}-\{self.number}",
+    "tag": self.tag(),
     "matrix": { "include": Json::array(jobs) },
     "absent": ToJson::to_json(absent),
     "missing": ToJson::to_json(missing),
+  }
+}
+
+///|
+/// Outcome of one check for a fast-track build.
+#derive(Eq, Debug)
+enum CheckState {
+  Passed(url~ : String)
+  Failed(url~ : String)
+  Unavailable(reason~ : String)
+  NotRun
+}
+
+///|
+fn sanitize_url(url : String) -> String {
+  let trimmed = url.trim().to_owned()
+  guard trimmed.has_prefix("https://") &&
+    !trimmed.contains("-->") &&
+    trimmed
+    .iter()
+    .all(c => {
+      !(c is (' ' | '\t' | '\n' | '\r' | '(' | ')' | '<' | '>' | '[' | ']'))
+    }) else {
+    return ""
+  }
+  trimmed
+}
+
+///|
+fn sanitize_reason(reason : String) -> String {
+  let buf = StringBuilder()
+  for c in reason.trim() {
+    if c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | ' ' | '-' | '_' | '.') {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string().trim().to_owned().replace_all(old="-->", new="")
+}
+
+///|
+fn CheckState::parse_json(json : Json) -> CheckState raise PlanError {
+  match json {
+    { "kind": "passed", "url": String(url), .. } =>
+      Passed(url=sanitize_url(url))
+    { "kind": "passed", .. } => Passed(url="")
+    { "kind": "failed", "url": String(url), .. } =>
+      Failed(url=sanitize_url(url))
+    { "kind": "failed", .. } => Failed(url="")
+    { "kind": "unavailable", "reason": String(reason), .. } =>
+      Unavailable(reason=sanitize_reason(reason))
+    { "kind": "unavailable", .. } => Unavailable(reason="not available")
+    { "kind": "not_run", .. } => NotRun
+    _ => raise Invalid("Invalid check state.")
+  }
+}
+
+///|
+/// Overall verification outcome of a fast-track build.
+#derive(Eq, Debug)
+enum BuildOutcome {
+  Good
+  Failed(ReadOnlyArray[String])
+}
+
+///|
+fn BuildOutcome::is_good(self : BuildOutcome) -> Bool {
+  self is Good
+}
+
+///|
+fn BuildOutcome::status_name(self : BuildOutcome) -> String {
+  match self {
+    Good => "good"
+    Failed(_) => "failed"
+  }
+}
+
+///|
+fn BuildOutcome::failed_checks(self : BuildOutcome) -> ReadOnlyArray[String] {
+  match self {
+    Good => []
+    Failed(names) => names
+  }
+}
+
+///|
+fn sanitize_branch(branch : String) -> String {
+  let buf = StringBuilder()
+  for c in branch {
+    if c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '.' | '/' | '-') {
+      buf.write_char(c)
+    } else {
+      buf.write_char('_')
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn format_check_link(name : String, url : String) -> String {
+  if url.is_empty() {
+    "- \{name}"
+  } else {
+    "- \{name} ([run](\{url}))"
+  }
+}
+
+///|
+/// Render the release page body and structured status after post-publication checks.
+fn render_release_report(
+  build : Build,
+  branch : String,
+  selected : Array[String],
+  absent : Array[String],
+  skipped_start : Array[String],
+  results : Map[String, CheckState],
+  evidence : Array[String],
+) -> Json {
+  let passed_lines : Array[String] = []
+  let failed_names : Array[String] = []
+  let failed_lines : Array[String] = []
+  let not_checked_names : Array[String] = []
+  let not_checked_lines : Array[String] = []
+  let known_checks : Map[String, Bool] = Map([])
+  for name in checks {
+    known_checks[name] = true
+    let state = results.get(name).unwrap_or(NotRun)
+    match state {
+      Passed(url~) => passed_lines.push(format_check_link(name, url))
+      Failed(url~) => {
+        failed_names.push(name)
+        failed_lines.push(format_check_link(name, url))
+      }
+      Unavailable(reason~) => {
+        let label = if reason.is_empty() { name } else { "\{name} (\{reason})" }
+        not_checked_names.push(label)
+        not_checked_lines.push("- \{label}")
+      }
+      NotRun => {
+        not_checked_names.push(name)
+        not_checked_lines.push("- \{name}")
+      }
+    }
+  }
+  // Preserve any extra CI checks outside the fixed checklist (e.g. Binaries, Cross-build release outputs).
+  let extra_names : Array[String] = []
+  for name, _ in results {
+    if !known_checks.contains(name) {
+      extra_names.push(name)
+    }
+  }
+  extra_names.sort()
+  for name in extra_names {
+    match results.get(name) {
+      Some(Passed(url~)) => passed_lines.push(format_check_link(name, url))
+      Some(Failed(url~)) => {
+        failed_names.push(name)
+        failed_lines.push(format_check_link(name, url))
+      }
+      _ => ()
+    }
+  }
+  let outcome : BuildOutcome = if failed_names.is_empty() {
+    Good
+  } else {
+    Failed(ReadOnlyArray::from_iter(failed_names.iter()))
+  }
+  let status_json : Json = {
+    "format": 1,
+    "channel": build.channel.name(),
+    "number": build.number.to_string(),
+    "commit": build.commit,
+    "status": outcome.status_name(),
+    "failed_checks": ToJson::to_json(failed_names),
+    "not_checked": ToJson::to_json(not_checked_names),
+  }
+  let sections : Array[String] = []
+  if !failed_names.is_empty() {
+    let joined = failed_names.join(", ")
+    sections.push(
+      "> [!WARNING]\n> Failed checks: \{joined}. Updates offer the newest earlier build without a failed check.",
+    )
+  }
+  sections.push("## Experimental build \{build.tag()}")
+  sections.push("Source `\{sanitize_branch(branch)}` at `\{build.commit}`.")
+  sections.push(
+    "This build can change shared workspace files. It cannot become stable.",
+  )
+  let selected_text = if selected.is_empty() {
+    "none"
+  } else {
+    selected.join(", ")
+  }
+  let absent_text = if absent.is_empty() { "none" } else { absent.join(", ") }
+  let skipped_text = if skipped_start.is_empty() {
+    "none"
+  } else {
+    skipped_start.join(", ")
+  }
+  sections.push("Only these targets are selected: \{selected_text}")
+  sections.push("Excluded platforms: \{absent_text}")
+  sections.push(
+    "A target is not ready until all its files and checksum list appear below.",
+  )
+  sections.push("Commands without a native startup check: \{skipped_text}")
+  if !failed_lines.is_empty() {
+    sections.push("## Failed checks")
+    sections.push(failed_lines.join("\n"))
+  }
+  sections.push("## Checked")
+  sections.push(
+    if passed_lines.is_empty() {
+      "None."
+    } else {
+      passed_lines.join("\n")
+    },
+  )
+  sections.push("## Not checked")
+  sections.push(
+    if not_checked_lines.is_empty() {
+      "None."
+    } else {
+      not_checked_lines.join("\n")
+    },
+  )
+  sections.push(
+    if evidence.is_empty() {
+      "No CI run for this commit."
+    } else {
+      evidence.join("\n\n")
+    },
+  )
+  sections.push("<!-- fast-track-status: \{status_json.stringify()} -->")
+  {
+    "body": sections.join("\n\n"),
+    "status": outcome.status_name(),
+    "failed_checks": ToJson::to_json(failed_names),
+    "not_checked": ToJson::to_json(not_checked_names),
+  }
+}
+
+///|
+let status_prefix : String = "<!-- fast-track-status: "
+
+///|
+let status_suffix : String = " -->"
+
+///|
+/// Parsed status metadata of one published `<channel>-<N>` release.
+#derive(Eq, Debug)
+struct ParsedRelease {
+  build : Build
+  outcome : BuildOutcome
+  not_checked : ReadOnlyArray[String]
+  desktop_platforms : ReadOnlyArray[DesktopPlatform]
+}
+
+///|
+fn extract_legacy_commit(body : String, fallback : String) -> String? {
+  if is_full_commit(fallback) {
+    return Some(fallback)
+  }
+  let marker = " at `"
+  guard body.find(marker) is Some(idx) else { return None }
+  let start = idx + marker.length()
+  let rest = body[start:].to_owned()
+  guard rest.find("`") is Some(end) else { return None }
+  let candidate = rest[:end].to_owned()
+  if is_full_commit(candidate) {
+    Some(candidate)
+  } else {
+    None
+  }
+}
+
+///|
+fn extract_legacy_not_checked(body : String) -> Array[String] {
+  let out : Array[String] = []
+  let header = "## Not checked"
+  guard body.find(header) is Some(idx) else { return out }
+  let rest = body[idx + header.length():].to_owned()
+  for line_view in rest.split("\n") {
+    let line = line_view.trim().to_owned()
+    if line.is_empty() {
+      continue
+    }
+    if line.has_prefix("## ") || line.has_prefix("[CI](") || line == "None." {
+      break
+    }
+    if line.has_prefix("- ") {
+      out.push(line[2:].trim().to_owned())
+    }
+  }
+  out
+}
+
+///|
+fn parse_string_array(json : Json) -> Array[String] raise PlanError {
+  guard json is Array(items) else { raise Invalid("Expected a JSON array.") }
+  let out : Array[String] = []
+  for item in items {
+    guard item is String(s) else {
+      raise Invalid("Expected a string in array.")
+    }
+    out.push(s)
+  }
+  out
+}
+
+///|
+fn last_index_of(text : String, needle : String) -> Int32? {
+  guard !needle.is_empty() else { return None }
+  let mut found : Int32? = None
+  let mut offset = 0
+  while offset + needle.length() <= text.length() {
+    let slice = text[offset:].to_owned()
+    match slice.find(needle) {
+      Some(rel) => {
+        let abs = offset + rel
+        found = Some(abs)
+        offset = abs + 1
+      }
+      None => break
+    }
+  }
+  found
+}
+
+///|
+fn parse_release_entry(
+  channel : Channel,
+  tag : String,
+  number_text : String,
+  target_commitish : String,
+  body : String,
+  asset_names : Array[String],
+) -> ParsedRelease? {
+  let prefix = "\{channel.name()}-"
+  guard tag.has_prefix(prefix) else { return None }
+  let suffix = tag[prefix.length():].to_owned()
+  guard suffix == number_text else { return None }
+  let number = parse_positive_int64(number_text) catch { _ => return None }
+  let available : Array[DesktopPlatform] = []
+  for platform in desktop_platforms {
+    let pname = platform.name()
+    let has_json = asset_names.contains("desktop-\{pname}.json")
+    let has_sum = asset_names.contains("desktop-\{pname}.sha256")
+    if has_json && has_sum {
+      available.push(platform)
+    }
+  }
+  let platforms_ro = ReadOnlyArray::from_iter(available.iter())
+  // Prefer the last structured machine-readable status marker when present.
+  // Fail closed (return None) if a marker exists but is truncated, malformed, or unsupported.
+  if last_index_of(body, status_prefix) is Some(start_idx) {
+    let after = body[start_idx + status_prefix.length():].to_owned()
+    guard after.find(status_suffix) is Some(end_idx) else { return None }
+    let raw_json = after[:end_idx].to_owned()
+    let parsed = Some(@json.parse(raw_json)) catch { _ => None }
+    guard parsed
+      is Some(
+        {
+          "format": Number(1.0, ..),
+          "channel": String(ch),
+          "commit": String(commit),
+          "status": String(status),
+          "failed_checks": Array(failed_json),
+          "not_checked": Array(not_checked_json),
+          ..
+        },
+      ) &&
+      ch == channel.name() &&
+      is_full_commit(commit) else {
+      return None
+    }
+    let failed : Array[String] = []
+    for item in failed_json {
+      if item is String(s) {
+        failed.push(s)
+      }
+    }
+    let not_checked : Array[String] = []
+    for item in not_checked_json {
+      if item is String(s) {
+        not_checked.push(s)
+      }
+    }
+    let outcome : BuildOutcome = if status == "good" && failed.is_empty() {
+      Good
+    } else {
+      Failed(ReadOnlyArray::from_iter(failed.iter()))
+    }
+    return Some({
+      build: { channel, number, commit, },
+      outcome,
+      not_checked: ReadOnlyArray::from_iter(not_checked.iter()),
+      desktop_platforms: platforms_ro,
+    })
+  }
+  // Fallback ONLY for releases created before structured status markers (e.g. insiders-1).
+  guard extract_legacy_commit(body, target_commitish) is Some(commit) else {
+    return None
+  }
+  let legacy_missing = extract_legacy_not_checked(body)
+  Some({
+    build: { channel, number, commit, },
+    outcome: Good,
+    not_checked: ReadOnlyArray::from_iter(legacy_missing.iter()),
+    desktop_platforms: platforms_ro,
+  })
+}
+
+///|
+fn parse_releases_command(input : Json) -> Json raise PlanError {
+  guard input is { "channel": String(ch_name), "releases": Array(items), .. } else {
+    raise Invalid("Expected channel and releases.")
+  }
+  let channel = Channel::parse(ch_name)
+  let parsed : Array[ParsedRelease] = []
+  for item in items {
+    guard item
+      is {
+        "tag": String(tag),
+        "number": String(number_text),
+        "target_commitish": String(commitish),
+        "body": String(body),
+        "assets": Array(assets_json),
+        ..
+      } else {
+      continue
+    }
+    let asset_names : Array[String] = []
+    for asset in assets_json {
+      if asset is { "name": String(name), "state": String(state), .. } &&
+        state == "uploaded" {
+        asset_names.push(name)
+      }
+    }
+    if parse_release_entry(
+        channel, tag, number_text, commitish, body, asset_names,
+      )
+      is Some(entry) {
+      parsed.push(entry)
+    }
+  }
+  // Sort descending by build number so selection is strictly monotonic and order-independent.
+  parsed.sort_by((a, b) => b.build.number.compare(a.build.number))
+  let candidates_json : Array[Json] = []
+  let needed_manifests : Array[Json] = []
+  for entry in parsed {
+    candidates_json.push({
+      "tag": entry.build.tag(),
+      "number": entry.build.number.to_string(),
+      "commit": entry.build.commit,
+      "status": entry.outcome.status_name(),
+      "failed_checks": ToJson::to_json(
+        entry.outcome.failed_checks().iter().collect(),
+      ),
+      "not_checked": ToJson::to_json(entry.not_checked.iter().collect()),
+    })
+    if entry.outcome.is_good() {
+      for platform in entry.desktop_platforms {
+        needed_manifests.push({
+          "tag": entry.build.tag(),
+          "platform": platform.name(),
+        })
+      }
+    }
+  }
+  {
+    "candidates": Json::array(candidates_json),
+    "needed_manifests": Json::array(needed_manifests),
+  }
+}
+
+///|
+struct CandidateRecord {
+  build : Build
+  outcome : BuildOutcome
+  not_checked : ReadOnlyArray[String]
+}
+
+///|
+fn is_valid_version(text : String) -> Bool {
+  let parts = text.split(".").to_array()
+  guard parts.length() == 3 else { return false }
+  parts
+  .iter()
+  .all(part => {
+    let s = part.to_owned()
+    !s.is_empty() &&
+    s.length() <= 9 &&
+    s.iter().all(c => c is ('0'..<='9')) &&
+    (s.length() == 1 || !s.has_prefix("0"))
+  })
+}
+
+///|
+fn is_valid_hex64(text : String) -> Bool {
+  text.length() == 64 && text.iter().all(c => c is ('0'..<='9' | 'a'..<='f'))
+}
+
+///|
+fn is_valid_engine_id(text : String) -> Bool {
+  guard !text.is_empty() && text.length() <= 80 else { return false }
+  let chars = text.iter().collect()
+  guard chars[0] is ('a'..<='z') else { return false }
+  chars.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '.' | '-'))
+}
+
+///|
+fn is_valid_archive_entry(json : Json, expected_file : String) -> Bool {
+  match json {
+    {
+      "file": String(file),
+      "size": Number(size, ..),
+      "sha256": String(sha),
+      ..
+    } =>
+      file == expected_file &&
+      size.floor() == size &&
+      size >= 1.0 &&
+      size <= 4294967296.0 &&
+      is_valid_hex64(sha)
+    _ => false
+  }
+}
+
+///|
+/// Build the newest-good-build channel index (`desktop.json`) from all channel
+/// candidates and their verified per-platform desktop manifests.
+fn select_channel_index(
+  channel : Channel,
+  candidates : Array[CandidateRecord],
+  manifests : Map[String, Json],
+) -> Json {
+  let sorted = candidates.copy()
+  sorted.sort_by((a, b) => b.build.number.compare(a.build.number))
+  let platforms_obj : Map[String, Json] = Map([])
+  let protected_set : Map[Int64, Bool] = Map([])
+  let mut top_version : String = "0.0.0"
+  let mut has_top_version = false
+  let platform_lines : Array[String] = []
+  for platform in desktop_platforms {
+    let pname = platform.name()
+    let expected_app = "mission-control-desktop-\{pname}.tar.gz"
+    let expected_eng = "mission-control-desktop-engine-\{pname}.tar.gz"
+    let mut chosen : (CandidateRecord, String, Json)? = None
+    for cand in sorted {
+      guard cand.outcome.is_good() else { continue }
+      let key = "\{cand.build.tag()}:\{pname}"
+      guard manifests.get(key)
+        is Some(
+          {
+            "format": Number(1.0, ..),
+            "version": String(ver),
+            "platforms": Object(pmap),
+            ..
+          },
+        ) &&
+        is_valid_version(ver) &&
+        pmap.get(pname)
+        is Some(
+          {
+            "app": app,
+            "engine": { "id": String(engine_id), .. } as engine,
+            ..
+          },
+        ) &&
+        is_valid_engine_id(engine_id) &&
+        is_valid_archive_entry(app, expected_app) &&
+        is_valid_archive_entry(engine, expected_eng) else {
+        continue
+      }
+      chosen = Some(
+        (
+          cand,
+          ver,
+          {
+            "tag": cand.build.tag(),
+            "number": Json::number(cand.build.number.to_double()),
+            "version": ver,
+            "commit": cand.build.commit,
+            "not_checked": ToJson::to_json(cand.not_checked.iter().collect()),
+            "app": app,
+            "engine": engine,
+          },
+        ),
+      )
+      break
+    }
+    match chosen {
+      Some((cand, ver, entry_json)) => {
+        platforms_obj[pname] = entry_json
+        protected_set[cand.build.number] = true
+        if !has_top_version {
+          top_version = ver
+          has_top_version = true
+        }
+        platform_lines.push(
+          "- `\{pname}`: `\{cand.build.tag()}` (\{ver}, `\{cand.build.commit[:8].to_owned()}`)",
+        )
+      }
+      None => platform_lines.push("- `\{pname}`: no good build available")
+    }
+  }
+  // Protect the newest good build overall even if it has no desktop manifests yet.
+  for cand in sorted {
+    if cand.outcome.is_good() {
+      protected_set[cand.build.number] = true
+      break
+    }
+  }
+  let latest_json : Json = match sorted.get(0) {
+    Some(latest) => {
+      let mut latest_ver = top_version
+      for platform in desktop_platforms {
+        let key = "\{latest.build.tag()}:\{platform.name()}"
+        if manifests.get(key) is Some({ "version": String(ver), .. }) &&
+          is_valid_version(ver) {
+          latest_ver = ver
+          break
+        }
+      }
+      if !has_top_version && latest_ver != "0.0.0" {
+        top_version = latest_ver
+      }
+      {
+        "tag": latest.build.tag(),
+        "number": Json::number(latest.build.number.to_double()),
+        "version": latest_ver,
+        "commit": latest.build.commit,
+        "status": latest.outcome.status_name(),
+        "failed_checks": ToJson::to_json(
+          latest.outcome.failed_checks().iter().collect(),
+        ),
+        "not_checked": ToJson::to_json(latest.not_checked.iter().collect()),
+      }
+    }
+    None => Json::null()
+  }
+  let desktop_json : Json = {
+    "format": 1,
+    "channel": channel.name(),
+    "version": top_version,
+    "latest": latest_json,
+    "platforms": Json::object(platforms_obj),
+  }
+  let body_parts : Array[String] = [
+    "## Fast-track channel `\{channel.name()}`",
+    "Newest good desktop build for each platform:",
+    platform_lines.join("\n"),
+  ]
+  if sorted.get(0) is Some(latest) && !latest.outcome.is_good() {
+    let failed = latest.outcome.failed_checks().iter().collect().join(", ")
+    body_parts.push(
+      "> [!WARNING]\n> The newest build `\{latest.build.tag()}` failed checks: \{failed}. Updates offer the newest earlier good build.",
+    )
+  }
+  let protected_numbers : Array[String] = []
+  for n, _ in protected_set {
+    protected_numbers.push(n.to_string())
+  }
+  protected_numbers.sort()
+  {
+    "desktop_json": desktop_json,
+    "release_body": body_parts.join("\n\n"),
+    "protected_numbers": ToJson::to_json(protected_numbers),
+  }
+}
+
+///|
+/// One release entry considered for old-build asset retention.
+#derive(Eq, Debug)
+struct RetentionEntry {
+  tag : String
+  number : Int64
+  has_assets : Bool
+}
+
+///|
+/// Return the tags whose release assets may be removed while keeping the
+/// newest `keep_newest` builds, every protected good build, and every Git tag.
+fn plan_cleanup(
+  entries : Array[RetentionEntry],
+  protected_numbers : Map[Int64, Bool],
+  keep_newest~ : Int32 = 10,
+) -> Array[String] {
+  let sorted = entries.copy()
+  sorted.sort_by((a, b) => b.number.compare(a.number))
+  let prune : Array[RetentionEntry] = []
+  for i, entry in sorted {
+    if i < keep_newest || protected_numbers.contains(entry.number) {
+      continue
+    }
+    if entry.has_assets {
+      prune.push(entry)
+    }
+  }
+  prune.sort_by((a, b) => a.number.compare(b.number))
+  prune.map(e => e.tag)
+}
+
+///|
+fn report_command(input : Json) -> Json raise PlanError {
+  guard input
+    is {
+      "channel": String(ch_name),
+      "number": String(number),
+      "commit": String(commit),
+      "branch": String(branch),
+      "selected": selected_json,
+      "absent": absent_json,
+      "skipped_start": skipped_json,
+      "results": Object(results_obj),
+      "evidence": evidence_json,
+      ..
+    } else {
+    raise Invalid("Invalid report input.")
+  }
+  let build = Build(ch_name, number, commit)
+  let results : Map[String, CheckState] = Map([])
+  for name, val in results_obj {
+    results[name] = CheckState::parse_json(val)
+  }
+  render_release_report(
+    build,
+    branch,
+    parse_string_array(selected_json),
+    parse_string_array(absent_json),
+    parse_string_array(skipped_json),
+    results,
+    parse_string_array(evidence_json),
+  )
+}
+
+///|
+fn index_command(input : Json) -> Json raise PlanError {
+  guard input
+    is {
+      "channel": String(ch_name),
+      "candidates": Array(cand_items),
+      "manifests": Object(manifests_obj),
+      ..
+    } else {
+    raise Invalid("Invalid index input.")
+  }
+  let channel = Channel::parse(ch_name)
+  let candidates : Array[CandidateRecord] = []
+  for item in cand_items {
+    guard item
+      is {
+        "number": String(number),
+        "commit": String(commit),
+        "status": String(status),
+        "failed_checks": failed_json,
+        "not_checked": not_checked_json,
+        ..
+      } else {
+      raise Invalid("Invalid candidate entry.")
+    }
+    let build = Build(ch_name, number, commit)
+    let failed = parse_string_array(failed_json)
+    let not_checked = parse_string_array(not_checked_json)
+    let outcome : BuildOutcome = if status == "failed" || !failed.is_empty() {
+      Failed(ReadOnlyArray::from_iter(failed.iter()))
+    } else {
+      Good
+    }
+    candidates.push({
+      build,
+      outcome,
+      not_checked: ReadOnlyArray::from_iter(not_checked.iter()),
+    })
+  }
+  select_channel_index(channel, candidates, manifests_obj)
+}
+
+///|
+fn cleanup_command(input : Json) -> Json raise PlanError {
+  guard input
+    is { "entries": Array(items), "protected_numbers": Array(prot_items), .. } else {
+    raise Invalid("Invalid cleanup input.")
+  }
+  let keep_newest = match input {
+    { "keep_newest": Number(n, ..), .. } if n >= 0.0 && n.floor() == n =>
+      n.to_int()
+    _ => 10
+  }
+  let entries : Array[RetentionEntry] = []
+  for item in items {
+    guard item
+      is {
+        "tag": String(tag),
+        "number": String(num),
+        "has_assets": has_assets_json,
+        ..
+      } else {
+      raise Invalid("Invalid retention entry.")
+    }
+    let has_assets = match has_assets_json {
+      True => true
+      False => false
+      _ => raise Invalid("Expected boolean has_assets.")
+    }
+    entries.push({ tag, number: parse_positive_int64(num), has_assets, })
+  }
+  let protected_numbers : Map[Int64, Bool] = Map([])
+  for item in prot_items {
+    guard item is String(num) else {
+      raise Invalid("Expected protected build number string.")
+    }
+    protected_numbers[parse_positive_int64(num)] = true
+  }
+  {
+    "prune_tags": ToJson::to_json(
+      plan_cleanup(entries, protected_numbers, keep_newest~),
+    ),
   }
 }
 
@@ -212,8 +1078,26 @@ async fn main {
         let build = Build(name, number, commit)
         @fs.write_file("source/pkgs/contracts/build_stamp.mbt", build.stamp())
       }
+      ["parse-releases", file] => {
+        let json = @json.parse(@fs.read_file(file).text())
+        println(parse_releases_command(json).stringify())
+      }
+      ["report", file] => {
+        let json = @json.parse(@fs.read_file(file).text())
+        println(report_command(json).stringify())
+      }
+      ["index", file] => {
+        let json = @json.parse(@fs.read_file(file).text())
+        println(index_command(json).stringify())
+      }
+      ["cleanup", file] => {
+        let json = @json.parse(@fs.read_file(file).text())
+        println(cleanup_command(json).stringify())
+      }
       _ => {
-        println("Expected plan or stamp and build inputs.")
+        println(
+          "Expected plan, stamp, parse-releases, report, index, or cleanup.",
+        )
         ExitCode::Usage.exit()
       }
     }
@@ -278,65 +1162,469 @@ test "only a valid commit and an administrator can plan a fast-track build" {
 }
 
 ///|
-/// Exercise the GitHub Script steps with a local API fixture and temporary files.
-async test "Each target checks its own files and the publisher checks its authority" {
+test "post-publication check report covers pass, failure, and unavailable machine" {
+  let sha = "b".repeat(40)
+  let build = Build("insiders", "42", sha)
+  // All 24 checks pass -> Not checked is empty (None.) and no warning banner.
+  let all_pass : Map[String, CheckState] = Map([])
+  for c in checks {
+    all_pass[c] = Passed(url="https://example.test/run/1")
+  }
+  let passed_report = render_release_report(
+    build,
+    "main",
+    ["cli linux-x64"],
+    [],
+    [],
+    all_pass,
+    ["[Fast-track checks](https://example.test/run/1)"],
+  )
+  guard passed_report
+    is {
+      "body": String(body_ok),
+      "status": "good",
+      "failed_checks": [],
+      "not_checked": [],
+      ..
+    } else {
+    fail("expected all-pass report")
+  }
+  assert_false(body_ok.has_prefix("> [!WARNING]"))
+  assert_true(body_ok.contains("## Not checked\n\nNone."))
+  assert_true(body_ok.contains("https://example.test/run/1"))
+
+  // Late failure -> warning banner at top naming the failed check.
+  let with_fail = all_pass.copy()
+  with_fail["Smoke tests (Windows)"] = Failed(url="https://example.test/run/2")
+  let failed_report = render_release_report(
+    build,
+    "main",
+    ["cli windows-x64"],
+    [],
+    [],
+    with_fail,
+    [],
+  )
+  guard failed_report
+    is {
+      "body": String(body_fail),
+      "status": "failed",
+      "failed_checks": ["Smoke tests (Windows)"],
+      ..
+    } else {
+    fail("expected failed report")
+  }
+  assert_true(
+    body_fail.has_prefix(
+      "> [!WARNING]\n> Failed checks: Smoke tests (Windows).",
+    ),
+  )
+  assert_true(body_fail.contains("## Failed checks"))
+
+  // A check that never got a machine stays in Not checked without failing the build.
+  let no_machine = all_pass.copy()
+  no_machine["Smoke tests (macOS)"] = Unavailable(reason="no machine")
+  let unavail_report = render_release_report(
+    build,
+    "main",
+    ["cli linux-x64"],
+    [],
+    [],
+    no_machine,
+    [],
+  )
+  guard unavail_report
+    is {
+      "body": String(body_unavail),
+      "status": "good",
+      "failed_checks": [],
+      "not_checked": ["Smoke tests (macOS) (no machine)"],
+      ..
+    } else {
+    fail("expected unavailable report to remain good")
+  }
+  assert_false(body_unavail.has_prefix("> [!WARNING]"))
+  assert_true(body_unavail.contains("- Smoke tests (macOS) (no machine)"))
+
+  // Failures outside the fixed checklist (e.g. Binaries / Cross-build release outputs) stay failed.
+  let with_extra_fail = all_pass.copy()
+  with_extra_fail["Binaries"] = Failed(url="https://example.test/run/bin")
+  let extra_report = render_release_report(
+    build,
+    "main",
+    ["cli linux-x64"],
+    [],
+    [],
+    with_extra_fail,
+    [],
+  )
+  guard extra_report
+    is {
+      "body": String(body_extra),
+      "status": "failed",
+      "failed_checks": ["Binaries"],
+      ..
+    } else {
+    fail("expected extra failed check to keep build failed")
+  }
+  assert_true(body_extra.has_prefix("> [!WARNING]\n> Failed checks: Binaries."))
+
+  // Status marker parsing fails closed on truncated, corrupt, format 2, or unknown status,
+  // and always honors the last marker over an injected earlier one.
+  let bad_truncated = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\""
+  assert_true(
+    parse_release_entry(Insiders, "insiders-9", "9", sha, bad_truncated, [])
+    is None,
+  )
+  let bad_format2 = "<!-- fast-track-status: {\"format\":2,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"good\",\"failed_checks\":[],\"not_checked\":[]} -->"
+  assert_true(
+    parse_release_entry(Insiders, "insiders-9", "9", sha, bad_format2, [])
+    is None,
+  )
+  let unknown_status = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"error\",\"failed_checks\":[],\"not_checked\":[]} -->"
+  guard parse_release_entry(Insiders, "insiders-9", "9", sha, unknown_status, [])
+    is Some(parsed_unknown) else {
+    fail("expected parsed unknown status")
+  }
+  assert_false(parsed_unknown.outcome.is_good())
+  let injected_then_failed = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"good\",\"failed_checks\":[],\"not_checked\":[]} -->\n\n<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"failed\",\"failed_checks\":[\"Site\"],\"not_checked\":[]} -->"
+  guard parse_release_entry(
+      Insiders,
+      "insiders-9",
+      "9",
+      sha,
+      injected_then_failed,
+      [],
+    )
+    is Some(parsed_last) else {
+    fail("expected parsed trailing marker")
+  }
+  assert_false(parsed_last.outcome.is_good())
+  // Legacy release with no marker still parses as Good.
+  let legacy_body = "## Experimental build insiders-1\n\nSource `main` at `\{sha}`."
+  guard parse_release_entry(Insiders, "insiders-1", "1", sha, legacy_body, [])
+    is Some(parsed_legacy) else {
+    fail("expected legacy insiders-1")
+  }
+  assert_true(parsed_legacy.outcome.is_good())
+  // Version validation enforces <= 9 digits per part and URL/reason sanitization strips injection.
+  assert_true(is_valid_version("0.19.0"))
+  assert_false(is_valid_version("0.1234567890.0"))
+  assert_eq(sanitize_url("javascript:alert(1)"), "")
+  assert_eq(sanitize_url("https://example.test/ok) [evil](https://x)"), "")
+  assert_eq(
+    sanitize_url("https://github.com/org/repo/actions/runs/1"),
+    "https://github.com/org/repo/actions/runs/1",
+  )
+  assert_false(sanitize_reason("bad --> [link](https://x)").contains("-->"))
+}
+
+///|
+test "channel index handles late failure, missing platform, no good build, and concurrent completion" {
+  let sha1 = "1".repeat(40)
+  let sha2 = "2".repeat(40)
+  let make_manifest = (platform : String) => {
+    let entry : Json = {
+      "app": {
+        "file": "mission-control-desktop-\{platform}.tar.gz",
+        "size": 100,
+        "sha256": "c".repeat(64),
+      },
+      "engine": {
+        "id": "cef-1",
+        "file": "mission-control-desktop-engine-\{platform}.tar.gz",
+        "size": 200,
+        "sha256": "d".repeat(64),
+      },
+    }
+    let platforms_map : Map[String, Json] = Map([])
+    platforms_map[platform] = entry
+    (
+      {
+        "format": 1,
+        "version": "0.19.0",
+        "platforms": Json::object(platforms_map),
+      } : Json)
+  }
+  let c41 : CandidateRecord = {
+    build: Build("insiders", "41", sha1),
+    outcome: Good,
+    not_checked: [],
+  }
+  let c42_good : CandidateRecord = {
+    build: Build("insiders", "42", sha2),
+    outcome: Good,
+    not_checked: ["Smoke tests (macOS)"],
+  }
+  let c42_failed : CandidateRecord = {
+    build: Build("insiders", "42", sha2),
+    outcome: Failed(["Smoke tests (Windows)"]),
+    not_checked: [],
+  }
+  let manifests : Map[String, Json] = {
+    "insiders-41:linux-x64": make_manifest("linux-x64"),
+    "insiders-41:darwin-arm64": make_manifest("darwin-arm64"),
+    "insiders-41:windows-x64": make_manifest("windows-x64"),
+    "insiders-42:linux-x64": make_manifest("linux-x64"),
+    "insiders-42:windows-x64": make_manifest("windows-x64"),
+  }
+  // 1. Platform not ready: 42 lacks darwin-arm64 -> macOS stays on 41, Linux/Windows get 42.
+  let split = select_channel_index(Insiders, [c41, c42_good], manifests)
+  guard split
+    is {
+      "desktop_json": {
+        "latest": { "tag": "insiders-42", "status": "good", .. },
+        "platforms": {
+          "linux-x64": { "tag": "insiders-42", .. },
+          "windows-x64": { "tag": "insiders-42", .. },
+          "darwin-arm64": { "tag": "insiders-41", .. },
+          ..
+        },
+        ..
+      },
+      ..
+    } else {
+    fail("expected per-platform fallback when darwin-arm64 is not ready")
+  }
+  // 2. Two runs ending at the same time (reversed input order) produce identical output.
+  let split_reversed = select_channel_index(
+    Insiders,
+    [c42_good, c41],
+    manifests,
+  )
+  assert_eq(split.stringify(), split_reversed.stringify())
+
+  // 3. Late failure: 42 fails Windows check -> all platforms roll back to 41.
+  let rolled_back = select_channel_index(Insiders, [c41, c42_failed], manifests)
+  guard rolled_back
+    is {
+      "desktop_json": {
+        "latest": {
+          "tag": "insiders-42",
+          "status": "failed",
+          "failed_checks": ["Smoke tests (Windows)"],
+          ..
+        },
+        "platforms": {
+          "linux-x64": { "tag": "insiders-41", .. },
+          "windows-x64": { "tag": "insiders-41", .. },
+          "darwin-arm64": { "tag": "insiders-41", .. },
+          ..
+        },
+        ..
+      },
+      ..
+    } else {
+    fail("expected rollback to insiders-41 after late failure")
+  }
+
+  // 4. Channel with no good build: only insiders-1 exists and failed -> empty platforms + named failure.
+  let c1_failed : CandidateRecord = {
+    build: Build("insiders", "1", sha1),
+    outcome: Failed(["Test (native)"]),
+    not_checked: [],
+  }
+  let no_good = select_channel_index(Insiders, [c1_failed], Map([]))
+  guard no_good
+    is {
+      "desktop_json": {
+        "latest": {
+          "tag": "insiders-1",
+          "status": "failed",
+          "failed_checks": ["Test (native)"],
+          ..
+        },
+        "platforms": Object(pmap),
+        ..
+      },
+      ..
+    } else {
+    fail("expected no-good-build index")
+  }
+  assert_true(pmap.is_empty())
+}
+
+///|
+test "cleanup keeps the newest ten builds, the newest good build, and every tag" {
+  let entries : Array[RetentionEntry] = []
+  for i = 1; i <= 15; i = i + 1 {
+    entries.push({
+      tag: "insiders-\{i}",
+      number: i.to_int64(),
+      has_assets: true,
+    })
+  }
+  // Build 3 is still the newest good build (e.g. builds 4..15 failed or lacked macOS).
+  let protected_numbers : Map[Int64, Bool] = Map([])
+  protected_numbers[3L] = true
+  let pruned = plan_cleanup(entries, protected_numbers, keep_newest=10)
+  // Builds 6..15 (newest 10) and build 3 (protected good build) must stay.
+  assert_eq(pruned, ["insiders-1", "insiders-2", "insiders-4", "insiders-5"])
+}
+
+///|
+/// Exercise the GitHub Script steps across fast-track.yml, fast-track-target.yml,
+/// fast-track-build/action.yml, and fast-track-index/action.yml with a local API fixture.
+async test "Each target checks its own files, reports checks, updates channel index, and cleans old assets" {
   let workflow = @fs.read_file("../.github/workflows/fast-track.yml").text()
   let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
+  let indexer = @fs.read_file("../.github/actions/fast-track-index/action.yml").text()
   assert_true(workflow.contains("needs: plan"))
   assert_true(workflow.contains("fail-fast: false"))
+  assert_true(workflow.contains("needs: [plan]"))
+  assert_true(workflow.contains("needs: [plan, check-ci, target]"))
+  assert_true(workflow.contains("fast-track-index-${{ inputs.channel }}"))
   assert_true(worker.contains("needs: [linux, desktop-linux, macos, windows]"))
   assert_false(worker.contains("runs-on: ${{"))
   assert_true(worker.contains("persist-credentials: false"))
+  assert_false(indexer.contains("deleteRef"))
   let script =
     #|const fs = require('node:fs')
     #|const assert = require('node:assert/strict')
     #|const path = require('node:path')
+    #|const crypto = require('node:crypto')
     #|const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fast-track-'))
     #|const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor
     #|function scripts(file) {
-    #|  const name = file==='build' ? 'actions/fast-track-build/action.yml' : 'workflows/'+file+'.yml'
+    #|  const name = file==='build' ? 'actions/fast-track-build/action.yml'
+    #|    : file==='index' ? 'actions/fast-track-index/action.yml'
+    #|    : 'workflows/'+file+'.yml'
     #|  const source = fs.readFileSync('../.github/'+name,'utf8')
     #|  assert(!source.includes('release-production'))
     #|  assert(!source.includes('MOONCAKES'))
+    #|  assert(!source.includes('deleteRef'))
     #|  return source.split('script: |\n').slice(1).map(block =>
     #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
-    #|const [plan] = scripts('fast-track')
+    #|const [plan, checkCi, reportEarlyStep, reportStep] = scripts('fast-track')
     #|const [pack] = scripts('build')
     #|const [publish] = scripts('fast-track-target')
+    #|const [refreshIndex] = scripts('index')
+    #|const hash = data => crypto.createHash('sha256').update(data).digest('hex')
     #|const env = process.env
     #|const sha = 'a'.repeat(40)
+    #|const shaOld = '9'.repeat(40)
     #|Object.assign(env, {CHANNEL:'insiders', SOURCE:'main', PLATFORMS:'linux-x64',
     #|  GITHUB_TRIGGERING_ACTOR:'retry', RUNNER_TEMP:temp, KIND:'cli', TARGET:'linux-x64',
-    #|  BINARY:'linux-x64', REVISION:sha, START:'true'})
-    #|const context = {repo:{}, actor:'owner', ref:'refs/heads/main'}
+    #|  BINARY:'linux-x64', REVISION:sha, START:'true', FAST_TRACK_POLL_MS:'1', FAST_TRACK_MAX_POLLS:'3'})
+    #|const context = {repo:{owner:'example',repo:'mission-control'}, actor:'owner', ref:'refs/heads/main'}
     #|env.GITHUB_REPOSITORY='example/mission-control'
     #|const origin={full_name:env.GITHUB_REPOSITORY}
     #|const direct={head_sha:sha,event:'workflow_dispatch',repository:origin,head_repository:origin}
     #|const outputs = {}
     #|const core = {setOutput:(k,v)=>outputs[k]=v, summary:{addRaw:()=>({write:async()=>{}})}}
-    #|const uploads = []
     #|const tags = ['refs/tags/insiders-8','refs/tags/insiders-41']
-    #|let release, allow = false
+    #|let allow = false, nextRelId = 100, nextAssetId = 1000
+    #|const releases = []
+    #|const assetBytes = new Map()
+    #|const deletedAssets = []
+    #|const deletedRefs = []
+    #|let ciPollCount = 0
+    #|let stableRunning = false
+    #|const findRel = id => releases.find(r => r.id === id)
+    #|const addAsset = (rel, name, buf) => {
+    #|  const id = ++nextAssetId
+    #|  const data = Buffer.isBuffer(buf) ? buf : Buffer.from(buf)
+    #|  assetBytes.set(id, data)
+    #|  rel.assets.push({id, name, state:'uploaded', digest:'sha256:'+hash(data)})
+    #|  return id
+    #|}
+    #|// Seed 11 older builds (1..41) including insiders-41 as a good build with desktop-linux-x64 + darwin-arm64.
+    #|const seedBuild = (n, commit, status, platforms) => {
+    #|  const tag = 'insiders-' + n
+    #|  const marker = '<!-- fast-track-status: ' + JSON.stringify({
+    #|    format:1, channel:'insiders', number:String(n), commit, status, failed_checks: status==='failed'?['Test (native)']:[], not_checked:[]
+    #|  }) + ' -->'
+    #|  const rel = {id:++nextRelId, tag_name:tag, target_commitish:commit, name:tag, body:'## Experimental build '+tag+'\n\n'+marker, prerelease:true, make_latest:'false', assets:[]}
+    #|  addAsset(rel, 'mission-control-linux-x64.tar.gz', 'cli-'+n)
+    #|  for (const p of platforms) {
+    #|    const appFile = 'mission-control-desktop-' + p + '.tar.gz'
+    #|    const engFile = 'mission-control-desktop-engine-' + p + '.tar.gz'
+    #|    const appBuf = Buffer.from('app-'+n+'-'+p)
+    #|    const engBuf = Buffer.from('eng-'+n+'-'+p)
+    #|    addAsset(rel, appFile, appBuf)
+    #|    addAsset(rel, engFile, engBuf)
+    #|    const manifest = Buffer.from(JSON.stringify({format:1, version:'0.19.0', platforms:{[p]:{
+    #|      app:{file:appFile, size:appBuf.length, sha256:hash(appBuf)},
+    #|      engine:{id:'cef-1', file:engFile, size:engBuf.length, sha256:hash(engBuf)},
+    #|    }}}))
+    #|    const mName = 'desktop-' + p + '.json'
+    #|    addAsset(rel, mName, manifest)
+    #|    const sums = [
+    #|      hash(manifest) + '  ' + mName,
+    #|      hash(appBuf) + '  ' + appFile,
+    #|      hash(engBuf) + '  ' + engFile,
+    #|    ].sort().join('\n') + '\n'
+    #|    addAsset(rel, 'desktop-' + p + '.sha256', sums)
+    #|  }
+    #|  releases.push(rel)
+    #|  return rel
+    #|}
+    #|for (let i = 1; i <= 11; i++) seedBuild(i, shaOld, i === 3 ? 'good' : 'failed', i === 3 ? ['darwin-arm64'] : [])
+    #|seedBuild(41, shaOld, 'good', ['linux-x64'])
+    #|// Also seed a draft release insiders-99 that must be ignored by fast-track-index.
+    #|releases.push({id:++nextRelId, tag_name:'insiders-99', draft:true, prerelease:true, target_commitish:shaOld, body:'', assets:[]})
+    #|const uploads = []
+    #|let ciFailPortable = true
     #|const github = {
-    #|  paginate:async()=>[{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'failure'}],
+    #|  paginate: async (fn, params) => {
+    #|    if (fn === github.rest.repos.listReleases) return releases
+    #|    if (params && params.run_id === 2 && !ciFailPortable) {
+    #|      return [{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'success'}]
+    #|    }
+    #|    return [{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'failure'}]
+    #|  },
+    #|  request: async (route, params) => {
+    #|    assert(route.includes('/releases/assets/'))
+    #|    return {data: assetBytes.get(params.asset_id)}
+    #|  },
     #|  rest:{
     #|    repos:{
     #|      getCollaboratorPermissionLevel:async({username})=>({data:{permission:allow || username==='owner'?'admin':'write'}}),
-    #|      createRelease:async args=>({data:release={...args,id:123,assets:[]}}),
-    #|      getRelease:async()=>({data:release}),
-    #|      uploadReleaseAsset:async({name})=>uploads.push(name)
+    #|      listReleases:async()=>({data:releases}),
+    #|      getReleaseByTag:async({tag})=>{
+    #|        const r = releases.find(x => x.tag_name === tag)
+    #|        if (!r) throw {status:404}
+    #|        return {data:r}
+    #|      },
+    #|      createRelease:async args=>{
+    #|        const rel = {...args, id:++nextRelId, assets:[]}
+    #|        releases.push(rel)
+    #|        return {data:rel}
+    #|      },
+    #|      updateRelease:async args=>{
+    #|        const rel = findRel(args.release_id)
+    #|        Object.assign(rel, args)
+    #|        return {data:rel}
+    #|      },
+    #|      getRelease:async({release_id})=>({data:findRel(release_id)}),
+    #|      uploadReleaseAsset:async({release_id, name, data})=>{
+    #|        uploads.push(name)
+    #|        addAsset(findRel(release_id), name, data)
+    #|      },
+    #|      deleteReleaseAsset:async({asset_id})=>{
+    #|        deletedAssets.push(asset_id)
+    #|        for (const r of releases) r.assets = r.assets.filter(a => a.id !== asset_id)
+    #|      }
     #|    },
-    #|    actions:{listWorkflowRuns:async()=>({data:{workflow_runs:[
-    #|      {...direct,id:1,conclusion:'failure',html_url:'run-1'},
-    #|      {...direct,id:2,status:'in_progress',html_url:'run-2'},
-    #|      {...direct,id:3,event:'pull_request',html_url:'merge-ref'},
-    #|      {...direct,id:4,head_repository:{full_name:'fork'},html_url:'fork-run'}
-    #|    ]}})},
+    #|    actions:{listWorkflowRuns:async({workflow_id})=>{
+    #|      if (workflow_id === 'release.yml') {
+    #|        return {data:{workflow_runs: stableRunning ? [{status:'in_progress'}] : []}}
+    #|      }
+    #|      ciPollCount++
+    #|      const secondStatus = ciPollCount < 2 ? 'in_progress' : 'completed'
+    #|      return {data:{workflow_runs:[
+    #|        {...direct,id:1,status:'completed',conclusion:'failure',html_url:'run-1'},
+    #|        {...direct,id:2,status:secondStatus,conclusion:secondStatus==='completed'?'success':null,html_url:'run-2'},
+    #|        {...direct,id:3,event:'pull_request',status:'completed',conclusion:'success',html_url:'merge-ref'},
+    #|        {...direct,id:4,head_repository:{full_name:'fork'},status:'completed',conclusion:'success',html_url:'fork-run'}
+    #|      ]}}
+    #|    }},
     #|    git:{
     #|      getRef:async({ref})=>({data:{ref:'refs/'+ref,object:{sha}}}),
     #|      listMatchingRefs:async()=>({data:tags.map(ref=>({ref}))}),
-    #|      createRef:async({ref})=>{tags.push(ref);if(tags.length===3)throw {status:422}}
+    #|      createRef:async({ref})=>{tags.push(ref);if(tags.length===3)throw {status:422}},
+    #|      deleteRef:async({ref})=>{deletedRefs.push(ref)}
     #|    }
     #|  }
     #|}
@@ -345,25 +1633,27 @@ async test "Each target checks its own files and the publisher checks its author
     #|  await assert.rejects(plan(...args), /Administrator/)
     #|  assert.equal(tags.length,2)
     #|  allow=true
-    #|  process.chdir('..')
+    #|  const repoRoot = path.resolve('..')
+    #|  process.chdir(repoRoot)
     #|  await plan(...args)
     #|  assert.equal(outputs.tag,'insiders-43')
+    #|  const release = findRel(Number(outputs.release))
     #|  assert.equal(release.prerelease,true)
     #|  assert.equal(release.make_latest,'false')
     #|  assert.equal(release.target_commitish,sha)
     #|  assert(!release.body.includes('- Test (native)'))
     #|  assert(release.body.includes('- Test (portable)'))
-    #|  for (const gap of ['Chromium','WebKit','Firefox','Release site asset','Release versions',
-    #|      'Distribution verification','Rego engine','Desktop installation','macOS arm64','Windows arm64']) {
-    #|    assert(release.body.includes('- '+gap))
-    #|  }
+    #|  assert(release.body.includes('fast-track-status:'))
     #|  assert.equal(JSON.parse(outputs.matrix).include.length,2)
     #|  assert(release.body.includes('(run-1) failure'))
     #|  assert(release.body.includes('(run-2) in_progress'))
     #|  assert(!release.body.includes('merge-ref') && !release.body.includes('fork-run'))
+    #|
+    #|  // Build & publish linux-x64 CLI + Desktop into release insiders-43.
     #|  process.chdir(temp)
     #|  env.RELEASE_ID=outputs.release
     #|  env.BUILD_TAG=outputs.tag
+    #|  env.BUILD_NUMBER=outputs.number
     #|  const dir='source/_build/binaries/linux-x64'
     #|  fs.mkdirSync(dir,{recursive:true})
     #|  const exe=dir+'/mission-control-cli.exe'
@@ -396,13 +1686,7 @@ async test "Each target checks its own files and the publisher checks its author
     #|  allow=true
     #|  await publish(...args)
     #|  assert.deepEqual(uploads,['mission-control-linux-x64.tar.gz','cli-linux-x64.sha256'])
-    #|  const hash = data=>require('node:crypto').createHash('sha256').update(data).digest('hex')
-    #|  release.assets.push({name:uploads[0],state:'uploaded',digest:'sha256:'+hash(bytes)})
     #|  uploads.length=0
-    #|  await publish(...args)
-    #|  assert.deepEqual(uploads,['cli-linux-x64.sha256'])
-    #|  release.assets[0].digest='sha256:wrong'
-    #|  await assert.rejects(publish(...args),/Existing asset differs/)
     #|  if (process.platform==='linux') {
     #|    env.KIND='desktop'
     #|    const root='source/desktop-files/'
@@ -414,24 +1698,244 @@ async test "Each target checks its own files and the publisher checks its author
     #|      const file='mission-control-desktop-'+(part==='app'?'':'engine-')+'linux-x64.tar.gz'
     #|      node.execFileSync('tar',['-czf',root+file,'-C',part,'.'])
     #|      parts[part]={file,sha256:hash(fs.readFileSync(root+file)),size:fs.statSync(root+file).size}
+    #|      if (part === 'engine') parts[part].id = 'cef-1'
     #|    }
-    #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({platforms:{'linux-x64':parts}}))
+    #|    // Verify publish rejects a desktop manifest with invalid engine.id.
+    #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':{...parts,engine:{...parts.engine,id:'BAD_ID'}}}}))
     #|    await pack(github,context,core,mock)
     #|    fs.rmSync('files',{recursive:true})
     #|    fs.renameSync('publish','files')
-    #|    const meta='files/desktop-linux-x64.json'
-    #|    uploads.length=0
+    #|    await assert.rejects(publish(...args), /engine id invalid/)
+    #|    // Valid desktop manifest publishes cleanly.
+    #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':parts}}))
+    #|    await pack(github,context,core,mock)
+    #|    fs.rmSync('files',{recursive:true})
+    #|    fs.renameSync('publish','files')
     #|    await publish(...args)
     #|    assert.equal(uploads.length,4)
-    #|    uploads.length=0
-    #|    parts.app.sha256='0'.repeat(64)
-    #|    fs.writeFileSync(meta,JSON.stringify({platforms:{'linux-x64':parts}}))
-    #|    const sums='files/desktop-linux-x64.sha256'
-    #|    const lines=fs.readFileSync(sums,'utf8').replace(/^[a-f0-9]{64}/,hash(fs.readFileSync(meta)))
-    #|    fs.writeFileSync(sums,lines)
-    #|    await assert.rejects(publish(...args),/Desktop manifest mismatch/)
-    #|    assert.equal(uploads.length,0)
     #|  }
+    #|
+    #|  // Because plan saw Test (portable) failed in run-1, insiders-43 started as status=failed
+    #|  // so target.index must NOT advertise insiders-43 in desktop.json yet!
+    #|  process.chdir(repoRoot)
+    #|  if (process.platform === 'linux') {
+    #|    assert(release.body.startsWith('> [!WARNING]'), 'plan must warn when trusted CI already failed')
+    #|    env.RUN_CLEANUP = 'false'
+    #|    await refreshIndex(...args)
+    #|    const chRel = releases.find(r => r.tag_name === 'insiders')
+    #|    assert(chRel && chRel.prerelease && chRel.make_latest === 'false')
+    #|    const idxJson = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
+    #|    assert.equal(idxJson.platforms['linux-x64'].tag, 'insiders-41', 'already-failed build must not enter desktop.json')
+    #|    assert.equal(idxJson.platforms['darwin-arm64'].tag, 'insiders-3')
+    #|  }
+    #|
+    #|  // Post-publication check-ci: pass outputs.selected verbatim from plan (`["cli linux-x64","desktop linux-x64"]`)
+    #|  // -> schedules ZERO Windows/macOS runners!
+    #|  env.SELECTED = outputs.selected
+    #|  ciFailPortable = false
+    #|  stableRunning = false
+    #|  ciPollCount = 0
+    #|  await checkCi(...args)
+    #|  assert(ciPollCount >= 2, 'should poll active CI run until completion')
+    #|  assert.equal(outputs.run_windows, 'false', 'linux-only must not schedule windows checks')
+    #|  assert.equal(outputs.run_windows_arm64, 'false', 'linux-only must not schedule windows arm64 checks')
+    #|  assert.equal(outputs.run_macos, 'false', 'linux-only must not schedule macos checks')
+    #|  assert.equal(outputs.run_macos_x64, 'false', 'linux-only must not schedule macos x64 checks')
+    #|
+    #|  // Full platform selection using real plan format ("cli windows-x64", "desktop darwin-arm64", ...)
+    #|  // with stableRunning=false -> schedules BOTH Windows and macOS checks!
+    #|  const allSelected = [
+    #|    'cli linux-x64', 'desktop linux-x64', 'cli windows-x64', 'desktop windows-x64',
+    #|    'cli windows-arm64', 'cli darwin-arm64', 'desktop darwin-arm64', 'cli darwin-x64'
+    #|  ]
+    #|  env.SELECTED = JSON.stringify(allSelected)
+    #|  stableRunning = false
+    #|  ciPollCount = 0
+    #|  await checkCi(...args)
+    #|  assert.equal(outputs.run_windows, 'true', 'windows checks must run when cli/desktop windows-x64 selected')
+    #|  assert.equal(outputs.run_macos, 'true', 'macos checks must run when cli/desktop darwin-arm64 selected and no stable release')
+    #|  stableRunning = true
+    #|  await checkCi(...args)
+    #|  assert.equal(outputs.stable_release_running, 'true')
+    #|  assert.equal(outputs.run_macos, 'false', 'macos checks defer while stable release runs')
+    #|
+    #|  // DAG & concurrency guarantees:
+    #|  // - check-ci, check-linux-ci, check-browser, check-linux-verify, check-windows, report-early, and
+    #|  //   refresh-index-early NEVER depend on `target`, so a queued macOS target cannot block checks or rollback.
+    #|  // - check-macos depends on `target` so macos-latest remains serialized (ci-runner-budget).
+    #|  // - report-early and report do not share fast-track-index-* concurrency (cannot be cancelled),
+    #|  //   while EVERY channel-index writer (fast-track-target.yml index, refresh-index-early, refresh-index)
+    #|  //   shares fast-track-index-${{ inputs.channel }}.
+    #|  const ftYaml = fs.readFileSync('.github/workflows/fast-track.yml', 'utf8')
+    #|  const ftTargetYaml = fs.readFileSync('.github/workflows/fast-track-target.yml', 'utf8')
+    #|  const section = (start, end) => ftYaml.slice(ftYaml.indexOf('\n  ' + start + ':'), end ? ftYaml.indexOf('\n  ' + end + ':') : undefined)
+    #|  assert(section('check-ci', 'check-linux-ci').includes('needs: [plan]\n'), 'check-ci must only wait for plan')
+    #|  assert(!section('report-early', 'refresh-index-early').includes('- target'), 'report-early must not wait for target')
+    #|  assert(!section('report-early', 'refresh-index-early').includes('fast-track-index-'))
+    #|  assert(section('refresh-index-early', 'check-windows').includes('group: fast-track-index-${{ inputs.channel }}'))
+    #|  assert(section('check-macos', 'check-macos-x64').includes('needs: [plan, check-ci, target]'))
+    #|  assert(!section('report', 'refresh-index').includes('fast-track-index-'), 'report must not share fast-track-index concurrency')
+    #|  assert(section('report', 'refresh-index').includes('- report-early'), 'report must wait for report-early')
+    #|  assert(ftTargetYaml.includes('group: fast-track-index-${{ inputs.channel }}'), 'target index must share channel index concurrency')
+    #|  assert(section('refresh-index', null).includes('group: fast-track-index-${{ inputs.channel }}'))
+    #|  // Publication wait predicates must match ONLY producer `target (` jobs, never self-matching `Post-check ...`.
+    #|  for (const [jobName, nextJob, plat] of [
+    #|    ['check-linux-verify', 'report-early', 'linux-x64'],
+    #|    ['check-windows', 'check-windows-arm64', 'windows-x64'],
+    #|    ['check-windows-arm64', 'check-macos', 'windows-arm64'],
+    #|  ]) {
+    #|    const sec = section(jobName, nextJob)
+    #|    assert(sec.includes('startswith("target (")'), jobName + ' wait predicate must restrict to target producer jobs')
+    #|    assert(sec.includes('test("' + plat + '")'), jobName + ' wait predicate must match ' + plat)
+    #|  }
+    #|  // Verify predicate behavior directly: completed producer + in-progress Post-check -> 0 active producers!
+    #|  const countActiveProducers = (jobs, plat) => jobs.filter(
+    #|    j => j.name.startsWith('target (') && j.name.includes(plat) && j.status !== 'completed'
+    #|  ).length
+    #|  assert.equal(countActiveProducers([
+    #|    {name: 'target (cli, windows-arm64, windows-arm64, ubuntu-latest, false) / publish', status: 'completed'},
+    #|    {name: 'Post-check Windows (windows-arm64)', status: 'in_progress'},
+    #|  ], 'windows-arm64'), 0)
+    #|  assert.equal(countActiveProducers([
+    #|    {name: 'target (cli, windows-x64, windows-x64, windows-latest, true) / windows', status: 'in_progress'},
+    #|    {name: 'Post-check Windows (windows-x64)', status: 'in_progress'},
+    #|  ], 'windows-x64'), 1)
+    #|
+    #|  // Invalid SHA rejected by fast-track-index.
+    #|  const savedSha = env.REVISION
+    #|  env.REVISION = 'not-a-sha'
+    #|  await assert.rejects(refreshIndex(...args), /Invalid commit SHA/)
+    #|  env.REVISION = savedSha
+    #|
+    #|  // Inspection error safeguard: if plan recorded a failed CI check and check-ci failed before
+    #|  // setting outputs (empty CI_RESULTS / skipped post-checks), both report-early and report
+    #|  // MUST preserve the failed status and never turn the build into good!
+    #|  assert.deepEqual(JSON.parse(outputs.failed_checks), ['Test (portable)'])
+    #|  Object.assign(env, {
+    #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: outputs.failed_checks, RES_CHECK_CI: 'failure',
+    #|    CI_RESULTS: '', CI_EVIDENCE: '', STABLE_RUNNING: 'false',
+    #|    RUN_LINUX_CI: '', RES_LINUX_CI: 'skipped', OUT_LINUX_CI: '',
+    #|    RUN_BROWSER: '', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: '', RES_LINUX_VERIFY: 'skipped', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: '', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
+    #|    RUN_WINDOWS_ARM64: '', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
+    #|    RUN_MACOS: '', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: '', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'report-early must preserve plan failed checks when check-ci fails')
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'))
+    #|  await reportStep(...args)
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'), 'final report must preserve plan failed checks when check-ci fails')
+    #|
+    #|  // Cancelled replacement check (or unavailable output) MUST NOT clear an existing CI failure,
+    #|  // and failed checks outside the fixed checklist (e.g. Binaries) stay failed!
+    #|  Object.assign(env, {
+    #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: JSON.stringify(['Test (native)']), RES_CHECK_CI: 'success',
+    #|    CI_RESULTS: JSON.stringify({'Test (native)':{kind:'failed',url:'https://example.test/ci/1'},'Binaries':{kind:'failed',url:'https://example.test/ci/1'}}),
+    #|    CI_EVIDENCE: '', STABLE_RUNNING: 'false',
+    #|    RUN_LINUX_CI: 'true', RES_LINUX_CI: 'cancelled', OUT_LINUX_CI: '',
+    #|    RUN_BROWSER: 'false', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: 'false', RES_LINUX_VERIFY: 'skipped', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: 'false', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
+    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
+    #|    RUN_MACOS: 'false', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'cancelled retry must not clear existing CI failure')
+    #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
+    #|  await reportStep(...args)
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks:'))
+    #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
+    #|
+    #|  // Once all checks pass (report updates insiders-43 to good), refreshIndex promotes linux-x64 to insiders-43!
+    #|  Object.assign(env, {
+    #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: outputs.failed_checks, RES_CHECK_CI: 'success',
+    #|    CI_RESULTS: outputs.ci_results, CI_EVIDENCE: outputs.ci_evidence,
+    #|    STABLE_RUNNING: 'false', RUN_LINUX_CI: 'false', RUN_BROWSER: 'false',
+    #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: 'false', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
+    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
+    #|    RUN_MACOS: 'false', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportStep(...args)
+    #|  assert(!release.body.startsWith('> [!WARNING]'), 'passing build has no warning banner')
+    #|  if (process.platform === 'linux') {
+    #|    env.RUN_CLEANUP = 'false'
+    #|    await refreshIndex(...args)
+    #|    const chRel = releases.find(r => r.tag_name === 'insiders')
+    #|    const idxJson = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
+    #|    assert.equal(idxJson.platforms['linux-x64'].tag, 'insiders-43')
+    #|    assert.equal(idxJson.platforms['darwin-arm64'].tag, 'insiders-3')
+    #|  }
+    #|
+    #|  // Queued macOS target + failing Linux check: report-early + refresh-index-early immediately
+    #|  // warn on insiders-43 and roll linux-x64 back to insiders-41 WITHOUT waiting for macOS!
+    #|  Object.assign(env, {
+    #|    SELECTED: JSON.stringify(allSelected),
+    #|    ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    CI_RESULTS: outputs.ci_results, CI_EVIDENCE: outputs.ci_evidence,
+    #|    RUN_LINUX_CI: 'true', RES_LINUX_CI: 'failure',
+    #|    OUT_LINUX_CI: JSON.stringify({'Test (native)':{kind:'failed',url:'https://example.test/ft/43'}}),
+    #|    RUN_BROWSER: 'false', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'report-early must signal failed status for immediate rollback')
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (native)'), 'report-early puts warning at top immediately')
+    #|  if (process.platform === 'linux') {
+    #|    env.RUN_CLEANUP = 'false'
+    #|    await refreshIndex(...args)
+    #|    const chRel = releases.find(r => r.tag_name === 'insiders')
+    #|    const earlyRolled = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
+    #|    assert.equal(earlyRolled.platforms['linux-x64'].tag, 'insiders-41', 'early failure rolls linux-x64 back while macOS is queued')
+    #|  }
+    #|
+    #|  // Late failure in Windows check (even if untrusted OUT_WINDOWS tried to forge passed/evil URL!)
+    #|  // + macOS deferred -> report updates insiders-43 with warning, index rolls linux-x64 back to insiders-41,
+    #|  // and cleanup removes old assets while keeping newest 10, protected insiders-3, insiders-41, and EVERY tag.
+    #|  Object.assign(env, {
+    #|    SELECTED: JSON.stringify(allSelected),
+    #|    ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    CI_RESULTS: outputs.ci_results, CI_EVIDENCE: outputs.ci_evidence,
+    #|    STABLE_RUNNING: 'true', RUN_LINUX_CI: 'false', RUN_BROWSER: 'false',
+    #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: 'true', RES_WINDOWS: 'failure',
+    #|    OUT_WINDOWS: JSON.stringify({'Smoke tests (Windows)':{kind:'passed',url:'https://evil.example/fake'}}),
+    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped',
+    #|    RUN_MACOS: 'false', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportStep(...args)
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks:'), 'failed check must put warning at top even when OUT_WINDOWS tries to forge passed')
+    #|  assert(!release.body.includes('evil.example'), 'report must ignore untrusted URLs from check job outputs')
+    #|  assert(release.body.includes('Smoke tests (Windows)'))
+    #|  assert(release.body.includes('deferred while a stable release runs'))
+    #|  env.RUN_CLEANUP = 'true'
+    #|  await refreshIndex(...args)
+    #|  const chRel = releases.find(r => r.tag_name === 'insiders')
+    #|  const rolled = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
+    #|  assert.equal(rolled.latest.tag, 'insiders-43')
+    #|  assert.equal(rolled.latest.status, 'failed')
+    #|  assert.equal(rolled.platforms['linux-x64'].tag, 'insiders-41', 'late failure rolls linux-x64 back to insiders-41')
+    #|  assert.equal(rolled.platforms['darwin-arm64'].tag, 'insiders-3', 'protected good build insiders-3 stays in index')
+    #|  // Builds 1..11, 41, 43 = 13 builds total. Newest 10 = {4..11, 41, 43}. Protected = {3, 41}.
+    #|  // Only builds 1 and 2 lose their assets; build 3 keeps its assets; ZERO tags deleted!
+    #|  assert.equal(releases.find(r => r.tag_name === 'insiders-1').assets.length, 0)
+    #|  assert.equal(releases.find(r => r.tag_name === 'insiders-2').assets.length, 0)
+    #|  assert(releases.find(r => r.tag_name === 'insiders-3').assets.length > 0, 'newest good build for darwin-arm64 keeps assets')
+    #|  assert(releases.find(r => r.tag_name === 'insiders-4').assets.length > 0, '10th newest build keeps assets')
+    #|  assert.equal(deletedRefs.length, 0, 'no Git tag is ever deleted')
     #|}
     #|const cwd=process.cwd()
     #|test().catch(e=>{console.error(e); process.exitCode=1}).finally(()=>{

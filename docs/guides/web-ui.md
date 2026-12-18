@@ -353,6 +353,10 @@ Switch** without rebuilding:
 
 ![Settings with a target channel, a minimum version and an option to require a verified attestation](/assets/screenshots/settings-feature-flags.png)
 
+The **Build** section at the bottom of the Settings navigation rail shows the
+running version and channel, and for [insiders and dev builds](insiders.md)
+also lists the build tag, sequence number, and commit.
+
 ## Next steps
 
 - [Choose a persona in Account](home.md#switch-today-personas) to put the work you care about first.

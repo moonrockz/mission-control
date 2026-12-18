@@ -6,6 +6,7 @@ import {
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/sub",
   "moonbit-community/rui",
+  "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/agents",
   "moonrockz/mission-control-web/browser",
@@ -26,7 +27,6 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "moonrockz/mission-control-contracts" @contracts,
 } for "wbtest"
 
 // `apps/web/moon.mod` restricts the web UI module to JavaScript.

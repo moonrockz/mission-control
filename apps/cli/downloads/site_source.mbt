@@ -43,6 +43,7 @@ pub impl @desktop.ReleaseSource for SiteSource with fn release(self, choice) {
   let folder : @desktop.ReleaseFolder = match choice {
     Newest => LatestFolder
     Exact(version) => VersionFolder(version)
+    Channel(channel) => ChannelFolder(channel)
   }
   let address = self.address(folder, name)
   let text = @buffer.Buffer()
@@ -58,8 +59,33 @@ pub impl @desktop.ReleaseSource for SiteSource with fn release(self, choice) {
   let list = @desktop.ReleaseList::parse(@utf8.decode_lossy(text.contents())) catch {
     error => raise BadRelease(error, source~)
   }
-  guard choice is Newest || choice == Exact(list.version()) else {
-    raise NoRelease(choice, source~)
+  match choice {
+    Newest =>
+      if list.channel() is Some(ch) {
+        raise BadRelease(
+          WrongList(
+            "The list is for fast-track channel \{ch.name()}, not a stable release.",
+          ),
+          source~,
+        )
+      }
+    Exact(version) => {
+      if list.channel() is Some(ch) {
+        raise BadRelease(
+          WrongList(
+            "The list is for fast-track channel \{ch.name()}, not a stable release.",
+          ),
+          source~,
+        )
+      }
+      if list.version() != version {
+        raise NoRelease(choice, source~)
+      }
+    }
+    Channel(channel) =>
+      if list.channel() != Some(channel) {
+        raise NoRelease(choice, source~)
+      }
   }
   list
 }
@@ -67,15 +93,17 @@ pub impl @desktop.ReleaseSource for SiteSource with fn release(self, choice) {
 ///|
 pub impl @desktop.ReleaseSource for SiteSource with fn fetch(
   self,
-  version,
+  folder,
   archive,
   write~,
 ) {
-  // The folder of the version comes first, because a newer release can come at any time. A
-  // small mirror can have only the folder `latest`.
-  let folders : Array[@desktop.ReleaseFolder] = match self.site {
-    GitHub => [VersionFolder(version)]
-    Mirror(_) => [VersionFolder(version), LatestFolder]
+  // The folder of the version or build comes first, because a newer release can come at any time.
+  // A small mirror can have only the folder `latest` or `<channel>`.
+  let folders : Array[@desktop.ReleaseFolder] = match (self.site, folder) {
+    (GitHub, _) => [folder]
+    (Mirror(_), VersionFolder(_)) => [folder, LatestFolder]
+    (Mirror(_), BuildFolder(build)) => [folder, ChannelFolder(build.channel())]
+    (Mirror(_), _) => [folder]
   }
   let last = folders.length() - 1
   for i, folder in folders {

@@ -4024,12 +4024,21 @@ fn build_release_promoted_event(
 }
 
 ///|
+fn parse_promotion_version(version_str : String) -> Result[Version, String] {
+  let trimmed = version_str.trim().to_owned()
+  if trimmed.has_prefix("insiders-") || trimmed.has_prefix("dev-") {
+    return Err(InputError::FastPromotion.message())
+  }
+  parse_version(version_str)
+}
+
+///|
 /// Verifies promotion attestation and assets, returning `(commit_sha, from_channel)`.
 async fn run_verify_promotion_detail(
   version_str : String,
   attestation_id : String,
 ) -> (String, ReleaseChannel) {
-  let version = match parse_version(version_str) {
+  let version = match parse_promotion_version(version_str) {
     Ok(v) => v
     Err(message) => {
       fail_with(message)
@@ -4103,6 +4112,10 @@ async fn run_verify_promotion_detail(
     now_ms~,
   )
   let from_channel = extract_promotion_from_channel(record_text)
+  if from_channel is (Dev | Insiders) {
+    fail_with(InputError::FastPromotion.message())
+    return ("", Preview)
+  }
   let (actor, digest, sig) = verify_attestation_record_json(
     record_text,
     revoked_ids~,
@@ -9404,5 +9417,8 @@ test "fast-track builds cannot enter a version release or promotion" {
     assert_true(configured)
     let promotion = try { ignore(PromotionRequest::parse("workflow_dispatch",false,name+"-42","att")); false } catch { FastPromotion => true; _ => false }
     assert_true(promotion)
+    @expect.expect(parse_promotion_version(name + "-42")).to_equal(
+      Err(InputError::FastPromotion.message()),
+    )
   }
 }

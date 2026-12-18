@@ -83,10 +83,12 @@ pub fn InstalledEngine::paths(
 pub(all) struct AppRecord {
   version : @contracts.Version
   engine : InstalledEngine
+  /// Present for fast-track installations; absent for stable installations.
+  build : @contracts.FastBuildIdentity?
 }
 
 ///|
-/// Reads the text of `mission-control-app.json`.
+/// Reads the text of `mission-control-app.json`. Earlier stable records have no `build`.
 pub fn AppRecord::parse(text : String) -> AppRecord raise AppRecordError {
   let json = @json.parse(text) catch { _ => raise InvalidAppRecord }
   guard json
@@ -116,12 +118,42 @@ pub fn AppRecord::parse(text : String) -> AppRecord raise AppRecordError {
     guard path is String(text) else { raise InvalidAppRecord }
     engine_paths.push(EnginePath(text))
   }
-  { version, engine: InstalledEngine(id, engine_paths, size=size.to_uint64()), }
+  let build : @contracts.FastBuildIdentity? = match json {
+    { "build": Null, .. } => None
+    {
+      "build": {
+        "channel": String(ch_text),
+        "number": Number(num, ..),
+        "commit": String(commit),
+        ..
+      },
+      ..
+    } => {
+      guard @contracts.FastTrackChannel::parse(ch_text) is Some(channel) &&
+        num >= 1.0 &&
+        num <= 9007199254740992.0 &&
+        num.floor() == num else {
+        raise InvalidAppRecord
+      }
+      Some(
+        @contracts.FastBuildIdentity(channel, num.to_int64(), commit) catch {
+          _ => raise InvalidAppRecord
+        },
+      )
+    }
+    { "build": _, .. } => raise InvalidAppRecord
+    _ => None
+  }
+  {
+    version,
+    engine: InstalledEngine(id, engine_paths, size=size.to_uint64()),
+    build,
+  }
 }
 
 ///|
 pub impl ToJson for AppRecord with fn to_json(self) {
-  {
+  let obj : Map[String, Json] = {
     "format": 1,
     "version": self.version.to_json(),
     "engine": {
@@ -132,6 +164,14 @@ pub impl ToJson for AppRecord with fn to_json(self) {
       "size": Json::number(self.engine.size.to_double()),
     },
   }
+  if self.build is Some(fast) {
+    obj["build"] = {
+      "channel": fast.channel().name(),
+      "number": Json::number(fast.number().to_double()),
+      "commit": fast.commit(),
+    }
+  }
+  Json::object(obj)
 }
 
 ///|
