@@ -157,7 +157,9 @@ Then install the git hooks, which [lefthook](https://lefthook.dev/) manages from
 mise run hooks:install
 ```
 
-The pre-commit hook checks formatting and runs `moon check`. The pre-push hook runs `mise run lint` and `mise run validate`.
+Before a commit, `mise run format:staged` checks the staged contents of MoonBit sources (`.mbt`), scripts (`.mbtx`) and literate tests (`.mbt.md`). Other files skip the formatter. If a check fails, format the file with `moonfmt -w <file>`, review the diff and stage the changes you want to commit.
+
+Before a push, `mise run lint` checks formatting and types across the workspace and desktop host. The hook also runs `mise run validate`.
 
 ## Tasks
 

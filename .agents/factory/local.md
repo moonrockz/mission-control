@@ -163,7 +163,7 @@ mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --re
 ```
 
 Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
-- **`pre-commit`:** `moon fmt --check` and `moon check --deny-warn`
+- `pre-commit` runs `mise run format:staged` for staged `.mbt`, `.mbtx` and `.mbt.md` files. This local hook rule also applies to spikes. Run the type check separately when required. The push hook and CI run it through lint.
 - **`pre-push`:** `mise run lint` and `mise run validate` (use the hook for this evidence)
 
 ## Security and harness isolation (Mission Control)
