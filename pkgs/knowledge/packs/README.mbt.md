@@ -195,6 +195,52 @@ test "a test case of a program without an extension host" {
 }
 ```
 
+## Shared Rego libraries
+
+Use the optional top-level `rego-libraries` list to include Rego modules
+in a YAML pack. Each module starts with a unique `package lib.NAME`.
+In an embedded check, use `import data.lib.NAME` or
+`import data.lib.NAME as alias` to select the whole package. Both the
+string and mapping forms of `rego` support imports.
+
+```yaml
+pack: guide-review
+rego-libraries:
+  - |
+    package lib.words
+    total(s) := count(regex.find_n("\\S+", s, -1))
+rules:
+  - name: brief-guide
+    rego:
+      markdown: true
+      module: |
+        package check
+        import data.lib.words as words
+        deny contains "Add a worked example." if {
+          words.total(input.document.markdown.prose) < 30
+        }
+```
+
+**Scope.** The loader parses the modules once and checks each one even if
+unused. Each check compiles with its direct imports only. No file or network
+lookup occurs. Library modules and classifiers cannot import these packages.
+Standalone policies keep their existing behavior. With this key present,
+`lib` is reserved for libraries in check packages. The aliases `data` and
+`input` are reserved.
+
+**Visibility.** Linked modules share the check's Rego `data`, `input` and
+step budget. A direct `data.lib.words` reference does not load a module.
+It can resolve if the check imports that package, and can be undefined
+otherwise. Pass values as function arguments for predictable results.
+Each check evaluates its own calls. The host shares no results across checks.
+
+**Limits.** Each package counts once per importing check, even with several
+aliases. A pack can link up to 262,144 UTF-8 bytes of library source in
+total, in addition to the usual admission check on the YAML file.
+`RegoCheck::source()` returns the entry module and `library_sources()`
+returns the linked sources in first-import order. Older readers reject
+`rego-libraries`. Upgrade the reader before you enable the pack.
+
 ## Embedded Rego check in a rule pack
 
 Set `markdown: true` beside `module` to read `input.document.markdown`.

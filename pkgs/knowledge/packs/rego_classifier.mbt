@@ -1263,6 +1263,27 @@ pub fn CompiledRegoClassifier::compile(
   own_budget~ : @vm.StepBudget = @vm.StepBudget::default(),
   line~ : Int32 = 1,
 ) -> CompiledRegoClassifier raise PackError {
+  compile_classifier_module(
+    name~,
+    source~,
+    module_source~,
+    target_rule~,
+    own_budget~,
+    line~,
+    has_libraries=false,
+  )
+}
+
+///|
+fn compile_classifier_module(
+  name~ : @knowledge.RuleName,
+  source~ : RegoClassifierSource,
+  module_source~ : String,
+  target_rule~ : String,
+  own_budget~ : @vm.StepBudget,
+  line~ : Int32,
+  has_libraries~ : Bool,
+) -> CompiledRegoClassifier raise PackError {
   let name_str = name.to_string()
   let step_budget = own_budget
   if target_rule.trim(chars=" \t\r\n").is_empty() {
@@ -1279,6 +1300,9 @@ pub fn CompiledRegoClassifier::compile(
       line,
       InvalidRego(name_str, "package path must use static segments"),
     )
+  }
+  if has_libraries {
+    reject_library_imports(mod, name_str, line)
   }
   let policy = @rego.compile([mod]) catch {
     err => raise problem_at(line, InvalidRego(name_str, "\{err}"))

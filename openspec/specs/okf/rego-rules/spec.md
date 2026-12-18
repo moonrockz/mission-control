@@ -56,6 +56,27 @@ WHEN a YAML rule pack defines a rule with a `rego` key (either an inline Rego so
 - **WHEN** a YAML rule pack rule specifies both `rego` and `require`
 - **THEN** `RulePack` parsing raises `PackError` with `SeveralChecks` naming the rule
 
+### Requirement: Reuse Rego modules within a YAML rule pack
+WHEN a pack declares a `rego-libraries` list, the loader SHALL parse each inline module once, check that it compiles on its own and resolve direct library imports for embedded checks within that pack.
+
+#### Scenario: Reject an invalid declaration or import
+- **WHEN** the pack declares libraries twice, a library lacks a unique `package lib.NAME`, a check uses a package under `lib`, an import names an unknown library, or a classifier or library imports a library
+- **THEN** the loader rejects the pack with a line number
+
+#### Scenario: Preserve existing packs
+- **WHEN** a pack omits `rego-libraries`
+- **THEN** the loader compiles each check on its own without reserving `lib`
+
+#### Scenario: Two checks select the same function
+- **WHEN** a shorthand check and a mapping check import the same library with different aliases
+- **THEN** each check compiles with its directly imported modules and runs with its own input and step budget
+- **AND** all modules linked into that check share its Rego data namespace
+- **AND** the check identity includes the linked source texts in first-import order
+
+#### Scenario: Limit repeated linking
+- **WHEN** the sum of imported module sizes across checks exceeds 262144 UTF-8 bytes, counting each package once per check
+- **THEN** the loader refuses the pack with `AdmissionRefused` before compiling the check that exceeds the limit
+
 ### Requirement: Compile-time validation of embedded Rego checks
 IF an embedded `rego` check fails Rego parsing, AST lowering, compilation, or does not define its target rule name, THEN the library SHALL raise a typed `PackError` during `RulePack` parsing naming the rule, the line, and the Rego diagnostic.
 

@@ -530,6 +530,7 @@ fn parse_fact_mapping(
 fn parse_classifier_rule(
   node : Node,
   classifier_source : RegoClassifierSource,
+  has_libraries : Bool,
 ) -> ClassifierRule raise PackError {
   let line = node.line()
   let entries = mapping(node, "classify")
@@ -628,7 +629,8 @@ fn parse_classifier_rule(
           WrongShape("rego", "a Rego source string or a mapping"),
         )
     }
-    let compiled = CompiledRegoClassifier::compile(
+    let compiled = compile_classifier_module(
+      has_libraries~,
       name~,
       source=classifier_source,
       module_source~,

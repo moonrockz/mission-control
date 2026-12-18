@@ -130,6 +130,55 @@ Use `input.document.body` to check the original Markdown, including examples.
 The [rule pack reference](../../pkgs/knowledge/packs/README.mbt.md#embedded-rego-check-in-a-rule-pack)
 shows how to check fence labels and keep paragraph breaks.
 
+### Share a helper across checks
+
+Suppose a decision needs a title and a description. A blank title should
+fail validation, while a blank description should prompt a reminder.
+Define what counts as blank once and give each check its own severity.
+
+Save this pack as `rules/decision-fields.yaml`.
+
+```yaml
+pack: decision-fields
+rego-libraries:
+  - |
+    package lib.fields
+    has_text(fields, key) if {
+      value := object.get(fields, key, "")
+      is_string(value)
+      trim_space(value) != ""
+    }
+rules:
+  - name: missing-title
+    severity: error
+    select: { type: Decision }
+    rego: |
+      package check
+      import data.lib.fields
+      deny contains "Add a title." if { not fields.has_text(input.document.fields, "title") }
+  - name: missing-description
+    severity: warn
+    select: { type: Decision }
+    rego: |
+      package check
+      import data.lib.fields
+      deny contains "Describe the decision." if {
+        not fields.has_text(input.document.fields, "description")
+      }
+```
+
+Check the pack, then try it on your decisions.
+
+```shell
+mission-control kb rules check rules/decision-fields.yaml
+mission-control kb validate docs/design --use rules/decision-fields.yaml
+```
+
+A decision with a title and an empty description gets the reminder
+“Describe the decision.” Both checks use the helper in this file.
+See the [library reference](../../pkgs/knowledge/packs/README.mbt.md#shared-rego-libraries)
+for the import rules and limits.
+
 ### Extension checks
 
 A rule can ask an extension for its findings. An extension is a WebAssembly module

@@ -26,6 +26,66 @@ vocabulary:
       - overview
       - suite-index
 
+rego-libraries:
+  - |
+    package lib.prose
+
+    breaker := concat("", [
+      "(?m)^ {0,3}(?:",
+      "#{1,6}(?:[ \\t]|$)|",
+      ">|",
+      "\\||",
+      "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
+      "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$",
+      ").*$",
+    ])
+
+    item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+
+    split_runs(segments) := runs if {
+      cleaned := concat("\n<<<BREAK>>>\n", segments)
+      no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
+      no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
+      tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
+      marked := regex.replace(tagged, item_re, "\n<<<BREAK>>>\n")
+      runs := split(marked, "<<<BREAK>>>")
+    }
+
+  - |
+    package lib.lists
+
+    struct_re := concat("", [
+      "(?m)^ {0,3}(?:",
+      "#{1,6}(?:[ \\t]|$)|",
+      ">|",
+      "\\||",
+      "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
+      "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$|",
+      "<!--",
+      ").*$",
+    ])
+
+    tag_items(segments) := tagged if {
+      cleaned := concat("\n<<<BREAK>>>\n", segments)
+      no_struct := regex.replace(cleaned, struct_re, "\n<<<BREAK>>>\n")
+      tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
+    }
+
+  - |
+    package lib.pacing
+
+    anchor_lines := "(?m)^ {0,3}(?:>|\\||!\\[[^\\]\\n]*\\]\\([^\\)\\n]+\\)[ \\t]*$).*$"
+    non_text_lines := "(?m)^ {0,3}(?:#{1,6}(?:[ \\t]|$)|(?:---+|_{3,}|\\*{3,})[ \\t]*$|<!--).*$"
+
+    split_spans(segments) := spans if {
+      cleaned := concat("\n<<<ANCHOR>>>\n", segments)
+      with_img_anc := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<ANCHOR>>>\n")
+      with_anc := regex.replace(with_img_anc, anchor_lines, "\n<<<ANCHOR>>>\n")
+      stripped := regex.replace(with_anc, non_text_lines, "")
+      no_markers := regex.replace(stripped, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "")
+      spans := split(no_markers, "<<<ANCHOR>>>")
+    }
+
 rules:
   - name: user-docs-missing-orientation
     description: Every user doc needs a title and a summary or description.
@@ -183,26 +243,10 @@ rules:
       budget: 250000
       module: |
         package check
-
-        breaker := concat("", [
-          "(?m)^ {0,3}(?:",
-          "#{1,6}(?:[ \\t]|$)|",
-          ">|",
-          "\\||",
-          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
-          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$",
-          ").*$",
-        ])
-
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+        import data.lib.prose
 
         deny contains res if {
-          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
-          no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
-          no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
-          tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
-          marked := regex.replace(tagged, item_re, "\n<<<BREAK>>>\n")
-          runs := split(marked, "<<<BREAK>>>")
+          runs := prose.split_runs(input.document.markdown.prose_segments)
           some idx, run in runs
           t := trim_space(run)
           t != ""
@@ -230,26 +274,10 @@ rules:
       budget: 250000
       module: |
         package check
-
-        breaker := concat("", [
-          "(?m)^ {0,3}(?:",
-          "#{1,6}(?:[ \\t]|$)|",
-          ">|",
-          "\\||",
-          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
-          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$",
-          ").*$",
-        ])
-
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+        import data.lib.prose
 
         deny contains res if {
-          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
-          no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
-          no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
-          tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
-          marked := regex.replace(tagged, item_re, "\n<<<BREAK>>>\n")
-          runs := split(marked, "<<<BREAK>>>")
+          runs := prose.split_runs(input.document.markdown.prose_segments)
           some idx, run in runs
           t := trim_space(run)
           t != ""
@@ -275,24 +303,12 @@ rules:
       budget: 250000
       module: |
         package check
-
-        struct_re := concat("", [
-          "(?m)^ {0,3}(?:",
-          "#{1,6}(?:[ \\t]|$)|",
-          ">|",
-          "\\||",
-          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
-          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$|",
-          "<!--",
-          ").*$",
-        ])
+        import data.lib.lists
 
         item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
-          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
-          no_struct := regex.replace(cleaned, struct_re, "\n<<<BREAK>>>\n")
-          tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
+          tagged := lists.tag_items(input.document.markdown.prose_segments)
           items := regex.find_n(item_re, tagged, -1)
           some idx, raw_item in items
           t := trim_space(replace(raw_item, "<<<ITEM>>>", ""))
@@ -314,25 +330,13 @@ rules:
       budget: 250000
       module: |
         package check
-
-        struct_re := concat("", [
-          "(?m)^ {0,3}(?:",
-          "#{1,6}(?:[ \\t]|$)|",
-          ">|",
-          "\\||",
-          "(?:---+|_{3,}|\\*{3,})[ \\t]*$|",
-          "!\\[[^\\]]*\\]\\([^\\)]+\\)[ \\t]*$|",
-          "<!--",
-          ").*$",
-        ])
+        import data.lib.lists
 
         item_body := "<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
         block_re := concat("", ["(?m)^", item_body, "(?:\\n(?:[ \\t]*\\n)*", item_body, ")*"])
 
         deny contains res if {
-          cleaned := concat("\n<<<BREAK>>>\n", input.document.markdown.prose_segments)
-          no_struct := regex.replace(cleaned, struct_re, "\n<<<BREAK>>>\n")
-          tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
+          tagged := lists.tag_items(input.document.markdown.prose_segments)
           blocks := regex.find_n(block_re, tagged, -1)
           some idx, blk in blocks
           item_count := count(regex.find_n("<<<ITEM>>>", blk, -1))
@@ -361,17 +365,10 @@ rules:
       budget: 250000
       module: |
         package check
-
-        anchor_lines := "(?m)^ {0,3}(?:>|\\||!\\[[^\\]\\n]*\\]\\([^\\)\\n]+\\)[ \\t]*$).*$"
-        non_text_lines := "(?m)^ {0,3}(?:#{1,6}(?:[ \\t]|$)|(?:---+|_{3,}|\\*{3,})[ \\t]*$|<!--).*$"
+        import data.lib.pacing
 
         deny contains res if {
-          cleaned := concat("\n<<<ANCHOR>>>\n", input.document.markdown.prose_segments)
-          with_img_anc := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<ANCHOR>>>\n")
-          with_anc := regex.replace(with_img_anc, anchor_lines, "\n<<<ANCHOR>>>\n")
-          stripped := regex.replace(with_anc, non_text_lines, "")
-          no_markers := regex.replace(stripped, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "")
-          spans := split(no_markers, "<<<ANCHOR>>>")
+          spans := pacing.split_spans(input.document.markdown.prose_segments)
           some idx, span in spans
           w := count(regex.find_n("\\S+", span, -1))
           w > 400
@@ -400,17 +397,10 @@ rules:
       budget: 250000
       module: |
         package check
-
-        anchor_lines := "(?m)^ {0,3}(?:>|\\||!\\[[^\\]\\n]*\\]\\([^\\)\\n]+\\)[ \\t]*$).*$"
-        non_text_lines := "(?m)^ {0,3}(?:#{1,6}(?:[ \\t]|$)|(?:---+|_{3,}|\\*{3,})[ \\t]*$|<!--).*$"
+        import data.lib.pacing
 
         deny contains res if {
-          cleaned := concat("\n<<<ANCHOR>>>\n", input.document.markdown.prose_segments)
-          with_img_anc := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<ANCHOR>>>\n")
-          with_anc := regex.replace(with_img_anc, anchor_lines, "\n<<<ANCHOR>>>\n")
-          stripped := regex.replace(with_anc, non_text_lines, "")
-          no_markers := regex.replace(stripped, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "")
-          spans := split(no_markers, "<<<ANCHOR>>>")
+          spans := pacing.split_spans(input.document.markdown.prose_segments)
           some idx, span in spans
           w := count(regex.find_n("\\S+", span, -1))
           w > 650
