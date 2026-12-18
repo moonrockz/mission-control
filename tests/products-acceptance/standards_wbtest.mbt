@@ -24,7 +24,7 @@ async test "the dictionary reports the locked package after the source is gone" 
     guard dict.concepts
       .iter()
       .find_first(t => {
-        t.iri == "https://moonrockz.org/standards/governance#reviewer"
+        t.iri == "https://moonrockz.github.io/standards/governance#reviewer"
       })
       is Some(term) else {
       fail("missing packaged reviewer: \{@debug.to_string(dict.problems)}")

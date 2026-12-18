@@ -101,14 +101,15 @@ Use this when two teams want the same definitions in different repositories.
 Check that `mission-control-tools help` lists `standards`. Older releases such as
 the installation example above predate these commands.
 
-1. Get the [standards folder](../../standards/) from a release you trust. Put it
-   beside your project. From the project root, inspect the governance bundle.
+1. Get the [standards folder](../../standards/) from a trusted revision that
+   includes `moonrockz/governance@2.0.0`. Put it beside your project. From the
+   project root, inspect the governance bundle.
 
    ```shell
    mission-control-tools standards inspect ../standards/governance
    ```
 
-   Check the release, exports and SHA-256 against the selection your team
+   Check the revision, exports and SHA-256 against the selection your team
    reviewed. The digest detects changed bytes. It cannot identify the publisher.
 
 2. Install the selection and check the result.
@@ -118,7 +119,7 @@ the installation example above predate these commands.
    mission-control-tools standards check
    ```
 
-   Both commands list `moonrockz/governance@1.0.0` and its digest. Commit
+   Both commands list `moonrockz/governance@2.0.0` and its digest. Commit
    `.mission-control/standards.lock.json`, `.mission-control/standards/.gitattributes`
    and the digest folders named by the lock. Leave `.writer` and staging folders
    out of Git. The attributes preserve the original line endings.
@@ -174,20 +175,20 @@ files of at most 1 MiB each.
 
 To use the governance vocabulary in another project, create a folder called
 `../approved` next to that project. Save this as `../approved/selection.json`
-after reviewing the [pinned files](https://github.com/moonrockz/mission-control/tree/f5f331e4a2704a3c53bd233eef8358638c50b5bd/standards/governance).
+after reviewing the [pinned files](https://github.com/moonrockz/mission-control/tree/3995fcf714abedf97320c4a89f2c3d3bf4e7134b/standards/governance).
 
 ```json
 {
   "format": 2,
-  "roots": ["moonrockz/governance@1.0.0"],
+  "roots": ["moonrockz/governance@2.0.0"],
   "sources": [{
-    "id": "moonrockz/governance@1.0.0",
+    "id": "moonrockz/governance@2.0.0",
     "directory": "standards/governance",
-    "sha256": "c73e2b7b93820b3297f5f7c3fbc8cb9e32c394945d98a4921369727437b558c7",
+    "sha256": "c31b11ca767e47f85a9b1373500c9fa915b52c9498c96b82c4e54072635d710e",
     "source": {
       "Git": {
         "location": "https://github.com/moonrockz/mission-control.git",
-        "commit": "f5f331e4a2704a3c53bd233eef8358638c50b5bd"
+        "commit": "3995fcf714abedf97320c4a89f2c3d3bf4e7134b"
       }
     }
   }]
@@ -217,7 +218,7 @@ this object.
 {
   "Maven": {
     "location": "rules.jar",
-    "sha256": "af6ca79e76386cbe4eb379736c19a75351b0d17e9c06dc5d262b7a4110c77a31"
+    "sha256": "ae159c1258f1b777047c46afd074a243b9d1c762924b16fcb2bdac073e735263"
   }
 }
 ```
@@ -233,9 +234,9 @@ Replace `Maven` with the source name and use the matching file and checksum.
 
 | Source | Location | Directory | Package SHA-256 |
 | --- | --- | --- | --- |
-| `Zip` | `rules.zip` | `governance` | `cb7f9a46ee71cee5c9c0b623feae926d42a14359cde7044251d162a415324f39` |
-| `TarGz` | `rules.tar.gz` | `governance` | `86cec959b1bba4eb2b4de7f4c9b460806295fb3b603af7200f683053db6cfc70` |
-| `Npm` | `governance-1.0.0.tgz` | `package/governance` | `f447d7b2f24e02e5da74d558814f6b19b731df354b60585967f6f96867792a4c` |
+| `Zip` | `rules.zip` | `governance` | `bc01ace0890391c8779803cad3fbfe8d2f6311e98855c0972a8e65d546a55c32` |
+| `TarGz` | `rules.tar.gz` | `governance` | `c9597a6003f611d5e9806c12b8fa9f518987e357ad8fde4ec5695ddd3c0677f3` |
+| `Npm` | `governance-2.0.0.tgz` | `package/governance` | `6cfb358f1a9768967fbdbb6ee028eb46d1d53629ae2deb8acb91908354cd881c` |
 
 For a public download, put curl on your search path and use the exact
 HTTPS file address. For `GitHub`, use a ZIP or tar.gz release asset at

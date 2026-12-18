@@ -1511,7 +1511,7 @@ test "merge_local_concept_turtle preserves skos:exactMatch, owl:differentFrom, a
     #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
     #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
     #|@prefix local: <https://mission-control.local/dict/> .
-    #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+    #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
     #|
     #|local:capability a skos:Concept ;
     #|    skos:prefLabel "Capability"@en ;
@@ -1529,7 +1529,9 @@ test "merge_local_concept_turtle preserves skos:exactMatch, owl:differentFrom, a
   assert_true(merged.contains("Updated definition."))
   assert_true(merged.contains("Product Capability"))
   assert_true(
-    merged.contains("https://moonrockz.org/standards/governance#capability"),
+    merged.contains(
+      "https://moonrockz.github.io/standards/governance#capability",
+    ),
   )
   assert_true(merged.contains("https://example.org/other#capability"))
   assert_true(merged.contains("https://example.org/v2#capability"))

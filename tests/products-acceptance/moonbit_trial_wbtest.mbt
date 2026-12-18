@@ -217,7 +217,7 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
       (
         #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
         #|@prefix local: <https://mission-control.local/dict/> .
-        #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+        #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
         #|
         #|local:reviewer a skos:Concept ;
         #|    skos:prefLabel "Reviewer"@en ;
@@ -233,7 +233,7 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
       dict.concepts
       .iter()
       .any(c => {
-        c.iri == "https://moonrockz.org/standards/governance#reviewer" &&
+        c.iri == "https://moonrockz.github.io/standards/governance#reviewer" &&
         c.access is ReadOnly
       }),
     )
@@ -244,7 +244,7 @@ async test "Campaign 184 Task 10.1: Mission Control MoonBit end-to-end trial fro
         c.iri == "https://mission-control.local/dict/reviewer" &&
         c.access is ReadWrite &&
         c.exact_matches.contains(
-          "https://moonrockz.org/standards/governance#reviewer",
+          "https://moonrockz.github.io/standards/governance#reviewer",
         )
       }),
     )

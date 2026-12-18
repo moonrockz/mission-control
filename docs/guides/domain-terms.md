@@ -33,7 +33,8 @@ terms.
 Your team can share terms across projects. For example, a MoonBit service
 and a Scala library can use the same definition of **Reviewer**.
 
-1. Get the `standards` folder from a trusted Mission Control release. Put it
+1. Get the `standards` folder from a trusted Mission Control revision that
+   includes `moonrockz/governance@2.0.0`. Put it
    beside your project. Use a version of `mission-control-tools` that lists
    `standards` in its help. In the project root, run these commands.
 
@@ -51,10 +52,10 @@ and a Scala library can use the same definition of **Reviewer**.
 2. Read the shared definition by its full identifier.
 
    ```shell
-   mission-control dictionary show "https://moonrockz.org/standards/governance#reviewer"
+   mission-control dictionary show "https://moonrockz.github.io/standards/governance#reviewer"
    ```
 
-   Look for `moonrockz/governance@1.0.0 from governance (standards bundle)`
+   Look for `moonrockz/governance@2.0.0 from governance (standards bundle)`
    on the source line. This reviewer examines a specific document at a
    workflow stage or step. A request for review alone gives no approval rights.
 
@@ -73,6 +74,20 @@ and a Scala library can use the same definition of **Reviewer**.
      `mission-control dictionary show` to confirm no `Ambiguity:` notice
      remains. See [Migrate trial dictionary terms](product-layout.md#migrate-trial-dictionary-terms)
      for step-by-step migration and rollback instructions.
+
+### Upgrade Moonrockz identifiers
+
+Use `https://moonrockz.github.io/` for Moonrockz schemas, knowledge and
+IRIs. Governance 2.0.0 and the DRY trial 0.2.0 use this prefix. Each term
+keeps its path and fragment, but the new IRI identifies a different resource.
+
+To upgrade from governance 1.0.0 or DRY 0.1.0, review the new selection and
+digest, then run `mission-control-tools standards update --selection FOLDER`.
+Use the folder containing the selection for your catalog. Update local
+references to those terms in the same change, including any
+`skos:exactMatch` and `owl:differentFrom` mappings. Run
+`mission-control-tools standards check` and look up each mapped term by its
+new IRI. Keep the original identifiers in historical evidence.
 
 ### Review and assurance terms in this repository
 

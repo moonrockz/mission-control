@@ -15,16 +15,16 @@ async fn try_package(channel : String) -> String {
   let (file, dir, checksum) = match channel {
     "Zip" | "GitHub" =>
       (
-        "rules.zip", "governance", "cb7f9a46ee71cee5c9c0b623feae926d42a14359cde7044251d162a415324f39",
+        "rules.zip", "governance", "bc01ace0890391c8779803cad3fbfe8d2f6311e98855c0972a8e65d546a55c32",
       )
     "Maven" => ("rules.jar", @sample.jar_root, @sample.jar_digest)
     "Npm" =>
       (
-        "governance-1.0.0.tgz", "package/governance", "f447d7b2f24e02e5da74d558814f6b19b731df354b60585967f6f96867792a4c",
+        "governance-2.0.0.tgz", "package/governance", "6cfb358f1a9768967fbdbb6ee028eb46d1d53629ae2deb8acb91908354cd881c",
       )
     "TarGz" =>
       (
-        "rules.tar.gz", "governance", "86cec959b1bba4eb2b4de7f4c9b460806295fb3b603af7200f683053db6cfc70",
+        "rules.tar.gz", "governance", "c9597a6003f611d5e9806c12b8fa9f518987e357ad8fde4ec5695ddd3c0677f3",
       )
     _ => fail("unknown fixture")
   }

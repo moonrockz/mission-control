@@ -140,13 +140,13 @@ let out_dir : String = "_build/scala-consumer"
 let jar_fixture_path : String = "tests/tools-bundle-acceptance/fixtures/rules.jar"
 
 ///|
-let governance_id : String = "moonrockz/governance@1.0.0"
+let governance_id : String = "moonrockz/governance@2.0.0"
 
 ///|
-let governance_digest : String = "c73e2b7b93820b3297f5f7c3fbc8cb9e32c394945d98a4921369727437b558c7"
+let governance_digest : String = "c31b11ca767e47f85a9b1373500c9fa915b52c9498c96b82c4e54072635d710e"
 
 ///|
-let jar_digest : String = "af6ca79e76386cbe4eb379736c19a75351b0d17e9c06dc5d262b7a4110c77a31"
+let jar_digest : String = "ae159c1258f1b777047c46afd074a243b9d1c762924b16fcb2bdac073e735263"
 
 ///|
 let jar_root : String = "META-INF/standards/governance"
@@ -786,7 +786,7 @@ async fn run_trial() -> Unit {
     (
       #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
       #|@prefix local: <https://acme-scala.local/dict/> .
-      #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+      #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
       #|
       #|local:reviewer a skos:Concept ;
       #|    skos:prefLabel "Reviewer"@en ;
