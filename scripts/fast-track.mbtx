@@ -1709,13 +1709,15 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  assert.equal(outputs.stable_release_running, 'true')
     #|  assert.equal(outputs.run_macos, 'false', 'macos checks defer while stable release runs')
     #|
-    #|  // Concurrency isolation: report and per-target index do not share fast-track-index-* concurrency.
+    #|  // Concurrency isolation: report does not share fast-track-index-* concurrency (cannot be cancelled),
+    #|  // while EVERY channel-index writer (fast-track-target.yml index + fast-track.yml refresh-index)
+    #|  // shares fast-track-index-${{ inputs.channel }} so overlapping runs are strictly serialized.
     #|  const ftYaml = fs.readFileSync('.github/workflows/fast-track.yml', 'utf8')
     #|  const ftTargetYaml = fs.readFileSync('.github/workflows/fast-track-target.yml', 'utf8')
     #|  const reportSection = ftYaml.slice(ftYaml.indexOf('\n  report:'), ftYaml.indexOf('\n  refresh-index:'))
     #|  assert(!reportSection.includes('fast-track-index-'), 'report must not share fast-track-index concurrency')
-    #|  assert(!ftTargetYaml.includes('fast-track-index-'), 'target index must not cancel parallel matrix legs')
-    #|  assert(ftYaml.slice(ftYaml.indexOf('\n  refresh-index:')).includes('fast-track-index-'))
+    #|  assert(ftTargetYaml.includes('group: fast-track-index-${{ inputs.channel }}'), 'target index must share channel index concurrency')
+    #|  assert(ftYaml.slice(ftYaml.indexOf('\n  refresh-index:')).includes('group: fast-track-index-${{ inputs.channel }}'))
     #|
     #|  // Invalid SHA rejected by fast-track-index.
     #|  const savedSha = env.REVISION

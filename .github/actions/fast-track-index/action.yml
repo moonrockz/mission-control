@@ -61,6 +61,14 @@ runs:
             let indexOut = null
             for (let attempt = 1; attempt <= 4; attempt++) {
               try {
+                let beforeAssetId = null
+                try {
+                  const {data: pre} = await github.rest.repos.getReleaseByTag({...repo, tag: channel})
+                  const preAsset = (pre.assets || []).find(a => a.name === 'desktop.json')
+                  beforeAssetId = preAsset ? preAsset.id : null
+                } catch (err) {
+                  if (err.status !== 404) throw err
+                }
                 const releases = await github.paginate(github.rest.repos.listReleases, {...repo, per_page: 100})
                 const prefix = channel + '-'
                 channelReleases = []
@@ -170,6 +178,12 @@ runs:
                   channelRelease = data
                 }
                 const existing = (channelRelease.assets || []).find(a => a.name === 'desktop.json')
+                const afterAssetId = existing ? existing.id : null
+                if (afterAssetId !== beforeAssetId) {
+                  const conflict = Error('Channel index changed concurrently; recomputing')
+                  conflict.status = 409
+                  throw conflict
+                }
                 if (!existing || existing.state !== 'uploaded' || existing.digest !== 'sha256:' + desktopHash) {
                   if (existing) {
                     await github.rest.repos.deleteReleaseAsset({...repo, asset_id: existing.id})

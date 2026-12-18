@@ -179,6 +179,9 @@ jobs:
     if: inputs.kind == 'desktop'
     runs-on: ubuntu-latest
     environment: release-insiders
+    concurrency:
+      group: fast-track-index-${{ inputs.channel }}
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: write
