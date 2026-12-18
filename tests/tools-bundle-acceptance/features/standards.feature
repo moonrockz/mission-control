@@ -30,5 +30,5 @@ Feature: A consumer installs one reviewed graph
       | Zip     | Zip rules.zip              |
       | TarGz   | TarGz rules.tar.gz         |
       | GitHub  | GitHub https://github.com/ |
-      | Npm     | Npm governance-2.0.0.tgz   |
+      | Npm     | Npm governance-0.2.0.tgz   |
       | Maven   | Maven rules.jar            |

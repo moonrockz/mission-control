@@ -300,7 +300,7 @@ aliases (`x-components`, `x-availability`, `x-source`, `x-risk-policy`,
 
 ### Migrate trial dictionary terms
 
-If you already use governance 1.0.0, [upgrade the catalog and its mappings](domain-terms.md#upgrade-moonrockz-identifiers)
+If you use an earlier governance snapshot, [update the catalog and its mappings](domain-terms.md#upgrade-moonrockz-identifiers)
 before checking for ambiguous terms.
 
 1. Install the shared governance standards package for the first time with

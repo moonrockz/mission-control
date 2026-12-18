@@ -140,13 +140,13 @@ let out_dir : String = "_build/scala-consumer"
 let jar_fixture_path : String = "tests/tools-bundle-acceptance/fixtures/rules.jar"
 
 ///|
-let governance_id : String = "moonrockz/governance@2.0.0"
+let governance_id : String = "moonrockz/governance@0.2.0"
 
 ///|
-let governance_digest : String = "c31b11ca767e47f85a9b1373500c9fa915b52c9498c96b82c4e54072635d710e"
+let governance_digest : String = "a6b4577bc8e9497e858684056b19771177899e36e924cd81b8a7b5933ca4631d"
 
 ///|
-let jar_digest : String = "ae159c1258f1b777047c46afd074a243b9d1c762924b16fcb2bdac073e735263"
+let jar_digest : String = "2c6592eeee9a92b299b73c0211845545c75378461afe457478a222fec28f3a37"
 
 ///|
 let jar_root : String = "META-INF/standards/governance"

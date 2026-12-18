@@ -1,14 +1,14 @@
 ///|
 /// Frozen checksums of the consumer fixtures made with npm, jar, zip and tar.
-pub let governance_id = "moonrockz/governance@2.0.0"
+pub let governance_id = "moonrockz/governance@0.2.0"
 
 ///|
 /// Snapshot digest shared by all the sample packages.
-pub let governance_digest = "c31b11ca767e47f85a9b1373500c9fa915b52c9498c96b82c4e54072635d710e"
+pub let governance_digest = "a6b4577bc8e9497e858684056b19771177899e36e924cd81b8a7b5933ca4631d"
 
 ///|
 /// Checksum of the complete rules.jar fixture.
-pub let jar_digest = "ae159c1258f1b777047c46afd074a243b9d1c762924b16fcb2bdac073e735263"
+pub let jar_digest = "2c6592eeee9a92b299b73c0211845545c75378461afe457478a222fec28f3a37"
 
 ///|
 /// Bundle folder inside the JAR.

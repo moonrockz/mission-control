@@ -34,7 +34,7 @@ Your team can share terms across projects. For example, a MoonBit service
 and a Scala library can use the same definition of **Reviewer**.
 
 1. Get the `standards` folder from a trusted Mission Control revision that
-   includes `moonrockz/governance@2.0.0`. Put it
+   includes `moonrockz/governance@0.2.0`. Put it
    beside your project. Use a version of `mission-control-tools` that lists
    `standards` in its help. In the project root, run these commands.
 
@@ -55,7 +55,7 @@ and a Scala library can use the same definition of **Reviewer**.
    mission-control dictionary show "https://moonrockz.github.io/standards/governance#reviewer"
    ```
 
-   Look for `moonrockz/governance@2.0.0 from governance (standards bundle)`
+   Look for `moonrockz/governance@0.2.0 from governance (standards bundle)`
    on the source line. This reviewer examines a specific document at a
    workflow stage or step. A request for review alone gives no approval rights.
 
@@ -78,13 +78,19 @@ and a Scala library can use the same definition of **Reviewer**.
 ### Upgrade Moonrockz identifiers
 
 Use `https://moonrockz.github.io/` for Moonrockz schemas, knowledge and
-IRIs. Governance 2.0.0 and the DRY trial 0.2.0 use this prefix. Each term
-keeps its path and fragment, but the new IRI identifies a different resource.
+IRIs. Governance, the DRY trial and the suite artifact catalog each use
+`0.2.0`. Keep these catalogs on `0.x.0` while their contracts evolve.
+Earlier snapshots of governance and the artifact catalog had higher version
+numbers, so select the version explicitly.
 
-To upgrade from governance 1.0.0 or DRY 0.1.0, review the new selection and
-digest, then run `mission-control-tools standards update --selection FOLDER`.
-Use the folder containing the selection for your catalog. Update local
-references to those terms in the same change, including any
+Review the new selection and digest, then run
+`mission-control-tools standards update --selection FOLDER` with the folder
+containing the selection for your catalog. Commit the updated lock and
+snapshot. If your terms already use the GitHub Pages prefix, their IRIs
+stay the same.
+
+If you use the original domain, keep the path and fragment of each term
+when changing the prefix. Update local references in the same change, including
 `skos:exactMatch` and `owl:differentFrom` mappings. Run
 `mission-control-tools standards check` and look up each mapped term by its
 new IRI. Keep the original identifiers in historical evidence.
