@@ -394,6 +394,42 @@ async test "a refresh shows the facts and counts the items of a second platform"
 }
 
 ///|
+async test "the newest facts win in either order when an issue moves between milestones" {
+  let documents = [("a.md", "a", 1, 2), ("b.md", "b", 2, 1)].map(info => {
+    let (file, id, first, second) = info
+    (
+      file,
+      milestone_text(
+        id,
+        id,
+        fields="maps_to: [\"\{version_address(first)}\", \"\{version_address(second)}\"]\n",
+      ),
+    )
+  })
+  with_counterparts(documents, async fn(case) {
+    let old : @app.AttachedWork = {
+      title: "Old",
+      status: Open,
+      pull_request: false,
+      source: "Test version",
+      reference: "A",
+      url: None,
+    }
+    let fresh = { ..old, title: "New", status: Closed, }
+    case.versions.answer_with(1, items=[Described(outside_item("A"), old)])
+    case.versions.answer_with(2, items=[])
+    case.refresh()
+    case.now.val += 1000L
+    case.versions.fail_with(1, "Offline")
+    case.versions.answer_with(2, items=[Described(outside_item("A"), fresh)])
+    case.refresh()
+    for name in ["kb:/a.md", "kb:/b.md"] {
+      assert_eq(case.milestone(name).attached, [fresh])
+    }
+  })
+}
+
+///|
 async test "a failure keeps the earlier facts and names the reason" {
   let files = [
     (

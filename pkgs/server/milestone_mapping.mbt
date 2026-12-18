@@ -272,7 +272,8 @@ async fn App::preview_milestone_mapping(
     Ok(file) => file
     Err(reason) => return ReadOnly(reason~, lines=target.lines(sources))
   }
-  self.read_counterparts(target.root, target.add, which=Old)
+  let (new_addresses, _) = target.entries(sources, target.mapped)
+  self.read_counterparts(target.root, new_addresses, which=Old)
   match mapping_text(target.root, file) {
     Ok((text, fingerprint)) =>
       self.mapping_reply(target, file, text, fingerprint)

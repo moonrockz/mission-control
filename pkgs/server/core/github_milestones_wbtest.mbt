@@ -230,6 +230,14 @@ test "a full page of titles keeps issue states and distinguishes closed pulls fr
   assert_eq(merged.status, Merged)
   assert_eq(closed.status, Closed)
   assert_eq(closed.reference, "acme/billing#102")
+  let rejected_title = text.replace(old="I".repeat(180), new="A\\u2028B")
+  guard read_with([exited(rejected_title)]) is Ok({ items: All(other), .. }) &&
+    other[0] is Described(_, fallback) else {
+    fail("lost the issue")
+  }
+  assert_eq(fallback.title, "acme/billing#1")
+  assert_eq(fallback.url, issue.url)
+  assert_eq(fallback.status, issue.status)
 }
 
 ///|

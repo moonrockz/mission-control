@@ -12,7 +12,6 @@ fn describe_item(
   merged : Bool,
 ) -> CounterpartItem {
   guard json is { "title": String(title), "number": Number(n, ..), .. } &&
-    github_label(title) &&
     n >= 1.0 &&
     n <= 1.0e9 &&
     n.floor() == n else {
@@ -29,9 +28,14 @@ fn describe_item(
       _ => Unknown
     }
   }
+  let reference = "\{repository.to_string()}#\{number}"
   Described(item, {
-    title,
-    reference: "\{repository.to_string()}#\{number}",
+    title: if github_label(title) {
+      title
+    } else {
+      reference
+    },
+    reference,
     source: "GitHub milestone",
     url: Some("https://github.com/\{repository.to_string()}/\{path}/\{number}"),
     status,

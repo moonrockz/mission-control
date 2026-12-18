@@ -370,6 +370,7 @@ fn App::milestone_counterparts(
   let demo = self.is_demo(project)
   let shown : Array[@app.PlanningCounterpart] = []
   let details : Map[String, @app.AttachedWork] = Map([])
+  let latest : Map[String, Int64] = Map([])
   let work : Array[@workflow_ledger.OutsideWork] = []
   for pair in distinct_counterparts(sources, milestone.maps_to) {
     let (key, address) = pair
@@ -390,12 +391,16 @@ fn App::milestone_counterparts(
             self.counterparts.reading(key)
           },
         })
-        if !demo {
+        if !demo && self.counterparts.entry(key).snapshot is Some((_, at)) {
           for item in self.counterparts.items(key) {
             if outside_work(project, workspaces, source, item) is Some(found) {
               work.push(found)
               if item is Described(_, detail) {
-                details[found.first.work_key()] = detail
+                let name = found.first.work_key()
+                if latest.get(name).unwrap_or(-1L) < at.to_int64() {
+                  latest[name] = at.to_int64()
+                  details[name] = detail
+                }
               }
             }
           }
