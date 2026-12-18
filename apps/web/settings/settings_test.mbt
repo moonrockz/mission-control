@@ -30,6 +30,28 @@ test "settings overlay renders all tabs without JS FFI" {
   assert_true(appearance_html.contains("mc-dock-inspector-inspector"))
   assert_true(appearance_html.contains("mc-dock-project-secondary"))
   assert_true(appearance_html.contains("mc-settings-open-config-editor"))
+  assert_true(appearance_html.contains("mc-settings-build"))
+  assert_true(appearance_html.contains("stable"))
+  assert_false(appearance_html.contains("Commit"))
+
+  let commit = "d0053184" + "a".repeat(32)
+  let fast = @contracts.FastBuildIdentity(Insiders, 42L, commit)
+  let insiders_model = @state.Model(
+    surface=Browser,
+    instance=@app.InstanceName::of_channel(Insiders),
+    build=@contracts.BuildIdentity::fast_track(
+      @contracts.Version::Version("0.19.0"),
+      fast,
+    ),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let insiders_html = @settings.overlay(insiders_model, Appearance, emit).render_to_string()
+  assert_true(insiders_html.contains("0.19.0"))
+  assert_true(insiders_html.contains("insiders"))
+  assert_true(insiders_html.contains("insiders-42"))
+  assert_true(insiders_html.contains("42"))
+  assert_true(insiders_html.contains(commit))
 }
 
 ///|

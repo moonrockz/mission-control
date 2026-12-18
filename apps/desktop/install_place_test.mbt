@@ -60,6 +60,21 @@ test "a bundle has the instance only when it is not the one of its channel" {
   ])
   let stable = install_place("stable", platform=MacOs, home="/b")
   assert_eq(stable.instance_file(), None)
+  let base = @core.BaseFolder::of_env(MacOs, { "MISSION_CONTROL_HOME": "/b" })
+  let insiders_own = @desktop.InstallPlace(
+    @app.InstanceName::InstanceName("insiders"),
+    base,
+    MacOs,
+    app_channel=Insiders,
+  )
+  assert_eq(insiders_own.instance_file(), None)
+  let stable_in_insiders = @desktop.InstallPlace(
+    @app.InstanceName::InstanceName("insiders"),
+    base,
+    MacOs,
+    app_channel=Stable,
+  )
+  assert_true(stable_in_insiders.instance_file() is Some(_))
   for platform in ([Windows, Linux] : Array[@core.Platform]) {
     let home = if platform is Windows { "C:\\b" } else { "/b" }
     assert_true(

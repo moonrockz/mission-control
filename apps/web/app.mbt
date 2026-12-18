@@ -487,6 +487,7 @@ pub fn app(
   connection : @connection.Connection,
   surface~ : @app.Surface,
   instance~ : @app.InstanceName,
+  build~ : @contracts.BuildIdentity = @contracts.BuildIdentity::current(),
   origin~ : String = "",
   default_icon_url~ : String? = None,
   primary_sidebar~ : @state.PrimarySidebar,
@@ -526,6 +527,7 @@ pub fn app(
         @state.Model(
           surface~,
           instance~,
+          build~,
           origin~,
           default_icon_url~,
           primary_sidebar~,
