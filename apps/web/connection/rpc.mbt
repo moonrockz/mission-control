@@ -451,6 +451,54 @@ pub fn start_server_call(
         error => received(Err(failure_text(error))),
       )
     }
+    RefreshMapped(call, request) =>
+      client.invoke_with_callbacks(
+        @app.refresh_counterparts,
+        request,
+        v => {
+          send(
+            @state.Roadmap(Mapping(Refreshed(call, request.workspace, Ok(v)))),
+          )
+        },
+        error => {
+          send(
+            @state.Roadmap(
+              Mapping(
+                Refreshed(call, request.workspace, Err(failure_text(error))),
+              ),
+            ),
+          )
+        },
+      )
+    MappingChoices(call, request) =>
+      client.invoke_with_callbacks(
+        @app.list_counterpart_choices,
+        request,
+        v => send(@state.Roadmap(Mapping(Offered(call, Ok(v))))),
+        error => {
+          send(@state.Roadmap(Mapping(Offered(call, Err(failure_text(error))))))
+        },
+      )
+    PreviewMapping(call, request) =>
+      client.invoke_with_callbacks(
+        @app.preview_milestone_mapping,
+        request,
+        v => send(@state.Roadmap(Mapping(Previewed(call, Ok(v))))),
+        error => {
+          send(
+            @state.Roadmap(Mapping(Previewed(call, Err(failure_text(error))))),
+          )
+        },
+      )
+    SaveMapping(call, request) =>
+      client.invoke_with_callbacks(
+        @app.save_milestone_mapping,
+        request,
+        v => send(@state.Roadmap(Mapping(Saved(call, Ok(v))))),
+        error => {
+          send(@state.Roadmap(Mapping(Saved(call, Err(failure_text(error))))))
+        },
+      )
     ReadMilestoneWork(call, request) =>
       client.invoke_with_callbacks(
         @app.read_milestone_work,

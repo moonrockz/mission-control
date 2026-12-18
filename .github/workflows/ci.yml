@@ -142,6 +142,9 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Test native
+        # Limit peak memory when linking large server and acceptance test executables.
+        env:
+          MOON_TEST_JOBS: '2'
         run: mise run test -- native
 
   # Each of these test runs takes 30 to 70 seconds, so one machine tests the three targets, one step for each.

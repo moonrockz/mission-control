@@ -21,7 +21,8 @@ async fn App::prepare_link_work_turn(
       "The action 'link-work' needs a workspace of a registered project.",
     )
   }
-  let report = match self.list_planning({ workspace, scope: Private, }) {
+  let report = match
+    self.list_planning({ attached: false, workspace, scope: Private, }) {
     Available(report) => report
     Unavailable(reason) => raise Refusal(reason)
   }

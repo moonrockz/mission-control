@@ -15,7 +15,11 @@ async test "Orbit sample files populate the catalog, roadmap, review, knowledge 
       guard app.list_products(target) is Available(products) else {
         fail("Expected an Orbit product")
       }
-      guard app.list_planning({ workspace: target, scope: Private, })
+      guard app.list_planning({
+          attached: false,
+          workspace: target,
+          scope: Private,
+        })
         is Available(plan) else {
         fail("Expected an Orbit roadmap")
       }

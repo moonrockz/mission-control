@@ -1,4 +1,4 @@
-// State and pure transitions for the `Roadmap` view of `Products`
+// State and pure transitions for Roadmaps and Milestones in Delivery
 // (`add-planning-concepts`, design UI-1 and UI-2): the planning data, the open
 // roadmap and milestone, the links of a milestone, its result, and the
 // suggestions of the agent.
@@ -72,6 +72,9 @@ pub extend PlanningLoad with @debug.Debug::{to_repr}
 /// of the latest request, so an old reply never hides a new link.
 #derive(Eq, Debug)
 pub struct PlanningRead {
+  refresh : @app.CounterpartRefresh?
+  refreshing : Bool
+  problem : String?
   workspace : @app.WorkspaceId
   scope : @app.WireReportScope
   request : Int32
@@ -291,6 +294,13 @@ pub extend RoadmapWrite with @debug.Debug::{to_repr}
 /// The state of the `Roadmap` view.
 #derive(Eq, Debug)
 pub struct RoadmapState {
+  mapping : MappingDraft?
+  mapped : (@app.WorkspaceRef, String, String)?
+  planning : Bool
+  milestones_tab : Bool
+  project : @app.ProjectId?
+  selected_workspace : @app.WorkspaceRef?
+  work_filter : AttachedFilter
   reads : ReadOnlyArray[PlanningRead]
   scope : @app.WireReportScope
   /// The name of the document of the open roadmap. The first one is open when no
@@ -317,6 +327,13 @@ pub extend RoadmapState with @debug.Debug::{to_repr}
 ///|
 pub fn RoadmapState::initial() -> RoadmapState {
   {
+    mapping: None,
+    mapped: None,
+    planning: false,
+    milestones_tab: false,
+    project: None,
+    selected_workspace: None,
+    work_filter: WorkItems,
     reads: [],
     scope: Private,
     roadmap: None,
@@ -396,7 +413,11 @@ fn RoadmapState::on_connection_lost(self : RoadmapState) -> RoadmapState {
     .iter()
     .filter(read => !(read.load is Loading))
     .collect()
-  let state = { ..self, reads: ReadOnlyArray::from_array(reads), }
+  let state = {
+    ..self,
+    mapping: self.mapping.map(draft => draft.interrupted()),
+    reads: ReadOnlyArray::from_array(reads),
+  }
   match state.write {
     Some(_) => state.with_write_problem(lost_write_text)
     None => state
@@ -617,6 +638,13 @@ pub fn Model::milestone_with_id(
 /// A message of the `Roadmap` view.
 #derive(Eq, Debug)
 pub(all) enum RoadmapMsg {
+  Mapping(MappingMsg)
+  DeliveryTabChosen(DeliveryTab)
+  ProjectChosen(@app.ProjectId?)
+  ShowMilestone(@app.WorkspaceRef, String, roadmap~ : String?)
+  ShowOnRoadmap(@app.WorkspaceRef, String, String)
+  ShowDocument(@app.WorkspaceRef, @app.PlanningDocument)
+  FilterWork(AttachedFilter)
   /// The person opens a roadmap, by the name of its document.
   RoadmapOpened(String)
   /// The person opens a milestone from a roadmap, or from no roadmap.
@@ -672,6 +700,7 @@ fn Model::ensure_planning(
   project : @app.ProjectId,
   workspace : @app.WorkspaceId,
   force~ : Bool = false,
+  refresh~ : @app.CounterpartRefresh? = Some(Old),
 ) -> (Model, Array[Effect]) {
   guard self.connection is Connected && self.find(project) is Some(_) else {
     return (self, [])
@@ -682,6 +711,9 @@ fn Model::ensure_planning(
   guard force || load is (Idle | Failed(_)) else { return (self, []) }
   let request = state.next_request
   let next = { ..state, next_request: request + 1, }.with_read({
+    refresh,
+    refreshing: false,
+    problem: None,
     workspace,
     scope,
     request,
@@ -694,7 +726,11 @@ fn Model::ensure_planning(
     { ..self, roadmap: next, },
     [
       Call(
-        ReadPlanning(request, { workspace: { project, workspace, }, scope, }),
+        ReadPlanning(request, {
+          workspace: { project, workspace, },
+          scope,
+          attached: true,
+        }),
       ),
     ],
   )
@@ -805,6 +841,8 @@ fn Model::open_links(self : Model, name : String) -> (Model, Array[Effect]) {
       roadmap: {
         ..self.roadmap,
         milestone: Some(name),
+        milestones_tab: true,
+        selected_workspace: Some(target.workspace),
         form: Some((target, Links(draft))),
         result_drafts: self.roadmap.kept_results(),
         saved: None,
@@ -958,8 +996,8 @@ fn Model::focus_in_milestone(
   target : MilestoneRef,
   id : String,
 ) -> Effect {
-  if self.strip is Products &&
-    self.products_mode is Roadmap &&
+  if self.delivery_planning() &&
+    self.roadmap.milestones_tab &&
     self.roadmap.milestone == Some(target.document) &&
     self.active_workspace_ref() == Some(target.workspace) {
     FocusElementId(id)
@@ -1023,6 +1061,28 @@ fn failed_write_text(reason : String) -> String {
 fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
   let state = model.roadmap
   match msg {
+    Mapping(event) => model.step_mapping(event)
+    DeliveryTabChosen(tab) => model.select_delivery_tab(tab)
+    ProjectChosen(project) => model.choose_delivery_project(project)
+    ShowMilestone(workspace, name, roadmap~) =>
+      model.show_delivery_milestone(workspace, name, roadmap~)
+    ShowOnRoadmap(workspace, roadmap, name) =>
+      step_roadmap(
+        {
+          ..model,
+          roadmap: {
+            ..state,
+            selected_workspace: Some(workspace),
+            roadmap: Some(roadmap),
+            milestone: Some(name),
+          },
+        },
+        RoadmapReturned,
+      )
+    ShowDocument(workspace, document) =>
+      model.show_delivery_document(workspace, document)
+    FilterWork(work_filter) =>
+      ({ ..model, roadmap: { ..state, work_filter, }, }, [])
     RoadmapOpened(name) =>
       (
         {
@@ -1037,6 +1097,8 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
           ..model,
           roadmap: {
             ..state,
+            milestones_tab: true,
+            selected_workspace: model.active_workspace_ref(),
             roadmap: match roadmap {
               Some(_) => roadmap
               None => state.roadmap
@@ -1046,6 +1108,16 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
         },
         [FocusElementId(main_title_id)],
       )
+    RoadmapReturned if state.selected_workspace is Some(workspace) &&
+      state.roadmap is Some(roadmap) &&
+      state.milestone is Some(name) => {
+      let id = delivery_milestone_row_id(workspace, roadmap, name)
+      let next = { ..model, roadmap: { ..state, milestones_tab: false, }, }
+      (
+        { ..next, history: next.history.push(next.nav_target()), },
+        [FocusElementId(id), ShowElement(id)],
+      )
+    }
     RoadmapReturned =>
       match state.milestone {
         None => (model, [])
@@ -1060,11 +1132,11 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
       if scope == state.scope {
         (next, [])
       } else {
-        next.refresh_planning()
+        next.refresh_delivery()
       }
     }
     FilterTyped(query) => ({ ..model, roadmap: { ..state, query, }, }, [])
-    RefreshRequested => model.refresh_planning()
+    RefreshRequested => model.read_delivery(force=true, which=Every)
     LinksOpened(name) => model.open_links(name)
     ResultOpened =>
       match
@@ -1182,27 +1254,40 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
         _ => (model, [])
       }
     PlanningListed(workspace, scope, request, reply) => {
-      let is_latest = state.reads
+      let latest = state.reads
         .iter()
-        .any(read => {
+        .find_first(read => {
           read.workspace == workspace &&
           read.scope == scope &&
           read.request == request
         })
-      guard is_latest else { return (model, []) }
+      guard latest is Some(previous) else { return (model, []) }
       let load : PlanningLoad = match reply {
         Ok(planning) => Ready(planning)
         Err(reason) => Failed(reason)
       }
-      let next = {
-        ..model,
-        roadmap: state.with_read({ workspace, scope, request, load, }),
-      }
+      let next = { ..model, roadmap: state.with_read({ ..previous, load, }), }
       // New counts replace the control that had the focus after an undo.
       let focus : Effect = if state.saved is Some({ undone: true, .. }) {
         KeepFocusOn(MilestoneLinkButton)
       } else {
         KeepFocus
+      }
+      if load is Ready(Available(report)) &&
+        previous.refresh is Some(which) &&
+        next.delivery_planning() &&
+        report.milestones.iter().any(m => !m.counterparts.is_empty()) &&
+        next.delivery_reports().iter().any(r => r.workspace == report.workspace) {
+        let read = { ..previous, load, refreshing: true, refresh: None, }
+        return (
+          { ..next, roadmap: state.with_read(read), },
+          [
+            focus,
+            Call(
+              RefreshMapped(request, { workspace: report.workspace, which, }),
+            ),
+          ],
+        )
       }
       (next, [focus])
     }

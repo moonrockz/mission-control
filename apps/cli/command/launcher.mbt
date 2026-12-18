@@ -40,6 +40,8 @@ pub(all) suberror LaunchFailure {
   NotStarted(reason~ : String, log~ : ServerLog?)
   /// The server does not do the command.
   Refused(String)
+  /// The server is an earlier version that does not know this command.
+  UnsupportedCommand(String)
   /// The agent session is actively owned by another live server instance.
   OwnedByOtherInstance(instance_id~ : String, message~ : String)
   /// A server runs, but it did not answer, or this version does not know its answer.

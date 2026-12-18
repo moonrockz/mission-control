@@ -1201,9 +1201,9 @@ pub(all) struct ProductPolicyBaselineRecord {
 
 ///|
 /// One item of `planning list`, with the workspace that has it and the scope of
-/// the ledger that the command used (`planning.roadmap`, `planning.milestone`
-/// and `planning.workstream` JSONL records, version `0.1.0`). The fields of the
-/// item are the fields of the server reply.
+/// the ledger that the command used (`planning.roadmap` and
+/// `planning.workstream` version `0.1.0`; `planning.milestone` version `0.1.1`).
+/// The fields of the item are the fields of the server reply.
 #derive(Eq, Debug)
 pub(all) struct PlanningRecord[T] {
   workspace : @app.WorkspaceRef
@@ -1888,7 +1888,6 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProductMutationType
     | ProductTrashType
     | PlanningRoadmapType
-    | PlanningMilestoneType
     | PlanningWorkstreamType
     | WorkflowPackType
     | WorkflowEffectiveType
@@ -1938,6 +1937,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | FlagEvaluationType
     | FlagPublishType
     | ErrorType => RecordVersion::initial()
+    // Optional `counterparts` array added for mapped platform milestones.
+    PlanningMilestoneType =>
+      RecordVersion::RecordVersion("0.1.1") catch {
+        _ => panic()
+      }
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
       RecordVersion::RecordVersion("0.2.0") catch {

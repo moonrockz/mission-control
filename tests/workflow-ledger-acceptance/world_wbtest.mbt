@@ -59,6 +59,8 @@ impl @command.Launcher for RealServerLauncher with fn call(
 ) {
   self.server.call_json(name, request) catch {
     @server.ServerCallError::Refused(msg) => raise @command.Refused(msg)
+    @server.ServerCallError::UnsupportedCommand(msg) =>
+      raise @command.UnsupportedCommand(msg)
     err => raise @command.NotReachable(@debug.to_string(err))
   }
 }
@@ -899,7 +901,11 @@ async fn LedgerEnv::rewrite_private_links(
 /// Checks that the JSONL records of the last command are the reply of the server.
 async fn LedgerEnv::expect_planning_records(self : LedgerEnv) -> Unit {
   let workspace = self.main_workspace()
-  guard self.server.call(@app.list_planning, { workspace, scope: Private, })
+  guard self.server.call(@app.list_planning, {
+      attached: false,
+      workspace,
+      scope: Private,
+    })
     is Available(report) else {
     fail("no planning data")
   }

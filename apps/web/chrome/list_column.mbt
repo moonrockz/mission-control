@@ -392,9 +392,6 @@ fn products_list_column(
   emit : @cmd.Emit[Msg],
   leave~ : (Msg) -> @cmd.Cmd,
 ) -> @html.Html {
-  if model.products_mode is Roadmap {
-    return roadmap_list_column(model, project, emit, leave~)
-  }
   let pa = model.products_authoring
   let body : @html.Html = match model.active_products_load() {
     Idle | Loading => @html.p(class="mc-list-note", "Reading the products…")

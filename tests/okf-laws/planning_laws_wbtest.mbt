@@ -195,3 +195,71 @@ test "law: the targets are past in the order of the days" {
     )
   })
 }
+
+///|
+test "law: a change of the mapping keeps each other line of the document" {
+  @expect.for_all((choices : PlanningCase) => {
+    let dice = choices.dice()
+    let ending = dice.pick(["\n", "\r\n"])
+    let known = [
+      "https://github.com/a/b/milestone/1", "https://github.com/a/b/milestone/2",
+      "https://tracker.example/versions/3",
+    ]
+    let others = [
+      "title: \"A: b\"",
+      "# a comment",
+      "x-own:   [ 1,2 ]",
+      "owner: Team # us",
+      "tags:\{ending}  - plan",
+      "",
+    ]
+    let lines : Array[String] = ["type: Milestone"]
+    let before = dice.below(others.length() + 1)
+    lines.append(others[:before])
+    let has_field = dice.below(3) > 0
+    let written : Array[String] = []
+    if has_field {
+      for url in known {
+        if dice.below(2) == 0 {
+          written.push(url)
+        }
+      }
+      if dice.below(2) == 0 {
+        lines.push("maps_to: [\{written.join(", ")}]")
+      } else {
+        lines.push("maps_to:")
+        lines.append(written.map(url => "  - \{url}"))
+      }
+    }
+    lines.append(others[before:])
+    let bom = dice.pick(["", "\u{feff}"])
+    let body = dice.pick(["", "text", "---\nmaps_to: x\n"])
+    let text = "\{bom}---\{ending}\{lines.join(ending)}\{ending}---\{ending}\{body}"
+    let pick = () => {
+      @planning.MappedAddress::parse(dice.pick(known[:])).unwrap()
+    }
+    let add = pick()
+    let remove = pick()
+    let edit = @planning.edit_mapping(text, add=[add], remove=[remove])
+    // What is not the field is equal, in the same order.
+    let rest = (text : String, field : ReadOnlyArray[String]) => {
+      let all = text.split(ending).map(part => part.to_owned()).to_array()
+      match field {
+        [] => all
+        _ => {
+          guard all.search_by(line => line == field[0]) is Some(at) else {
+            fail("the field is not in the text")
+          }
+          all[:at].to_owned() + all[at + field.length():].to_owned()
+        }
+      }
+    }
+    @expect.expect(rest(edit.text, edit.after)).to_equal(
+      rest(text, edit.before),
+    )
+    // The same change again gives the same entries.
+    let again = @planning.edit_mapping(edit.text, add=[add])
+    @expect.expect(again.is_changed()).to_equal(false)
+    @expect.expect(edit.text.contains(add.to_string())).to_equal(true)
+  })
+}

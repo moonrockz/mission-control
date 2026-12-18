@@ -1586,10 +1586,6 @@ pub fn view(
   emit : @cmd.Emit[@state.Msg],
   host~ : @diagrams.DiagramHost = @diagrams.DiagramHost::noop(),
 ) -> @html.Html {
-  // The plan has its own data, so a catalog that cannot be read does not hide it.
-  if model.products_mode is Roadmap {
-    return roadmap_view(model, emit)
-  }
   match model.active_products_load() {
     Idle | Loading =>
       @html.div(style=["padding:1.5rem;max-width:40rem"], [

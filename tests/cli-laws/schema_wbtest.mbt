@@ -1198,3 +1198,27 @@ test "work.actions schema requires exactly one of saved ID or preview reference"
     }
   }
 }
+
+///|
+test "planning.milestone 0.1 schema accepts older 0.1.0 records without counterparts and describes counterpart counts" {
+  let schema = schema_of(PlanningMilestoneType)
+  guard schema
+    is {
+      "properties": { "work": { "description": String(work_desc), .. }, .. },
+      ..
+    } else {
+    fail("expected planning.milestone work description")
+  }
+  assert_true(work_desc.contains("counterpart"))
+  let older_line =
+    #|{"v":"0.1.0","planning.milestone":{"project":"urn:mc:proj:search-11223344","workspace":"urn:mc:ws:00000001","scope":"Private","document":{"title":"Self-corrections","name":"kb/plans:/self-corrections.md","bundle_label":"kb/plans","document_path":"/self-corrections.md"},"conditions":["One condition."],"products":[],"roadmaps":[],"status":"open","work":{"Counted":{"efforts":[],"work_items":1,"pull_requests":0,"merged_pull_requests":0}}}}
+  let parsed = @output.Line::parse(older_line)
+  guard parsed.record() is PlanningMilestone(record) else {
+    fail("expected PlanningMilestone")
+  }
+  assert_eq(record.item.counterparts, [])
+  guard @json.parse(older_line) is { "planning.milestone": payload, .. } else {
+    fail("expected payload")
+  }
+  assert_eq(schema_problems(schema, payload, "planning.milestone"), [])
+}

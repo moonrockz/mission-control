@@ -29,6 +29,7 @@ An agent drafted this plan, and the owner has not confirmed it.
 * [A team follows its plan in Mission Control](/plans/follow-a-plan.md) - A team sees its targets, the work for each one and its results in one place, and corrects each gap there.
 * [Outside work is traceable to delivery](/plans/traceable-intake.md) - A person follows an issue from GitHub to the release that has its change.
 * [The plan reads GitHub milestones](/plans/milestones-from-github.md) - A team that plans with GitHub milestones sees them in the roadmap, with no second list to keep up to date.
+* [Create a GitHub milestone from the plan](/plans/create-github-milestone.md) - A person can create a GitHub milestone from an existing milestone and keep the two connected.
 * [A team shares one Mission Control](/plans/shared-instance.md) - A person signs in to a Mission Control instance on a different computer and works there with their own name.
 
 ## Decisions

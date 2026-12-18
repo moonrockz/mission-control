@@ -720,7 +720,7 @@ pub struct Model {
   feedback_return : FeedbackReturn?
   /// Top-level browse mode in the `Products` strip view (`Catalog`, `Capabilities` or `Roadmap`).
   products_mode : ProductsMode
-  /// The `Roadmap` view of `Products`.
+  /// The Roadmaps and Milestones views of Delivery.
   roadmap : RoadmapState
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
@@ -1126,6 +1126,7 @@ fn Model::strip_for_place(self : Model) -> StripItem {
 fn Model::nav_target(self : Model) -> NavTarget {
   NavTarget(
     route=self.open_place,
+    planning=self.planning_location(),
     strip=self.strip,
     perspective=self.perspective,
     plan_view=self.plan_view,
@@ -1192,6 +1193,7 @@ fn Model::show_place_again(self : Model) -> (Model, Array[Effect]) {
 fn Model::with_perspective(self : Model, perspective : Perspective) -> Model {
   {
     ..self,
+    roadmap: { ..self.roadmap, planning: false, },
     perspective,
     strip: StripItem::of_perspective(perspective),
     delivery_view: DeliveryView::of_perspective(perspective).unwrap_or(
@@ -1332,6 +1334,7 @@ pub fn Model::has_perspectives(self : Model) -> Bool {
 /// Reports whether the main area shows a perspective of the open project: the open
 /// project has perspectives, and the strip item opens one.
 pub fn Model::shows_perspective(self : Model) -> Bool {
+  !self.delivery_planning() &&
   self.has_perspectives() &&
   self.strip.perspective(self.delivery_view) is Some(_)
 }
@@ -2342,7 +2345,7 @@ pub(all) enum Msg {
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   /// Moves the Products mode tab via keyboard and focuses the target tab.
   ProductsModeTabMoved(ProductsMode)
-  /// A message of the `Roadmap` view of `Products`.
+  /// A message from Roadmaps or Milestones in Delivery.
   Roadmap(RoadmapMsg)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
@@ -2806,6 +2809,10 @@ pub(all) enum ServerCall {
   ReadWorkspaceProducts(@app.WorkspaceRef)
   /// Reads the roadmaps and the milestones. The number names the request.
   ReadPlanning(Int32, @app.ListPlanningRequest)
+  RefreshMapped(Int32, @app.RefreshCounterpartsRequest)
+  MappingChoices(Int32, @app.ListCounterpartChoicesRequest)
+  PreviewMapping(Int32, @app.MilestoneMappingRequest)
+  SaveMapping(Int32, @app.SaveMilestoneMappingRequest)
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
@@ -3223,12 +3230,12 @@ fn Model::ensure_sources(
   let docs = self.dialog is Palette(query~, ..) && query.trim().has_prefix("#")
   let symbols = self.dialog is Palette(query~, ..) &&
     query.trim().has_prefix("@")
-  let review = active && self.strip is Delivery && self.perspective is Review
+  let runs = self.strip is Delivery && !self.delivery_planning()
+  let review = active && runs && self.perspective is Review
   let workflow = active &&
     self.strip is Process &&
     self.process_view is Workflow
-  let plan = active &&
-    (self.strip is Intent || self.strip is Delivery || workflow)
+  let plan = active && (self.strip is Intent || runs || workflow)
   let knowledge = active && self.strip is Knowledge
   let mut next = self
   let effects : Array[Effect] = []
@@ -3267,7 +3274,7 @@ fn Model::ensure_sources(
   if (
       (
         active &&
-        self.strip is Delivery &&
+        runs &&
         (self.perspective is Build || self.selected_live_intent is Some(_))
       ) ||
       (active && self.is_live_inspector_open()) ||
@@ -3347,18 +3354,6 @@ fn Model::ensure_sources(
     )
     next = loaded
     effects.append(calls)
-  }
-  if active && self.strip is Products && self.products_mode is Roadmap {
-    let load = self.roadmap.load_of(workspace_id, self.roadmap.scope)
-    if (refresh && !(load is Loading)) || load is Idle {
-      let (loaded, calls) = next.ensure_planning(
-        project_id,
-        workspace_id,
-        force=refresh,
-      )
-      next = loaded
-      effects.append(calls)
-    }
   }
   if self.diagnostics.shows_problems() &&
     (
@@ -3918,6 +3913,7 @@ fn Model::apply_history(
     ..self,
     open_place: resolved_route,
     perspective: target.perspective,
+    roadmap: self.roadmap.restore_location(target.planning),
     strip: target.strip,
     delivery_view: DeliveryView::of_perspective(target.perspective).unwrap_or(
       self.delivery_view,
@@ -4186,6 +4182,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
         {
           ..self,
           strip: Delivery,
+          roadmap: { ..self.roadmap, planning: false, },
           discovery: Some(project.id),
           settings: Closed,
         },
@@ -4227,6 +4224,8 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
     }
     SelectStripItem(Knowledge) if self.demo_project() is Some(_) =>
       self.do_action(SetKnowledgeView(KnowledgeBase))
+    SelectStripItem(Delivery) | SetProductsMode(Roadmap) =>
+      self.show_delivery_plans(false)
     SelectStripItem(Process) =>
       (
         self.show_process(
@@ -4439,11 +4438,7 @@ fn Model::do_action(self : Model, action : Action) -> (Model, Array[Effect]) {
       moved = { ..moved, products_selection: next_sel, }
       let (moved, prod_fx) = match moved.active_workspace_ref() {
         Some({ project, workspace, }) =>
-          if mode is Roadmap {
-            moved.ensure_planning(project, workspace, force=true)
-          } else {
-            moved.ensure_products(project, workspace)
-          }
+          moved.ensure_products(project, workspace)
         None => (moved, [])
       }
       (moved, prod_fx)
@@ -5051,6 +5046,14 @@ fn record_client_diagnostic(
           }
         _ => None
       }
+    Roadmap(DeliveryTabChosen(tab)) =>
+      rec(
+        ClientAction,
+        Info,
+        "action.\{tab.id()}",
+        "Switch to \{tab.label()}",
+        true,
+      )
     PerspectiveTabMoved(perspective) => {
       let action = Action::SetPerspective(perspective)
       rec(
@@ -6014,7 +6017,8 @@ pub fn step(
   }
   let (next, studio) = next.resume_setup_studio()
   let (next, demand) = next.sync_workspace_reads(model, msg, place_changed)
-  let effects = [..effects, ..studio, ..demand]
+  let (next, planning) = next.sync_delivery_plans(model, msg)
+  let effects = [..effects, ..studio, ..demand, ..planning]
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let next = next.reconcile_today_selection(msg)
   let (next, review_focus) = next.reconcile_home_review(msg)
@@ -8530,6 +8534,7 @@ fn step_alone(
         open_place: WorkspaceRoute(project_id, workspace_id),
         strip: Delivery,
         delivery_view: DeliveryReview,
+        roadmap: { ..model.roadmap, planning: false, },
         perspective: Review,
         review_surface: ReviewDecision,
         decision: next_dec,

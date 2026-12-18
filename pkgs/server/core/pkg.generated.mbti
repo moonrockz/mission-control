@@ -176,6 +176,10 @@ pub fn connection_draft_to_spec(String, String, @app.ConnectionDraft) -> @produc
 
 pub fn counted_facts_to_wire(@packs.CountedFacts) -> @app.WireCountedFacts
 
+pub let counterpart_item_limit : Int32
+
+pub let counterpart_page_bytes : Int32
+
 pub fn create_draft_to_spec(String, String, @app.CreateProductDraft) -> Result[@product.CreateProductDocSpec, String]
 
 pub let custom_file_preset : String
@@ -435,6 +439,8 @@ pub let intrinsic_vocabulary_turtle : String
 pub fn is_action_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_actionable_dry_finding(@app.DryFindingDetail) -> Bool
+
+pub fn is_counterpart_read(ReadOnlyArray[String]) -> Bool
 
 pub fn is_design_input(String) -> Bool
 
@@ -1951,6 +1957,76 @@ pub fn CookieName::equal(Self, Self) -> Bool
 pub fn CookieName::not_equal(Self, Self) -> Bool
 pub fn CookieName::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
+pub struct CounterpartAddress {
+  // private fields
+}
+pub fn CounterpartAddress::equal(Self, Self) -> Bool
+pub fn CounterpartAddress::hash_combine(Self, Hasher) -> Unit
+pub fn CounterpartAddress::mapped(Self) -> @planning.MappedAddress
+pub fn CounterpartAddress::not_equal(Self, Self) -> Bool
+pub fn CounterpartAddress::standard(@planning.MappedAddress) -> Self
+pub fn CounterpartAddress::to_repr(Self) -> @debug.Repr
+pub fn CounterpartAddress::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartFailure {
+  reason : String
+}
+pub fn CounterpartFailure::equal(Self, Self) -> Bool
+pub fn CounterpartFailure::not_equal(Self, Self) -> Bool
+pub fn CounterpartFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartItem {
+  Described(CounterpartItem, @app.AttachedWork)
+  WorkItem(OutsideWorkItem)
+  PullRequest(forge~ : @app.WireForgeHost, repository~ : @app.WireRepositorySlug, number~ : @app.WirePullRequestNumber, merged~ : Bool)
+}
+pub fn CounterpartItem::equal(Self, Self) -> Bool
+pub fn CounterpartItem::not_equal(Self, Self) -> Bool
+pub fn CounterpartItem::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartItems {
+  All(ReadOnlyArray[CounterpartItem])
+  TooMany
+}
+pub fn CounterpartItems::equal(Self, Self) -> Bool
+pub fn CounterpartItems::not_equal(Self, Self) -> Bool
+pub fn CounterpartItems::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartList {
+  place : String
+  choices : ReadOnlyArray[@app.CounterpartChoice]
+  more : Bool
+}
+pub fn CounterpartList::equal(Self, Self) -> Bool
+pub fn CounterpartList::not_equal(Self, Self) -> Bool
+pub fn CounterpartList::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartSnapshot {
+  title : String
+  address : CounterpartAddress
+  state : @app.CounterpartState
+  totals : @app.CounterpartTotals
+  items : CounterpartItems
+}
+pub fn CounterpartSnapshot::equal(Self, Self) -> Bool
+pub fn CounterpartSnapshot::not_equal(Self, Self) -> Bool
+pub fn CounterpartSnapshot::to_repr(Self) -> @debug.Repr
+
+pub struct CounterpartSources {
+  // private fields
+}
+pub fn CounterpartSources::CounterpartSources(ReadOnlyArray[&CounterpartSource]) -> Self
+pub fn CounterpartSources::all(Self) -> ReadOnlyArray[&CounterpartSource]
+pub fn CounterpartSources::key(Self, @planning.MappedAddress) -> String
+pub fn CounterpartSources::of(Self, @planning.MappedAddress) -> (&CounterpartSource, CounterpartAddress)?
+pub fn CounterpartSources::standard() -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CreateBundleResolution {
   ExistingOkfBundle(bundle_label~ : String, document_path~ : String, existing_bundle_idx~ : Int32)
@@ -2699,6 +2775,11 @@ pub fn GitHubLoginRule::equal(Self, Self) -> Bool
 pub fn GitHubLoginRule::not_equal(Self, Self) -> Bool
 pub fn GitHubLoginRule::to_repr(Self) -> @debug.Repr
 
+pub struct GitHubMilestones {
+}
+pub fn GitHubMilestones::GitHubMilestones() -> Self
+pub impl CounterpartSource for GitHubMilestones
+
 pub(all) struct GitHubProfileSource {
   github : &GitHubSource
   folder : FolderPath
@@ -3075,6 +3156,7 @@ pub(all) struct MilestoneRecord {
   conditions : ReadOnlyArray[String]
   workstream : @app.PlanningLink?
   products : ReadOnlyArray[@app.PlanningLink]
+  maps_to : ReadOnlyArray[@planning.MappedAddress]
 }
 pub fn MilestoneRecord::equal(Self, Self) -> Bool
 pub fn MilestoneRecord::is_target_passed(Self, String) -> Bool
@@ -3230,6 +3312,17 @@ pub fn OpenSpecSyncAdapter::plan_adopt(Self, @intent.AdoptInput) -> @intent.Adop
 pub fn OpenSpecSyncAdapter::plan_materialize(Self, @intent.MaterializeInput) -> @intent.MaterializePlan raise @intent.IntentSyncError
 pub fn OpenSpecSyncAdapter::plan_reconcile(Self, @intent.ReconcileInput) -> @intent.ReconcileDraft raise @intent.IntentSyncError
 pub impl @intent.IntentSyncAdapter for OpenSpecSyncAdapter
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct OutsideWorkItem {
+  // private fields
+}
+pub fn OutsideWorkItem::equal(Self, Self) -> Bool
+pub fn OutsideWorkItem::hash_combine(Self, Hasher) -> Unit
+pub fn OutsideWorkItem::not_equal(Self, Self) -> Bool
+pub fn OutsideWorkItem::parse(String) -> Self?
+pub fn OutsideWorkItem::to_repr(Self) -> @debug.Repr
+pub fn OutsideWorkItem::to_string(Self) -> String
 
 pub struct OverlayBundleSnapshot {
   root_rel : String
@@ -4833,6 +4926,14 @@ pub(open) trait ActionSource {
 pub(open) trait BundleDiscoveryStrategy {
   fn id(Self) -> @app.StrategyId
   fn discover(Self, DiscoveryScope) -> Inquiry[DiscoveryResult]
+}
+
+pub(open) trait CounterpartSource {
+  fn label(Self) -> String
+  fn address(Self, @planning.MappedAddress) -> CounterpartAddress?
+  fn read(Self, FolderPath, CounterpartAddress) -> Inquiry[Result[CounterpartSnapshot, CounterpartFailure]]
+  fn choices(Self, FolderPath, String?) -> Inquiry[Result[CounterpartList, CounterpartFailure]]
+  fn work_item(Self, @app.WorkspaceRef, OutsideWorkItem) -> @app.WorkItemRef?
 }
 
 pub(open) trait DiscussionSource {

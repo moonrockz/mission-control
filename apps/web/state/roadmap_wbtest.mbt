@@ -36,6 +36,8 @@ fn plan_milestone(
       pull_requests: 0,
       merged_pull_requests: 0,
     }),
+    counterparts: [],
+    attached: [],
   }
 }
 
@@ -150,8 +152,78 @@ fn opened_milestone(view : TestView) -> String? {
 }
 
 ///|
+test "Delivery opens across projects and keeps equal document names apart" {
+  let view = connected_view()
+  let first = sample_workspace(1, "research", "/code/research", branch="main")
+  let second = sample_workspace(2, "docs", "/work/docs", branch="main")
+  let a : @app.WorkspaceRef = { project: id(1), workspace: first.id, }
+  let b : @app.WorkspaceRef = { project: id(2), workspace: second.id, }
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  assert_eq(view.model.open_id(), None)
+  assert_eq(view.model.delivery_tab(), RoadmapsTab)
+  assert_true(view.model.delivery_loading())
+  for (workspace_ref, ws) in [(a, first), (b, second)] {
+    view.send(
+      WorkspacesListed(
+        workspace_ref.project,
+        Populated(@app.WorkspaceSet([ws], default_id=ws.id)),
+      ),
+    )
+    view.reply(
+      "list_planning",
+      @app.WorkspacePlanning::Available(plan_report(workspace_ref, Private)),
+    )
+  }
+  assert_false(view.model.delivery_loading())
+  assert_eq(view.model.delivery_reports().map(r => r.workspace), [a, b])
+  view.send(
+    Roadmap(ShowMilestone(b, "kb:/launch.md", roadmap=Some("kb:/2027.md"))),
+  )
+  assert_eq(view.model.active_workspace_ref(), Some(b))
+  assert_eq(view.model.delivery_tab(), MilestonesTab)
+  assert_eq(view.model.roadmap.selected_workspace, Some(b))
+  view.send(Roadmap(FilterWork(OpenItems)))
+  assert_eq(view.model.roadmap.work_filter, OpenItems)
+  view.send(Roadmap(ProjectChosen(Some(a.project))))
+  assert_eq(view.model.delivery_reports().map(r => r.workspace), [a])
+  assert_eq(view.model.roadmap.selected_workspace, None)
+  view.send(Roadmap(ShowMilestone(b, "kb:/launch.md", roadmap=None)))
+  assert_eq(view.model.roadmap.selected_workspace, None)
+  view.send(Roadmap(DeliveryTabChosen(ReviewTab)))
+  assert_eq(view.model.open_id(), Some(a.project))
+  view.send(ActionChosen(NavigateBack))
+  assert_eq(view.model.delivery_tab(), MilestonesTab)
+  assert_eq(view.model.roadmap.project, Some(a.project))
+  view.send(ActionChosen(SetPerspective(Plan)))
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  assert_eq(view.model.roadmap.project, None)
+  view.send(WorkspacesFailed(a.project, "unavailable"))
+  assert_eq(view.model.delivery_reports().map(r => r.workspace), [b])
+  assert_eq(view.model.delivery_problems().length(), 1)
+}
+
+///|
+test "Delivery tabs wrap with no project, and Build lists tracked runs" {
+  let view = connected_view()
+  view.send(ActionChosen(SelectStripItem(Delivery)))
+  assert_eq(view.model.delivery_tab().move_tab("ArrowLeft"), Some(ReviewTab))
+  view.send(Roadmap(DeliveryTabChosen(ReviewTab)))
+  assert_eq(view.model.delivery_tab().move_tab("ArrowRight"), Some(RoadmapsTab))
+  assert_true(view.asked("list_tracked_runs"))
+  view.send(Roadmap(DeliveryTabChosen(BuildTab)))
+  assert_eq(
+    view.model.delivery_tab().move_tab("ArrowLeft"),
+    Some(MilestonesTab),
+  )
+  view.send(Roadmap(DeliveryTabChosen(MilestonesTab)))
+  assert_eq(view.model.delivery_tab().move_tab("Home"), Some(RoadmapsTab))
+  assert_eq(view.model.delivery_tab().move_tab("End"), Some(ReviewTab))
+  assert_eq(view.model.open_id(), None)
+}
+
+///|
 test "the roadmap opens a milestone, goes back to its row, and keeps it through a document" {
-  let (view, _) = roadmap_test_view()
+  let (view, workspace) = roadmap_test_view()
   guard view.model.planning_report() is Some(report) else { fail("no plan") }
   assert_eq(
     view.model.open_roadmap(report).map(item => item.document.title),
@@ -159,25 +231,34 @@ test "the roadmap opens a milestone, goes back to its row, and keeps it through 
   )
   assert_eq(opened_milestone(view), None)
   view.send(
-    Roadmap(MilestoneOpened("kb:/launch.md", roadmap=Some("kb:/2027.md"))),
+    Roadmap(
+      ShowMilestone(workspace, "kb:/launch.md", roadmap=Some("kb:/2027.md")),
+    ),
   )
   assert_eq(opened_milestone(view), Some("Launch"))
-  assert_true(view.take_page().contains(FocusElementId(main_title_id)))
+  assert_true(
+    view.take_page().contains(FocusElementId(delivery_milestone_title_id)),
+  )
 
   // Back from the document shows the same milestone.
   view.send(ProductsOpenLinkedDocument(Some("kb"), "/launch.md"))
   assert_true(view.model.strip is Knowledge)
   view.send(ActionChosen(NavigateBack))
-  assert_true(view.model.strip is Products)
-  assert_eq(view.model.products_mode, Roadmap)
+  assert_true(view.model.delivery_planning())
+  assert_eq(view.model.delivery_tab(), MilestonesTab)
   assert_eq(opened_milestone(view), Some("Launch"))
   view.take_page() |> ignore
   view.send(Roadmap(RoadmapReturned))
-  assert_eq(opened_milestone(view), None)
+  assert_eq(view.model.delivery_tab(), RoadmapsTab)
+  assert_eq(opened_milestone(view), Some("Launch"))
   assert_true(
     view
     .take_page()
-    .contains(FocusElementId(roadmap_milestone_row_id("kb:/launch.md"))),
+    .contains(
+      FocusElementId(
+        delivery_milestone_row_id(workspace, "kb:/2027.md", "kb:/launch.md"),
+      ),
+    ),
   )
 }
 

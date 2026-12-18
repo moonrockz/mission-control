@@ -869,6 +869,16 @@ pub(all) enum PlanStart {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PlanningCounterpartsRequest {
+  project : String?
+  from : String?
+  instance : InstanceRequest
+}
+pub fn PlanningCounterpartsRequest::equal(Self, Self) -> Bool
+pub fn PlanningCounterpartsRequest::not_equal(Self, Self) -> Bool
+pub fn PlanningCounterpartsRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PlanningListRequest {
   project : String?
   roadmap : String?
@@ -879,6 +889,19 @@ pub(all) struct PlanningListRequest {
 pub fn PlanningListRequest::equal(Self, Self) -> Bool
 pub fn PlanningListRequest::not_equal(Self, Self) -> Bool
 pub fn PlanningListRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlanningMapRequest {
+  milestone : String
+  addresses : ReadOnlyArray[String]
+  project : String?
+  expected_fingerprint : String?
+  remove : Bool
+  instance : InstanceRequest
+}
+pub fn PlanningMapRequest::equal(Self, Self) -> Bool
+pub fn PlanningMapRequest::not_equal(Self, Self) -> Bool
+pub fn PlanningMapRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PortOption {
@@ -1143,6 +1166,9 @@ pub(all) enum Request {
   ProductTrash(ProductTrashRequest)
   ProductPurge(ProductPurgeRequest)
   PlanningList(PlanningListRequest)
+  PlanningMap(PlanningMapRequest)
+  PlanningUnmap(PlanningMapRequest)
+  PlanningCounterparts(PlanningCounterpartsRequest)
   WorkflowList(String?, InstanceRequest)
   WorkflowShow(WorkflowShowRequest)
   WorkflowValidate(String?, InstanceRequest)

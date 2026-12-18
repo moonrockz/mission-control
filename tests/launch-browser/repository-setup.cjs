@@ -268,6 +268,7 @@ module.exports = ({ test, expect, open, stripItem }) => {
       await stripItem(page, "Intents").click();
       await expect(page.getByRole("main")).toContainText("Calendar reminder #42");
       await stripItem(page, "Delivery").click();
+      await page.getByRole("tab", { name: "Switch to Build" }).click();
       await expect(page.getByRole("button", { name: /Calendar reminder #42.*1\/3 tasks.*Sample/ })).toBeVisible();
       await stripItem(page, "Knowledge").click();
       await expect(page.getByRole("main")).toContainText("Reminder policy");

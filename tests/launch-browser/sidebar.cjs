@@ -64,6 +64,9 @@ module.exports = ({ test, open, connected, stripItem, showPerspective }) => {
       await page.setViewportSize({ width, height: 780 });
       for (const name of ["Intents", "Delivery"]) {
         await stripItem(page, name).click();
+        if (name === "Delivery") {
+          await page.getByRole("tab", { name: "Switch to Build" }).click();
+        }
         await expect(switcher).toBeVisible();
         await switcher.focus();
         await expect(switcher).toBeFocused();

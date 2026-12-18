@@ -5,6 +5,8 @@ priv struct WorkSources {
   action_source : &@core.ActionSource
   discussion_source : &@core.DiscussionSource
   project_item_source : &@core.ProjectItemSource
+  /// The platforms that have an equivalent of a milestone.
+  counterparts : @core.CounterpartSources
 }
 
 ///|
@@ -13,8 +15,15 @@ fn WorkSources::WorkSources(
   action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
   project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
+  counterparts~ : @core.CounterpartSources = @core.CounterpartSources::standard(),
 ) -> WorkSources {
-  { issue_source, action_source, discussion_source, project_item_source, }
+  {
+    issue_source,
+    action_source,
+    discussion_source,
+    project_item_source,
+    counterparts,
+  }
 }
 
 ///|
@@ -130,6 +139,8 @@ priv struct App {
   github : &@core.GitHubSource
   /// The pull requests of each project for 60 seconds after each read.
   pull_request_cache : PullRequestCache
+  /// The latest known facts of the counterparts of milestones.
+  counterparts : CounterpartStore
   /// The last reply of `list_profiles` and its time, for 5 minutes.
   mut profiles_cache : (@app.UnixMillis, @app.Profiles)?
   /// The project that the next window must show. `show_project` sets it, and
@@ -313,6 +324,7 @@ fn App::App(
     work_sources,
     github,
     pull_request_cache: PullRequestCache(),
+    counterparts: CounterpartStore(),
     profiles_cache: None,
     waiting: @core.WaitingProject::none(),
     stopping: false,
@@ -544,6 +556,14 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.record_milestone_result, (app, req) => {
     app.record_milestone_result(req)
   }),
+  on(@app.refresh_counterparts, (app, req) => app.refresh_counterparts(req)),
+  on(@app.list_counterpart_choices, (app, req) => {
+    app.list_counterpart_choices(req)
+  }),
+  on(@app.preview_milestone_mapping, (app, req) => {
+    app.preview_milestone_mapping(req)
+  }),
+  on(@app.save_milestone_mapping, (app, req) => app.save_milestone_mapping(req)),
   on_analysis(
     @app.preview_product_draft,
     PreviewProductDraft,

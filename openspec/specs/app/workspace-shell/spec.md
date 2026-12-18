@@ -7,7 +7,7 @@ Give users one calm adaptive workspace shell that moves cleanly across Plan, Bui
 ## Requirements
 
 ### Requirement: Activity perspectives
-WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intents` (`Plan`), `Delivery` (`Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `8` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the top bar SHALL show a switch between `Build` and `Review` that Left/Right arrow keys can move.
+WHILE a project is open, the UI SHALL let the user select a perspective through the strip items `Intents` (`Plan`), `Delivery` (`Roadmaps`, `Milestones`, `Build` and `Review`) and `Knowledge` (`Knowledge`), via pointer or the `1` to `8` keys, keeping the open project and active item across switches. WHILE `Delivery` is selected, the UI SHALL show a switch between Roadmaps, Milestones, Build and Review that Left/Right arrow keys can move.
 
 #### Scenario: Switch from Plan to Review
 - **WHEN** a user opens a project in `Intents`, selects a workflow item, selects `Delivery` and then `Review` in its switch
@@ -23,11 +23,11 @@ WHILE a project is open, the UI SHALL let the user select a perspective through 
 
 #### Scenario: Arrow-key navigation inside the perspective tablist
 - **WHEN** focus is on the active tab of the `Delivery` switch and the user presses `ArrowRight` or `ArrowLeft`
-- **THEN** the UI moves focus and activates the other tab of `Build` and `Review` while associating it with the perspective tabpanel
+- **THEN** the UI moves focus and activates the adjacent tab in this order, wrapping at both ends, while associating it with the perspective tabpanel
 
 #### Scenario: Arrow keys stay in Delivery
 - **WHEN** focus is on the `Review` tab of the `Delivery` switch and the user presses `ArrowRight`
-- **THEN** the UI activates `Build` and does not open `Plan` or `Knowledge`
+- **THEN** the UI activates `Roadmaps` and does not open `Plan` or `Knowledge`
 
 #### Scenario: No switch outside Delivery
 - **WHEN** a user selects `Intents`
@@ -364,7 +364,7 @@ The UI SHALL show a narrow strip of icons at the left edge with the items `Home`
 - **THEN** the `Delivery` button has `aria-current="page"` and no other strip item has it
 
 ### Requirement: Strip items open views
-WHEN a user selects a strip item, the UI SHALL open Today for Home, the product catalog for Linked Data, the shared directory for People, Plan for Intents, Build or the last of Build and Review for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Processes, the UI SHALL open Workflow for a demo project and Automation otherwise.
+WHEN a user selects a strip item, the UI SHALL open Today for Home, the product catalog for Linked Data, the shared directory for People, Plan for Intents, Roadmaps for Delivery, and Knowledge for Knowledge. WHEN the user selects Agents, the UI SHALL show Sessions and a main work area for the active workspace or offer project selection if none is open. WHEN the user selects Processes, the UI SHALL open Workflow for a demo project and Automation otherwise.
 
 #### Scenario: Intents opens Plan
 - **WHEN** a project is open and a user selects `Intents`
@@ -409,7 +409,7 @@ WHEN a user selects a strip item, the UI SHALL open Today for Home, the product 
 - **THEN** the sheet closes and focus moves to the selected conversation in the main area
 
 ### Requirement: Delivery lists the runs
-WHILE `Delivery` is selected, the list column SHALL show the tracked active runs of the open project by default in the order of Home, each with its name, its branch or `On the base` for a run with no branch, its kind and its health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
+WHILE Build or Review is selected in Delivery and a project is open, the list column SHALL show the tracked active runs of the open project by default in the order of Home, each with its name, its branch or `On the base` for a run with no branch, its kind and its health, and then the folder of parked runs of `app/home`. WHEN a user selects a run whose branch has a peer workspace, the UI SHALL open that workspace in `Delivery`.
 
 #### Scenario: Run with a workspace
 - **WHEN** a user selects the run of `feat/shell-home` and a peer workspace has that branch
@@ -532,7 +532,7 @@ WHILE a reviewer uses an interactive preview, the UI SHALL keep Reset, Close, So
 - **THEN** the preview starts in static mode and has no previous interaction state
 
 ### Requirement: Scope of Delivery
-WHEN a user opens Delivery, the UI SHALL request tracked activity for the open project only and SHALL offer the same explicit discovery and return controls as Home. WHEN the user changes project, the UI SHALL reset discovery and discard the prior selection.
+WHEN a user opens Delivery, the UI SHALL allow browsing plans across the suite without selecting a repository, request tracked run activity for the selected run context and SHALL offer the same explicit discovery and return controls as Home. WHEN the user changes project, the UI SHALL reset discovery and discard the prior selection.
 
 #### Scenario: Discover another branch
 - **WHEN** a user inspects a discovered run without a workspace and selects Add workspace

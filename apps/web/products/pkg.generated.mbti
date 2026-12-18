@@ -23,6 +23,8 @@ pub fn product_connections(@app.ProductsReport, @app.DeclaredProduct) -> ReadOnl
 
 pub fn product_graph_mermaid(@app.ProductsReport, @app.DeclaredProduct) -> String
 
+pub fn roadmap_view(@state.Model, @cmd.Emit[@state.Msg]) -> @html.Html
+
 pub fn sanitize_mermaid_label(String, fallback? : String) -> String
 
 pub fn view(@state.Model, @cmd.Emit[@state.Msg], host? : @diagrams.DiagramHost) -> @html.Html

@@ -180,6 +180,9 @@ pub(all) enum ProductCommand {
 #derive(Eq, Debug)
 pub(all) enum PlanningCommand {
   List
+  Map
+  Unmap
+  Counterparts
 }
 
 ///|
@@ -502,6 +505,9 @@ pub let commands : ReadOnlyArray[Command] = [
   Product(Trash),
   Product(Purge),
   Planning(List),
+  Planning(Map),
+  Planning(Unmap),
+  Planning(Counterparts),
   Workflow(List),
   Workflow(Show),
   Workflow(Validate),
@@ -798,6 +804,9 @@ pub fn Command::parse(
       match verb(1) {
         None => raise MissingVerb(Planning)
         Some("list") => (Planning(List), args[2:])
+        Some("map") => (Planning(Map), args[2:])
+        Some("unmap") => (Planning(Unmap), args[2:])
+        Some("counterparts") => (Planning(Counterparts), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("workflow") =>
@@ -1176,7 +1185,16 @@ pub fn Command::path(self : Command) -> Array[String] {
           Purge => "purge"
         },
       ]
-    Planning(List) => ["planning", "list"]
+    Planning(verb) =>
+      [
+        "planning",
+        match verb {
+          List => "list"
+          Map => "map"
+          Unmap => "unmap"
+          Counterparts => "counterparts"
+        },
+      ]
     Workflow(verb) =>
       [
         "workflow",
@@ -1520,6 +1538,12 @@ pub fn Command::description(self : Command) -> String {
       "Permanently delete one or all entries from the local product recycle bin"
     Planning(List) =>
       "List the roadmaps, milestones and workstreams of a project with their work"
+    Planning(Map) =>
+      "Map a milestone to one or more counterparts on outside platforms"
+    Planning(Unmap) =>
+      "Remove one or more counterpart mappings from a milestone"
+    Planning(Counterparts) =>
+      "List open counterparts that outside platforms offer for a project"
     Workflow(List) => "List available workflow packs of a project"
     Workflow(Show) =>
       "Show the metadata, stages, steps, roles, and transitions of one workflow pack"

@@ -33,6 +33,7 @@ fn plan_milestone(
     conditions: [],
     workstream: None,
     products: [],
+    maps_to: [],
   }
 }
 
@@ -125,6 +126,7 @@ fn plan_shown(
 ) -> @app.PlanningMilestone raise {
   let report = planning_report(
     {
+      attached: true,
       workspace: {
         project: plan_project(),
         workspace: @app.WorkspaceId("urn:mc:ws:plans-11223344"),
