@@ -406,6 +406,7 @@ pub(all) enum PlanningCommand {
   Map
   Unmap
   Counterparts
+  CreateGitHub
 }
 pub fn PlanningCommand::equal(Self, Self) -> Bool
 pub fn PlanningCommand::not_equal(Self, Self) -> Bool

@@ -892,6 +892,21 @@ pub fn PlanningCounterpartsRequest::not_equal(Self, Self) -> Bool
 pub fn PlanningCounterpartsRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PlanningCreateGitHubRequest {
+  milestone : String
+  repository : String
+  title : String?
+  description : String?
+  due : String?
+  confirm : String?
+  project : String?
+  instance : InstanceRequest
+}
+pub fn PlanningCreateGitHubRequest::equal(Self, Self) -> Bool
+pub fn PlanningCreateGitHubRequest::not_equal(Self, Self) -> Bool
+pub fn PlanningCreateGitHubRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PlanningListRequest {
   project : String?
   roadmap : String?
@@ -1182,6 +1197,7 @@ pub(all) enum Request {
   PlanningMap(PlanningMapRequest)
   PlanningUnmap(PlanningMapRequest)
   PlanningCounterparts(PlanningCounterpartsRequest)
+  PlanningCreateGitHub(PlanningCreateGitHubRequest)
   WorkflowList(String?, InstanceRequest)
   WorkflowShow(WorkflowShowRequest)
   WorkflowValidate(String?, InstanceRequest)

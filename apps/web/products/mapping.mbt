@@ -84,6 +84,14 @@ fn mapping_panel(
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
   let enabled = !(draft.phase is Saving(_))
+  if draft.phase
+    is (LoadingFields(_)
+    | NewMilestone(_, _, _)
+    | Creating(_, _, _)
+    | Reviewed(_)
+    | CreationFailed(_)) {
+    return github_creation_panel(draft.phase, emit)
+  }
   let rows = [@html.h2("Map this milestone")]
   if !draft.current.is_empty() {
     rows.push(@html.p("Clear a selection to remove its mapping."))
@@ -151,7 +159,12 @@ fn mapping_panel(
   )
   let notice : Array[@html.Html] = []
   match draft.phase {
-    Editing => ()
+    LoadingFields(_)
+    | NewMilestone(_, _, _)
+    | Creating(_, _, _)
+    | Reviewed(_)
+    | CreationFailed(_)
+    | Editing => ()
     Checking(_, _) => notice.push(muted("Checking the change…"))
     Saving(_) => notice.push(muted("Saving the mapping…"))
     Checked(_, reply, changed~) =>
@@ -199,6 +212,16 @@ fn mapping_panel(
         Refused(reason) => notice.push(@html.p(reason))
       }
   }
+  if draft.phase is Editing && draft.address.trim().is_empty() {
+    rows.push(
+      button_when(
+        true,
+        emit(Roadmap(Mapping(StartCreation))),
+        @html.text("Create a GitHub milestone"),
+        variant=Ghost,
+      ),
+    )
+  }
   rows.push(@html.div(attrs=@html.Attrs::build().role("status"), notice))
   rows.push(
     @html.div(class="mc-rm-buttons", [
@@ -231,12 +254,39 @@ fn mapping_view(
 ) -> @html.Html {
   let state = model.roadmap
   let name = milestone.document.name
+  let receipt : Array[@html.Html] = []
+  for i, entry in state.github_receipts {
+    let (ws, doc, result) = entry
+    if ws != report.workspace || doc != name {
+      continue
+    }
+    match result {
+      Ok(address) if !milestone.counterparts
+        .iter()
+        .any(c => c.address == address) => {
+        receipt.push(
+          @html.p(
+            attrs=@html.Attrs::build().role("status"),
+            "Created on GitHub. Save the mapping separately.",
+          ),
+        )
+        receipt.push(copyable(address, "mc-created-address-\{i}", emit))
+      }
+      Err(why) if !(state.mapping is Some({ phase: CreationFailed(_), .. })) =>
+        receipt.push(@html.p(attrs=@html.Attrs::build().role("status"), why))
+      _ => ()
+    }
+  }
   if state.mapping is Some(draft) &&
     draft.workspace == report.workspace &&
     draft.document == name {
-    return mapping_panel(draft, milestone, emit)
+    let panel = mapping_panel(draft, milestone, emit)
+    if receipt.is_empty() {
+      return panel
+    }
+    return @html.div([..receipt, panel])
   }
-  let rows = []
+  let rows = receipt
   if !milestone.counterparts.is_empty() {
     let read = state.reads
       .iter()
@@ -267,7 +317,8 @@ fn mapping_view(
   rows.push(
     button_when(
       model.connection is Connected &&
-      !(state.mapping is Some({ phase: Saving(_), .. })),
+      !(state.mapping
+      is Some({ phase: Saving(_) | Creating(_, _, Some(_)), .. })),
       emit(Roadmap(Mapping(Edit(report.workspace, name)))),
       @html.text(
         if milestone.counterparts.is_empty() {

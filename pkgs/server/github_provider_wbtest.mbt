@@ -1,7 +1,11 @@
 ///|
 /// The fake provider runs inside the initiating client's private request.
 fn Case::github_site(self : Case, attempts : GitHubAttempts) -> Site raise {
-  let app = self.app
+  self.app.test_github_site(attempts)
+}
+
+///|
+fn App::test_github_site(app : App, attempts : GitHubAttempts) -> Site raise {
   {
     app,
     github: attempts,

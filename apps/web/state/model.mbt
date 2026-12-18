@@ -2817,6 +2817,7 @@ pub(all) enum ServerCall {
   MappingChoices(Int32, @app.ListCounterpartChoicesRequest)
   PreviewMapping(Int32, @app.MilestoneMappingRequest)
   SaveMapping(Int32, @app.SaveMilestoneMappingRequest)
+  CreateGitHubMilestone(Int32, @app.CreateGitHubMilestone)
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
