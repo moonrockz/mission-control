@@ -483,6 +483,7 @@ pub fn Request::parse(
     Planning(Map) => parse_planning_map(args, remove=false)
     Planning(Unmap) => parse_planning_map(args, remove=true)
     Planning(Counterparts) => parse_planning_counterparts(args)
+    Planning(CreateGitHub) => parse_planning_create_github(args)
     Workflow(List) => parse_workflow_list(args)
     Workflow(Show) => parse_workflow_show(args)
     Workflow(Validate) => parse_workflow_validate(args)

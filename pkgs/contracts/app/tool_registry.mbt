@@ -1399,6 +1399,14 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "planning",
     ["planning", "write"],
   ),
+  internal_spec(
+    create_github_milestone.name(),
+    "Review and confirm creation of a GitHub milestone.",
+    AdminOrControl,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),

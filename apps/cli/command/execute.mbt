@@ -179,6 +179,10 @@ pub async fn execute_with_provider(
       planning_map(host, r) catch {
         e => usage_failure(command, e)
       }
+    PlanningCreateGitHub(r) =>
+      planning_create_github(host, r) catch {
+        e => usage_failure(command, e)
+      }
     PlanningCounterparts(r) =>
       planning_counterparts(host, r) catch {
         e => usage_failure(command, e)

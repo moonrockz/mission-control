@@ -295,6 +295,9 @@ pub extend RoadmapWrite with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub struct RoadmapState {
   mapping : MappingDraft?
+  github_receipts : ReadOnlyArray[
+    (@app.WorkspaceRef, String, Result[String, String]),
+  ]
   mapped : (@app.WorkspaceRef, String, String)?
   planning : Bool
   milestones_tab : Bool
@@ -328,6 +331,7 @@ pub extend RoadmapState with @debug.Debug::{to_repr}
 pub fn RoadmapState::initial() -> RoadmapState {
   {
     mapping: None,
+    github_receipts: [],
     mapped: None,
     planning: false,
     milestones_tab: false,
@@ -416,6 +420,11 @@ fn RoadmapState::on_connection_lost(self : RoadmapState) -> RoadmapState {
   let state = {
     ..self,
     mapping: self.mapping.map(draft => draft.interrupted()),
+    github_receipts: match self.mapping {
+      Some({ phase: Creating(_, request, Some(_)), .. } as draft) =>
+        self.record_creation(draft, Err(creation_uncertain(request)))
+      _ => self.github_receipts
+    },
     reads: ReadOnlyArray::from_array(reads),
   }
   match state.write {

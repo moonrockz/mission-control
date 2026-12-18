@@ -482,6 +482,19 @@ fn options_of(
           instance,
         ],
       )
+    Planning(CreateGitHub) =>
+      (
+        "MILESTONE --repo OWNER/NAME [OPTIONS]",
+        [
+          ("--repo OWNER/NAME", "GitHub repository"),
+          ("--title TEXT", "Title to publish"),
+          ("--description TEXT", "Description to publish (empty to omit)"),
+          ("--due YYYY-MM-DD", "Due date (empty to omit)"),
+          ("--confirm REFERENCE", "Create the reviewed GitHub milestone once"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+        ],
+      )
     Planning(Counterparts) =>
       (
         "[PROJECT] [--from PLACE]",

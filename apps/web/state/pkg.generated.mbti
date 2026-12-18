@@ -3028,6 +3028,12 @@ pub struct MappingDraft {
 #derive(Eq, @debug.Debug)
 pub(all) enum MappingMsg {
   Edit(@app.WorkspaceRef, String)
+  StartCreation
+  EditCreation(String, @app.GitHubMilestoneFields)
+  ReviewCreation
+  ConfirmCreation
+  BackToMapping
+  CreationReply(Int32, Result[@app.GitHubMilestoneReply, String])
   Toggle(String)
   Address(String)
   Cancel
@@ -3045,6 +3051,11 @@ pub(all) enum MappingPhase {
   Checking(Int32, @app.MilestoneMappingRequest)
   Checked(@app.MilestoneMappingRequest, @app.MilestoneMapping, changed~ : Bool)
   Saving(Int32)
+  LoadingFields(Int32)
+  NewMilestone(String, @app.GitHubMilestoneFields, String?)
+  Creating(Int32, @app.CreateGitHubMilestone, String?)
+  Reviewed(@app.GitHubMilestoneReview)
+  CreationFailed(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -5086,6 +5097,7 @@ pub fn RoadmapMsg::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct RoadmapState {
   mapping : MappingDraft?
+  github_receipts : ReadOnlyArray[(@app.WorkspaceRef, String, Result[String, String])]
   mapped : (@app.WorkspaceRef, String, String)?
   planning : Bool
   milestones_tab : Bool
@@ -5555,6 +5567,7 @@ pub(all) enum ServerCall {
   MappingChoices(Int32, @app.ListCounterpartChoicesRequest)
   PreviewMapping(Int32, @app.MilestoneMappingRequest)
   SaveMapping(Int32, @app.SaveMilestoneMappingRequest)
+  CreateGitHubMilestone(Int32, @app.CreateGitHubMilestone)
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)

@@ -141,6 +141,11 @@ priv struct App {
   pull_request_cache : PullRequestCache
   /// The latest known facts of the counterparts of milestones.
   counterparts : CounterpartStore
+  milestone_reviews : Map[String, MilestoneReview]
+  /// Check the session and the reviewed project membership on the live site.
+  milestone_active : (@app.ProjectId, String) -> Bool
+  milestone_client : @core.ClientId?
+  mut milestone_api : async (MilestoneCall) -> String
   /// The last reply of `list_profiles` and its time, for 5 minutes.
   mut profiles_cache : (@app.UnixMillis, @app.Profiles)?
   /// The project that the next window must show. `show_project` sets it, and
@@ -325,6 +330,10 @@ fn App::App(
     github,
     pull_request_cache: PullRequestCache(),
     counterparts: CounterpartStore(),
+    milestone_reviews: Map([]),
+    milestone_active: (_, _) => true,
+    milestone_client: None,
+    milestone_api: call => run_milestone_api(folder.path(), call),
     profiles_cache: None,
     waiting: @core.WaitingProject::none(),
     stopping: false,
@@ -564,6 +573,9 @@ let operations : ReadOnlyArray[Operation] = [
     app.preview_milestone_mapping(req)
   }),
   on(@app.save_milestone_mapping, (app, req) => app.save_milestone_mapping(req)),
+  on(@app.create_github_milestone, (app, req) => {
+    app.create_github_milestone(req)
+  }),
   on_analysis(
     @app.preview_product_draft,
     PreviewProductDraft,

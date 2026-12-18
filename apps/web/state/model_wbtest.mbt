@@ -247,6 +247,19 @@ fn TestApp::record_call(
         },
         failure: why => send(Roadmap(Mapping(Previewed(call, Err(why))))),
       })
+    CreateGitHubMilestone(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("create_github_milestone"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(CreationReply(call, Ok(v))))),
+            why => send(Roadmap(Mapping(CreationReply(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(CreationReply(call, Err(why))))),
+      })
     SaveMapping(call, request) =>
       self.calls.push({
         route: @app.wire_name("save_milestone_mapping"),
