@@ -5857,7 +5857,6 @@ test("Delivery opens a shared milestone from either roadmap and lists independen
 });
 
 test("the Roadmap view links work, takes suggestions of an agent and records a result", async ({ page, machine }) => {
-  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
     const full = path.join(repo, rel);
@@ -5897,28 +5896,11 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   machine.git(repo, "add", ".");
   machine.git(repo, "commit", "-m", "add the plan");
 
-  const binDir = path.join(machine.root, "fake-bin");
-  fs.mkdirSync(binDir, { recursive: true });
-  const replyFile = path.join(machine.root, "claude-reply.json");
-  fs.writeFileSync(path.join(binDir, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(binDir, "claude"), [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then echo "claude 2.1.339-browser"; exit 0; fi',
-    'if [ "$1" = "--help" ]; then',
-    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
-    "  exit 0",
-    "fi",
-    'echo \'{"type":"system","subtype":"init","session_id":"ext-roadmap-1","cwd":"\'$(pwd)\'"}\'',
-    `cat "${replyFile}"`,
-    "",
-  ].join("\n"), { mode: 0o755 });
+  const replyFile = compileProvider(machine, "roadmap-agent.js") + ".reply";
   const suggestions = [
     { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
     { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
   ];
-  isolateProviderHome(machine, machine.folder("roadmap-home"));
-  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
-
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${machine.projectId("northwind")}`);
@@ -5931,7 +5913,8 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
 
   // 1. The plan is in the order of the document. The status has a word, and each milestone without
   // work has the way to link some.
-  await expect(main.locator(".mc-plan-group > summary").first()).toContainText("Billing 2027");
+  const billing = main.locator(".mc-plan-group > summary").filter({ hasText: "Billing 2027" });
+  await expect(billing).toBeVisible();
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Traceable risk decisions");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Overdue");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("Self-serve onboarding");
@@ -6054,7 +6037,8 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(2);
   await at("mc-rm-back").click();
-  await title(page, "Billing 2027");
+  await expect(billing).toBeVisible();
+  await expect(steps.nth(1).locator("summary")).toBeFocused();
   expect(await overflow()).toBeLessThanOrEqual(2);
 });
 
@@ -6737,7 +6721,7 @@ function conflictingProviderHome(machine) {
 // Compile a native offline double for the same process contract on every OS.
 // The test never gives the server credentials or settings from the developer.
 const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
-function setupProvider(machine) {
+function compileProvider(machine, fixture) {
   const bin = path.join(machine.root, "assist-bin");
   const home = path.join(machine.root, "assist-home");
   const exe = setupExecutable(machine.root);
@@ -6745,12 +6729,17 @@ function setupProvider(machine) {
   fs.mkdirSync(home);
   const tools = isolateProviderHome(machine, home);
   const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
-    path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
+    path.join(__dirname, "fixtures", fixture), "--outfile", exe],
     { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
       windowsHide: true, encoding: "utf8", timeout: 30000 });
   if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
-  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  return exe;
+}
+
+function setupProvider(machine) {
+  const exe = compileProvider(machine, "assist-provider.js");
+  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
   return exe + ".stdin";
 }
 
