@@ -20,6 +20,14 @@ A decision says what the owner decided. Its section `Today` says what the code d
 * [Glossary](/glossary.md) - The words of the product model, and which of them the specifications use today.
 * [Repository facts](/repository-facts.md) - What the code and the specifications had on 2026-12-09 and on 2026-12-15, checked against each point of the model.
 
+## Design work for delivery and authoring
+
+These drafts describe intended behavior and checks to run. They do not record a release.
+
+* [Keep Rego in files beside a rule pack](/plans/rule-pack-sources.md) - Let a policy author edit one Rego file and see every affected check without copying source into YAML.
+* [Verify a change on the trunk](/plans/trunk-verification.md) - Plan task reuse, integration checks and a working download without trusting a stale result.
+* [Explain a delivery across products](/plans/delivery-perspective.md) - Let a product owner, contributor and release owner follow one outcome through planning, review and publication.
+
 ## Plan
 
 An agent drafted this plan, and the owner has not confirmed it.

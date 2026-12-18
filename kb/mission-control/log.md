@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-18
+
+* **Creation**: Added [Delivery across products](/plans/delivery-perspective.md) for readiness, change planning and scoring.
+
+* **Creation**: Recorded the proposal for [file-backed Rego](/plans/rule-pack-sources.md) and the design for [trunk verification](/plans/trunk-verification.md). File references and CI policy changes remain future work.
+
 ## 2026-12-16
 
 * **Update**: The owner confirmed [the next results of Mission Control](/plans/next-results.md) with its order, its confidence and the conditions of each milestone.
