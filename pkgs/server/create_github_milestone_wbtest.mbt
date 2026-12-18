@@ -78,7 +78,7 @@ async test "GitHub creation binds one review to source, account, destination and
     assert_true(create(mid_lookup) is Refused(_))
     switch_during_lookup = false
     let revoked = review()
-    let signed_out = { ..case.app, milestone_active: () => false, }
+    let signed_out = { ..case.app, milestone_active: (_, _) => false, }
     assert_true(signed_out.create_github_milestone(revoked) is Refused(_))
     let expired = review()
     case.now.val += 300001L
@@ -110,6 +110,59 @@ async test "GitHub creation binds one review to source, account, destination and
     assert_true(create(last_read) is Refused(_))
     assert_eq(text_of_file(file), original + "\nEdited during lookup.\n")
     assert_eq(posts.length(), 2)
+  })
+}
+
+///|
+async test "removing a project during GitHub confirmation leaves its milestone unpublished" {
+  let original = milestone_text("Beta", "beta")
+  with_counterparts([("beta.md", original)], async fn(case) {
+    let site = case.app.test_github_site(GitHubAttempts())
+    let mut remove = false
+    let mut posts = 0
+    case.app.milestone_api = call => {
+      match call {
+        Viewer => "{\"id\":1,\"login\":\"alex\"}"
+        Repository(_) => {
+          if remove {
+            ignore(site.app.remove_project(case.workspace.project))
+          }
+          "{\"node_id\":\"repo-1\",\"full_name\":\"acme/billing\"}"
+        }
+        Publish(_, _) => {
+          posts += 1
+          fail("Unexpected publication.")
+        }
+      }
+    }
+    let create = async fn(confirm : String?) -> @app.GitHubMilestoneReply {
+      let request : @app.CreateGitHubMilestone = {
+        workspace: case.workspace,
+        milestone: "kb:/beta.md",
+        repository: Some("acme/billing"),
+        title: None,
+        description: None,
+        due: None,
+        confirm,
+      }
+      @json.from_json(
+        site.call(
+          Program,
+          @app.create_github_milestone.name(),
+          request.to_json(),
+        ),
+      )
+    }
+    let preview = create(None)
+    guard preview is Review(info) else { fail(@debug.to_string(preview)) }
+    remove = true
+    let result = create(Some(info.confirmation))
+    assert_true(
+      site.app.ensure_project_registered(case.workspace.project) is Err(_),
+    )
+    assert_eq(text_of_file("\{case.folder}/kb/beta.md"), original)
+    assert_eq(posts, 0)
+    assert_true(result is Refused(_))
   })
 }
 

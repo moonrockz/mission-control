@@ -222,6 +222,10 @@ async fn App::create_github_milestone(
       Some(review)
     }
   }
+  let project = request.workspace.project
+  let revision = self.entry_of(project).membership_revision() catch {
+      Refusal(reason) => return Refused(reason)
+    }
   let change : @app.MilestoneMappingRequest = {
     workspace: request.workspace,
     milestone: request.milestone,
@@ -276,6 +280,7 @@ async fn App::create_github_milestone(
     @utf8.encode(
       Json::array([
         request.workspace.to_json(),
+        Json::string(revision),
         Json::string(request.milestone),
         Json::string(target.root.to_string()),
         Json::string(file.as_str()),
@@ -303,7 +308,7 @@ async fn App::create_github_milestone(
     if self.milestone_reviews.length() >= 128 {
       return Refused("Too many pending reviews. Try again in five minutes.")
     }
-    if !(self.milestone_active)() {
+    if !(self.milestone_active)(project, revision) {
       return Refused(stale)
     }
     self.milestone_reviews[token] = {
@@ -334,7 +339,7 @@ async fn App::create_github_milestone(
     mapping_text(current.root, path) is Ok((_, latest)) &&
     latest == fingerprint &&
     (self.now)().to_int64() < review.expires &&
-    (self.milestone_active)() else {
+    (self.milestone_active)(project, revision) else {
     return Refused(stale)
   }
   try {

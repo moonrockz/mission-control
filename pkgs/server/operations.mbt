@@ -142,7 +142,8 @@ priv struct App {
   /// The latest known facts of the counterparts of milestones.
   counterparts : CounterpartStore
   milestone_reviews : Map[String, MilestoneReview]
-  milestone_active : () -> Bool
+  /// Check the session and the reviewed project membership on the live site.
+  milestone_active : (@app.ProjectId, String) -> Bool
   milestone_client : @core.ClientId?
   mut milestone_api : async (MilestoneCall) -> String
   /// The last reply of `list_profiles` and its time, for 5 minutes.
@@ -330,7 +331,7 @@ fn App::App(
     pull_request_cache: PullRequestCache(),
     counterparts: CounterpartStore(),
     milestone_reviews: Map([]),
-    milestone_active: () => true,
+    milestone_active: (_, _) => true,
     milestone_client: None,
     milestone_api: call => run_milestone_api(folder.path(), call),
     profiles_cache: None,

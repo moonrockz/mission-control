@@ -82,8 +82,13 @@ async fn Site::call(
     if name == @app.create_github_milestone.name() {
       let scoped = {
         ..self.app,
-        milestone_active: () => {
-          !self.stop.requested && self.app.is_current(actor)
+        milestone_active: (project, revision) => {
+          // The scoped app retains its original project list across awaits.
+          // Removal and workspace changes replace the list on the live app.
+          let current = self.app.entry_of(project) catch { _ => return false }
+          !self.stop.requested &&
+          self.app.is_current(actor) &&
+          current.membership_revision() == revision
         },
         milestone_client: actor.client,
       }
