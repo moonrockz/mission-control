@@ -5619,8 +5619,9 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
   await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
   // The selected action owns its detail, even when another action follows.
+  const detailFor = row => row.locator("..").getByRole("region", { name: "Focused work" });
   const expectInlineDetail = async () => {
-    await expect(workBtn.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+    await expect(detailFor(workBtn)).toHaveCount(1);
     // Take all three measurements in the same frame while focus scrolls into view.
     const positions = await workBtn.evaluate(button => {
       const panel = button.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect();
@@ -5702,11 +5703,14 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await workBtn.press("Enter");
+  // NW-42 is already expanded. Wait for its post-render focus before sending Enter to NW-54.
+  await expect(detailFor(workBtn)).toBeFocused();
   await expectInlineDetail();
   await other.press("Enter");
-  await expect(detail).toBeFocused();
-  await expect(detail).toBeInViewport({ ratio: 0.8 });
-  await expect(other.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(detailFor(other)).toHaveCount(1);
+  await expect(detailFor(other)).toBeFocused();
+  await expect(detailFor(other)).toBeInViewport({ ratio: 0.8 });
   expect(await other.evaluate(row => row.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1)).toBe(true);
   expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
