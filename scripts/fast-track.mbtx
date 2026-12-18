@@ -367,7 +367,9 @@ fn render_release_report(
   let failed_lines : Array[String] = []
   let not_checked_names : Array[String] = []
   let not_checked_lines : Array[String] = []
+  let known_checks : Map[String, Bool] = Map([])
   for name in checks {
+    known_checks[name] = true
     let state = results.get(name).unwrap_or(NotRun)
     match state {
       Passed(url~) => passed_lines.push(format_check_link(name, url))
@@ -384,6 +386,24 @@ fn render_release_report(
         not_checked_names.push(name)
         not_checked_lines.push("- \{name}")
       }
+    }
+  }
+  // Preserve any extra CI checks outside the fixed checklist (e.g. Binaries, Cross-build release outputs).
+  let extra_names : Array[String] = []
+  for name, _ in results {
+    if !known_checks.contains(name) {
+      extra_names.push(name)
+    }
+  }
+  extra_names.sort()
+  for name in extra_names {
+    match results.get(name) {
+      Some(Passed(url~)) => passed_lines.push(format_check_link(name, url))
+      Some(Failed(url~)) => {
+        failed_names.push(name)
+        failed_lines.push(format_check_link(name, url))
+      }
+      _ => ()
     }
   }
   let outcome : BuildOutcome = if failed_names.is_empty() {
@@ -1226,6 +1246,29 @@ test "post-publication check report covers pass, failure, and unavailable machin
   assert_false(body_unavail.has_prefix("> [!WARNING]"))
   assert_true(body_unavail.contains("- Smoke tests (macOS) (no machine)"))
 
+  // Failures outside the fixed checklist (e.g. Binaries / Cross-build release outputs) stay failed.
+  let with_extra_fail = all_pass.copy()
+  with_extra_fail["Binaries"] = Failed(url="https://example.test/run/bin")
+  let extra_report = render_release_report(
+    build,
+    "main",
+    ["cli linux-x64"],
+    [],
+    [],
+    with_extra_fail,
+    [],
+  )
+  guard extra_report
+    is {
+      "body": String(body_extra),
+      "status": "failed",
+      "failed_checks": ["Binaries"],
+      ..
+    } else {
+    fail("expected extra failed check to keep build failed")
+  }
+  assert_true(body_extra.has_prefix("> [!WARNING]\n> Failed checks: Binaries."))
+
   // Status marker parsing fails closed on truncated, corrupt, format 2, or unknown status,
   // and always honors the last marker over an injected earlier one.
   let bad_truncated = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\""
@@ -1764,6 +1807,29 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'))
     #|  await reportStep(...args)
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'), 'final report must preserve plan failed checks when check-ci fails')
+    #|
+    #|  // Cancelled replacement check (or unavailable output) MUST NOT clear an existing CI failure,
+    #|  // and failed checks outside the fixed checklist (e.g. Binaries) stay failed!
+    #|  Object.assign(env, {
+    #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: JSON.stringify(['Test (native)']), RES_CHECK_CI: 'success',
+    #|    CI_RESULTS: JSON.stringify({'Test (native)':{kind:'failed',url:'https://example.test/ci/1'},'Binaries':{kind:'failed',url:'https://example.test/ci/1'}}),
+    #|    CI_EVIDENCE: '', STABLE_RUNNING: 'false',
+    #|    RUN_LINUX_CI: 'true', RES_LINUX_CI: 'cancelled', OUT_LINUX_CI: '',
+    #|    RUN_BROWSER: 'false', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: 'false', RES_LINUX_VERIFY: 'skipped', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: 'false', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
+    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
+    #|    RUN_MACOS: 'false', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'cancelled retry must not clear existing CI failure')
+    #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
+    #|  await reportStep(...args)
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks:'))
+    #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
     #|
     #|  // Once all checks pass (report updates insiders-43 to good), refreshIndex promotes linux-x64 to insiders-43!
     #|  Object.assign(env, {

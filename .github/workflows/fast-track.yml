@@ -685,11 +685,16 @@ jobs:
             }
             const url = env.RUN_URL || ''
             const updates = {}
+            const setUpdate = (name, next) => {
+              const prev = updates[name]
+              if (next.kind === 'unavailable' && prev && (prev.kind === 'failed' || prev.kind === 'passed')) return
+              updates[name] = next
+            }
             for (const name of parseJson(env.PLAN_FAILED, [])) {
               updates[name] = {kind: 'failed', url}
             }
             for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
-              updates[k] = v
+              if (v && typeof v === 'object') setUpdate(k, v)
             }
             const allowedReasons = new Set([
               'no machine', 'cancelled', 'not run', 'target not published',
@@ -702,11 +707,11 @@ jobs:
                 for (const n of names) {
                   const v = parsed[n]
                   if (!v || typeof v !== 'object') continue
-                  if (v.kind === 'passed') updates[n] = {kind: 'passed', url}
-                  else if (v.kind === 'failed') { updates[n] = {kind: 'failed', url}; sawFailure = true }
+                  if (v.kind === 'passed') setUpdate(n, {kind: 'passed', url})
+                  else if (v.kind === 'failed') { setUpdate(n, {kind: 'failed', url}); sawFailure = true }
                   else if (v.kind === 'unavailable') {
                     const r = allowedReasons.has(v.reason) ? v.reason : 'not run'
-                    updates[n] = {kind: 'unavailable', reason: r}
+                    setUpdate(n, {kind: 'unavailable', reason: r})
                   }
                 }
                 if (result === 'failure' && !sawFailure) {
@@ -716,9 +721,9 @@ jobs:
               }
               if (ran !== 'true') return
               for (const n of names) {
-                if (result === 'success') updates[n] = {kind: 'passed', url}
-                else if (result === 'failure') updates[n] = {kind: 'failed', url}
-                else if (result === 'cancelled') updates[n] = {kind: 'unavailable', reason: 'no machine'}
+                if (result === 'success') setUpdate(n, {kind: 'passed', url})
+                else if (result === 'failure') setUpdate(n, {kind: 'failed', url})
+                else if (result === 'cancelled') setUpdate(n, {kind: 'unavailable', reason: 'no machine'})
               }
             }
             mergeJob([
@@ -1256,11 +1261,16 @@ jobs:
             }
             const url = env.RUN_URL || ''
             const updates = {}
+            const setUpdate = (name, next) => {
+              const prev = updates[name]
+              if (next.kind === 'unavailable' && prev && (prev.kind === 'failed' || prev.kind === 'passed')) return
+              updates[name] = next
+            }
             for (const name of parseJson(env.PLAN_FAILED, [])) {
               updates[name] = {kind: 'failed', url}
             }
             for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
-              updates[k] = v
+              if (v && typeof v === 'object') setUpdate(k, v)
             }
             const allowedReasons = new Set([
               'no machine', 'cancelled', 'not run', 'target not published',
@@ -1274,13 +1284,13 @@ jobs:
                   const v = parsed[n]
                   if (!v || typeof v !== 'object') continue
                   if (v.kind === 'passed') {
-                    updates[n] = {kind: 'passed', url}
+                    setUpdate(n, {kind: 'passed', url})
                   } else if (v.kind === 'failed') {
-                    updates[n] = {kind: 'failed', url}
+                    setUpdate(n, {kind: 'failed', url})
                     sawFailure = true
                   } else if (v.kind === 'unavailable') {
                     const r = allowedReasons.has(v.reason) ? v.reason : 'not run'
-                    updates[n] = {kind: 'unavailable', reason: r}
+                    setUpdate(n, {kind: 'unavailable', reason: r})
                   }
                 }
                 if (result === 'failure' && !sawFailure) {
@@ -1297,9 +1307,9 @@ jobs:
                 return
               }
               for (const n of names) {
-                if (result === 'success') updates[n] = {kind: 'passed', url}
-                else if (result === 'failure') updates[n] = {kind: 'failed', url}
-                else if (result === 'cancelled') updates[n] = {kind: 'unavailable', reason: 'no machine'}
+                if (result === 'success') setUpdate(n, {kind: 'passed', url})
+                else if (result === 'failure') setUpdate(n, {kind: 'failed', url})
+                else if (result === 'cancelled') setUpdate(n, {kind: 'unavailable', reason: 'no machine'})
               }
             }
             const selected = parseJson(env.SELECTED, [])
