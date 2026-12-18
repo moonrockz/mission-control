@@ -1,4 +1,36 @@
 ///|
+/// Admit the committed start through the authorized ports. The improvement
+/// tests do not depend on the background poller's scan deadlines.
+async fn TriggerRuntime::admit_committed_start(
+  self : TriggerRuntime,
+  project : @app.ProjectId,
+  run : @app.LiveRunId,
+) -> Unit {
+  let ports = self.ports()
+  guard (ports.bindings)() is [binding] &&
+    binding.subscription.project == project &&
+    binding.subscription.run == run &&
+    (ports.recheck)(binding) else {
+    fail("expected one authorized start subscription")
+  }
+  let sub = binding.subscription
+  let checkpoint = @trigger_sources.Checkpoint(sub)
+  guard checkpoint.next_sequence() is Some(next) else {
+    fail("expected a run stream")
+  }
+  let records = self.app.live_runs.store.val.read_stream_from(
+    project, run, next,
+  )
+  let sample = checkpoint.advance(sub, Records(records), (self.app.now)())
+  guard sample.pending() is Some(batch) &&
+    batch.observation.event is Started &&
+    (ports.recheck)(binding) &&
+    (ports.accept)(batch) else {
+    fail("the committed start was not admitted")
+  }
+}
+
+///|
 async test "authorized runtime projects committed starts and closed checks once across restart" {
   with_case(c => {
     let ws = install_host_workflow(c.folder)
@@ -9,24 +41,7 @@ async test "authorized runtime projects committed starts and closed checks once 
     let host = checks.host(ws)
     let runtime = TriggerRuntime(c.app, host)
     ignore(c.call(@app.start_live_run, host_start(project, run)))
-    // Deliver the committed start through the authorized ports. This test
-    // checks evidence replay independently of the poller's scan deadlines.
-    let ports = runtime.ports()
-    guard (ports.bindings)() is [binding] && (ports.recheck)(binding) else {
-      fail("expected one authorized start subscription")
-    }
-    let sub = binding.subscription
-    let checkpoint = @trigger_sources.Checkpoint(sub)
-    guard checkpoint.next_sequence() is Some(next) else {
-      fail("expected a run stream")
-    }
-    let records = c.app.live_runs.store.val.read_stream_from(project, run, next)
-    let sample = checkpoint.advance(sub, Records(records), (c.app.now)())
-    guard sample.pending() is Some(batch) &&
-      batch.observation.event is Started &&
-      (ports.accept)(batch) else {
-      fail("the committed start was not admitted")
-    }
+    runtime.admit_committed_start(project, run)
     runtime.pump()
     runtime.collect_improvements(project)
     let external : @evidence.Attempt = {
