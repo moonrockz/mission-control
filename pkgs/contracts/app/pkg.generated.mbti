@@ -100,6 +100,8 @@ pub let convert_notes_log : @proton_contract.Command[WorkspaceRef, WorkspaceComm
 
 pub let correct_ledger_fact : @proton_contract.Command[CorrectLedgerFactRequest, LedgerLinksReply]
 
+pub let create_github_milestone : @proton_contract.Command[CreateGitHubMilestone, GitHubMilestoneReply]
+
 pub let create_workspace : @proton_contract.Command[CreateWorkspace, WorkspaceMutation]
 
 pub fn decode_agent_cli_record(String) -> AgentCliRecord raise AgentCliStreamError
@@ -3041,6 +3043,22 @@ pub fn CounterpartsRefreshed::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for CounterpartsRefreshed
 pub impl @json.ToJson for CounterpartsRefreshed
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CreateGitHubMilestone {
+  workspace : WorkspaceRef
+  milestone : String
+  repository : String?
+  title : String?
+  description : String?
+  due : String?
+  confirm : String?
+}
+pub fn CreateGitHubMilestone::equal(Self, Self) -> Bool
+pub fn CreateGitHubMilestone::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CreateGitHubMilestone::not_equal(Self, Self) -> Bool
+pub fn CreateGitHubMilestone::to_json(Self) -> @json.Json
+pub fn CreateGitHubMilestone::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CreatePlacementError {
   BlankBundleDir
@@ -3935,6 +3953,47 @@ pub(all) enum GitHubList {
 }
 pub fn GitHubList::all() -> ReadOnlyArray[Self]
 pub fn GitHubList::label(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GitHubMilestoneFields {
+  title : String
+  description : String
+  due : String
+}
+pub fn GitHubMilestoneFields::equal(Self, Self) -> Bool
+pub fn GitHubMilestoneFields::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GitHubMilestoneFields::not_equal(Self, Self) -> Bool
+pub fn GitHubMilestoneFields::to_json(Self) -> @json.Json
+pub fn GitHubMilestoneFields::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GitHubMilestoneReply {
+  Draft(GitHubMilestoneFields)
+  Review(GitHubMilestoneReview)
+  Created(String)
+  Refused(String)
+  Uncertain(String)
+}
+pub fn GitHubMilestoneReply::equal(Self, Self) -> Bool
+pub fn GitHubMilestoneReply::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GitHubMilestoneReply::not_equal(Self, Self) -> Bool
+pub fn GitHubMilestoneReply::to_json(Self) -> @json.Json
+pub fn GitHubMilestoneReply::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for GitHubMilestoneReply
+pub impl @json.ToJson for GitHubMilestoneReply
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GitHubMilestoneReview {
+  repository : String
+  login : String
+  fields : GitHubMilestoneFields
+  confirmation : String
+}
+pub fn GitHubMilestoneReview::equal(Self, Self) -> Bool
+pub fn GitHubMilestoneReview::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GitHubMilestoneReview::not_equal(Self, Self) -> Bool
+pub fn GitHubMilestoneReview::to_json(Self) -> @json.Json
+pub fn GitHubMilestoneReview::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum GitHubReadMethod {

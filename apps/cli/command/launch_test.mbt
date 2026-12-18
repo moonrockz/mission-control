@@ -167,7 +167,8 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
       | "refresh_counterparts"
       | "list_counterpart_choices"
       | "preview_milestone_mapping"
-      | "save_milestone_mapping",
+      | "save_milestone_mapping"
+      | "create_github_milestone",
       _,
     ) =>
       match self.planning_handler {

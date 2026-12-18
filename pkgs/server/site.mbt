@@ -66,6 +66,9 @@ async fn Site::call(
       self.idle.broadcast()
     }
   }
+  if caller is Agent && name == @app.create_github_milestone.name() {
+    raise Refusal(NOT_PERMITTED)
+  }
   // An unknown name does nothing, and the app says so.
   guard !(caller is Agent) && has_operation(name) else {
     return self.run(name, request, view?, prepared?)
@@ -76,7 +79,18 @@ async fn Site::call(
   // The access can end while the command runs. Then a result and the text of an
   // error are both private.
   let outcome : Result[Json, Error] = Ok(
-    self.run(name, request, view?, prepared?),
+    if name == @app.create_github_milestone.name() {
+      let scoped = {
+        ..self.app,
+        milestone_active: () => {
+          !self.stop.requested && self.app.is_current(actor)
+        },
+        milestone_client: actor.client,
+      }
+      scoped.call(name, request)
+    } else {
+      self.run(name, request, view?, prepared?)
+    },
   ) catch {
     error => Err(error)
   }
@@ -162,6 +176,12 @@ fn Site::handlers(self : Site) -> Handlers {
         "/api/setup/assist" => self.setup_assist_post(request, read)
         "/api/issue/plan" =>
           self.setup_assist_post(request, read, command=@app.issue_plan.name())
+        "/api/planning/create-github" =>
+          self.setup_assist_post(
+            request,
+            read,
+            command=@app.create_github_milestone.name(),
+          )
         "/api/account/github" => self.github_request(request, read)
         _ => Reply(NotFound)
       }

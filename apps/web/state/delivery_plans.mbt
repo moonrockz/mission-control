@@ -385,7 +385,7 @@ fn Model::sync_delivery_plans(
   msg : Msg,
 ) -> (Model, Array[Effect]) {
   let self = if self.roadmap.mapping is Some(draft) &&
-    !(draft.phase is Saving(_)) &&
+    !(draft.phase is (Saving(_) | Creating(_, _, Some(_)))) &&
     (
       self.active_workspace_ref() != Some(draft.workspace) ||
       self.roadmap.selected_workspace != Some(draft.workspace) ||

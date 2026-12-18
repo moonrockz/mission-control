@@ -663,12 +663,13 @@ test "product is a noun with eight verbs" {
 }
 
 ///|
-test "planning is a noun with four verbs" {
+test "planning is a noun with five verbs" {
   let verbs : Array[Command] = [
     Planning(List),
     Planning(Map),
     Planning(Unmap),
     Planning(Counterparts),
+    Planning(CreateGitHub),
   ]
   assert_eq(Noun::Planning.commands(), verbs)
   let (command, rest) = Command::parse(["planning", "list", "billing"])

@@ -667,6 +667,7 @@ pub let server_commands : ReadOnlyArray[String] = [
   list_counterpart_choices.name(),
   preview_milestone_mapping.name(),
   save_milestone_mapping.name(),
+  create_github_milestone.name(),
   preview_product_draft.name(),
   save_product_resource.name(),
   archive_product_resource.name(),

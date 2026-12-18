@@ -490,6 +490,19 @@ pub fn start_server_call(
           )
         },
       )
+    CreateGitHubMilestone(call, request) =>
+      client.invoke_with_callbacks(
+        @app.create_github_milestone,
+        request,
+        v => send(@state.Roadmap(Mapping(CreationReply(call, Ok(v))))),
+        error => {
+          send(
+            @state.Roadmap(
+              Mapping(CreationReply(call, Err(failure_text(error)))),
+            ),
+          )
+        },
+      )
     SaveMapping(call, request) =>
       client.invoke_with_callbacks(
         @app.save_milestone_mapping,

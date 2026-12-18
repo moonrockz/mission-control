@@ -657,6 +657,21 @@ fn planning_milestone_of(
 ///|
 /// Literal arguments shared by PowerShell and POSIX shells. The caller
 /// omits the command when an argument contains a single quotation mark.
+fn unsafe_cli_arg(arg : String) -> Bool {
+  arg
+  .iter()
+  .any(c => {
+    c == '\'' ||
+    c == '\u2018' ||
+    c == '\u2019' ||
+    c == '\u201a' ||
+    c == '\u201b' ||
+    c < ' ' ||
+    c == '\u007f'
+  })
+}
+
+///|
 fn quote_cli_arg(value : String) -> String {
   if !value.is_empty() &&
     value
@@ -754,21 +769,7 @@ fn write_mapping_preview(
     req.instance.instance.map(i => i.to_string()).unwrap_or(""),
     preview.fingerprint,
   ]
-  if arguments
-    .iter()
-    .any(arg => {
-      arg
-      .iter()
-      .any(c => {
-        c == '\'' ||
-        c == '\u2018' ||
-        c == '\u2019' ||
-        c == '\u201a' ||
-        c == '\u201b' ||
-        c == '\n' ||
-        c == '\r'
-      })
-    }) {
+  if arguments.iter().any(unsafe_cli_arg) {
     writer.lines.push(
       Stdout(
         "To write this change, repeat your command with --expected-fingerprint and the fingerprint above.",

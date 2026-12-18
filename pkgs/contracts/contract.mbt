@@ -183,6 +183,7 @@ pub(all) enum PlanningCommand {
   Map
   Unmap
   Counterparts
+  CreateGitHub
 }
 
 ///|
@@ -508,6 +509,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Planning(Map),
   Planning(Unmap),
   Planning(Counterparts),
+  Planning(CreateGitHub),
   Workflow(List),
   Workflow(Show),
   Workflow(Validate),
@@ -807,6 +809,7 @@ pub fn Command::parse(
         Some("map") => (Planning(Map), args[2:])
         Some("unmap") => (Planning(Unmap), args[2:])
         Some("counterparts") => (Planning(Counterparts), args[2:])
+        Some("create-github") => (Planning(CreateGitHub), args[2:])
         Some(_) => raise unknown(2)
       }
     Some("workflow") =>
@@ -1193,6 +1196,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Map => "map"
           Unmap => "unmap"
           Counterparts => "counterparts"
+          CreateGitHub => "create-github"
         },
       ]
     Workflow(verb) =>
@@ -1542,6 +1546,8 @@ pub fn Command::description(self : Command) -> String {
       "Map a milestone to one or more counterparts on outside platforms"
     Planning(Unmap) =>
       "Remove one or more counterpart mappings from a milestone"
+    Planning(CreateGitHub) =>
+      "Review and create a GitHub milestone from a plan milestone"
     Planning(Counterparts) =>
       "List open counterparts that outside platforms offer for a project"
     Workflow(List) => "List available workflow packs of a project"

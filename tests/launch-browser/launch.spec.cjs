@@ -5726,6 +5726,7 @@ test("Delivery refreshes mapped work and keeps earlier facts after a failed read
   for (const [id, title, target] of [["invoice", "Invoice corrections", "2027-03"], ["statements", "Accessible statements", "2027-06"]]) {
     fs.writeFileSync(path.join(kb, id + ".md"), [
       "---", "type: Milestone", "title: " + title, "id: " + id, "owner: Billing team", "target: " + target,
+      "description: Let customers check corrections.",
       ...(id === "invoice" ? ["maps_to: https://github.com/acme/billing/milestone/7"] : []),
       "---", "", "## Conditions", "", "- Customers can review each change to their bill.", "",
     ].join("\n"));
@@ -5771,6 +5772,52 @@ test("Delivery refreshes mapped work and keeps earlier facts after a failed read
   await expect(main).toContainText("GitHub did not answer");
   await expect(main).toContainText("Edit the postal code");
   await expect(rows).toHaveCount(2);
+
+  // The server uses only this fixture. A real account must never reach confirmation.
+  answer("initial");
+  const file = path.join(kb, "invoice.md");
+  const original = fs.readFileSync(file, "utf8");
+  const receipt = path.join(bin, "created.json");
+  await main.locator("#mc-map-edit").press("Enter");
+  await main.getByRole("button", { name: "Create a GitHub milestone" }).press("Enter");
+  await expect(main.locator("#mc-create-repo")).toBeFocused();
+  await main.locator("#mc-create-repo").fill("acme/billing");
+  await expect(main.locator("#mc-create-title")).toHaveValue("Invoice corrections");
+  await expect(main.getByLabel("Description (optional)")).toHaveValue("Let customers check corrections.");
+  await expect(main.locator("#mc-create-due")).toHaveValue("2027-03");
+  await main.locator("#mc-create-due").fill("2027-03-10");
+  await main.getByRole("button", { name: "Review", exact: true }).press("Enter");
+  await expect(main).toContainText("Create an open milestone in acme/billing as billing-fixture.");
+  expect(fs.existsSync(receipt)).toBe(false);
+  await main.getByRole("button", { name: "Create on GitHub" }).press("Enter");
+  const url = "https://github.com/acme/billing/milestone/8";
+  await expect(main.getByLabel("Add by address")).toHaveValue(url);
+  expect(JSON.parse(fs.readFileSync(receipt, "utf8"))).toEqual({
+    title: "Invoice corrections", description: "Let customers check corrections.",
+    due_on: "2027-03-10T00:00:00Z", state: "open",
+  });
+  expect(fs.readFileSync(file, "utf8")).toBe(original);
+  await main.getByRole("button", { name: "Preview changes" }).press("Enter");
+  await main.getByRole("button", { name: "Save mapping" }).press("Enter");
+  await expect(main.locator("#mc-map-edit")).toBeVisible();
+  expect(fs.readFileSync(file, "utf8")).toContain(url);
+
+  answer("cli");
+  const args = ["planning", "create-github", "statements", "--repo", "acme/billing", "--due", "2027-06-05"];
+  const preview = machine.runIn(repo, ...args);
+  expect(preview.stderr).toBe("");
+  expect(preview.stdout).toContain("as billing-fixture");
+  expect(preview.stdout).toContain("Accessible statements");
+  const token = preview.stdout.match(/--confirm=\S+/)[0];
+  const cliReceipt = path.join(bin, "cli-created.json");
+  expect(fs.existsSync(cliReceipt)).toBe(false);
+  const confirmation = machine.runIn(repo, ...args, token);
+  expect(confirmation.stdout).toContain("planning map statements https://github.com/acme/billing/milestone/9");
+  expect(JSON.parse(fs.readFileSync(cliReceipt, "utf8"))).toEqual({
+    title: "Accessible statements", description: "Let customers check corrections.",
+    due_on: "2027-06-05T00:00:00Z", state: "open",
+  });
+  expect(fs.readFileSync(path.join(kb, "statements.md"), "utf8")).not.toContain("maps_to");
 });
 
 test("Delivery opens a shared milestone from either roadmap and lists independent milestones", async ({ page, machine }) => {

@@ -737,6 +737,7 @@ pub(all) enum Request {
   PlanningUnmap(PlanningMapRequest)
   /// `planning counterparts`.
   PlanningCounterparts(PlanningCounterpartsRequest)
+  PlanningCreateGitHub(PlanningCreateGitHubRequest)
   /// `workflow list`. No project is the project of the current folder.
   WorkflowList(String?, InstanceRequest)
   /// `workflow show <name> [<project>]`.
@@ -924,6 +925,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     PlanningList(r) => r.instance.format
     PlanningMap(r) | PlanningUnmap(r) => r.instance.format
     PlanningCounterparts(r) => r.instance.format
+    PlanningCreateGitHub(r) => r.instance.format
     WorkflowShow(r) => r.instance.format
     WorkflowEffective(r) => r.instance.format
     IntentStatus(r) => r.instance.format

@@ -138,6 +138,36 @@ to the same milestone.
 
 ![Invoice corrections in Milestones with the work item filters and linked GitHub milestone](/assets/screenshots/milestone-detail.png)
 
+## Create a GitHub milestone
+
+Sign in with `gh auth login` on the computer that runs Mission Control.
+Use an account that can create milestones in the destination repository.
+
+1. In **Delivery → Milestones**, open the milestone. Choose **Map this milestone**
+   or **Edit mapping**, then **Create a GitHub milestone**.
+2. Check the repository (`owner/name`), title, description and due date.
+   Edit the copies for GitHub or clear either optional field. If the target
+   is a month, choose a day or clear the date.
+3. Select **Review**. Check the account and the text people with access to
+   the repository will see. **Create on GitHub** publishes an open milestone.
+4. Choose **Preview changes**, then **Save mapping** to link the new address
+   in the local document. The original title, description, target and result stay intact.
+
+If the connection drops, check the repository before trying again.
+If the milestone exists, [map its address](#map-an-existing-github-milestone).
+
+### Create from the terminal
+
+```sh
+mission-control planning create-github self-corrections --repo acme/billing --due 2027-02-15
+```
+
+Override the suggested values with `--title`, `--description` or `--due`.
+Use `--description=` or `--due=` to leave that field out.
+Review the output, then repeat the same command with the printed
+`--confirm` reference within five minutes. The command prints the new
+address and how to preview the local mapping.
+
 ## Map an existing GitHub milestone
 
 A milestone works on its own. You can [link work directly](#link-the-work)

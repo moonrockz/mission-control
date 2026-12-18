@@ -95,6 +95,9 @@ async fn Site::control_call(self : Site, request : Request) -> Reply {
     (request.query)("request") is Some(text) else {
     return Reply::error(BadInput, "A call needs command and request.")
   }
+  if name == @app.create_github_milestone.name() {
+    return Reply::error(BadInput, "Use the private milestone request body.")
+  }
   if name == @app.setup_assist.name() || name == @app.issue_plan.name() {
     return Reply::error(BadInput, "Use the setup assistance request body.")
   }
