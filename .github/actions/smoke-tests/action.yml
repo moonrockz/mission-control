@@ -45,7 +45,18 @@ runs:
         env: false
         export_path: false
 
-    # scala-cli gets the compiler, the linker and the test library from Maven Central.
+    # Key the cache on tool pins and Scala directives, independent of unrelated mise tasks.
+    - name: Identify Scala dependencies
+      id: scala-deps
+      shell: bash
+      run: |
+        set -euo pipefail
+        key=$({
+          git grep -hoE '(scala-cli|java) = "[^"]+"' -- .config/mise/config.toml
+          git grep -h '//> using ' -- 'kits/*.scala' scripts/test-scala-consumer.mbtx docs/tutorials/check-in-scala.md
+        } | LC_ALL=C sort -u | git hash-object --stdin)
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+
     - name: Keep the store of Coursier between runs
       uses: actions/cache@v4
       with:
@@ -53,10 +64,13 @@ runs:
           ~/.cache/coursier
           ~/Library/Caches/Coursier
           ~/AppData/Local/Coursier/cache
-        key: >-
-          coursier-${{ runner.os }}-${{ runner.arch }}-${{
-          hashFiles('.config/mise/config.toml', 'kits/scala/project.scala') }}
-        restore-keys: coursier-${{ runner.os }}-${{ runner.arch }}-
+        key: coursier-${{ runner.os }}-${{ runner.arch }}-${{ steps.scala-deps.outputs.key }}
+        # Migrate only the matching cache from main at 36723901. A broad fallback
+        # can supply metadata that predates a new Scala pin and hide that version.
+        restore-keys: >-
+          ${{ steps.scala-deps.outputs.key == '401604af51866f3c793e7dfa77d71590245f61a2' &&
+          format('coursier-{0}-{1}-{2}', runner.os, runner.arch,
+          '55c0d7faf68624a7dccdae5f07ca40ab69844e73c12cfe9f6c63f39657e53faa') || '' }}
 
     # 1. Desktop app C syntax and MoonBit type checks (fast fail-first, ~30s).
     - name: Check the syntax of the desktop C files
@@ -95,10 +109,15 @@ runs:
         echo "MISSION_CONTROL_PREBUILT_NATIVE_CLI=_build/smoke-cli/mission-control-cli.exe" >> "$GITHUB_ENV"
 
     # 2. Extension guest kits (`kits/`), ~2-3 min.
+    # Scala CLI checks Maven metadata again in CI even for pinned versions.
+    # Use cached files regardless of age, fetch missing ones on a cold or partial
+    # restore, and bound rate-limit waits per download. Keep the same policy for tutorials.
     - name: Test the guest kits and their example modules
       if: ${{ !cancelled() }}
       shell: bash
       env:
+        COURSIER_MODE: missing
+        COURSIER_MAX_THROTTLE_WAIT: 2 min
         MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
         MISE_LOCKFILE: '0'
         # mise must not put its MoonBit before the complete one on Windows.
@@ -114,6 +133,8 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       env:
+        COURSIER_MODE: missing
+        COURSIER_MAX_THROTTLE_WAIT: 2 min
         MISE_GITHUB_TOKEN: ${{ inputs.github-token }}
         MISE_LOCKFILE: '0'
         MISE_DISABLE_TOOLS: ${{ runner.os == 'Windows' && 'http:moonbit' || '' }}
