@@ -26,6 +26,17 @@ pub fn CommandError::not_equal(Self, Self) -> Bool
 pub fn CommandError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror FastBuildError {
+  InvalidChannel(String)
+  InvalidNumber(Int64)
+  InvalidCommit(String)
+  InvalidFormat(String)
+}
+pub fn FastBuildError::equal(Self, Self) -> Bool
+pub fn FastBuildError::not_equal(Self, Self) -> Bool
+pub fn FastBuildError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror VersionError {
   InvalidVersion(String)
 }
@@ -75,6 +86,22 @@ pub(all) enum AttestCommand {
 pub fn AttestCommand::equal(Self, Self) -> Bool
 pub fn AttestCommand::not_equal(Self, Self) -> Bool
 pub fn AttestCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct BuildIdentity {
+  // private fields
+}
+pub fn BuildIdentity::channel(Self) -> Channel
+pub fn BuildIdentity::current() -> Self
+pub fn BuildIdentity::equal(Self, Self) -> Bool
+pub fn BuildIdentity::fast(Self) -> FastBuildIdentity?
+pub fn BuildIdentity::fast_track(Version, FastBuildIdentity) -> Self
+pub fn BuildIdentity::not_equal(Self, Self) -> Bool
+pub fn BuildIdentity::parse(String) -> Self raise FastBuildError
+pub fn BuildIdentity::stable(Version) -> Self
+pub fn BuildIdentity::to_repr(Self) -> @debug.Repr
+pub fn BuildIdentity::to_string(Self) -> String
+pub fn BuildIdentity::version(Self) -> Version
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Channel {
@@ -197,6 +224,36 @@ pub(all) enum DictionaryCommand {
 pub fn DictionaryCommand::equal(Self, Self) -> Bool
 pub fn DictionaryCommand::not_equal(Self, Self) -> Bool
 pub fn DictionaryCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct FastBuildIdentity {
+  // private fields
+}
+pub fn FastBuildIdentity::FastBuildIdentity(FastTrackChannel, Int64, String) -> Self raise FastBuildError
+pub fn FastBuildIdentity::channel(Self) -> FastTrackChannel
+pub fn FastBuildIdentity::commit(Self) -> String
+pub fn FastBuildIdentity::equal(Self, Self) -> Bool
+pub fn FastBuildIdentity::hash(Self) -> Int32
+pub fn FastBuildIdentity::hash_combine(Self, Hasher) -> Unit
+pub fn FastBuildIdentity::not_equal(Self, Self) -> Bool
+pub fn FastBuildIdentity::number(Self) -> Int64
+pub fn FastBuildIdentity::tag(Self) -> String
+pub fn FastBuildIdentity::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum FastTrackChannel {
+  Dev
+  Insiders
+}
+pub fn FastTrackChannel::FastTrackChannel(String) -> Self raise FastBuildError
+pub fn FastTrackChannel::equal(Self, Self) -> Bool
+pub fn FastTrackChannel::hash(Self) -> Int32
+pub fn FastTrackChannel::hash_combine(Self, Hasher) -> Unit
+pub fn FastTrackChannel::name(Self) -> String
+pub fn FastTrackChannel::not_equal(Self, Self) -> Bool
+pub fn FastTrackChannel::parse(String) -> Self?
+pub fn FastTrackChannel::to_channel(Self) -> Channel
+pub fn FastTrackChannel::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FlagCommand {

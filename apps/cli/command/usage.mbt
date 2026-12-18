@@ -1127,6 +1127,9 @@ fn options_of(
         "",
         [
           ("--instance NAME", "Install the app for this instance only"),
+          (
+            "--channel NAME", "Install from this channel (stable, insiders, dev)",
+          ),
           ("--version X.Y.Z", "Install this version, not the newest one"),
           (
             "--from FOLDER", "Use the files of a release in this folder, and no network",
@@ -1140,6 +1143,7 @@ fn options_of(
         "",
         [
           ("--instance NAME", "Update the app of this instance only"),
+          ("--channel NAME", "Update from this channel (stable, insiders, dev)"),
           verbose,
           format,
         ],

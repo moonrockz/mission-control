@@ -203,3 +203,49 @@ test "a received part never has more bytes than its archive" {
   assert_eq(all.add(b""), Some(all))
   assert_eq(all.add(b"4"), None)
 }
+
+///|
+test "fast-track channel index parses latest status and per-platform builds" {
+  let sha41 = "1".repeat(40)
+  let sha42 = "2".repeat(40)
+  let sum = "a".repeat(64)
+  let text =
+    $|{"format":1,"channel":"insiders","version":"0.19.0",
+    $|"latest":{"tag":"insiders-42","number":42,"version":"0.19.0","commit":"\{sha42}","status":"failed","failed_checks":["Smoke tests (Windows)"],"not_checked":[]},
+    $|"platforms":{"linux-x64":{"tag":"insiders-41","number":41,"version":"0.19.0","commit":"\{sha41}","not_checked":["macOS arm64"],
+    $|"app":{"file":"app.tar.gz","size":10,"sha256":"\{sum}"},
+    $|"engine":{"id":"cef-1","file":"eng.tar.gz","size":20,"sha256":"\{sum}"}}}}
+  let parsed = @desktop.ReleaseList::parse(text)
+  assert_eq(parsed.channel(), Some(Insiders))
+  guard parsed.latest() is Some(latest) else { fail("expected latest") }
+  assert_eq(latest.build.tag(), "insiders-42")
+  assert_true(latest.failed)
+  assert_eq(latest.failed_checks.iter().collect(), ["Smoke tests (Windows)"])
+  guard parsed.platform_build(LinuxX64) is Some(pb) else {
+    fail("expected linux-x64 build")
+  }
+  assert_eq(pb.build.tag(), "insiders-41")
+  assert_eq(pb.not_checked.iter().collect(), ["macOS arm64"])
+  // Round-trip preserves channel, latest (including status), and per-platform build metadata.
+  assert_eq(@desktop.ReleaseList::parse(parsed.to_json().stringify()), parsed)
+  // status:"failed" with empty failed_checks stays failed.
+  let empty_fail =
+    $|{"format":1,"channel":"insiders","version":"0.19.0",
+    $|"latest":{"tag":"insiders-42","number":42,"version":"0.19.0","commit":"\{sha42}","status":"failed","failed_checks":[],"not_checked":[]},
+    $|"platforms":{}}
+  let parsed_empty_fail = @desktop.ReleaseList::parse(empty_fail)
+  assert_true(parsed_empty_fail.latest().unwrap().failed)
+  assert_eq(
+    @desktop.ReleaseList::parse(parsed_empty_fail.to_json().stringify()),
+    parsed_empty_fail,
+  )
+  // Malformed non-null latest raises WrongList instead of being silently dropped.
+  let bad_latest =
+    $|{"format":1,"channel":"insiders","version":"0.19.0",
+    $|"latest":{"tag":"insiders-42","number":42},
+    $|"platforms":{}}
+  assert_true(
+    (Ok(@desktop.ReleaseList::parse(bad_latest)) catch { e => Err(e) })
+    is Err(WrongList(_)),
+  )
+}

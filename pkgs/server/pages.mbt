@@ -39,6 +39,7 @@ fn ui_page(
     $|<head>
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
+    $|<meta name="mc-build" content="\{@contracts.build_description()}">
     $|<title>\{title_of(instance)}</title>
     $|\{icon_link}
     $|</head>
@@ -179,6 +180,7 @@ fn refused_page(
     $|<head>
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
+    $|<meta name="mc-build" content="\{@contracts.build_description()}">
     $|<title>\{title_of(instance)}</title>
     $|\{icon_link}
     $|<style nonce="\{nonce}">

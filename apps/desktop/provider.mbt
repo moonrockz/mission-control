@@ -1,9 +1,31 @@
 ///|
-/// The version of the app that a user asks for.
+/// The version or fast-track channel of the app that a user asks for.
 #derive(Eq, Debug)
 pub(all) enum VersionChoice {
   Newest
   Exact(@contracts.Version)
+  Channel(@contracts.FastTrackChannel)
+}
+
+///|
+/// Fast-track metadata for a release resolved from a fast-track channel.
+#derive(Eq, Debug)
+pub(all) struct FastTrackRelease {
+  build : @contracts.FastBuildIdentity
+  /// Checks that did not pass for this build.
+  not_checked : ReadOnlyArray[String]
+  /// Present when a newer good build exists on the channel but is not ready for this machine.
+  newer_not_ready : @contracts.FastBuildIdentity?
+  /// Present when the newest build on the channel failed checks (tag and failed check names).
+  latest_failed : (@contracts.FastBuildIdentity, ReadOnlyArray[String])?
+}
+
+///|
+/// Whether a desktop release comes from the stable track or a fast-track channel.
+#derive(Eq, Debug)
+pub(all) enum ReleaseTrack {
+  Stable
+  FastTrack(FastTrackRelease)
 }
 
 ///|
@@ -13,6 +35,47 @@ pub(all) struct DesktopRelease {
   version : @contracts.Version
   /// The archives for this machine. A provider that installs without archives has none.
   files : ReleaseFiles?
+  /// Stable or fast-track release metadata.
+  track : ReleaseTrack
+}
+
+///|
+/// Constructs a stable `DesktopRelease` with no fast-track metadata.
+pub fn DesktopRelease::stable(
+  version : @contracts.Version,
+  files~ : ReleaseFiles? = None,
+) -> DesktopRelease {
+  { version, files, track: Stable, }
+}
+
+///|
+/// Constructs a fast-track `DesktopRelease`.
+pub fn DesktopRelease::fast_track(
+  version : @contracts.Version,
+  fast : FastTrackRelease,
+  files~ : ReleaseFiles? = None,
+) -> DesktopRelease {
+  { version, files, track: FastTrack(fast), }
+}
+
+///|
+/// The embedded fast-track build identity of this release, if any.
+pub fn DesktopRelease::build(
+  self : DesktopRelease,
+) -> @contracts.FastBuildIdentity? {
+  match self.track {
+    Stable => None
+    FastTrack(meta) => Some(meta.build)
+  }
+}
+
+///|
+/// The runtime channel of the app in this release.
+pub fn DesktopRelease::channel(self : DesktopRelease) -> @contracts.Channel {
+  match self.track {
+    Stable => Stable
+    FastTrack(meta) => meta.build.channel().to_channel()
+  }
 }
 
 ///|
@@ -22,6 +85,8 @@ pub(all) struct InstalledApp {
   instance : @app.InstanceName
   /// An app that an older `mise run desktop:install` made does not say its version.
   version : @contracts.Version?
+  /// Fast-track build identity when installed from a fast-track channel.
+  build : @contracts.FastBuildIdentity?
   /// The program that `mission-control desktop` starts.
   program : @core.FolderPath
 }
@@ -48,8 +113,15 @@ pub(all) enum InstallEvent {
 /// Raised when a source cannot give a release. Each text is a sentence for people.
 #derive(Eq, Debug)
 pub(all) suberror SourceError {
-  /// The source has no release of the app with this version.
+  /// The source has no release of the app with this version or channel.
   NoRelease(VersionChoice, source~ : String)
+  /// A fast-track channel has no good build because its latest build failed checks.
+  NoGoodBuild(
+    @contracts.FastTrackChannel,
+    failed_build~ : @contracts.FastBuildIdentity,
+    failed_checks~ : ReadOnlyArray[String],
+    source~ : String,
+  )
   /// The list of the release is wrong, or a newer command is necessary.
   BadRelease(ReleaseError, source~ : String)
   /// The source did not give a file.
@@ -97,13 +169,13 @@ pub(open) trait DesktopProvider {
 /// Gives the files of the releases. The installation checks the size and the SHA-256 of
 /// each archive, so a source has no check.
 pub(open) trait ReleaseSource {
-  /// The list of the newest release, or of one version.
+  /// The list of the newest release, of one version, or of a fast-track channel.
   async fn release(Self, VersionChoice) -> ReleaseList raise SourceError
-  /// Gives the bytes of an archive of the release with this version, in their order.
+  /// Gives the bytes of an archive from this release folder, in their order.
   /// `write` raises an error to stop the source, and the source passes it on.
   async fn fetch(
     Self,
-    @contracts.Version,
+    ReleaseFolder,
     ArchiveFile,
     write~ : async (BytesView) -> Unit,
   ) -> Unit
@@ -138,6 +210,15 @@ pub fn SourceError::message(self : SourceError) -> String {
     NoRelease(Newest, source~) => "\{source} has no release of the desktop app."
     NoRelease(Exact(version), source~) =>
       "\{source} has no desktop app of the version \{version.to_string()}."
+    NoRelease(Channel(channel), source~) =>
+      "The channel \{channel.name()} has no build in \{source}."
+    NoGoodBuild(channel, failed_build~, failed_checks~, ..) =>
+      if failed_checks.is_empty() {
+        "The channel \{channel.name()} has no good build: \{failed_build.tag()} failed checks."
+      } else {
+        let checks = failed_checks.iter().collect().join(", ")
+        "The channel \{channel.name()} has no good build: \{failed_build.tag()} failed \{checks}."
+      }
     BadRelease(NewerFormat(_) as error, source~) =>
       "A newer mission-control is necessary for the release in \{source}. \{error.message()} This command has the version \{@contracts.version().to_string()}."
     BadRelease(error, source~) =>
@@ -168,6 +249,18 @@ pub extend VersionChoice with Eq::{not_equal, equal}
 
 ///|
 pub extend VersionChoice with @debug.Debug::{to_repr}
+
+///|
+pub extend FastTrackRelease with Eq::{not_equal, equal}
+
+///|
+pub extend FastTrackRelease with @debug.Debug::{to_repr}
+
+///|
+pub extend ReleaseTrack with Eq::{not_equal, equal}
+
+///|
+pub extend ReleaseTrack with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopRelease with Eq::{not_equal, equal}

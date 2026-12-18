@@ -276,9 +276,21 @@ pub fn DecisionReplayRequest::not_equal(Self, Self) -> Bool
 pub fn DecisionReplayRequest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum DesktopChannel {
+  Stable
+  FastTrack(@mission-control-contracts.FastTrackChannel)
+}
+pub fn DesktopChannel::equal(Self, Self) -> Bool
+pub fn DesktopChannel::name(Self) -> String
+pub fn DesktopChannel::not_equal(Self, Self) -> Bool
+pub fn DesktopChannel::to_channel(Self) -> @mission-control-contracts.Channel
+pub fn DesktopChannel::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DesktopInstallRequest {
   instance : @app.InstanceName?
   version : @mission-control-contracts.Version?
+  channel : DesktopChannel?
   from : TargetPath?
   steps : StepOutput
   format : OutputFormat
@@ -300,6 +312,7 @@ pub fn DesktopRequest::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct DesktopUpdateRequest {
   instance : @app.InstanceName?
+  channel : DesktopChannel?
   steps : StepOutput
   format : OutputFormat
 }

@@ -763,7 +763,9 @@ fn check_promotion_eligibility_for_release(
   if rel.effective_channel == to_channel {
     return Err(AlreadyInTargetChannel(channel=to_channel))
   }
-  if rel.effective_grade == Production || to_channel != Stable {
+  if rel.effective_grade == Production ||
+    rel.effective_channel is (Insiders | Dev) ||
+    to_channel != Stable {
     return Err(
       InvalidPromotionTarget(from=rel.effective_channel, to=to_channel),
     )

@@ -109,7 +109,7 @@ async test "a source gives the archive that the list names" {
     fail("The plan also gets the engine")
   }
   let received = []
-  @desktop.ReleaseSource::fetch(source, list.version(), app, write=bytes => {
+  @desktop.ReleaseSource::fetch(source, VersionFolder(list.version()), app, write=bytes => {
     received.push(bytes.to_owned())
   })
   assert_eq(received, [b"abc"])
@@ -135,7 +135,7 @@ impl @desktop.DesktopProvider for DryRun with fn available(self, choice) {
   guard choice is Newest || choice == Exact(self.version) else {
     raise FromSource(NoRelease(choice, source="The dry run"))
   }
-  { version: self.version, files: None, }
+  @desktop.DesktopRelease::stable(self.version)
 }
 
 ///|
@@ -147,7 +147,12 @@ impl @desktop.DesktopProvider for DryRun with fn install(
 ) {
   report(Replacing)
   report(Installed(release.version))
-  { instance, version: Some(release.version), program: self.program, }
+  {
+    instance,
+    version: Some(release.version),
+    build: release.build(),
+    program: self.program,
+  }
 }
 
 ///|

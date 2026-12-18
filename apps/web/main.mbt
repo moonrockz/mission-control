@@ -56,6 +56,9 @@ fn main {
   let surface = surface_of_mark(@browser.surface_mark())
   @browser.leave_after_sign_out(surface_mark(surface), connection.dispose)
   let instance = instance_of_mark(@browser.instance_mark())
+  let build = @contracts.BuildIdentity::parse(@browser.build_mark()) catch {
+    _ => @contracts.BuildIdentity::current()
+  }
   let default_icon_url = @browser.read_page_icon_href()
   let primary_sidebar = @state.PrimarySidebar::of_stored(
     @browser.stored_text(@state.primary_sidebar_key),
@@ -133,6 +136,7 @@ fn main {
       connection,
       surface~,
       instance~,
+      build~,
       origin~,
       default_icon_url~,
       primary_sidebar~,

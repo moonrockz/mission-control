@@ -61,8 +61,14 @@ fn ArchiveProvider::log(
 fn ArchiveProvider::site(
   self : ArchiveProvider,
   instance : @app.InstanceName,
+  app_channel~ : @contracts.Channel = @contracts.Channel::current(),
 ) -> Site raise StepError {
-  let place = @desktop.InstallPlace(instance, self.base, self.platform)
+  let place = @desktop.InstallPlace(
+    instance,
+    self.base,
+    self.platform,
+    app_channel~,
+  )
   let entry = @desktop.AppEntry::of_env(place, self.platform, self.env_vars) catch {
     error => raise StepError(error.message())
   }
@@ -106,6 +112,13 @@ fn failure(error : Error) -> @desktop.ProviderError {
     @desktop.ProviderError::Failed(text) => Failed(text)
     @desktop.SourceError::NoRelease(choice, source~) =>
       FromSource(NoRelease(choice, source~))
+    @desktop.SourceError::NoGoodBuild(
+      channel,
+      failed_build~,
+      failed_checks~,
+      source~,
+    ) =>
+      FromSource(NoGoodBuild(channel, failed_build~, failed_checks~, source~))
     @desktop.SourceError::BadRelease(error, source~) =>
       FromSource(BadRelease(error, source~))
     @desktop.SourceError::NotReceived(text) => FromSource(NotReceived(text))
@@ -125,8 +138,10 @@ pub impl @desktop.DesktopProvider for ArchiveProvider with fn installed(
   }
   guard site.has_program() else { return None }
   let program = site.place.program()
-  let version = site.record().map(record => record.version)
-  Some({ instance, version, program, })
+  let record = site.record()
+  let version = record.map(r => r.version)
+  let build = record.bind(r => r.build)
+  Some({ instance, version, build, program, })
 }
 
 ///|
@@ -135,13 +150,74 @@ pub impl @desktop.DesktopProvider for ArchiveProvider with fn available(
   choice,
 ) {
   // No network for a machine that no release supports.
-  guard self.machine.app() is Some(_) else {
+  guard self.machine.app() is Some(platform) else {
     raise NoAppForMachine(self.machine.name())
   }
   let list = self.source.release(choice) catch {
     error => raise FromSource(error)
   }
-  { version: list.version(), files: Some(self.files_of(list)), }
+  match choice {
+    Channel(ch) => {
+      guard list.files(platform) is Some(files) &&
+        list.platform_build(platform) is Some(pbuild) else {
+        match list.latest() {
+          Some(latest) if latest.failed || !latest.failed_checks.is_empty() =>
+            raise FromSource(
+              NoGoodBuild(
+                ch,
+                failed_build=latest.build,
+                failed_checks=latest.failed_checks,
+                source="the channel list for \{platform.name()}",
+              ),
+            )
+          _ =>
+            raise FromSource(
+              NoRelease(
+                choice,
+                source="the channel list for \{platform.name()}",
+              ),
+            )
+        }
+      }
+      let newer_not_ready = match list.latest() {
+        Some(latest) if !latest.failed &&
+          latest.failed_checks.is_empty() &&
+          latest.build.number() > pbuild.build.number() => Some(latest.build)
+        _ => None
+      }
+      let latest_failed = match list.latest() {
+        Some(latest) if latest.failed || !latest.failed_checks.is_empty() =>
+          Some((latest.build, latest.failed_checks))
+        _ => None
+      }
+      @desktop.DesktopRelease::fast_track(
+        pbuild.version,
+        {
+          build: pbuild.build,
+          not_checked: pbuild.not_checked,
+          newer_not_ready,
+          latest_failed,
+        },
+        files=Some(files),
+      )
+    }
+    Newest | Exact(_) => {
+      if list.channel() is Some(ch) {
+        raise FromSource(
+          BadRelease(
+            WrongList(
+              "The list is for fast-track channel \{ch.name()}, not a stable release.",
+            ),
+            source="the release list",
+          ),
+        )
+      }
+      @desktop.DesktopRelease::stable(
+        list.version(),
+        files=Some(self.files_of(list)),
+      )
+    }
+  }
 }
 
 ///|
@@ -157,7 +233,12 @@ pub impl @desktop.DesktopProvider for ArchiveProvider with fn install(
   }) catch {
     error => raise failure(error)
   }
-  { instance, version: Some(release.version), program: place.program(), }
+  {
+    instance,
+    version: Some(release.version),
+    build: release.build(),
+    program: place.program(),
+  }
 }
 
 ///|
@@ -167,11 +248,17 @@ async fn ArchiveProvider::install_place(
   release : @desktop.DesktopRelease,
   report : Report,
 ) -> @desktop.InstallPlace {
+  let build = release.build()
   let files = match release.files {
     Some(files) => files
-    None => self.files_of(self.source.release(Exact(release.version)))
+    None =>
+      match build {
+        Some(fast) =>
+          self.files_of(self.source.release(Channel(fast.channel())))
+        None => self.files_of(self.source.release(Exact(release.version)))
+      }
   }
-  let site = self.site(instance)
+  let site = self.site(instance, app_channel=release.channel())
   let lock = site.lock()
   defer lock.close()
   let stage = site.prepare(report)
@@ -179,7 +266,7 @@ async fn ArchiveProvider::install_place(
   errdefer (@async.protect_from_cancel(() => remove_tree(stage)) catch {
     _ => ()
   })
-  self.install_in(site, stage, release.version, files, report)
+  self.install_in(site, stage, release.version, build, files, report)
   site.place
 }
 
@@ -190,6 +277,7 @@ async fn ArchiveProvider::install_in(
   site : Site,
   stage : String,
   version : @contracts.Version,
+  build : @contracts.FastBuildIdentity?,
   files : @desktop.ReleaseFiles,
   report : Report,
 ) -> Unit {
@@ -201,17 +289,21 @@ async fn ArchiveProvider::install_in(
   let here = self.engine_here(site, files.engine_id, app)
   let app_archive = join(stage, "app.tar.gz")
   let engine_folder = join(stage, "engine")
+  let folder : @desktop.ReleaseFolder = match build {
+    Some(fast) => BuildFolder(fast)
+    None => VersionFolder(version)
+  }
   let is_new_engine = match
     @desktop.InstallPlan(files, here.map(engine => engine.id())) {
     AppOnly(app=archive, id) => {
       report(EngineKept(id))
-      get_archive(self.source, version, archive, app_archive, report)
+      get_archive(self.source, folder, archive, app_archive, report)
       false
     }
     AppAndEngine(app=archive, engine~, _) => {
       let engine_archive = join(stage, "engine.tar.gz")
-      get_archive(self.source, version, archive, app_archive, report)
-      get_archive(self.source, version, engine, engine_archive, report)
+      get_archive(self.source, folder, archive, app_archive, report)
+      get_archive(self.source, folder, engine, engine_archive, report)
       self.logger.debug("Unpacking the engine with {Program}", [tar])
       unpack(tar, engine_archive, engine_folder)
       @fs.remove(engine_archive)
@@ -253,6 +345,7 @@ async fn ArchiveProvider::install_in(
       paths,
       size=engine_size(app, paths.iter()),
     ),
+    build,
   })
   report(Replacing)
   site.move_app(() => {

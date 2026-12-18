@@ -24,6 +24,9 @@ on:
       tag:
         required: true
         type: string
+      channel:
+        required: true
+        type: string
       release:
         required: true
         type: string
@@ -140,11 +143,21 @@ jobs:
             if (read(sums).toString() !== lines.join('\n') + '\n') throw Error('Checksum mismatch')
             if (KIND === 'desktop') {
               const manifest = JSON.parse(read('desktop-' + TARGET + '.json').toString())
+              const validVer = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/
+              const validEngineId = /^[a-z][a-z0-9.-]{0,79}$/
+              if (manifest.format !== 1 || !validVer.test(String(manifest.version || ''))) {
+                throw Error('Desktop manifest format or version invalid')
+              }
+              const entry = manifest.platforms && manifest.platforms[TARGET]
+              if (!entry || !entry.engine || !validEngineId.test(String(entry.engine.id || ''))) {
+                throw Error('Desktop manifest engine id invalid')
+              }
               for (const part of ['app', 'engine']) {
-                const item = manifest.platforms[TARGET][part]
+                const item = entry[part]
                 const name = 'mission-control-desktop-' + (part === 'engine' ? 'engine-' : '') + TARGET + '.tar.gz'
                 const size = fs.statSync('files/' + name).size
-                if (item.file !== name || item.sha256 !== digest(name) || item.size !== size) {
+                if (!item || item.file !== name || item.sha256 !== digest(name) || item.size !== size ||
+                    !Number.isInteger(size) || size < 1 || size > 4294967296) {
                   throw Error('Desktop manifest mismatch')
                 }
               }
@@ -160,3 +173,22 @@ jobs:
               const data = read(name)
               await github.rest.repos.uploadReleaseAsset({...repo, release_id: release.id, name, data})
             }
+
+  index:
+    needs: publish
+    if: inputs.kind == 'desktop'
+    runs-on: ubuntu-latest
+    environment: release-insiders
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/fast-track-index
+        with:
+          channel: ${{ inputs.channel }}
+          sha: ${{ inputs.sha }}
+          cleanup: 'false'

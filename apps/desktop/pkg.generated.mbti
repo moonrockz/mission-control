@@ -148,6 +148,7 @@ pub fn ReleaseError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceError {
   NoRelease(VersionChoice, source~ : String)
+  NoGoodBuild(@mission-control-contracts.FastTrackChannel, failed_build~ : @mission-control-contracts.FastBuildIdentity, failed_checks~ : ReadOnlyArray[String], source~ : String)
   BadRelease(ReleaseError, source~ : String)
   NotReceived(String)
 }
@@ -187,6 +188,7 @@ pub fn AppPlatform::to_repr(Self) -> @debug.Repr
 pub(all) struct AppRecord {
   version : @mission-control-contracts.Version
   engine : InstalledEngine
+  build : @mission-control-contracts.FastBuildIdentity?
 }
 pub fn AppRecord::equal(Self, Self) -> Bool
 pub fn AppRecord::not_equal(Self, Self) -> Bool
@@ -204,6 +206,18 @@ pub fn ArchiveFile::not_equal(Self, Self) -> Bool
 pub fn ArchiveFile::sha256(Self) -> Sha256
 pub fn ArchiveFile::size(Self) -> Int64
 pub fn ArchiveFile::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChannelLatest {
+  build : @mission-control-contracts.FastBuildIdentity
+  version : @mission-control-contracts.Version
+  failed : Bool
+  failed_checks : ReadOnlyArray[String]
+  not_checked : ReadOnlyArray[String]
+}
+pub fn ChannelLatest::equal(Self, Self) -> Bool
+pub fn ChannelLatest::not_equal(Self, Self) -> Bool
+pub fn ChannelLatest::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DesktopCommand {
@@ -231,9 +245,14 @@ pub fn DesktopOption::to_repr(Self) -> @debug.Repr
 pub(all) struct DesktopRelease {
   version : @mission-control-contracts.Version
   files : ReleaseFiles?
+  track : ReleaseTrack
 }
+pub fn DesktopRelease::build(Self) -> @mission-control-contracts.FastBuildIdentity?
+pub fn DesktopRelease::channel(Self) -> @mission-control-contracts.Channel
 pub fn DesktopRelease::equal(Self, Self) -> Bool
+pub fn DesktopRelease::fast_track(@mission-control-contracts.Version, FastTrackRelease, files? : ReleaseFiles?) -> Self
 pub fn DesktopRelease::not_equal(Self, Self) -> Bool
+pub fn DesktopRelease::stable(@mission-control-contracts.Version, files? : ReleaseFiles?) -> Self
 pub fn DesktopRelease::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
@@ -253,6 +272,17 @@ pub fn EnginePath::equal(Self, Self) -> Bool
 pub fn EnginePath::not_equal(Self, Self) -> Bool
 pub fn EnginePath::to_repr(Self) -> @debug.Repr
 pub fn EnginePath::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FastTrackRelease {
+  build : @mission-control-contracts.FastBuildIdentity
+  not_checked : ReadOnlyArray[String]
+  newer_not_ready : @mission-control-contracts.FastBuildIdentity?
+  latest_failed : (@mission-control-contracts.FastBuildIdentity, ReadOnlyArray[String])?
+}
+pub fn FastTrackRelease::equal(Self, Self) -> Bool
+pub fn FastTrackRelease::not_equal(Self, Self) -> Bool
+pub fn FastTrackRelease::to_repr(Self) -> @debug.Repr
 
 type FileAddress
 pub fn FileAddress::host(Self) -> HostName
@@ -317,7 +347,7 @@ pub fn InstallEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type InstallPlace
-pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform) -> Self
+pub fn InstallPlace::InstallPlace(@app.InstanceName, @core.BaseFolder, @core.Platform, app_channel? : @mission-control-contracts.Channel) -> Self
 pub fn InstallPlace::app(Self) -> @core.FolderPath
 pub fn InstallPlace::binary(Self) -> @core.FolderPath
 pub fn InstallPlace::equal(Self, Self) -> Bool
@@ -343,6 +373,7 @@ pub fn InstallPlan::to_repr(Self) -> @debug.Repr
 pub(all) struct InstalledApp {
   instance : @app.InstanceName
   version : @mission-control-contracts.Version?
+  build : @mission-control-contracts.FastBuildIdentity?
   program : @core.FolderPath
 }
 pub fn InstalledApp::equal(Self, Self) -> Bool
@@ -377,6 +408,16 @@ pub fn MenuEntry::icon_theme(Self) -> @core.FolderPath
 pub fn MenuEntry::not_equal(Self, Self) -> Bool
 pub fn MenuEntry::text(Self) -> String
 pub fn MenuEntry::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlatformBuild {
+  build : @mission-control-contracts.FastBuildIdentity
+  version : @mission-control-contracts.Version
+  not_checked : ReadOnlyArray[String]
+}
+pub fn PlatformBuild::equal(Self, Self) -> Bool
+pub fn PlatformBuild::not_equal(Self, Self) -> Bool
+pub fn PlatformBuild::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Proxy {
@@ -448,6 +489,8 @@ pub fn ReleaseFiles::to_repr(Self) -> @debug.Repr
 pub(all) enum ReleaseFolder {
   LatestFolder
   VersionFolder(@mission-control-contracts.Version)
+  ChannelFolder(@mission-control-contracts.FastTrackChannel)
+  BuildFolder(@mission-control-contracts.FastBuildIdentity)
 }
 pub fn ReleaseFolder::equal(Self, Self) -> Bool
 pub fn ReleaseFolder::not_equal(Self, Self) -> Bool
@@ -456,10 +499,13 @@ pub fn ReleaseFolder::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 type ReleaseList
 pub fn ReleaseList::ReleaseList(@mission-control-contracts.Version, Map[AppPlatform, ReleaseFiles]) -> Self
+pub fn ReleaseList::channel(Self) -> @mission-control-contracts.FastTrackChannel?
 pub fn ReleaseList::equal(Self, Self) -> Bool
 pub fn ReleaseList::files(Self, AppPlatform) -> ReleaseFiles?
+pub fn ReleaseList::latest(Self) -> ChannelLatest?
 pub fn ReleaseList::not_equal(Self, Self) -> Bool
 pub fn ReleaseList::parse(String) -> Self raise ReleaseError
+pub fn ReleaseList::platform_build(Self, AppPlatform) -> PlatformBuild?
 pub fn ReleaseList::to_json(Self) -> @json.Json
 pub fn ReleaseList::to_repr(Self) -> @debug.Repr
 pub fn ReleaseList::version(Self) -> @mission-control-contracts.Version
@@ -475,6 +521,15 @@ pub fn ReleaseSite::file(Self, ReleaseFolder, FileName) -> FileAddress raise Fil
 pub fn ReleaseSite::not_equal(Self, Self) -> Bool
 pub fn ReleaseSite::to_repr(Self) -> @debug.Repr
 pub fn ReleaseSite::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReleaseTrack {
+  Stable
+  FastTrack(FastTrackRelease)
+}
+pub fn ReleaseTrack::equal(Self, Self) -> Bool
+pub fn ReleaseTrack::not_equal(Self, Self) -> Bool
+pub fn ReleaseTrack::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 type Sha256
@@ -498,6 +553,7 @@ pub fn SourceAddress::to_string(Self) -> String
 pub(all) enum VersionChoice {
   Newest
   Exact(@mission-control-contracts.Version)
+  Channel(@mission-control-contracts.FastTrackChannel)
 }
 pub fn VersionChoice::equal(Self, Self) -> Bool
 pub fn VersionChoice::not_equal(Self, Self) -> Bool
@@ -514,5 +570,5 @@ pub(open) trait DesktopProvider {
 
 pub(open) trait ReleaseSource {
   async fn release(Self, VersionChoice) -> ReleaseList raise SourceError
-  async fn fetch(Self, @mission-control-contracts.Version, ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
+  async fn fetch(Self, ReleaseFolder, ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
 }

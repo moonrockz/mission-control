@@ -8614,3 +8614,31 @@ test("Issue planning in the web client cancels, retries and edits an isolated re
   expect(fs.readFileSync(exe + ".stdin", "utf8")).not.toMatch(/Keep the time|I_PRIVATE_42|github\.com/);
   expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders"))).toBe(false);
 });
+
+test("Settings shows build identity for both a stable and an insiders build", async ({ page, machine }) => {
+  await open(page, machine.link(), "#/home");
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const buildCard = page.getByRole("group", { name: "Build identity" });
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("stable");
+  await expect(buildCard).not.toContainText("Commit");
+
+  const commit = "d00531840aa725dc6a84b3b60e3e72f0c7f32944";
+  await page.route("**/*", async route => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      /<meta name="mc-build" content="[^"]*">/,
+      `<meta name="mc-build" content="0.19.0 insiders-42 ${commit}">`,
+    );
+    await route.fulfill({ response, body: html });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("0.19.0");
+  await expect(buildCard).toContainText("insiders");
+  await expect(buildCard).toContainText("insiders-42");
+  await expect(buildCard).toContainText("42");
+  await expect(buildCard).toContainText(commit);
+});

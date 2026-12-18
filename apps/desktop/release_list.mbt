@@ -190,11 +190,34 @@ pub(all) struct ReleaseFiles {
 }
 
 ///|
-/// The list of the files of one release.
+/// The newest build recorded on a fast-track channel index, whether good or failed.
+#derive(Eq, Debug)
+pub(all) struct ChannelLatest {
+  build : @contracts.FastBuildIdentity
+  version : @contracts.Version
+  failed : Bool
+  failed_checks : ReadOnlyArray[String]
+  not_checked : ReadOnlyArray[String]
+}
+
+///|
+/// The build metadata attached to one platform entry in a fast-track channel index.
+#derive(Eq, Debug)
+pub(all) struct PlatformBuild {
+  build : @contracts.FastBuildIdentity
+  version : @contracts.Version
+  not_checked : ReadOnlyArray[String]
+}
+
+///|
+/// The list of the files of one release or fast-track channel index.
 #derive(Eq, Debug)
 struct ReleaseList {
   version : @contracts.Version
   platforms : Map[AppPlatform, ReleaseFiles]
+  channel : @contracts.FastTrackChannel?
+  latest : ChannelLatest?
+  platform_builds : Map[AppPlatform, PlatformBuild]
 }
 
 ///|
@@ -202,12 +225,39 @@ pub fn ReleaseList::ReleaseList(
   version : @contracts.Version,
   platforms : Map[AppPlatform, ReleaseFiles],
 ) -> ReleaseList {
-  { version, platforms: platforms.copy(), }
+  {
+    version,
+    platforms: platforms.copy(),
+    channel: None,
+    latest: None,
+    platform_builds: Map([]),
+  }
 }
 
 ///|
 pub fn ReleaseList::version(self : ReleaseList) -> @contracts.Version {
   self.version
+}
+
+///|
+/// The fast-track channel when this list is a channel index, or `None` for stable.
+pub fn ReleaseList::channel(self : ReleaseList) -> @contracts.FastTrackChannel? {
+  self.channel
+}
+
+///|
+/// The newest build on the channel index, if this list is a fast-track channel index.
+pub fn ReleaseList::latest(self : ReleaseList) -> ChannelLatest? {
+  self.latest
+}
+
+///|
+/// The build metadata for one platform in a fast-track channel index.
+pub fn ReleaseList::platform_build(
+  self : ReleaseList,
+  platform : AppPlatform,
+) -> PlatformBuild? {
+  self.platform_builds.get(platform)
 }
 
 ///|
@@ -217,6 +267,45 @@ pub fn ReleaseList::files(
   platform : AppPlatform,
 ) -> ReleaseFiles? {
   self.platforms.get(platform)
+}
+
+///|
+fn parse_string_list(
+  json : Json,
+  field : String,
+) -> ReadOnlyArray[String] raise ReleaseError {
+  guard json is Array(items) else {
+    raise WrongList("The field \{field} is not a list.")
+  }
+  let out : Array[String] = []
+  for item in items {
+    guard item is String(s) else {
+      raise WrongList("An item of \{field} is not text.")
+    }
+    out.push(s)
+  }
+  ReadOnlyArray::from_iter(out.iter())
+}
+
+///|
+fn parse_fast_build_entry(
+  channel : @contracts.FastTrackChannel,
+  number : Double,
+  commit : String,
+  tag : String,
+) -> @contracts.FastBuildIdentity raise ReleaseError {
+  guard number >= 1.0 &&
+    number <= 9007199254740992.0 &&
+    number.floor() == number else {
+    raise WrongList("The build number \{number} is invalid.")
+  }
+  let build = @contracts.FastBuildIdentity(channel, number.to_int64(), commit) catch {
+    _ => raise WrongList("The build identity for \{tag} is invalid.")
+  }
+  guard build.tag() == tag else {
+    raise WrongList("The build tag \{tag} does not match \{build.tag()}.")
+  }
+  build
 }
 
 ///|
@@ -237,10 +326,62 @@ pub fn ReleaseList::parse(text : String) -> ReleaseList raise ReleaseError {
   let version = @contracts.Version::Version(version) catch {
     InvalidVersion(text) => raise WrongList("'\{text}' is not a version.")
   }
+  let channel : @contracts.FastTrackChannel? = match json {
+    { "channel": String(ch_text), .. } =>
+      match @contracts.FastTrackChannel::parse(ch_text) {
+        Some(ch) => Some(ch)
+        None => raise WrongList("'\{ch_text}' is not a fast-track channel.")
+      }
+    _ => None
+  }
+  let latest : ChannelLatest? = match (channel, json) {
+    (Some(_), { "latest": Null, .. }) => None
+    (
+      Some(ch),
+      {
+        "latest": {
+          "tag": String(tag),
+          "number": Number(num, ..),
+          "version": String(ver_text),
+          "commit": String(commit),
+          "failed_checks": failed_json,
+          "not_checked": not_checked_json,
+          ..
+        },
+        ..
+      },
+    ) => {
+      let build = parse_fast_build_entry(ch, num, commit, tag)
+      let ver = @contracts.Version::Version(ver_text) catch {
+        InvalidVersion(text) => raise WrongList("'\{text}' is not a version.")
+      }
+      let failed_checks = parse_string_list(failed_json, "failed_checks")
+      let status_failed = match json {
+        { "latest": { "status": String("good"), .. }, .. } => false
+        { "latest": { "status": String("failed"), .. }, .. } => true
+        { "latest": { "status": _, .. }, .. } =>
+          raise WrongList(
+            "The channel latest status must be 'good' or 'failed'.",
+          )
+        _ => !failed_checks.is_empty()
+      }
+      Some({
+        build,
+        version: ver,
+        failed: status_failed || !failed_checks.is_empty(),
+        failed_checks,
+        not_checked: parse_string_list(not_checked_json, "not_checked"),
+      })
+    }
+    (Some(_), { "latest": _, .. }) =>
+      raise WrongList("The channel latest entry is incomplete.")
+    _ => None
+  }
   guard json is { "platforms": Object(entries), .. } else {
     raise WrongList("It has no platforms.")
   }
   let platforms = Map([])
+  let platform_builds : Map[AppPlatform, PlatformBuild] = Map([])
   for name, entry in entries {
     guard AppPlatform::of_name(name) is Some(platform) else { continue }
     guard entry is { "app": app, "engine": engine, .. } &&
@@ -252,8 +393,32 @@ pub fn ReleaseList::parse(text : String) -> ReleaseList raise ReleaseError {
       engine_id: EngineId(id),
       engine: archive_of(engine, name),
     }
+    if channel is Some(ch) {
+      guard entry
+        is {
+          "tag": String(tag),
+          "number": Number(num, ..),
+          "version": String(ver_text),
+          "commit": String(commit),
+          "not_checked": not_checked_json,
+          ..
+        } else {
+        raise WrongList(
+          "The fast-track entry \{name} does not have build metadata.",
+        )
+      }
+      let build = parse_fast_build_entry(ch, num, commit, tag)
+      let ver = @contracts.Version::Version(ver_text) catch {
+        InvalidVersion(text) => raise WrongList("'\{text}' is not a version.")
+      }
+      platform_builds[platform] = {
+        build,
+        version: ver,
+        not_checked: parse_string_list(not_checked_json, "not_checked"),
+      }
+    }
   }
-  { version, platforms, }
+  { version, platforms, channel, latest, platform_builds, }
 }
 
 ///|
@@ -291,17 +456,48 @@ pub impl ToJson for ReleaseList with fn to_json(self) {
       for key, value in files.engine.fields() {
         engine[key] = value
       }
-      platforms[platform.name()] = {
+      let entry : Map[String, Json] = {
         "app": Json::object(files.app.fields()),
         "engine": Json::object(engine),
       }
+      if self.platform_builds.get(platform) is Some(pb) {
+        entry["tag"] = Json::string(pb.build.tag())
+        entry["number"] = Json::number(pb.build.number().to_double())
+        entry["version"] = pb.version.to_json()
+        entry["commit"] = Json::string(pb.build.commit())
+        entry["not_checked"] = Json::array(
+          pb.not_checked.iter().map(Json::string).collect(),
+        )
+      }
+      platforms[platform.name()] = Json::object(entry)
     }
   }
-  {
+  let root : Map[String, Json] = {
     "format": Json::number(list_format.to_double()),
     "version": self.version.to_json(),
     "platforms": Json::object(platforms),
   }
+  if self.channel is Some(ch) {
+    root["channel"] = Json::string(ch.name())
+    match self.latest {
+      Some(latest) =>
+        root["latest"] = Json::object({
+          "tag": Json::string(latest.build.tag()),
+          "number": Json::number(latest.build.number().to_double()),
+          "version": latest.version.to_json(),
+          "commit": Json::string(latest.build.commit()),
+          "status": Json::string(if latest.failed { "failed" } else { "good" }),
+          "failed_checks": Json::array(
+            latest.failed_checks.iter().map(Json::string).collect(),
+          ),
+          "not_checked": Json::array(
+            latest.not_checked.iter().map(Json::string).collect(),
+          ),
+        })
+      None => root["latest"] = Json::null()
+    }
+  }
+  Json::object(root)
 }
 
 ///|
@@ -370,6 +566,18 @@ pub extend ReceivedPart with @debug.Debug::{to_repr}
 
 ///|
 pub extend ReleaseFiles with @debug.Debug::{to_repr}
+
+///|
+pub extend ChannelLatest with Eq::{not_equal, equal}
+
+///|
+pub extend ChannelLatest with @debug.Debug::{to_repr}
+
+///|
+pub extend PlatformBuild with Eq::{not_equal, equal}
+
+///|
+pub extend PlatformBuild with @debug.Debug::{to_repr}
 
 ///|
 pub extend ReleaseList with Eq::{not_equal, equal}

@@ -2,7 +2,6 @@
 package "moonrockz/mission-control-cli/archives"
 
 import {
-  "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-desktop",
   "moonrockz/mission-control-server/core",
@@ -28,7 +27,7 @@ pub struct FolderSource {
   // private fields
 }
 pub fn FolderSource::FolderSource(@core.FolderPath) -> Self
-pub async fn FolderSource::fetch(Self, @mission-control-contracts.Version, @mission-control-desktop.ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
+pub async fn FolderSource::fetch(Self, @mission-control-desktop.ReleaseFolder, @mission-control-desktop.ArchiveFile, write~ : async (BytesView) -> Unit) -> Unit
 pub async fn FolderSource::release(Self, @mission-control-desktop.VersionChoice) -> @mission-control-desktop.ReleaseList raise @mission-control-desktop.SourceError
 pub impl @mission-control-desktop.ReleaseSource for FolderSource
 
