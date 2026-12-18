@@ -71,6 +71,7 @@ pub(all) suberror LaunchFailure {
   PortInUse(@core.Port)
   NotStarted(reason~ : String, log~ : ServerLog?)
   Refused(String)
+  UnsupportedCommand(String)
   OwnedByOtherInstance(instance_id~ : String, message~ : String)
   NotReachable(String)
   AlreadyRunning(ServerInfo)

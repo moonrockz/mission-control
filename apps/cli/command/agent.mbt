@@ -40,6 +40,7 @@ fn agent_failure_code(failure : LaunchFailure) -> String {
   match failure {
     OwnedByOtherInstance(..) => "owned_by_other_instance"
     Refused(_) => "refused"
+    UnsupportedCommand(_) => "unsupported_command"
     NotReachable(_) => "not_reachable"
     PortInUse(_) => "port_in_use"
     NotStarted(..) => "not_started"
@@ -57,7 +58,7 @@ fn agent_failure_code(failure : LaunchFailure) -> String {
 fn agent_failure_message(failure : LaunchFailure) -> String {
   match failure {
     OwnedByOtherInstance(message~, ..) => message
-    Refused(msg) => msg
+    Refused(msg) | UnsupportedCommand(msg) => msg
     NotReachable(msg) => msg
     PortInUse(port) => "Port \{port.to_int()} is already in use."
     NotStarted(reason~, ..) => reason

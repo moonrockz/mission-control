@@ -59,6 +59,8 @@ impl @command.Launcher for RealServerLauncher with fn call(
 ) {
   self.server.call_json(name, request) catch {
     @server.ServerCallError::Refused(msg) => raise @command.Refused(msg)
+    @server.ServerCallError::UnsupportedCommand(msg) =>
+      raise @command.UnsupportedCommand(msg)
     err => raise @command.NotReachable(@debug.to_string(err))
   }
 }

@@ -20,6 +20,7 @@ let late_limit : Int32 = 1000
 fn call_failure(error : @server.ServerCallError) -> @command.LaunchFailure {
   match error {
     Refused(text) => Refused(text)
+    UnsupportedCommand(text) => UnsupportedCommand(text)
     OwnedByOtherInstance(instance_id~, message~) =>
       OwnedByOtherInstance(instance_id~, message~)
     NotReachable(text) | BadReply(text) => NotReachable(text)

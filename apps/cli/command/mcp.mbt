@@ -14,7 +14,11 @@ priv enum McpBackend {
 ///|
 fn mcp_launch_failure_text(err : LaunchFailure) -> String {
   match err {
-    Refused(text) | NotReachable(text) | Ended(text) | NoRuntime(text) => text
+    Refused(text)
+    | UnsupportedCommand(text)
+    | NotReachable(text)
+    | Ended(text)
+    | NoRuntime(text) => text
     OwnedByOtherInstance(message~, ..) => message
     NotStarted(reason~, ..) => reason
     PortInUse(port) => "Port \{port.to_int()} is already in use."

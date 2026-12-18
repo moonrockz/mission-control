@@ -175,6 +175,14 @@ pub async fn execute_with_provider(
       planning_list(host, r) catch {
         e => usage_failure(command, e)
       }
+    PlanningMap(r) | PlanningUnmap(r) =>
+      planning_map(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    PlanningCounterparts(r) =>
+      planning_counterparts(host, r) catch {
+        e => usage_failure(command, e)
+      }
     WorkflowList(project, r) =>
       workflow_list(host, project, r) catch {
         e => usage_failure(command, e)

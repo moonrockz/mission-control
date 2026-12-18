@@ -459,6 +459,7 @@ async fn open_server(
           }
         } catch {
           Refused(reason)
+          | UnsupportedCommand(reason)
           | OwnedByOtherInstance(message=reason, ..)
           | NotReachable(reason)
           | BadReply(reason) =>
@@ -503,6 +504,7 @@ async fn open_server(
         Some(Answers(srv)) =>
           srv.link(Browser, None) catch {
             Refused(reason)
+            | UnsupportedCommand(reason)
             | OwnedByOtherInstance(message=reason, ..)
             | NotReachable(reason)
             | BadReply(reason) =>

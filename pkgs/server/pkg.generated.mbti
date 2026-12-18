@@ -281,6 +281,7 @@ pub fn ServeError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror ServerCallError {
   Refused(String)
+  UnsupportedCommand(String)
   OwnedByOtherInstance(instance_id~ : String, message~ : String)
   NotReachable(String)
   BadReply(String)

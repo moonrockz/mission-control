@@ -956,6 +956,73 @@ fn RecordCase::planning_work(self : RecordCase, i : Int32) -> @app.PlanningWork 
 }
 
 ///|
+fn RecordCase::planning_counterparts(
+  self : RecordCase,
+  offset : Int32,
+) -> ReadOnlyArray[@app.PlanningCounterpart] {
+  match self.pick(offset, 5) {
+    0 => []
+    1 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/7",
+          platform: Some("GitHub milestone"),
+          reading: Read({
+            title: self.text(offset + 1),
+            address: "https://github.com/acme/billing/milestone/7",
+            state: if self.pick(offset + 2, 2) == 0 {
+              Open
+            } else {
+              Closed
+            },
+            totals: {
+              work_items: self.pick(offset + 3, 20),
+              closed_work_items: self.pick(offset + 4, 10),
+              pull_requests: self.pick(offset + 5, 10),
+              merged_pull_requests: self.pick(offset + 6, 5),
+            },
+            read_at: self.time(offset + 7),
+            uncounted: if self.pick(offset + 8, 2) == 0 {
+              None
+            } else {
+              Some("More than 1000 items.")
+            },
+            problem: if self.pick(offset + 9, 2) == 0 {
+              None
+            } else {
+              Some("GitHub did not answer.")
+            },
+          }),
+        },
+      ]
+    2 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/9",
+          platform: Some("GitHub milestone"),
+          reading: NotRead("GitHub did not answer."),
+        },
+      ]
+    3 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/10",
+          platform: Some("GitHub milestone"),
+          reading: NotReadYet,
+        },
+      ]
+    _ =>
+      [
+        {
+          address: "https://tracker.example/versions/3",
+          platform: None,
+          reading: NoReader,
+        },
+      ]
+  }
+}
+
+///|
 /// The records of `planning list`, which `kind` chooses.
 fn RecordCase::planning_record(
   self : RecordCase,
@@ -1024,7 +1091,7 @@ fn RecordCase::planning_record(
             })
           },
           work: self.planning_work(26),
-          counterparts: [],
+          counterparts: self.planning_counterparts(28),
         },
       })
     _ =>

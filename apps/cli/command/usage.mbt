@@ -460,6 +460,39 @@ fn options_of(
           format,
         ],
       )
+    Planning(Map) =>
+      (
+        "MILESTONE ADDRESS... [--project PROJECT] [--expected-fingerprint TEXT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--expected-fingerprint TEXT", "Write the previewed change when the document fingerprint matches",
+          ),
+          instance,
+        ],
+      )
+    Planning(Unmap) =>
+      (
+        "MILESTONE ADDRESS... [--project PROJECT] [--expected-fingerprint TEXT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--expected-fingerprint TEXT", "Write the previewed change when the document fingerprint matches",
+          ),
+          instance,
+        ],
+      )
+    Planning(Counterparts) =>
+      (
+        "[PROJECT] [--from PLACE]",
+        [
+          (
+            "--from PLACE", "Platform place to read, such as <owner>/<name> for GitHub",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])

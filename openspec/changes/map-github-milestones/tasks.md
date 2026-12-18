@@ -29,8 +29,8 @@
 
 ## 5. Commands
 
-- [ ] 5.1 Show the counterparts in `planning list` in the text and in the JSONL record `0.1.1` with its schema. Verify the scenarios of `cli/planning`, an earlier server (finding 3), a slow platform with exit code 0 (finding 1), the description of the counts (finding 10), and that an older record still obeys the schema.
-- [ ] 5.2 Add `planning map`, `planning unmap` and `planning counterparts`. Verify with the real command the preview, the write with its fingerprint, a document that changed after the preview, the last address, an unknown milestone and no GitHub repository.
+- [x] 5.1 Show the counterparts in `planning list` in the text and in the JSONL record `0.1.1` with its schema. Verify the scenarios of `cli/planning`, an earlier server (finding 3), a slow platform with exit code 0 (finding 1), the description of the counts (finding 10), and that an older record still obeys the schema.
+- [x] 5.2 Add `planning map`, `planning unmap` and `planning counterparts`. Verify with the real command the preview, the write with its fingerprint, a document that changed after the preview, the last address, an unknown milestone and no GitHub repository.
 
 ## 6. View
 
