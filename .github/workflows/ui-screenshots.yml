@@ -1,0 +1,75 @@
+name: PR evidence
+
+# Checks that pull requests touching web, desktop host, or rendered site UI (or labeled
+# `ui-change`) embed at least one HTTPS screenshot with descriptive alt text under
+# `## Screenshots` (or `## Screens`). Preserves `ci-ok` and supports merge queues.
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - edited
+      - labeled
+      - unlabeled
+      - ready_for_review
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: >-
+    ui-screenshots-${{ github.event_name == 'pull_request'
+    && format('pr-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  screenshots:
+    name: UI screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout shared UI screenshots rule
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          repository: moonrockz/moonbase
+          ref: 53d1c1c04eca37fd7ab0b8fbc9d7a7d351ea9fb9
+          persist-credentials: false
+          sparse-checkout: templates/ui-screenshots
+
+      - name: Set up mise
+        if: github.event_name == 'pull_request'
+        uses: jdx/mise-action@v3
+        with:
+          install: false
+
+      - name: Check the PR description
+        if: github.event_name == 'pull_request'
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          mise exec github:moonrockz/mission-control@0.16.0 -- \
+            python3 "$GITHUB_WORKSPACE/templates/ui-screenshots/check.py" "$PR_NUMBER" \
+              --label ui-change \
+              --ui-path 'apps/web/*' \
+              --ui-path 'apps/desktop-host/*' \
+              --ui-path 'apps/site/*' \
+              --ui-path 'site/*' \
+              --exclude '*.md' \
+              --exclude '*/moon.mod' \
+              --exclude 'apps/desktop-host/proton.project.json' \
+              --exclude '*_test.mbt' \
+              --exclude '*_wbtest.mbt' \
+              --exclude '*.test.ts' \
+              --exclude 'apps/site/scripts/browser-test.ts' \
+              --exclude 'site/assets/screenshots/*'
+
+      - name: Confirm merge queue check
+        if: github.event_name == 'merge_group'
+        run: echo "PR descriptions were checked before entering the merge queue."
