@@ -5717,6 +5717,13 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   expect(overflow).toBeLessThanOrEqual(2);
 });
 
+// The choices reply can move the controls after the editor first takes focus.
+async function openMappingEditor(main) {
+  await main.locator("#mc-map-edit").press("Enter");
+  await expect(main.getByLabel("Add by address")).toBeFocused();
+  await expect(main.getByText("Reading available milestones…", { exact: true })).toHaveCount(0);
+}
+
 test("Delivery refreshes mapped work and keeps earlier facts after a failed read", async ({ page, machine }) => {
   const repo = machine.gitRepo("northwind");
   const kb = path.join(repo, "kb");
@@ -5782,15 +5789,20 @@ test("Delivery refreshes mapped work and keeps earlier facts after a failed read
   const file = path.join(kb, "invoice.md");
   const original = fs.readFileSync(file, "utf8");
   const receipt = path.join(bin, "created.json");
-  await main.locator("#mc-map-edit").press("Enter");
+  await openMappingEditor(main);
   await main.getByRole("button", { name: "Create a GitHub milestone" }).press("Enter");
   await expect(main.locator("#mc-create-repo")).toBeFocused();
   await main.locator("#mc-create-repo").fill("acme/billing");
+  const review = main.getByRole("button", { name: "Review", exact: true });
+  await expect(review).toBeEnabled();
   await expect(main.locator("#mc-create-title")).toHaveValue("Invoice corrections");
   await expect(main.getByLabel("Description (optional)")).toHaveValue("Let customers check corrections.");
   await expect(main.locator("#mc-create-due")).toHaveValue("2027-03");
+  const dayHint = main.getByText("Choose a day in this month or clear the date.", { exact: true });
+  await expect(dayHint).toBeVisible();
   await main.locator("#mc-create-due").fill("2027-03-10");
-  await main.getByRole("button", { name: "Review", exact: true }).press("Enter");
+  await expect(dayHint).toHaveCount(0);
+  await review.press("Enter");
   await expect(main).toContainText("Create an open milestone in acme/billing as billing-fixture.");
   expect(fs.existsSync(receipt)).toBe(false);
   await main.getByRole("button", { name: "Create on GitHub" }).press("Enter");
@@ -5864,15 +5876,18 @@ test("Delivery opens a shared milestone from either roadmap and lists independen
   const address = "https://tracker.example/versions/12";
   const edit = main.locator("#mc-map-edit");
   const input = main.getByLabel("Add by address");
+  const create = main.getByRole("button", { name: "Create a GitHub milestone" });
   const preview = main.getByRole("button", { name: "Preview changes" });
   const save = main.getByRole("button", { name: "Save mapping" });
   const diff = main.locator('[role="status"] pre');
   await expect(edit).toHaveText("Map this milestone");
   await expect(main).not.toContainText("GitHub");
   for (const commit of [false, true]) {
-    await edit.press("Enter");
-    await expect(input).toBeFocused();
+    await openMappingEditor(main);
+    await expect(create).toBeVisible();
     await input.fill(address);
+    // The address removes the creation option and can replace the Preview button.
+    await expect(create).toHaveCount(0);
     await expect(save).toHaveCount(0);
     await preview.press("Enter");
     await expect(diff).toContainText("+ maps_to:");
@@ -5889,7 +5904,7 @@ test("Delivery opens a shared milestone from either roadmap and lists independen
   await expect(main.getByRole("link", { name: address })).toBeVisible();
   await expect(main).toContainText("cannot count work from this platform");
   expect(fs.readFileSync(file, "utf8")).toContain(address);
-  await edit.press("Enter");
+  await openMappingEditor(main);
   await main.getByRole("checkbox", { name: /Current mapping/ }).uncheck();
   await preview.press("Enter");
   await expect(diff).toContainText("- maps_to:");
