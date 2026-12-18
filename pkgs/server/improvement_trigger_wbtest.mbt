@@ -73,14 +73,7 @@ async test "approved draft actions use the same two starts and reconcile a lost 
           stage: @app.WireStageId("improve"),
         }),
       )
-      let observer = TriggerObserver(
-        runtime.ports(),
-        c.app.live_runs.store.val,
-        @core.FolderPath(c.app.folder.path(), test_platform()),
-        c.app.machine,
-        roots=() => [ws],
-      )
-      observer.poll((c.app.now)())
+      runtime.admit_committed_start(project, run)
       let service = runtime.service
       guard service.reserve_next(project) is Some(attempt) else {
         fail("missing request")
