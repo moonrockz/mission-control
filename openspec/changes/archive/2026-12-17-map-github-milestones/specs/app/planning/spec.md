@@ -1,5 +1,10 @@
 # Spec Delta
 
+## RENAMED Requirements
+
+- FROM: `### Requirement: Roadmap view in Products`
+- TO: `### Requirement: Roadmaps and milestones in Delivery`
+
 ## MODIFIED Requirements
 
 ### Requirement: Work for a milestone
@@ -40,7 +45,7 @@ The system SHALL show a milestone as reached only when the latest valid outcome 
 - **WHEN** somebody closes the GitHub milestone that a milestone maps to and nobody recorded an outcome
 - **THEN** the milestone is not reached, and the view shows the counterpart as closed
 
-### Requirement: Roadmap view in Products
+### Requirement: Roadmaps and milestones in Delivery
 WHEN a user opens Delivery, the UI SHALL offer Roadmaps and Milestones before Build and Review across the entire suite with an optional project filter. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL change no part of a document except the field `maps_to` of a milestone, and only after the user confirms the change.
 
 #### Scenario: Shared milestone

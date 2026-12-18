@@ -35,16 +35,16 @@
 ## 6. View
 
 - [x] 6.1 Make a mockup of the detail, the panel and each failure in the light and the dark theme, and get the decision of the owner before the code of the view.
-- [ ] 6.1a Move planning to Delivery with suite scope, project filtering and direct run navigation. Verify scope changes, no open project and independent milestones.
-- [ ] 6.1b Show a numbered progress line and expandable summaries. List contributing work and pull requests in Milestones, including mapped item titles and states. Verify shared milestones, filters, unknown status, duplicates and return navigation.
-- [ ] 6.2 Show the counterparts and the refresh in the view `Roadmap`. Verify with browser tests no mapping, a first read, a failed read, earlier facts and an unknown platform.
-- [ ] 6.3 Add the panel with the list, the address, the preview and the confirmation. Verify it with browser tests, the keyboard and the accessibility checks.
-- [ ] 6.4 Run `mise run web:bundle`. Verify with `mise run validate:web-assets` and `mise run validate`.
+- [x] 6.1a Move planning to Delivery with suite scope, project filtering and direct run navigation. Verify scope changes, no open project and independent milestones.
+- [x] 6.1b Show a numbered progress line and expandable summaries. List contributing work and pull requests in Milestones, including mapped item titles and states. Verify shared milestones, filters, unknown status, duplicates and return navigation.
+- [x] 6.2 Show mapped work and refresh in Roadmaps and Milestones. Verify with browser tests no mapping, a first read, a failed read, earlier facts and an unknown platform.
+- [x] 6.3 Add the panel with the list, the address, the preview and the confirmation. Verify it with browser tests, the keyboard and the accessibility checks.
+- [x] 6.4 Run `mise run web:bundle`. Verify with `mise run validate:web-assets` and `mise run validate`.
 
 ## 7. Documentation
 
-- [ ] 7.1 Add the mapping to `docs/guides/planning.md`, with the case of no outside platform first, and update the screenshots. Verify each command of the guide.
-- [ ] 7.2 Add the milestone `Create a GitHub milestone from the plan` to the documents of the plan, below `milestones-from-github`, for the owner to order. Verify with `kb validate`.
+- [x] 7.1 Add the mapping to `docs/guides/planning.md`, with the case of no outside platform first, and update the screenshots. Verify each command of the guide.
+- [x] 7.2 Add the milestone `Create a GitHub milestone from the plan` to the documents of the plan, below `milestones-from-github`, for the owner to order. Verify with `kb validate`.
 
 ## Workflow follow-up
 
