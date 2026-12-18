@@ -552,6 +552,10 @@ let operations : ReadOnlyArray[Operation] = [
   ),
   on(@app.list_planning, (app, req) => app.list_planning(req)),
   on(@app.read_milestone_work, (app, req) => app.read_milestone_work(req)),
+  on(@app.change_milestone_work, (app, req) => app.change_milestone_work(req)),
+  on(@app.record_milestone_result, (app, req) => {
+    app.record_milestone_result(req)
+  }),
   on(@app.refresh_counterparts, (app, req) => app.refresh_counterparts(req)),
   on(@app.list_counterpart_choices, (app, req) => {
     app.list_counterpart_choices(req)
@@ -560,10 +564,6 @@ let operations : ReadOnlyArray[Operation] = [
     app.preview_milestone_mapping(req)
   }),
   on(@app.save_milestone_mapping, (app, req) => app.save_milestone_mapping(req)),
-  on(@app.change_milestone_work, (app, req) => app.change_milestone_work(req)),
-  on(@app.record_milestone_result, (app, req) => {
-    app.record_milestone_result(req)
-  }),
   on_analysis(
     @app.preview_product_draft,
     PreviewProductDraft,
