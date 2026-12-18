@@ -93,7 +93,12 @@ mise exec -- moonx checks/drafts/user-docs-quality/check.mbtx --path docs --json
 | `user-docs-heading-hierarchy` | Keep one `#` title at the top and step down sequentially (`##` -> `###` -> `####`) |
 | `user-docs-missing-sections` | Break pages over 250 words into 2+ descriptive `##` sections |
 | `user-docs-long-paragraph` | Split paragraphs over 100 words into 2–3 sentences or convert enumerated items into a bulleted list |
+| `user-docs-prose-run-moderate` | Break prose stretches over 150 words with a subheading, example, table, list, or callout |
 | `user-docs-unbroken-prose-run` | Insert a table, list, callout, diagram, screenshot, or code block after 2–3 short paragraphs |
+| `user-docs-long-list-item` | Trim bullets over 60 words, add bold lead-ins, or convert dense specifications into a lookup table |
+| `user-docs-dense-list-run` | Break up walls of multi-sentence bullets (`> 200` words, avg `> 30` words/item) into a table or subsections with examples |
+| `user-docs-visual-pacing-moderate` | Insert a worked example, table, diagram, callout, or screenshot before reaching 400 unanchored words |
+| `user-docs-visual-pacing-heavy` | Break stretches over 650 words of prose and bullets with concrete examples, tables, diagrams, or callouts |
 | `user-docs-low-visual-variety` | Add a second visual/structural element (table, list, callout, code example, Mermaid diagram, or image) |
 | `user-docs-unlabeled-code-fence` | Add a language tag (`shell`, `yaml`, `toml`, `json`, `text`, `mermaid`, `layers`) to every opening fence |
 | `user-docs-image-missing-alt` | Describe what the image shows inside `![Description here](path.png)` |

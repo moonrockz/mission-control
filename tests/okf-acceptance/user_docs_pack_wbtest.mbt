@@ -115,6 +115,32 @@ test "user-docs pack scores wall-of-text draft with all four readability finding
     .map(f => f.rule.to_string())
     .collect()
   let dense = cards.get("/dense.md").unwrap()
+  let heavy = cards.get("/heavy-guide.md").unwrap()
+  let moderate = cards.get("/moderate-pacing.md").unwrap()
+  let heavy_rules = report
+    .findings()
+    .iter()
+    .filter(f => {
+      f.rule.to_string().has_prefix("user-docs-") &&
+      (match f.subject {
+        InBundle(_, p) => p.to_string() == "/heavy-guide.md"
+        _ => false
+      })
+    })
+    .map(f => f.rule.to_string())
+    .collect()
+  let moderate_rules = report
+    .findings()
+    .iter()
+    .filter(f => {
+      f.rule.to_string().has_prefix("user-docs-") &&
+      (match f.subject {
+        InBundle(_, p) => p.to_string() == "/moderate-pacing.md"
+        _ => false
+      })
+    })
+    .map(f => f.rule.to_string())
+    .collect()
   @expect.expect_all(s => {
     s.expect(rules.contains("user-docs-missing-sections")).to_equal(true)
     s.expect(rules.contains("user-docs-long-paragraph")).to_equal(true)
@@ -124,6 +150,50 @@ test "user-docs pack scores wall-of-text draft with all four readability finding
     .expect(score_text(dense.outcome), label="dense score")
     .to_equal(Some(("62", @scoring.Grade::D)))
     s.expect(dense.rule_problems.length()).to_equal(0)
+    s
+    .expect(
+      heavy_rules.contains("user-docs-prose-run-moderate"),
+      label="heavy prose-run-moderate",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      heavy_rules.contains("user-docs-long-list-item"),
+      label="heavy long-list-item",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      heavy_rules.contains("user-docs-dense-list-run"),
+      label="heavy dense-list-run",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      heavy_rules.contains("user-docs-visual-pacing-heavy"),
+      label="heavy visual-pacing-heavy",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      heavy_rules.contains("user-docs-visual-pacing-moderate"),
+      label="heavy does not double-count moderate pacing",
+    )
+    .to_equal(false)
+    s
+    .expect(score_text(heavy.outcome), label="heavy-guide score")
+    .to_equal(Some(("76", @scoring.Grade::C)))
+    s.expect(heavy.rule_problems.length()).to_equal(0)
+    s
+    .expect(
+      moderate_rules.contains("user-docs-visual-pacing-moderate"),
+      label="moderate visual-pacing-moderate",
+    )
+    .to_equal(true)
+    s
+    .expect(score_text(moderate.outcome), label="moderate-pacing score")
+    .to_equal(Some(("95", @scoring.Grade::A)))
+    s.expect(moderate.rule_problems.length()).to_equal(0)
   })
 }
 
