@@ -222,7 +222,14 @@ pub(all) struct WireKnowledgeDocument {
   title : String
   summary : String
   kind : WireKnowledgeDocKind
+  /// The type as the document has it.
   concept_type : String?
+  /// The type that the workspace declares below a built-in type, for a document
+  /// that names one.
+  declared_type : DeclaredType?
+  /// The label of the built-in type of the document, such as `Product Suite`. A
+  /// reply has it only together with `declared_type`.
+  builtin_type : String?
   status : String?
   trust_tier : WireKnowledgeTrustTier
   tags : ReadOnlyArray[String]
@@ -232,6 +239,38 @@ pub(all) struct WireKnowledgeDocument {
   headings : ReadOnlyArray[WireKnowledgeHeading]
   outgoing_links : ReadOnlyArray[WireKnowledgeLink]
   incoming_links : ReadOnlyArray[WireKnowledgeBacklink]
+}
+
+///|
+/// The name of the type that a view shows: the label of the declared type, or
+/// else the type as the document has it.
+pub fn WireKnowledgeDocument::type_name(
+  self : WireKnowledgeDocument,
+) -> String? {
+  match self.declared_type {
+    Some(declared) => Some(declared.label)
+    None =>
+      match self.concept_type {
+        Some(text) if !text.trim().is_empty() => Some(text.trim().to_owned())
+        _ => None
+      }
+  }
+}
+
+///|
+/// The names of the types that a query for documents finds this document with:
+/// its own type and the built-in type that it extends.
+pub fn WireKnowledgeDocument::type_names(
+  self : WireKnowledgeDocument,
+) -> ReadOnlyArray[String] {
+  let names : Array[String] = []
+  if self.type_name() is Some(name) {
+    names.push(name)
+  }
+  if self.builtin_type is Some(name) && !names.contains(name) {
+    names.push(name)
+  }
+  ReadOnlyArray::from_array(names)
 }
 
 ///|
@@ -265,6 +304,12 @@ pub impl ToJson for WireKnowledgeDocument with fn to_json(self) {
   if self.concept_type is Some(ct) {
     fields["concept_type"] = Json::string(ct)
   }
+  if self.declared_type is Some(declared) {
+    fields["declared_type"] = declared.to_json()
+  }
+  if self.builtin_type is Some(builtin) {
+    fields["builtin_type"] = Json::string(builtin)
+  }
   if self.status is Some(st) {
     fields["status"] = Json::string(st)
   }
@@ -297,6 +342,8 @@ pub impl @json.FromJson for WireKnowledgeDocument with fn from_json(json, path) 
     summary: required_field(json, path, "summary"),
     kind: required_field(json, path, "kind"),
     concept_type: optional_field(json, path, "concept_type"),
+    declared_type: optional_field(json, path, "declared_type"),
+    builtin_type: optional_field(json, path, "builtin_type"),
     status: optional_field(json, path, "status"),
     trust_tier: required_field(json, path, "trust_tier"),
     tags: ReadOnlyArray::from_array(tags),

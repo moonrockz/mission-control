@@ -55,6 +55,19 @@ async fn Site::handle_tool_request(
   body : Bytes,
 ) -> Reply {
   guard !self.stop.requested else { return stops_now_reply() }
+  let user : Caller = match caller {
+    ExternalCaller => Program
+    HostedCaller(..) => Agent
+  }
+  // The list and the descriptions also need a user, or the grant of an agent.
+  let actor = match user {
+    Agent => None
+    _ =>
+      Some(self.app.actor(user)) catch {
+        Refusal(text) =>
+          return tool_error_reply(@app.ToolError(PolicyDenied, text))
+      }
+  }
   let raw_text = @utf8.decode(body) catch {
     _ =>
       return tool_error_reply(
@@ -121,10 +134,24 @@ async fn Site::handle_tool_request(
       // describe calls (`RDF-1`); unbound describes perform zero dictionary scan.
       let dictionary : @app.WorkspaceDictionary? = match bound_ws {
         Some(ws) if req.tool == "preview_product_draft" ||
-          req.tool == "save_product_resource" =>
+          req.tool == "save_product_resource" => {
+          if actor is Some(actor) {
+            self.app.permit(
+              actor,
+              @app.list_workspace_dictionary.name(),
+              ws.to_json(),
+            ) catch {
+              Refusal(text) =>
+                return tool_error_reply(
+                  tool=req.tool,
+                  @app.ToolError(PolicyDenied, text),
+                )
+            }
+          }
           Some(self.app.list_workspace_dictionary(ws)) catch {
             _ => None
           }
+        }
         _ => None
       }
       match
@@ -171,7 +198,12 @@ async fn Site::handle_tool_request(
         Err(err) => tool_error_reply(tool=req.tool, err)
         Ok(prepared) =>
           try
-            self.call(prepared.command_name, prepared.wire_request, prepared~)
+            self.call(
+              user,
+              prepared.command_name,
+              prepared.wire_request,
+              prepared~,
+            )
           catch {
             Refusal(text) | AgentOwnedByOtherInstance(message=text, ..) =>
               tool_error_reply(

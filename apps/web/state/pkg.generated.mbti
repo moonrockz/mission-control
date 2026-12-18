@@ -668,6 +668,7 @@ pub(all) enum Action {
   SetProjectHeader(ProjectHeader)
   ToggleSectionReadingTime(@ui.SectionReadingTime)
   ToggleVoiceNarration(@ui.VoiceNarration)
+  SignOut
   StopApp
 }
 pub fn Action::category(Self) -> ActionCategory?
@@ -760,6 +761,7 @@ pub(all) enum ActionId {
   ProjectHeaderId
   SectionReadingTimeId
   VoiceNarrationId
+  SignOutId
   StopId
 }
 pub fn ActionId::element(Self) -> String
@@ -1804,6 +1806,7 @@ pub(all) enum Dialog {
   FeedbackDialog(FeedbackDraft)
   AddDialog(path~ : String, state~ : AddState)
   ConfirmStop
+  ConfirmSignOut(SignOutState)
   Palette(query~ : String, selected~ : ActionId?)
   ReconnectDialog(@reconnect.ReconnectDraft)
   WorkspaceLifecycleDialog(WorkspaceDialogState)
@@ -1818,6 +1821,7 @@ pub(all) enum DialogElement {
   AddElement
   FeedbackElement
   StopElement
+  SignOutElement
   PaletteElement
   ReconnectElement
   WorkspaceLifecycleElement
@@ -2048,6 +2052,7 @@ pub(all) enum Effect {
   CopyText(String, String)
   CopyGitHubCode(GitHubCopy)
   EndConnection
+  EndSession
   ReadSourceSelection(String)
   ShowSourceMark(String, String)
   ShowElement(String)
@@ -3515,6 +3520,8 @@ pub(all) enum Msg {
   ProjectRemoved(@app.ProjectId)
   RemoveFailed(@app.ProjectId, String)
   StopConfirmed
+  SignOutConfirmed
+  SignOutFailed(String)
   CallFailed(String)
   NoticeDismissed
   PerspectiveTabMoved(Perspective)
@@ -5702,6 +5709,8 @@ pub(all) enum SetupPhase {
   Inspect
   Configure
   Confirm
+  Alone
+  Own
   Disconnect(@app.GitHubIdentity)
   Saved
 }
@@ -5805,6 +5814,16 @@ pub fn SidebarWidth::pixels(Self) -> Int32
 pub fn SidebarWidth::step_by(Self, Int32) -> Self
 pub fn SidebarWidth::stored(Self) -> String
 pub fn SidebarWidth::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignOutState {
+  Asking
+  Ending
+  NotEnded(String)
+}
+pub fn SignOutState::equal(Self, Self) -> Bool
+pub fn SignOutState::not_equal(Self, Self) -> Bool
+pub fn SignOutState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SimulationInput {

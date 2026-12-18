@@ -112,6 +112,10 @@ pub(all) enum SetupPhase {
   Inspect
   Configure
   Confirm
+  /// A GitHub link without an Individual.
+  Alone
+  /// The user reviews a directory record as their own Individual.
+  Own
   Disconnect(@app.GitHubIdentity)
   Saved
 }
@@ -275,6 +279,8 @@ fn SetupDraft::submission(
         PreviewFactorySetup(self.factory_selection())
       }
     Catalog => Status // AssociationEvent owns both review gates.
+    People if self.phase is Own =>
+      ChooseIndividual({ person: self.person(), before: report.data.person(), })
     People | Teams => Directory(self.directory(report.data))
     Profile => Status
     ReviewSetup =>
@@ -375,12 +381,17 @@ pub fn Setup::persona(self : Setup) -> HomePersona? {
 pub fn Setup::saved(self : Setup, screen : SetupStep) -> String? {
   guard self.report is Some(r) else { return None }
   match screen {
-    Profile => r.data.account.map(a => a.person.label())
+    Profile =>
+      r.data.account.map(a => {
+        a.person.map(p => p.label()).unwrap_or("GitHub identity")
+      })
     Teams =>
-      r.data.account.bind(a => {
+      r.data
+      .person()
+      .bind(person => {
         let count = r.data.records
           .iter()
-          .filter(l => l.party == a.person && l.relation is Some(MemberOf(_)))
+          .filter(l => l.party == person && l.relation is Some(MemberOf(_)))
           .count()
         if count == 0 {
           None
@@ -436,13 +447,13 @@ pub fn Setup::skipped(self : Setup, screen : SetupStep) -> Bool {
 }
 
 ///|
-/// Start with the first relevant incomplete step.
+/// Start with the first relevant incomplete step. Teams need an Individual.
 pub fn Setup::next_step(self : Setup) -> SetupStep {
   if self.saved(Repository) is Some(_) && self.saved(Catalog) is None {
     return Catalog
   }
   for step in SetupStep::steps() {
-    if step is Teams && self.saved(Profile) is None {
+    if step is Teams && self.report.bind(r => r.data.person()) is None {
       continue
     }
     if self.saved(step) is None && !self.skipped(step) {
@@ -803,7 +814,7 @@ fn Model::update_setup(
         }
         return self.setup_page(step, { ..d, phase: Configure, })
       }
-      if !(d.phase is Confirm) && (step is People || step is Teams) {
+      if !(d.phase is (Confirm | Own)) && (step is People || step is Teams) {
         if step is People &&
           d.selected is None &&
           report.data.has_party(d.person()) {
@@ -829,6 +840,7 @@ fn Model::update_setup(
           PreviewFactorySetup(_) | ApplyFactorySetup(_) | Directory(_) =>
             Some(step)
           _ if s.account_view => Some(Profile)
+          ChooseIndividual(_) => Some(step)
           _ => destination
         },
       )
@@ -946,18 +958,19 @@ fn Model::update_setup(
           | CreateReviewed(_)
           | ApplyFactorySetup(_)
           | Directory(_) => Saved
+          ChooseIndividual(_) if !s.account_view => Saved
           _ => Start
         },
         selected: match action {
           Directory(edit) => Some(edit.party)
-          _ if setup.screen is Some(Teams) =>
-            report.data.account.map(a => a.person)
+          ChooseIndividual(choice) if !s.account_view => Some(choice.person)
+          _ if setup.screen is Some(Teams) => report.data.person()
           _ => None
         },
         toggled: [],
       }
       let screen = match (action, setup.screen) {
-        (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.account
+        (Persona(_) | Skip({ step: "persona", .. }), Some(Teams)) if report.data.person()
           is None =>
           if report.project is Some(_) {
             if setup.saved(Factory) is None && !setup.skipped(Factory) {
@@ -996,6 +1009,7 @@ fn Model::update_setup(
           setup.forget_step(Catalog)
         ApplyFactorySetup(_) => setup.forget_step(Factory)
         Directory(_) => setup.forget_step(s.screen.unwrap_or(People))
+        ChooseIndividual(_) => setup.forget_step(People)
         Skip(_) => setup.forget_step(s.screen.unwrap_or(ReviewSetup))
         _ => setup
       }
@@ -1132,7 +1146,7 @@ fn Model::setup_page(
   draft : SetupDraft,
 ) -> (Model, Array[Effect]) {
   let selected = if screen is Teams {
-    self.setup.report.bind(r => r.data.account.map(a => a.person))
+    self.setup.report.bind(r => r.data.person())
   } else {
     draft.selected
   }

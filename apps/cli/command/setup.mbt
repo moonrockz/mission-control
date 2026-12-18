@@ -117,7 +117,11 @@ fn setup_status(report : @app.SetupReport) -> String {
     }
   }
   if report.data.account is Some(a) {
-    lines.push("Account · Individual · " + a.person.label())
+    if a.person is Some(person) {
+      lines.push("Account · Individual · " + person.label())
+    } else {
+      lines.push("Account · No directory record")
+    }
     for id in a.identities {
       lines.push(
         "GitHub · @" +
@@ -128,7 +132,7 @@ fn setup_status(report : @app.SetupReport) -> String {
       )
     }
     for l in report.data.records {
-      if l.party == a.person && l.relation is Some(MemberOf(team)) {
+      if Some(l.party) == a.person && l.relation is Some(MemberOf(team)) {
         lines.push("My teams · " + team.label())
       }
     }
@@ -476,6 +480,13 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
       linked.push(id)
     }
   }
+  choices.push(
+    if self.report.data.person() is Some(_) {
+      "Change my Individual"
+    } else {
+      "Choose my Individual (optional)"
+    },
+  )
   let index = self.choose("My profile", choices).unwrap_or(3)
   if index == 3 {
     if self.report.data.account is None {
@@ -484,7 +495,9 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
     return
   }
   try {
-    if index >= actions.length() {
+    if index == choices.length() - 1 {
+      self.own_individual()
+    } else if index >= actions.length() {
       self.repository_reads(linked[index - actions.length()])
     } else {
       self.review_github(actions[index])
@@ -498,6 +511,84 @@ async fn SetupSession::account(self : SetupSession) -> Unit raise LaunchFailure 
     }
     err => raise err
   }
+}
+
+///|
+/// One answer to "Who are you?" in the directory.
+priv enum PersonChoice {
+  Existing(@app.Party)
+  Fresh(@app.Party)
+  NoRecord
+}
+
+///|
+/// Choose a record or describe a new one. `alone` is the text of the answer
+/// without a record, where that is possible. Nothing is saved here.
+async fn SetupSession::choose_person(
+  self : SetupSession,
+  people : ArrayView[@app.Party],
+  alone? : String,
+) -> PersonChoice? raise LaunchFailure {
+  let choices = [
+    "Create my directory record",
+    ..people.iter().map(p => p.label()).collect(),
+  ]
+  if alone is Some(text) {
+    choices.push(text)
+  }
+  for ;; {
+    guard self.choose("My own Individual", choices) is Some(i) else {
+      return None
+    }
+    if i > people.length() {
+      return Some(NoRecord)
+    }
+    if i > 0 {
+      return Some(Existing(people[i - 1]))
+    }
+    let person : @app.Party = {
+      kind: Individual,
+      name: self.ask("Name"),
+      identifier: setup_optional(self.ask("Identifier (optional)")),
+    }
+    if !people.contains(person) {
+      return Some(Fresh(person))
+    }
+    (self.host.write)(
+      Stdout("Choose the existing record or enter a distinct identifier."),
+    )
+  }
+}
+
+///|
+/// Select or change the Individual of the Account after a review.
+async fn SetupSession::own_individual(
+  self : SetupSession,
+) -> Unit raise LaunchFailure {
+  let data = self.report.data
+  let before = data.person()
+  let people = data
+    .parties()
+    .filter(p => p.kind is Individual && Some(p) != before)
+  guard self.choose_person(people) is Some(Existing(person) | Fresh(person)) else {
+    return
+  }
+  let lines = ["Individual · " + person.label()]
+  for link in data.records {
+    if link.touches(person) && link.relation is Some(_) {
+      lines.push(link.summary())
+    }
+  }
+  if before is Some(before) {
+    lines.push("Replaces · " + before.label())
+  }
+  lines.push("Your linked identities stay. This choice grants no permissions.")
+  (self.host.write)(Stdout(lines.join("\n")))
+  guard self.ask("This is me? [y/N]").to_lower() == "y" else { return }
+  if !data.has_party(person) {
+    self.save(Record({ party: person, relation: None, }))
+  }
+  self.save(ChooseIndividual({ person, before, }))
 }
 
 ///|
@@ -726,35 +817,17 @@ async fn SetupSession::run_review(
           "Wrong GitHub account? Do not confirm the link. Enter cancels at the final review.",
         )
       }
-      let (person, existing) = match verified.account {
-        Some(a) => (a.person, true)
-        None => {
-          let people = verified.people()
-          for ;; {
-            guard self.choose(
-                "My own Individual",
-                ["Create my directory record", ..people.map(p => p.label())],
-              )
-              is Some(i) else {
-              return None
-            }
-            if i == 0 {
-              let p : @app.Party = {
-                kind: Individual,
-                name: self.ask("Name"),
-                identifier: setup_optional(self.ask("Identifier (optional)")),
-              }
-              if people.contains(p) {
-                write(
-                  "Choose the existing record or enter a distinct identifier.",
-                )
-                continue
-              }
-              break (p, false)
-            } else {
-              break (people[i - 1], true)
-            }
+      let target = match verified.account {
+        Some({ person: Some(person), .. }) => PersonChoice::Existing(person)
+        _ => {
+          guard self.choose_person(
+              verified.people(),
+              alone="Link without a directory record",
+            )
+            is Some(choice) else {
+            return None
           }
+          choice
         }
       }
       let remember = if verified.can_remember {
@@ -770,18 +843,23 @@ async fn SetupSession::run_review(
         )
         false
       }
-      reply = send(Select(person, existing~, remember~))
+      reply = send(
+        match target {
+          Existing(person) => Select(person, existing=true, remember~)
+          Fresh(person) => Select(person, existing=false, remember~)
+          NoRecord => SelectAccount(remember~)
+        },
+      )
     }
     guard reply is Review(review) else { raise Refused("Review unavailable.") }
-    let id = review.link.identity
+    let id = review.identity
     write("Instance · " + self.server.instance.to_string())
     write(
       "GitHub · @" +
       id.login +
       " · ID " +
       id.id +
-      " · " +
-      review.link.person.label(),
+      review.person.map(p => " · " + p.label()).unwrap_or(""),
     )
     for l in review.relationships {
       write(l.summary())
@@ -884,9 +962,12 @@ async fn SetupSession::guide(self : SetupSession) -> Unit raise LaunchFailure {
       Some(3) => self.party()
       Some(5) => self.account()
       Some(6) =>
-        match self.report.data.account {
-          Some(a) => self.relationships(a.person, true)
-          None => (self.host.write)(Stdout("Set up My profile first."))
+        match self.report.data.person() {
+          Some(person) => self.relationships(person, true)
+          None =>
+            (self.host.write)(
+              Stdout("Choose my Individual in My profile first."),
+            )
         }
       Some(7) => self.factory()
       Some(8) => {

@@ -87,7 +87,7 @@ pub let intrinsic_vocabulary_turtle : String =
   #|
   #|mc:Account a rdfs:Class ;
   #|  rdfs:label "Account" ;
-  #|  rdfs:comment "The record of access to one instance. An Account can link an Individual to verified external identities." .
+  #|  rdfs:comment "The record of one user in one instance. An Account can have verified external identities and can name one Individual. It needs neither." .
   #|
   #|mc:Principal a rdfs:Class ;
   #|  rdfs:label "Principal" ;
@@ -380,6 +380,26 @@ pub fn builtin_types() -> @types.BuiltinVocabulary {
   )
   builtin_types_memo.val = Some(known)
   known
+}
+
+///|
+let builtin_labels_memo : Ref[Map[String, String]?] = Ref(None)
+
+///|
+/// The label of a built-in class, such as `Product Suite`.
+pub fn builtin_type_label(iri : String) -> String? {
+  let labels = match builtin_labels_memo.val {
+    Some(known) => known
+    None => {
+      let labels : Map[String, String] = Map([])
+      for term in intrinsic_vocabulary_terms() {
+        labels[term.iri().as_str()] = term.label()
+      }
+      builtin_labels_memo.val = Some(labels)
+      labels
+    }
+  }
+  labels.get(iri)
 }
 
 ///|

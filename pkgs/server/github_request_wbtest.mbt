@@ -76,6 +76,24 @@ async test "Account rechecks the active login, honors cancellation before commit
     )
     let initial = @fs.read_file(path).text()
     let attempts = site.github
+    // An Account without an Individual can link a GitHub user by itself.
+    let handle = site.test_start()
+    let verified = site.account_test_call(
+      { "operation": "verify", "method": "gh" },
+      handle~,
+    )
+    entered.get()
+    assert_true(
+      @json.parse(@utf8.decode(verified.body))
+      is { "state": "select", "account": Null, .. },
+    )
+    let choose = request => site.account_test_call(request, handle~).status
+    assert_true(
+      choose({ "operation": "select", "person": null, "existing": true })
+      is BadInput,
+    )
+    assert_true(choose({ "operation": "select" }) is BadInput)
+    assert_true(choose({ "operation": "select", "person": null }) is Success)
     let prepare = async fn() -> String {
       let handle = site.test_start()
       let verified = site.account_test_call(
@@ -294,12 +312,12 @@ test "Account handles expire on time, clock reversal and restart, with bounded a
   let now = Ref(25L)
   let attempts = GitHubAttempts(now=() => now.val)
   for i in 0..<16 {
-    let opened = attempts.start({ digest: i.to_string(), })
+    let opened = attempts.start({ digest: i.to_string(), view: None, })
     assert_true(opened.status is Success)
   }
-  let extra : GitHubClient = { digest: "extra", }
+  let extra : GitHubClient = { digest: "extra", view: None, }
   assert_true(attempts.start(extra).status is Unavailable)
-  let first : GitHubClient = { digest: "0", }
+  let first : GitHubClient = { digest: "0", view: None, }
   let handle = attempts.live[first].handle.to_text()
   assert_true(GitHubAttempts().current(first, handle) is None)
   now.val += 299_999L

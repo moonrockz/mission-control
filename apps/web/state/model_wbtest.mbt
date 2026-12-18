@@ -3394,3 +3394,53 @@ test "same-workspace Back clears WorkspaceSource and ResolvingDocument and drops
   assert_eq(m_back2.perspective, Plan)
   assert_eq(m_back2.main_surface, PerspectiveSurface)
 }
+
+///|
+test "a sign-out asks first, and one request goes to the server" {
+  let view = connected_view()
+  // Only the dialog can confirm.
+  view.send(SignOutConfirmed)
+  assert_eq(view.take_page(), [])
+  view.send(ActionChosen(SignOut))
+  assert_eq(view.model.dialog, ConfirmSignOut(Asking))
+  assert_eq(view.take_page(), [ShowDialog(SignOutElement)])
+  view.send(SignOutConfirmed)
+  assert_eq(view.model.dialog, ConfirmSignOut(Ending))
+  assert_eq(view.take_page(), [EndSession])
+  view.send(SignOutConfirmed)
+  assert_eq(view.take_page(), [])
+  assert_eq(view.waiting(), [])
+}
+
+///|
+test "a sign-out that failed stays open with its reason and can run again" {
+  let view = connected_view()
+  view.send(ActionChosen(SignOut))
+  view.send(SignOutConfirmed)
+  view.take_page() |> ignore
+  view.send(SignOutFailed("No answer."))
+  assert_eq(view.model.dialog, ConfirmSignOut(NotEnded("No answer.")))
+  view.send(SignOutConfirmed)
+  assert_eq(view.take_page(), [EndSession])
+  view.send(SignOutFailed("No answer."))
+  view.send(CloseDialog)
+  assert_eq(view.model.dialog, NoDialog)
+  assert_eq(view.take_page(), [HideDialog(SignOutElement), KeepFocus])
+  // A late failure does not open the dialog again, and the user still sees it.
+  assert_eq(view.model.notice, None)
+  view.send(SignOutFailed("No answer."))
+  assert_eq(view.model.dialog, NoDialog)
+  assert_eq(view.model.notice, Some("No answer."))
+  let view = connected_view()
+  for
+    msg in [
+      ActionChosen(SignOut),
+      SignOutConfirmed,
+      CloseDialog,
+      ConnectionChanged(Reconnecting),
+      SignOutFailed("No answer."),
+    ] {
+    view.send(msg)
+  }
+  assert_eq(view.model.notice, Some("No answer."))
+}

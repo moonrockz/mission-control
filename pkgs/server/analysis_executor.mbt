@@ -275,8 +275,9 @@ async fn exec_list_workspace_knowledge(
     force_rehash=rt.force_rehash,
     machine=rt.machine,
   )
+  let types = rt.cache.declared_types(workspace, ws_root, composed, rt.machine)
   answer(
-    @core.inspect_workspace_knowledge(workspace, ws_root, composed),
+    @core.inspect_workspace_knowledge(workspace, ws_root, composed, types~),
     rt.machine,
   )
 }

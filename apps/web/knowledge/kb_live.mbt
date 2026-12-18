@@ -101,9 +101,9 @@ fn kb_bundle_kind_label(kind : @app.BundleKind) -> String {
 
 ///|
 fn kb_doc_badge_label(doc : @app.WireKnowledgeDocument) -> String? {
-  match doc.concept_type {
-    Some(ct) if !ct.trim().is_empty() => Some(ct)
-    _ =>
+  match doc.type_name() {
+    Some(name) => Some(name)
+    None =>
       match doc.kind {
         RootIndex => Some("Index")
         SubIndex => Some("Index")
@@ -406,34 +406,22 @@ fn kb_bundle_sections(
 }
 
 ///|
-/// Collects distinct non-empty concept types across the workspace knowledge base
-/// with their document counts, in deterministic order.
+/// The types of the documents of the workspace, with the number of documents
+/// that the type filter finds for each one. A document with a declared type also
+/// counts for the built-in type that it extends.
 fn kb_concept_type_counts(
   docs : ReadOnlyArray[@app.WireKnowledgeDocument],
 ) -> Array[(String, Int32)] {
-  let order : Array[String] = []
-  let counts : Map[String, Int32] = Map([])
+  let counts : Map[String, (String, Int32)] = Map([])
   for d in docs {
-    if d.concept_type is Some(ct) {
-      let trimmed = ct.trim().to_owned()
-      if !trimmed.is_empty() {
-        match counts.get(trimmed) {
-          Some(c) => counts[trimmed] = c + 1
-          None => {
-            order.push(trimmed)
-            counts[trimmed] = 1
-          }
-        }
-      }
+    for name in d.type_names() {
+      let key = lower_case(name)
+      let (shown, count) = counts.get(key).unwrap_or((name, 0))
+      counts[key] = (shown, count + 1)
     }
   }
-  order.sort_by((a, b) => a.lexical_compare(b))
-  let out : Array[(String, Int32)] = []
-  for ct in order {
-    if counts.get(ct) is Some(c) {
-      out.push((ct, c))
-    }
-  }
+  let out = counts.values().collect()
+  out.sort_by((a, b) => a.0.lexical_compare(b.0))
   out
 }
 
@@ -445,9 +433,10 @@ fn live_kb_entry_matches_type(
   match type_filter {
     None => true
     Some(wanted) =>
-      doc.concept_type
-      .map(ct => lower_case(ct.trim().to_owned()) == lower_case(wanted))
-      .unwrap_or(false)
+      doc
+      .type_names()
+      .iter()
+      .any(name => lower_case(name) == lower_case(wanted))
   }
 }
 
@@ -1526,6 +1515,9 @@ fn live_kb_ready_workbench(
       let header_badges : Array[@html.Html] = []
       if kb_doc_badge_label(doc) is Some(lbl) {
         header_badges.push(@html.span(class="mc-pill-brand", lbl))
+        if doc.builtin_type is Some(builtin) && builtin != lbl {
+          header_badges.push(@html.span(class="mc-chip-tag", builtin))
+        }
       }
       if doc.status is Some(st) {
         header_badges.push(@html.span(class=kb_status_pill_class(st), st))

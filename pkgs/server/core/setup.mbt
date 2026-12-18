@@ -92,8 +92,12 @@ pub fn parse_setup(data : @app.SetupData) -> @app.SetupData raise SetupError {
   let empty = @app.SetupData::empty()
   if data.account is Some(account) {
     guard data.version == 2 &&
-      account.person.kind is Individual &&
-      data.records.iter().any(r => r.party == account.person) else {
+      (match account.person {
+        Some(person) =>
+          person.kind is Individual &&
+          data.records.iter().any(r => r.party == person)
+        None => !account.identities.is_empty()
+      }) else {
       raise InvalidSetup("Invalid personal entry.")
     }
     let ids : Set[@app.GitHubUserId] = Set([])
@@ -161,6 +165,7 @@ pub fn apply_setup(
       }
     LinkNew(_)
     | ConfirmExisting(_)
+    | LinkAccount(_)
     | CreateReviewed(_)
     | CreateFiles(_)
     | ConfirmLinks(_) => raise InvalidSetup("Review this operation first.")
@@ -169,14 +174,17 @@ pub fn apply_setup(
         account.identities.contains(identity) else {
         raise InvalidSetup("Refresh Account before removing this identity.")
       }
+      let identities = account.identities.filter(i => i.id != identity.id)
       {
         ..data,
-        account: Some({
-          ..account,
-          identities: account.identities.filter(i => i.id != identity.id),
-        }),
+        account: if account.person is None && identities.is_empty() {
+          None
+        } else {
+          Some({ ..account, identities, })
+        },
       }
     }
+    ChooseIndividual(choice) => choose_individual(data, choice)
     Directory(edit) => apply_directory(data, edit)
     Persona(key) => {
       guard key
@@ -347,15 +355,27 @@ pub fn link_personal_identity(
   action : @app.SetupAction,
   verified : @app.GitHubIdentity,
 ) -> @app.SetupData raise SetupError {
-  let link = match action {
-    LinkNew(l) | ConfirmExisting(l) => l
+  let (expected, person) = match action {
+    LinkNew(l) | ConfirmExisting(l) => (l.identity, Some(l.person))
+    LinkAccount(identity) => (identity, None)
     _ => raise InvalidSetup("Choose a personal entry.")
   }
-  let subject = GitHubSubject(verified)
-  guard subject.id == GitHubSubject(link.identity).id else {
+  guard GitHubSubject(verified).id == GitHubSubject(expected).id else {
     raise InvalidSetup("The active GitHub account changed. Verify again.")
   }
-  let person = party_of(link.person)
+  let others = match data.account {
+    Some(a) => a.identities.filter(i => i.id != verified.id)
+    None => []
+  }
+  let identities = ReadOnlyArray::from_array([..others, verified])
+  let skipped = data.skipped.filter(s => s.step != "profile")
+  guard person is Some(person) else {
+    guard data.person() is None else {
+      raise InvalidSetup("Link only to your own Individual.")
+    }
+    return { ..data, account: Some({ person: None, identities, }), skipped, }
+  }
+  let person = party_of(person)
   guard person.kind is Individual else {
     raise InvalidSetup("Select your own Individual.")
   }
@@ -365,23 +385,35 @@ pub fn link_personal_identity(
       "The directory changed. Review the existing Individual or add a distinct identifier.",
     )
   }
-  let identities = match data.account {
-    Some(a) => {
-      guard a.person == person else {
-        raise InvalidSetup("Link only to your own Individual.")
-      }
-      a.identities.filter(i => i.id != verified.id)
+  if data.account is Some(a) {
+    guard a.person is None || a.person == Some(person) else {
+      raise InvalidSetup("Link only to your own Individual.")
     }
-    None => []
   }
   let updated = apply_setup(data, Record({ party: person, relation: None, }))
+  { ..updated, account: Some({ person: Some(person), identities, }), skipped, }
+}
+
+///|
+/// The user confirmed this record. No directory record and no link changes.
+fn choose_individual(
+  data : @app.SetupData,
+  choice : @app.IndividualChoice,
+) -> @app.SetupData raise SetupError {
+  guard data.person() == choice.before else {
+    raise InvalidSetup("Your Individual changed. Reopen Account and review it.")
+  }
+  guard choice.person.kind is Individual && data.has_party(choice.person) else {
+    raise InvalidSetup("Choose an Individual from the directory.")
+  }
+  let identities = match data.account {
+    Some(account) => account.identities
+    None => []
+  }
   {
-    ..updated,
-    account: Some({
-      person,
-      identities: ReadOnlyArray::from_array([..identities, verified]),
-    }),
-    skipped: updated.skipped.filter(s => s.step != "profile"),
+    ..data,
+    account: Some({ person: Some(choice.person), identities, }),
+    skipped: data.skipped.filter(s => s.step != "profile"),
   }
 }
 
@@ -485,7 +517,7 @@ fn apply_directory(
   {
     ..next,
     skipped: next.skipped.filter(s => {
-      !(s.step == "teams" && next.account.map(a => a.person) == Some(party))
+      !(s.step == "teams" && next.person() == Some(party))
     }),
   }
 }

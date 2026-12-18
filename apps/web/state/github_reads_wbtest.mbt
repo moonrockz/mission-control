@@ -5,7 +5,7 @@ test "Changing a repository invalidates the review and ignores late evidence" {
   let report = view.model.setup.report.unwrap()
   let user : @app.GitHubIdentity = { login: "sam", id: "123", }
   let account : @app.PersonalAccount = {
-    person: { name: "Sam", identifier: None, kind: Individual, },
+    person: Some({ name: "Sam", identifier: None, kind: Individual, }),
     identities: [user],
   }
   let (opened, _) = view.model.setup_page(Profile, Setup::initial().draft)

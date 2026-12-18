@@ -64,7 +64,7 @@ mission-control web .
 
 `mission-control desktop . --instance dev` opens the same page in its own window. This needs the desktop app: `mission-control desktop install --instance dev` downloads and installs it on Windows x64, macOS on Apple silicon and Linux x64. See [Desktop window](docs/guides/desktop.md).
 
-A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. See [Project commands](docs/guides/project-commands.md) for terminal examples and [Web UI and projects](docs/guides/web-ui.md#separate-copies) for instances, ports and files.
+A server then runs in the background until `mission-control stop`. A `project` command, such as `mission-control project list`, also starts it. See [Project commands](docs/guides/project-commands.md) for terminal examples and [Web UI and projects](docs/guides/web-ui.md) and [Separate copies and recovery](docs/guides/instances.md) for instances, ports and files.
 
 Use the contracts in a MoonBit project:
 

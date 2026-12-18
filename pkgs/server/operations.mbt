@@ -80,6 +80,8 @@ priv struct App {
   /// Lock serializing configuration file read-modify-write calls.
   config_write_lock : @async.Mutex
   github_vault : GitHubVault
+  /// The clients of this run that can act for the owner.
+  sessions : SessionGate
   replace_setup : async (String, String) -> Unit nocancel
   /// One request at a time builds resource views, for all the workspaces of
   /// the server, because the builds share one processor thread. See
@@ -291,6 +293,7 @@ fn App::App(
     repository_setup_lock: @async.Mutex(),
     config_write_lock: @async.Mutex(),
     github_vault,
+    sessions: SessionGate(),
     replace_setup,
     view_build_lock: @async.Mutex(),
     comments_locks: Map([]),
@@ -762,6 +765,12 @@ let operations : ReadOnlyArray[Operation] = [
 /// The names of the commands, in the order of `@app.server_commands`.
 fn App::operation_names(_ : App) -> Array[String] {
   operations.iter().map(operation => operation.name).collect()
+}
+
+///|
+/// True when the server has a command with this name.
+fn has_operation(name : String) -> Bool {
+  operations.iter().any(operation => operation.name == name)
 }
 
 ///|

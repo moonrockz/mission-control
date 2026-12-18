@@ -326,7 +326,7 @@ pub fn live_kb_doc_matches(
   lower_case(doc.bundle_path).contains(needle) ||
   lower_case(doc.summary).contains(needle) ||
   lower_case(doc.bundle_name.to_string()).contains(needle) ||
-  doc.concept_type.map(ct => lower_case(ct).contains(needle)).unwrap_or(false) ||
+  doc.type_names().iter().any(name => lower_case(name).contains(needle)) ||
   doc.tags.iter().any(t => lower_case(t).contains(needle))
 }
 

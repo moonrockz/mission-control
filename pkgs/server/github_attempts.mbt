@@ -4,6 +4,8 @@
 #derive(Eq, Hash)
 priv struct GitHubClient {
   digest : String
+  /// The client that signs out with its reviews. A program has none.
+  view : @core.ClientId?
 }
 
 ///|
@@ -17,20 +19,21 @@ fn Login::github_client(self : Login, request : Request) -> GitHubClient? {
     client.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
     return None
   }
-  let binding = if (request.header)("X-Mission-Control-Secret") is Some(_) {
+  let (binding, view) = if (request.header)("X-Mission-Control-Secret")
+    is Some(_) {
     guard (request.header)("Authorization") is None &&
       (request.header)("Origin") is None &&
       self.is_program(request) else {
       return None
     }
-    "program/" + client
+    ("program/" + client, None)
   } else {
     guard header_key(request) is Some(key) && self.is_view(request, Some(key)) else {
       return None
     }
-    "view/" + key + "/" + client
+    ("view/" + key + "/" + client, client_of_key(key))
   }
-  Some({ digest: @runs.sha256_hex(@utf8.encode(binding)), })
+  Some({ digest: @runs.sha256_hex(@utf8.encode(binding)), view, })
 }
 
 ///|
@@ -42,7 +45,8 @@ priv enum GitHubPhase {
   Selecting(@app.GitHubIdentity, StoredSetup, GitHubProof, Bool)
   Review(
     @core.GitHubReview,
-    @app.IdentityLink,
+    @app.GitHubIdentity,
+    @app.Party?,
     @app.SetupAction,
     GitHubSelectionSnapshot?,
     @core.GitHubCredentialChoice,
@@ -112,6 +116,17 @@ fn GitHubAttempts::discard(
 ) -> Unit {
   if self.live.get(client) is Some(current) && physical_equal(current, attempt) {
     self.live.remove(client)
+  }
+}
+
+///|
+/// End the reviews of each tab of a client that signs out. A late reply of
+/// GitHub then finds nothing. A save that started completes.
+fn GitHubAttempts::forget(self : GitHubAttempts, view : @core.ClientId) -> Unit {
+  for client in self.live.keys().to_array() {
+    if client.view == Some(view) {
+      self.live.remove(client)
+    }
   }
 }
 
@@ -198,11 +213,12 @@ fn GitHubAttempt::status(self : GitHubAttempt, now : Int64) -> Reply {
     }
     Selecting(identity, setup, _, available) =>
       Reply::json(Success, selection_reply(identity, setup, available))
-    Review(review, link, action, _, choice) =>
+    Review(review, identity, person, action, _, choice) =>
       Reply::json(Success, {
         "state": "review",
         "remember": ToJson::to_json(choice == Remember),
-        "link": ToJson::to_json(link),
+        "identity": ToJson::to_json(identity),
+        "person": person.map(p => ToJson::to_json(p)).unwrap_or(Json::null()),
         "relationships": ToJson::to_json(review.relationships()),
         "existing": ToJson::to_json(action is ConfirmExisting(_)),
         "disconnect": ToJson::to_json(action is Unlink(_)),

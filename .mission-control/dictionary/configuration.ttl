@@ -2,7 +2,7 @@
 @prefix local: <https://mission-control.local/dict/> .
 
 local:account a skos:Concept ;
-    skos:definition "The record of access to one instance. An Account can link an Individual to verified external identities."@en ;
+    skos:definition "The record of one user in one instance. An Account can have verified external identities and can name one Individual. It needs neither."@en ;
     skos:prefLabel "Account"@en .
 
 local:company a skos:Concept ;

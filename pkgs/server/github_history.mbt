@@ -103,10 +103,10 @@ fn StoredSetup::github_review(
 ) -> @core.GitHubReview? raise Refusal {
   let (identity, evidence) : (@app.GitHubIdentity, @core.GitHubLinkEvidence) = match
     (action, verified) {
-    (LinkNew(_) | ConfirmExisting(_), Some(user)) =>
+    (LinkNew(_) | ConfirmExisting(_) | LinkAccount(_), Some(user)) =>
       (user, Verified(source, user))
     (Unlink(identity), None) => (identity, Disconnect)
-    (LinkNew(_) | ConfirmExisting(_) | Unlink(_), _) =>
+    (LinkNew(_) | ConfirmExisting(_) | LinkAccount(_) | Unlink(_), _) =>
       raise Refusal("Verify the GitHub user again.")
     _ => return None
   }

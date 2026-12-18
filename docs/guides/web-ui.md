@@ -30,7 +30,8 @@ and read-only provider before sending a request.
 
 > [!WARNING]
 > The link gives access to Mission Control, so do not share it. It works for 10
-> minutes. A page that is open continues to work until the server stops.
+> minutes. A page that is open continues to work until you sign out or the server
+> stops.
 
 In an SSH session no browser opens, and the command only prints the link. The
 environment variable `BROWSER` selects another browser.
@@ -78,7 +79,8 @@ At the bottom, **Account** shows initials from your `gh` login, Git name or
 user name. Switching profiles changes only the initials and profile details.
 Use **My profile and identities** to [link GitHub](home.md#connect-your-own-account),
 **My teams** to manage memberships or [Default persona](home.md#switch-today-personas)
-to change your Home view. Home also has **Stop Mission Control** above Account.
+to change your Home view. [**Sign out**](#sign-out) is at the end of the menu.
+Home also has **Stop Mission Control** above Account.
 
 **Delivery** remembers your last view. Focus the switch in the top bar
 and press Left or Right to move between **Build** and **Review**.
@@ -301,94 +303,38 @@ a link and opens no browser. Ctrl+C stops it.
 mission-control serve
 ```
 
+## Sign out
+
+Sign out when another person will use this browser or window.
+
+1. Save your work. Text that you did not save is lost.
+2. Open **Account** at the bottom of the strip. The end of the menu names the
+   instance that you use.
+3. Choose **Sign out**, and confirm.
+
+You can also press Ctrl+K (Cmd+K on macOS) and search for **Sign out**.
+
+All tabs of this browser that show the instance sign out. Every link of the
+instance stops working too, also one that you did not open yet. If a GitHub
+identity link was not confirmed, start it again.
+
+These continue:
+
+- Your other browsers, the desktop window and the command line stay signed in.
+- The server runs, and so do your agent sessions.
+- The browser keeps your display choices, such as the colors.
+
+To come back, run `mission-control web` and use the new link. In the desktop app,
+[close the window and start the app again](desktop.md#sign-out-of-the-window).
+
 ## Separate copies
 
-An instance is one copy of Mission Control. It has its own server, login and
-project list. The option `--instance` selects it, and then the environment
-variable `MISSION_CONTROL_INSTANCE`. Without them, a command uses the instance of
-its release channel, which is `stable` for a normal release and for a build from
-the repository.
-
-| Instance | Port |
-| --- | --- |
-| `stable` | 3090 |
-| `insiders` | 3091 |
-| `nightly` | 3092 |
-| `dev` | 3093 |
-| another name, such as `review-42` | a free port |
-
-```shell
-mission-control web --instance review-42
-mission-control stop --instance review-42
-```
-
-A name has 1 to 32 lower-case letters, digits and hyphens, and starts with a
-letter. `status` shows all instances, unless you give `--instance`.
-
-If another program uses the port, the command says so and stops. Then select
-another port with `--port 4000`, or a free one with `--port 0`. Only `web` and
-`serve` have this option. The server of the
-desktop app takes a free port itself when another program uses the fixed one.
-
-### Files
-
-The files of an instance are in `instances/<name>` below the base folder. Only
-your user can read them.
-
-| System | Base folder |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\moonrockz\mission-control` |
-| macOS | `~/Library/Application Support/moonrockz/mission-control` |
-| Linux | `$XDG_DATA_HOME/moonrockz/mission-control`, or `~/.local/share/moonrockz/mission-control` |
-
-| File | Content |
-| --- | --- |
-| `projects.toml` | the project list |
-| `setup.json` | Your Individual, linked GitHub IDs and logins, default persona, skipped steps, and the Config DB records and links you save for this instance. The CLI and Home use the same file. Keep it private. |
-| `server.json` | the port, the version and the secret of the server that runs. Do not share it. |
-| `server.log` | the output of the last start in the background |
-| `server.lock` | nothing. The server locks it, so an instance has one server only. |
-| `github-store.lock` | An empty file that keeps credential saves and cleanup in order across restarts. |
-
-The desktop app of an instance is in `desktop/<name>` below the base folder, if you
-[installed one](desktop.md). The log of these installations is in `logs`.
-
-### Upgrade or recover your setup
-
-Before upgrading, stop the instance and back up `setup.json`. Opening Account
-leaves v1/v2 files unchanged; the first save upgrades to v3 with an Account ID
-offline while keeping your directory, relationships, and GitHub links. GitHub
-link changes save alongside their history (preserving numeric IDs after
-disconnect). If a save conflicts or fails, reopen Account to review current
-settings. Never edit the version field by hand; restore a backup with a
-compatible release if needed.
-
-### Before you move an instance or change its store
-
-Disconnect saved credentials and [finish cleanup](home.md#keep-or-remove-a-github-credential)
-in the original instance. A backup of `setup.json` alone cannot restore a credential.
-
-### Use another base folder
-
-`MISSION_CONTROL_HOME` is the complete path of another base folder. Use it for a
-trial that must not change your projects. With `--port 0`, the trial also does not
-need the port of your own server.
-
-```shell
-MISSION_CONTROL_HOME=/tmp/mission-control-trial mission-control web --port 0
-MISSION_CONTROL_HOME=/tmp/mission-control-trial mission-control stop
-```
-
-In PowerShell:
-
-```text
-$env:MISSION_CONTROL_HOME = "$env:TEMP\mission-control-trial"
-mission-control web --port 0
-mission-control stop
-Remove-Item Env:MISSION_CONTROL_HOME
-```
-
-Each command needs the same value. Without it, `stop` stops your own server.
+An instance is one copy of Mission Control, with its own server, login and project
+list. Use `--instance review-42` to select one, or to start a new one.
+[Separate copies and recovery](instances.md) has the ports, the
+[files](instances.md#files), the [upgrade and recovery of your
+setup](instances.md#upgrade-or-recover-your-setup) and the use of
+[another base folder](instances.md#use-another-base-folder).
 
 ## Attestations and feature flags
 

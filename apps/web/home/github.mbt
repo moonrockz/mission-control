@@ -275,6 +275,14 @@ fn github_fields(
         Find => {
           fields.push(
             setup_option(
+              Link,
+              "Link without a directory record",
+              "Choose your Individual later in Account",
+              send(Phase(Alone)),
+            ),
+          )
+          fields.push(
+            setup_option(
               Plus,
               "Create my directory record",
               "Add a new Individual",
@@ -284,9 +292,10 @@ fn github_fields(
           fields.append(directory_list(d, data, true, send))
         }
         Create => fields.append(person_fields(d, send))
+        Alone => fields.push(@html.p("This link belongs only to your Account."))
         _ => fields.push(relationships(data, d.person()))
       }
-      if d.phase is (Inspect | Create) {
+      if d.phase is (Inspect | Create | Alone) {
         if v.can_remember {
           fields.push(
             setup_choice(
@@ -310,25 +319,33 @@ fn github_fields(
             ),
           )
         }
-        if v.account is None {
+        if v.account.bind(a => a.person) is None {
           fields.push(
-            setup_button("Choose another Individual", send(Phase(Find))),
+            setup_button(
+              if d.phase is Alone {
+                "Choose an Individual"
+              } else {
+                "Choose another Individual"
+              },
+              send(Phase(Find)),
+            ),
           )
         }
       }
       fields
     }
     ReviewLink(review) => {
-      let link = review.link
       fields.push(setup_line(Layers, "Instance", instance.to_string()))
       fields.push(
         setup_line(
           Link,
           "GitHub",
-          "@" + link.identity.login + " · ID " + link.identity.id,
+          "@" + review.identity.login + " · ID " + review.identity.id,
         ),
       )
-      fields.push(setup_line(Layers, "Individual", link.person.label()))
+      if review.person is Some(person) {
+        fields.push(setup_line(Layers, "Individual", person.label()))
+      }
       for edge in review.relationships {
         fields.push(@html.p(edge.summary()))
       }
