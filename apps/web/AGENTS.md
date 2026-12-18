@@ -65,6 +65,7 @@ When a change under `apps/web/` adds or alters visible screens, navigation, labe
 
 - Update the matching user guides (`docs/guides/web-ui.md`, and `docs/guides/desktop.md` when desktop window behavior also changes) in the same change.
 - Refresh affected UI orientation screenshots in `site/assets/screenshots/` (and add screenshots for new major screens) using a neutral sample workspace so readers see the current interface.
+- Embed current HTTPS screenshots with descriptive alt text under `## Screenshots` in the pull request description (with Before and After at the same size for layout or control changes, fictional sample data only, and no secrets or access links). The `UI screenshots` check (`.github/workflows/ui-screenshots.yml`) enforces this on `apps/web/`, `apps/desktop-host/`, `apps/site/`, `site/` (excluding tests, Markdown, manifests, and `site/assets/screenshots/*`), and any PR labeled `ui-change`. Editing the description or toggling labels re-runs the check automatically.
 - Follow [../../.agents/skills/user-docs/SKILL.md](../../.agents/skills/user-docs/SKILL.md) (and run a `user-docs` doc review plus `mise run checks -- draft user-docs-quality` and `mise run build:site -- --main && mise run check:site`) before opening a pull request. If a UI change is purely internal with no visible user impact, note that explicitly in the pull request.
 
 ## Commands
