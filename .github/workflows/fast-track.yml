@@ -187,7 +187,7 @@ jobs:
 
   check-ci:
     name: Inspect CI and plan post-publication checks
-    needs: [plan, target]
+    needs: [plan]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -205,20 +205,17 @@ jobs:
       run_windows_arm64: ${{ steps.inspect.outputs.run_windows_arm64 }}
       run_macos: ${{ steps.inspect.outputs.run_macos }}
       run_macos_x64: ${{ steps.inspect.outputs.run_macos_x64 }}
-      published_assets: ${{ steps.inspect.outputs.published_assets }}
     steps:
       - name: Wait for active CI and plan remaining checks
         id: inspect
         uses: actions/github-script@v8
         env:
           REVISION: ${{ needs.plan.outputs.sha }}
-          RELEASE_ID: ${{ needs.plan.outputs.release }}
           SELECTED: ${{ needs.plan.outputs.selected }}
         with:
           script: |
             const repo = context.repo
             const sha = process.env.REVISION
-            const releaseId = Number(process.env.RELEASE_ID)
             const pollMs = Number(process.env.FAST_TRACK_POLL_MS || '30000')
             const maxPolls = Number(process.env.FAST_TRACK_MAX_POLLS || '90')
             const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -288,9 +285,6 @@ jobs:
             } catch {
               stableRunning = false
             }
-            const {data: release} = await github.rest.repos.getRelease({...repo, release_id: releaseId})
-            const assets = (release.assets || []).filter(a => a.state === 'uploaded').map(a => a.name)
-            const hasAsset = name => assets.includes(name)
             const needsCheck = name => !states[name] || states[name].kind === 'unavailable'
             const linuxCiNames = [
               'Lint and validate', 'Test task scripts', 'Build (native)', 'Build (portable)',
@@ -306,18 +300,10 @@ jobs:
             const runLinuxCi = linuxCiNames.some(needsCheck)
             const runBrowser = browserNames.some(needsCheck)
             const runLinuxVerify = true
-            const runWindows = hasWinX64 && (
-              needsCheck('Smoke tests (Windows)') ||
-              hasAsset('mission-control-windows-x64.tar.gz') ||
-              hasAsset('desktop-windows-x64.json')
-            )
-            const runWindowsArm64 = hasWinArm64 && hasAsset('mission-control-windows-arm64.tar.gz')
-            const runMacos = hasMacArm64 && !stableRunning && (
-              needsCheck('Smoke tests (macOS)') ||
-              hasAsset('mission-control-darwin-arm64.tar.gz') ||
-              hasAsset('desktop-darwin-arm64.json')
-            )
-            const runMacosX64 = hasMacX64 && !stableRunning && hasAsset('mission-control-darwin-x64.tar.gz')
+            const runWindows = hasWinX64
+            const runWindowsArm64 = hasWinArm64
+            const runMacos = hasMacArm64 && !stableRunning
+            const runMacosX64 = hasMacX64 && !stableRunning
             core.setOutput('ci_results', JSON.stringify(states))
             core.setOutput('ci_evidence', JSON.stringify(evidence))
             core.setOutput('stable_release_running', String(stableRunning))
@@ -328,7 +314,6 @@ jobs:
             core.setOutput('run_windows_arm64', String(runWindowsArm64))
             core.setOutput('run_macos', String(runMacos))
             core.setOutput('run_macos_x64', String(runMacosX64))
-            core.setOutput('published_assets', JSON.stringify(assets))
 
   check-linux-ci:
     name: Post-check Linux CI
@@ -461,12 +446,76 @@ jobs:
     needs: [plan, check-ci]
     if: always() && needs.plan.result == 'success' && needs.check-ci.outputs.run_linux_verify == 'true'
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
+      actions: read
       contents: read
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          include-task-tools: 'true'
+      - name: Verify release versions and distribution checks
+        id: release_checks
+        continue-on-error: true
+        run: mise run validate:versions
+      - name: Verify site build asset
+        id: site_asset
+        continue-on-error: true
+        run: mise run build:site -- --main --tree next && mise run check:site -- --tree next
+      - name: Verify Rego engine
+        id: rego_engine
+        continue-on-error: true
+        run: mise run test:rego-wasm
+      - name: Wait for Linux targets to publish
+        id: wait_linux
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+          SELECTED: ${{ needs.plan.outputs.selected }}
+        run: |
+          set -euo pipefail
+          expect_cli=0
+          expect_musl=0
+          expect_desk=0
+          jq -e 'index("cli linux-x64") != null' <<<"$SELECTED" >/dev/null && expect_cli=1 || true
+          jq -e 'index("cli linux-x64-musl") != null' <<<"$SELECTED" >/dev/null && expect_musl=1 || true
+          jq -e 'index("desktop linux-x64") != null' <<<"$SELECTED" >/dev/null && expect_desk=1 || true
+          assets="[]"
+          for _ in $(seq 1 120); do
+            assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+            done_all=1
+            if [ "$expect_cli" -eq 1 ] && ! jq -e 'index("cli-linux-x64.sha256") != null' <<<"$assets" >/dev/null; then
+              done_all=0
+            fi
+            if [ "$expect_musl" -eq 1 ] && \
+              ! jq -e 'index("cli-linux-x64-musl.sha256") != null' <<<"$assets" >/dev/null; then
+              done_all=0
+            fi
+            if [ "$expect_desk" -eq 1 ] && \
+              ! jq -e 'index("desktop-linux-x64.sha256") != null' <<<"$assets" >/dev/null; then
+              done_all=0
+            fi
+            if [ "$done_all" -eq 1 ]; then
+              break
+            fi
+            active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | test("linux-x64")) and (.status != "completed"))] | length' \
+              2>/dev/null || echo 1)"
+            if [ "$active" -eq 0 ]; then
+              break
+            fi
+            sleep 15
+          done
+          echo "assets=${assets}" >> "$GITHUB_OUTPUT"
       - name: Verify Linux CLI archives
         id: linux_archives
         continue-on-error: true
@@ -475,7 +524,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
           REVISION: ${{ needs.plan.outputs.sha }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.wait_linux.outputs.assets }}
         run: |
           set -euo pipefail
           checked=0
@@ -504,7 +553,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.wait_linux.outputs.assets }}
         run: |
           set -euo pipefail
           if ! jq -e \
@@ -528,26 +577,6 @@ jobs:
           echo "$installed"
           program="$(jq -r '."desktop.installed".program' <<<"$installed" | tr -d '\r')"
           test -x "$program"
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          include-task-tools: 'true'
-      - name: Verify release versions and distribution checks
-        id: release_checks
-        continue-on-error: true
-        run: mise run validate:versions
-      - name: Verify site build asset
-        id: site_asset
-        continue-on-error: true
-        run: mise run build:site -- --main --tree next && mise run check:site -- --tree next
-      - name: Verify Rego engine
-        id: rego_engine
-        continue-on-error: true
-        run: mise run test:rego-wasm
       - name: Record Linux verification results
         id: collect
         if: always()
@@ -555,7 +584,7 @@ jobs:
         env:
           NODE_OPTIONS: ''
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.wait_linux.outputs.assets }}
           O_ARCHIVES: ${{ steps.linux_archives.outcome }}
           O_DESKTOP: ${{ steps.desktop_install.outcome }}
           O_VERSIONS: ${{ steps.release_checks.outcome }}
@@ -588,6 +617,163 @@ jobs:
             if (failed) process.exit(1)
           '
 
+  report-early:
+    name: Report early Linux and CI check results
+    needs:
+      - plan
+      - check-ci
+      - check-linux-ci
+      - check-browser
+      - check-linux-verify
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    environment: release-insiders
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      status: ${{ steps.write.outputs.status }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Update release page with early check results
+        id: write
+        uses: actions/github-script@v8
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SOURCE: ${{ inputs.source }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+          BUILD_NUMBER: ${{ needs.plan.outputs.number }}
+          REVISION: ${{ needs.plan.outputs.sha }}
+          RELEASE_ID: ${{ needs.plan.outputs.release }}
+          SELECTED: ${{ needs.plan.outputs.selected }}
+          ABSENT: ${{ needs.plan.outputs.absent }}
+          SKIPPED_START: ${{ needs.plan.outputs.skipped_start }}
+          CI_RESULTS: ${{ needs.check-ci.outputs.ci_results }}
+          CI_EVIDENCE: ${{ needs.check-ci.outputs.ci_evidence }}
+          RUN_LINUX_CI: ${{ needs.check-ci.outputs.run_linux_ci }}
+          RUN_BROWSER: ${{ needs.check-ci.outputs.run_browser }}
+          RUN_LINUX_VERIFY: ${{ needs.check-ci.outputs.run_linux_verify }}
+          RES_LINUX_CI: ${{ needs.check-linux-ci.result }}
+          OUT_LINUX_CI: ${{ needs.check-linux-ci.outputs.results }}
+          RES_BROWSER: ${{ needs.check-browser.result }}
+          RES_LINUX_VERIFY: ${{ needs.check-linux-verify.result }}
+          OUT_LINUX_VERIFY: ${{ needs.check-linux-verify.outputs.results }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const fs = require('node:fs')
+            const os = require('node:os')
+            const path = require('node:path')
+            const {execFileSync} = require('node:child_process')
+            const repo = context.repo
+            const env = process.env
+            if (context.ref !== 'refs/heads/main') throw Error('Run this workflow on main.')
+            for (const username of new Set([context.actor, env.GITHUB_TRIGGERING_ACTOR])) {
+              const {data} = await github.rest.repos.getCollaboratorPermissionLevel({...repo, username})
+              if (data.permission !== 'admin') throw Error('Administrator access is required.')
+            }
+            const parseJson = (raw, fallback) => {
+              if (!raw) return fallback
+              try { return JSON.parse(raw) } catch { return fallback }
+            }
+            const url = env.RUN_URL || ''
+            const updates = parseJson(env.CI_RESULTS, {})
+            const allowedReasons = new Set([
+              'no machine', 'cancelled', 'not run', 'target not published',
+              'platform not selected', 'deferred while a stable release runs',
+            ])
+            const mergeJob = (names, ran, result, rawOut) => {
+              const parsed = parseJson(rawOut, null)
+              if (parsed && Object.keys(parsed).length > 0 && ran === 'true') {
+                let sawFailure = false
+                for (const n of names) {
+                  const v = parsed[n]
+                  if (!v || typeof v !== 'object') continue
+                  if (v.kind === 'passed') updates[n] = {kind: 'passed', url}
+                  else if (v.kind === 'failed') { updates[n] = {kind: 'failed', url}; sawFailure = true }
+                  else if (v.kind === 'unavailable') {
+                    const r = allowedReasons.has(v.reason) ? v.reason : 'not run'
+                    updates[n] = {kind: 'unavailable', reason: r}
+                  }
+                }
+                if (result === 'failure' && !sawFailure) {
+                  for (const n of names) updates[n] = {kind: 'failed', url}
+                }
+                return
+              }
+              if (ran !== 'true') return
+              for (const n of names) {
+                if (result === 'success') updates[n] = {kind: 'passed', url}
+                else if (result === 'failure') updates[n] = {kind: 'failed', url}
+                else if (result === 'cancelled') updates[n] = {kind: 'unavailable', reason: 'no machine'}
+              }
+            }
+            mergeJob([
+              'Lint and validate', 'Test task scripts', 'Build (native)', 'Build (portable)',
+              'Test (native)', 'Test (portable)', 'Test Rego policy modules', 'Smoke tests (Linux)', 'Site'
+            ], env.RUN_LINUX_CI, env.RES_LINUX_CI, env.OUT_LINUX_CI)
+            mergeJob(['Chromium', 'WebKit', 'Firefox'], env.RUN_BROWSER, env.RES_BROWSER, '')
+            mergeJob([
+              'Linux archives', 'Distribution verification', 'Desktop installation',
+              'Release versions', 'Release site asset', 'Rego engine'
+            ], env.RUN_LINUX_VERIFY, env.RES_LINUX_VERIFY, env.OUT_LINUX_VERIFY)
+            const evidence = parseJson(env.CI_EVIDENCE, [])
+            if (url) evidence.push('[Fast-track checks](' + url + ')')
+            const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-track-early-'))
+            try {
+              const reportIn = path.join(temp, 'report.json')
+              fs.writeFileSync(reportIn, JSON.stringify({
+                channel: env.CHANNEL,
+                number: env.BUILD_NUMBER,
+                commit: env.REVISION,
+                branch: env.SOURCE,
+                selected: parseJson(env.SELECTED, []),
+                absent: parseJson(env.ABSENT, []),
+                skipped_start: parseJson(env.SKIPPED_START, []),
+                results: updates,
+                evidence,
+              }))
+              const report = JSON.parse(execFileSync(
+                'moonx', ['scripts/fast-track.mbtx', 'report', reportIn], {encoding: 'utf8'}
+              ))
+              await github.rest.repos.updateRelease({
+                ...repo,
+                release_id: Number(env.RELEASE_ID),
+                body: report.body,
+                prerelease: true,
+                make_latest: 'false',
+              })
+              core.setOutput('status', report.status)
+            } finally {
+              fs.rmSync(temp, {recursive: true, force: true})
+            }
+
+  refresh-index-early:
+    name: Roll back channel index immediately on early check failure
+    needs: [plan, report-early]
+    if: always() && needs.plan.result == 'success' && needs.report-early.outputs.status == 'failed'
+    runs-on: ubuntu-latest
+    environment: release-insiders
+    concurrency:
+      group: fast-track-index-${{ inputs.channel }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/fast-track-index
+        with:
+          channel: ${{ inputs.channel }}
+          sha: ${{ needs.plan.outputs.sha }}
+          cleanup: 'false'
+
   check-windows:
     name: Post-check Windows (windows-x64)
     needs: [plan, check-ci]
@@ -595,10 +781,60 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 55
     permissions:
+      actions: read
       contents: read
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Run Windows smoke tests
+        id: win_smoke
+        continue-on-error: true
+        uses: ./.github/actions/smoke-tests
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Wait for windows-x64 targets to publish
+        id: wait_win
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+          SELECTED: ${{ needs.plan.outputs.selected }}
+        run: |
+          set -euo pipefail
+          expect_cli=0
+          expect_desk=0
+          jq -e 'index("cli windows-x64") != null' <<<"$SELECTED" >/dev/null && expect_cli=1 || true
+          jq -e 'index("desktop windows-x64") != null' <<<"$SELECTED" >/dev/null && expect_desk=1 || true
+          assets="[]"
+          for _ in $(seq 1 60); do
+            assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+            done_all=1
+            if [ "$expect_cli" -eq 1 ] && \
+              ! jq -e 'index("cli-windows-x64.sha256") != null' <<<"$assets" >/dev/null; then
+              done_all=0
+            fi
+            if [ "$expect_desk" -eq 1 ] && \
+              ! jq -e 'index("desktop-windows-x64.sha256") != null' <<<"$assets" >/dev/null; then
+              done_all=0
+            fi
+            if [ "$done_all" -eq 1 ]; then
+              break
+            fi
+            active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | test("windows-x64")) and (.status != "completed"))] | length' \
+              2>/dev/null || echo 1)"
+            if [ "$active" -eq 0 ]; then
+              break
+            fi
+            sleep 15
+          done
+          echo "assets=${assets}" >> "$GITHUB_OUTPUT"
       - name: Verify published windows-x64 archives
         id: win_archive
         continue-on-error: true
@@ -607,7 +843,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
           REVISION: ${{ needs.plan.outputs.sha }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.wait_win.outputs.assets }}
         run: |
           set -euo pipefail
           if ! jq -e 'index("mission-control-windows-x64.tar.gz") != null' <<<"$ASSETS" >/dev/null; then
@@ -637,16 +873,6 @@ jobs:
             "$bin" desktop install --from dist --instance smoke --format jsonl
           fi
           rm -rf dist smoke base
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          persist-credentials: false
-      - name: Run Windows smoke tests
-        id: win_smoke
-        continue-on-error: true
-        uses: ./.github/actions/smoke-tests
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Record Windows check results
         id: collect
         if: always()
@@ -654,7 +880,7 @@ jobs:
         env:
           NODE_OPTIONS: ''
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.wait_win.outputs.assets }}
           O_ARCHIVE: ${{ steps.win_archive.outcome }}
           O_SMOKE: ${{ steps.win_smoke.outcome }}
         run: |
@@ -679,14 +905,34 @@ jobs:
 
   check-windows-arm64:
     name: Post-check Windows (windows-arm64)
-    needs: [plan, check-ci]
+    needs: [plan, check-ci, check-linux-verify]
     if: always() && needs.plan.result == 'success' && needs.check-ci.outputs.run_windows_arm64 == 'true'
     runs-on: windows-11-arm
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      results: ${{ steps.collect.outputs.results }}
     steps:
+      - name: Check windows-arm64 asset presence
+        id: check_asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+          if jq -e 'index("mission-control-windows-arm64.tar.gz") != null' <<<"$assets" >/dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify published windows-arm64 archive
+        id: verify
+        if: steps.check_asset.outputs.present == 'true'
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -703,10 +949,36 @@ jobs:
           out="$("$PWD/smoke/mission-control.exe" version)"
           echo "$out"
           grep -qF "${BUILD_TAG} ${REVISION}" <<<"$out"
+      - name: Record Windows arm64 result
+        id: collect
+        if: always()
+        shell: bash
+        env:
+          NODE_OPTIONS: ''
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PRESENT: ${{ steps.check_asset.outputs.present }}
+          OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const out = {}
+            let failed = false
+            if (process.env.PRESENT !== "true") {
+              out["Windows arm64"] = {kind: "unavailable", reason: "target not published"}
+            } else if (process.env.OUTCOME === "success") {
+              out["Windows arm64"] = {kind: "passed", url: process.env.RUN_URL}
+            } else if (process.env.OUTCOME === "failure") {
+              out["Windows arm64"] = {kind: "failed", url: process.env.RUN_URL}; failed = true
+            } else {
+              out["Windows arm64"] = {kind: "unavailable", reason: "no machine"}
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "results=" + JSON.stringify(out) + "\n")
+            if (failed) process.exit(1)
+          '
 
   check-macos:
     name: Post-check macOS (darwin-arm64)
-    needs: [plan, check-ci]
+    needs: [plan, check-ci, target]
     if: always() && needs.plan.result == 'success' && needs.check-ci.outputs.run_macos == 'true'
     runs-on: macos-latest
     timeout-minutes: 55
@@ -715,6 +987,17 @@ jobs:
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
+      - name: Read published release assets
+        id: assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+          echo "assets=${assets}" >> "$GITHUB_OUTPUT"
       - name: Verify published darwin-arm64 archives
         id: mac_archive
         continue-on-error: true
@@ -723,7 +1006,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
           REVISION: ${{ needs.plan.outputs.sha }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.assets.outputs.assets }}
         run: |
           set -euo pipefail
           if ! jq -e 'index("mission-control-darwin-arm64.tar.gz") != null' <<<"$ASSETS" >/dev/null; then
@@ -770,7 +1053,7 @@ jobs:
         env:
           NODE_OPTIONS: ''
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ASSETS: ${{ needs.check-ci.outputs.published_assets }}
+          ASSETS: ${{ steps.assets.outputs.assets }}
           O_ARCHIVE: ${{ steps.mac_archive.outcome }}
           O_SMOKE: ${{ steps.mac_smoke.outcome }}
         run: |
@@ -795,14 +1078,34 @@ jobs:
 
   check-macos-x64:
     name: Post-check macOS (darwin-x64)
-    needs: [plan, check-ci]
+    needs: [plan, check-ci, target]
     if: always() && needs.plan.result == 'success' && needs.check-ci.outputs.run_macos_x64 == 'true'
     runs-on: macos-15-intel
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      results: ${{ steps.collect.outputs.results }}
     steps:
+      - name: Check darwin-x64 asset presence
+        id: check_asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+          if jq -e 'index("mission-control-darwin-x64.tar.gz") != null' <<<"$assets" >/dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify published darwin-x64 archive
+        id: verify
+        if: steps.check_asset.outputs.present == 'true'
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -821,6 +1124,32 @@ jobs:
           out="$("$bin" version)"
           echo "$out"
           grep -qF "${BUILD_TAG} ${REVISION}" <<<"$out"
+      - name: Record macOS x64 result
+        id: collect
+        if: always()
+        shell: bash
+        env:
+          NODE_OPTIONS: ''
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PRESENT: ${{ steps.check_asset.outputs.present }}
+          OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const out = {}
+            let failed = false
+            if (process.env.PRESENT !== "true") {
+              out["macOS x64"] = {kind: "unavailable", reason: "target not published"}
+            } else if (process.env.OUTCOME === "success") {
+              out["macOS x64"] = {kind: "passed", url: process.env.RUN_URL}
+            } else if (process.env.OUTCOME === "failure") {
+              out["macOS x64"] = {kind: "failed", url: process.env.RUN_URL}; failed = true
+            } else {
+              out["macOS x64"] = {kind: "unavailable", reason: "no machine"}
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "results=" + JSON.stringify(out) + "\n")
+            if (failed) process.exit(1)
+          '
 
   report:
     name: Report check results to release page
@@ -831,6 +1160,7 @@ jobs:
       - check-linux-ci
       - check-browser
       - check-linux-verify
+      - report-early
       - check-windows
       - check-windows-arm64
       - check-macos
@@ -876,9 +1206,11 @@ jobs:
           RES_WINDOWS: ${{ needs.check-windows.result }}
           OUT_WINDOWS: ${{ needs.check-windows.outputs.results }}
           RES_WINDOWS_ARM64: ${{ needs.check-windows-arm64.result }}
+          OUT_WINDOWS_ARM64: ${{ needs.check-windows-arm64.outputs.results }}
           RES_MACOS: ${{ needs.check-macos.result }}
           OUT_MACOS: ${{ needs.check-macos.outputs.results }}
           RES_MACOS_X64: ${{ needs.check-macos-x64.result }}
+          OUT_MACOS_X64: ${{ needs.check-macos-x64.outputs.results }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         with:
           script: |
@@ -960,7 +1292,10 @@ jobs:
               ['Windows x64', 'Smoke tests (Windows)'],
               env.RUN_WINDOWS, env.RES_WINDOWS, env.OUT_WINDOWS, winSkip,
             )
-            mergeJob(['Windows arm64'], env.RUN_WINDOWS_ARM64, env.RES_WINDOWS_ARM64, '', winArmSkip)
+            mergeJob(
+              ['Windows arm64'],
+              env.RUN_WINDOWS_ARM64, env.RES_WINDOWS_ARM64, env.OUT_WINDOWS_ARM64, winArmSkip,
+            )
             const macArmSkip = !hasMacArm64
               ? 'platform not selected'
               : env.STABLE_RUNNING === 'true'
@@ -972,7 +1307,10 @@ jobs:
                 ? 'deferred while a stable release runs'
                 : 'target not published'
             mergeJob(['macOS arm64', 'Smoke tests (macOS)'], env.RUN_MACOS, env.RES_MACOS, env.OUT_MACOS, macArmSkip)
-            mergeJob(['macOS x64'], env.RUN_MACOS_X64, env.RES_MACOS_X64, '', macX64Skip)
+            mergeJob(
+              ['macOS x64'],
+              env.RUN_MACOS_X64, env.RES_MACOS_X64, env.OUT_MACOS_X64, macX64Skip,
+            )
             const evidence = parseJson(env.CI_EVIDENCE, [])
             if (url) evidence.push('[Fast-track checks](' + url + ')')
             const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-track-report-'))

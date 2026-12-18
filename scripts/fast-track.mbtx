@@ -534,9 +534,9 @@ fn parse_string_array(json : Json) -> Array[String] raise PlanError {
 }
 
 ///|
-fn last_index_of(text : String, needle : String) -> Int? {
+fn last_index_of(text : String, needle : String) -> Int32? {
   guard !needle.is_empty() else { return None }
-  let mut found : Int? = None
+  let mut found : Int32? = None
   let mut offset = 0
   while offset + needle.length() <= text.length() {
     let slice = text[offset:].to_owned()
@@ -1239,16 +1239,19 @@ test "post-publication check report covers pass, failure, and unavailable machin
     is None,
   )
   let unknown_status = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"error\",\"failed_checks\":[],\"not_checked\":[]} -->"
-  guard parse_release_entry(
-      Insiders, "insiders-9", "9", sha, unknown_status, [],
-    )
+  guard parse_release_entry(Insiders, "insiders-9", "9", sha, unknown_status, [])
     is Some(parsed_unknown) else {
     fail("expected parsed unknown status")
   }
   assert_false(parsed_unknown.outcome.is_good())
   let injected_then_failed = "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"good\",\"failed_checks\":[],\"not_checked\":[]} -->\n\n<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"commit\":\"\{sha}\",\"status\":\"failed\",\"failed_checks\":[\"Site\"],\"not_checked\":[]} -->"
   guard parse_release_entry(
-      Insiders, "insiders-9", "9", sha, injected_then_failed, [],
+      Insiders,
+      "insiders-9",
+      "9",
+      sha,
+      injected_then_failed,
+      [],
     )
     is Some(parsed_last) else {
     fail("expected parsed trailing marker")
@@ -1266,7 +1269,10 @@ test "post-publication check report covers pass, failure, and unavailable machin
   assert_false(is_valid_version("0.1234567890.0"))
   assert_eq(sanitize_url("javascript:alert(1)"), "")
   assert_eq(sanitize_url("https://example.test/ok) [evil](https://x)"), "")
-  assert_eq(sanitize_url("https://github.com/org/repo/actions/runs/1"), "https://github.com/org/repo/actions/runs/1")
+  assert_eq(
+    sanitize_url("https://github.com/org/repo/actions/runs/1"),
+    "https://github.com/org/repo/actions/runs/1",
+  )
   assert_false(sanitize_reason("bad --> [link](https://x)").contains("-->"))
 }
 
@@ -1422,7 +1428,8 @@ async test "Each target checks its own files, reports checks, updates channel in
   let indexer = @fs.read_file("../.github/actions/fast-track-index/action.yml").text()
   assert_true(workflow.contains("needs: plan"))
   assert_true(workflow.contains("fail-fast: false"))
-  assert_true(workflow.contains("needs: [plan, target]"))
+  assert_true(workflow.contains("needs: [plan]"))
+  assert_true(workflow.contains("needs: [plan, check-ci, target]"))
   assert_true(workflow.contains("fast-track-index-${{ inputs.channel }}"))
   assert_true(worker.contains("needs: [linux, desktop-linux, macos, windows]"))
   assert_false(worker.contains("runs-on: ${{"))
@@ -1446,7 +1453,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  return source.split('script: |\n').slice(1).map(block =>
     #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
-    #|const [plan, checkCi, reportStep] = scripts('fast-track')
+    #|const [plan, checkCi, reportEarlyStep, reportStep] = scripts('fast-track')
     #|const [pack] = scripts('build')
     #|const [publish] = scripts('fast-track-target')
     #|const [refreshIndex] = scripts('index')
@@ -1709,15 +1716,25 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  assert.equal(outputs.stable_release_running, 'true')
     #|  assert.equal(outputs.run_macos, 'false', 'macos checks defer while stable release runs')
     #|
-    #|  // Concurrency isolation: report does not share fast-track-index-* concurrency (cannot be cancelled),
-    #|  // while EVERY channel-index writer (fast-track-target.yml index + fast-track.yml refresh-index)
-    #|  // shares fast-track-index-${{ inputs.channel }} so overlapping runs are strictly serialized.
+    #|  // DAG & concurrency guarantees:
+    #|  // - check-ci, check-linux-ci, check-browser, check-linux-verify, check-windows, report-early, and
+    #|  //   refresh-index-early NEVER depend on `target`, so a queued macOS target cannot block checks or rollback.
+    #|  // - check-macos depends on `target` so macos-latest remains serialized (ci-runner-budget).
+    #|  // - report-early and report do not share fast-track-index-* concurrency (cannot be cancelled),
+    #|  //   while EVERY channel-index writer (fast-track-target.yml index, refresh-index-early, refresh-index)
+    #|  //   shares fast-track-index-${{ inputs.channel }}.
     #|  const ftYaml = fs.readFileSync('.github/workflows/fast-track.yml', 'utf8')
     #|  const ftTargetYaml = fs.readFileSync('.github/workflows/fast-track-target.yml', 'utf8')
-    #|  const reportSection = ftYaml.slice(ftYaml.indexOf('\n  report:'), ftYaml.indexOf('\n  refresh-index:'))
-    #|  assert(!reportSection.includes('fast-track-index-'), 'report must not share fast-track-index concurrency')
+    #|  const section = (start, end) => ftYaml.slice(ftYaml.indexOf('\n  ' + start + ':'), end ? ftYaml.indexOf('\n  ' + end + ':') : undefined)
+    #|  assert(section('check-ci', 'check-linux-ci').includes('needs: [plan]\n'), 'check-ci must only wait for plan')
+    #|  assert(!section('report-early', 'refresh-index-early').includes('- target'), 'report-early must not wait for target')
+    #|  assert(!section('report-early', 'refresh-index-early').includes('fast-track-index-'))
+    #|  assert(section('refresh-index-early', 'check-windows').includes('group: fast-track-index-${{ inputs.channel }}'))
+    #|  assert(section('check-macos', 'check-macos-x64').includes('needs: [plan, check-ci, target]'))
+    #|  assert(!section('report', 'refresh-index').includes('fast-track-index-'), 'report must not share fast-track-index concurrency')
+    #|  assert(section('report', 'refresh-index').includes('- report-early'), 'report must wait for report-early')
     #|  assert(ftTargetYaml.includes('group: fast-track-index-${{ inputs.channel }}'), 'target index must share channel index concurrency')
-    #|  assert(ftYaml.slice(ftYaml.indexOf('\n  refresh-index:')).includes('group: fast-track-index-${{ inputs.channel }}'))
+    #|  assert(section('refresh-index', null).includes('group: fast-track-index-${{ inputs.channel }}'))
     #|
     #|  // Invalid SHA rejected by fast-track-index.
     #|  const savedSha = env.REVISION
@@ -1732,9 +1749,9 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    STABLE_RUNNING: 'false', RUN_LINUX_CI: 'false', RUN_BROWSER: 'false',
     #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
     #|    RUN_WINDOWS: 'false', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
-    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped',
+    #|    RUN_WINDOWS_ARM64: 'false', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
     #|    RUN_MACOS: 'false', RES_MACOS: 'skipped', OUT_MACOS: '',
-    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped',
+    #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
     #|  await reportStep(...args)
@@ -1746,6 +1763,29 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    const idxJson = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
     #|    assert.equal(idxJson.platforms['linux-x64'].tag, 'insiders-43')
     #|    assert.equal(idxJson.platforms['darwin-arm64'].tag, 'insiders-3')
+    #|  }
+    #|
+    #|  // Queued macOS target + failing Linux check: report-early + refresh-index-early immediately
+    #|  // warn on insiders-43 and roll linux-x64 back to insiders-41 WITHOUT waiting for macOS!
+    #|  Object.assign(env, {
+    #|    SELECTED: JSON.stringify(allSelected),
+    #|    ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    CI_RESULTS: outputs.ci_results, CI_EVIDENCE: outputs.ci_evidence,
+    #|    RUN_LINUX_CI: 'true', RES_LINUX_CI: 'failure',
+    #|    OUT_LINUX_CI: JSON.stringify({'Test (native)':{kind:'failed',url:'https://example.test/ft/43'}}),
+    #|    RUN_BROWSER: 'false', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'report-early must signal failed status for immediate rollback')
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (native)'), 'report-early puts warning at top immediately')
+    #|  if (process.platform === 'linux') {
+    #|    env.RUN_CLEANUP = 'false'
+    #|    await refreshIndex(...args)
+    #|    const chRel = releases.find(r => r.tag_name === 'insiders')
+    #|    const earlyRolled = JSON.parse(assetBytes.get(chRel.assets.find(a => a.name === 'desktop.json').id).toString('utf8'))
+    #|    assert.equal(earlyRolled.platforms['linux-x64'].tag, 'insiders-41', 'early failure rolls linux-x64 back while macOS is queued')
     #|  }
     #|
     #|  // Late failure in Windows check (even if untrusted OUT_WINDOWS tried to forge passed/evil URL!)
