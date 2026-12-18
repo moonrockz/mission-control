@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Review a new GitHub milestone
-WHEN a person starts creation from a milestone in Delivery, the system SHALL prefill the editable title, description and target date. The person can clear the description or date. IF the target is a month, THEN the system SHALL require a day or an empty date. The review SHALL show the GitHub login, destination repository on github.com and exact fields to send. The system SHALL NOT send plan text to GitHub during review.
+WHEN a person starts creation from a milestone in Delivery, the system SHALL prefill the editable title, description and target date. The system SHALL let the person clear the description or date. IF the target is a month, THEN the system SHALL require a day or an empty date. The review SHALL show the GitHub login, destination repository on github.com and exact fields to send. The system SHALL NOT send plan text to GitHub during review.
 
 #### Scenario: Work across projects
 - **WHEN** a person opens a milestone of a declared subtype from Milestones with no repository selected
