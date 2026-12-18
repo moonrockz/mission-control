@@ -1429,3 +1429,242 @@ test "P1-3, P1-4 & P2-1: IncompleteGroup+RepeatedIdentifier composes cleanly, Re
   assert_false(plan_newer.can_confirm())
   assert_true(plan_newer.blockers.iter().any(b => b.contains("newer version")))
 }
+
+///|
+test "RPR-2 Limit 3: readable semantic disagreements refuse automatic and interactive restore" {
+  let e1 = rp_link_event("f-s1", "lnk-s1", "WI-1", "beta", 1000L)
+  let e2 = rp_link_event("f-s2", "lnk-s2", "WI-2", "beta", 2000L)
+  let e3 = rp_effort_event("f-s3", "camp-1", "Q1 Campaign", 3000L)
+  let e4 : @workflow_ledger.LedgerLinkEvent = ObservationRecorded(
+    fact_id=try! @workflow_ledger.FactId("f-s4"),
+    observation=OutcomeAssessed(
+      subject=Milestone(
+        project=rp_project(),
+        milestone_id=try! @workflow_ledger.MilestoneId("beta"),
+      ),
+      status=Achieved,
+      summary=try! @workflow_ledger.Rationale("Shipped"),
+    ),
+    provenance=rp_prov("pm:alex", 4000L, "Milestone assessed"),
+  )
+  let e5 : @workflow_ledger.LedgerLinkEvent = FactCorrected(
+    fact_id=try! @workflow_ledger.FactId("f-s5"),
+    corrects_fact=try! @workflow_ledger.FactId("f-s1"),
+    resolution=Superseded,
+    provenance=rp_prov("pm:alex", 5000L, "Superseded"),
+  )
+  let did = try! @workflow_ledger.DiscoveryId("sem-check")
+  let d1 = @workflow_ledger.WorkflowLedgerEvent::DiscoveryRecorded(
+    fact_id=try! @workflow_ledger.FactId("fd-s1"),
+    project=rp_project(),
+    discovery_id=did,
+    title=try! @workflow_ledger.DiscoveryTitle("Semantic Check"),
+    producer=try! @workflow_ledger.ProducerRef("pm:alex"),
+    source_ref=try! @workflow_ledger.SourceRef("kb/sem.md"),
+    rationale=try! @workflow_ledger.Rationale("Initial"),
+    recorded_at=rp_ts(1000L),
+  )
+  let stored_links : ReadOnlyArray[@workflow_ledger.StoredLinkEvent] = [
+    @workflow_ledger.StoredLinkEvent(
+      sequence=1L,
+      recorded_at=rp_ts(1000L),
+      event=e1,
+    ),
+    @workflow_ledger.StoredLinkEvent(
+      sequence=2L,
+      recorded_at=rp_ts(2000L),
+      event=e2,
+    ),
+    @workflow_ledger.StoredLinkEvent(
+      sequence=3L,
+      recorded_at=rp_ts(3000L),
+      event=e3,
+    ),
+    @workflow_ledger.StoredLinkEvent(
+      sequence=4L,
+      recorded_at=rp_ts(4000L),
+      event=e4,
+    ),
+    @workflow_ledger.StoredLinkEvent(
+      sequence=5L,
+      recorded_at=rp_ts(5000L),
+      event=e5,
+    ),
+  ]
+  let stored_disc : ReadOnlyArray[@workflow_ledger.StoredLedgerEvent] = [
+    @workflow_ledger.StoredLedgerEvent(
+      sequence=1L,
+      recorded_at=rp_ts(1000L),
+      event=d1,
+    ),
+  ]
+  let (snap, receipts_bytes) = rp_publish_snapshot(
+    [(did, stored_disc)],
+    stored_links,
+  )
+  let l1 = rp_link_line(1L, e1)
+  let l2 = rp_link_line(2L, e2)
+  let l3 = rp_link_line(3L, e3)
+  let l4 = rp_link_line(4L, e4)
+  let l5 = rp_link_line(5L, e5)
+  let dl1 = rp_disc_line("sem-check", 1L, d1)
+
+  let corrupt_observed_at = (line : String, offset_ms : Int64) => {
+    line.replace(
+      old="\"observed_at\":\"\{rp_ts(offset_ms).to_int64()}\"",
+      new="\"observed_at\":\"not-a-timestamp\"",
+    )
+  }
+
+  let check_refused_auto = (
+    streams : ReadOnlyArray[@workflow_ledger.StreamFile],
+    label : String,
+  ) => {
+    let folder : @workflow_ledger.LedgerFolder = {
+      project: rp_project(),
+      description: Some(@utf8.encode(good_description)),
+      receipts: Some(receipts_bytes),
+      streams,
+    }
+    let auto_plan = @workflow_ledger.plan_ledger_repair(
+      rp_input(folder, shared=Available(snap), mode=Automatic),
+    )
+    assert_eq((label, auto_plan.result.records_restored), (label, 0))
+    assert_eq(auto_plan.items.length(), 1)
+    assert_eq(auto_plan.items[0].selected, LeaveUnchanged)
+    assert_true(auto_plan.file_changes.is_empty())
+    assert_false(auto_plan.can_confirm())
+    assert_false(
+      auto_plan.items[0].available_options
+      .iter()
+      .any(o => o is RestoreOption(..)),
+    )
+    let inter_plan = @workflow_ledger.plan_ledger_repair(
+      rp_input(folder, shared=Available(snap), mode=Interactive),
+    )
+    assert_eq(inter_plan.result.records_restored, 0)
+    assert_false(
+      inter_plan.items[0].available_options
+      .iter()
+      .any(o => o is RestoreOption(..)),
+    )
+    assert_true(
+      inter_plan.items[0].notes.iter().any(n => n.contains("disagrees")),
+    )
+    ignore(label)
+  }
+
+  // Positive control: matching fields + malformed observed_at DOES auto-restore.
+  let l2_only_bad_ts = corrupt_observed_at(l2, 2000L)
+  assert_not_eq(l2_only_bad_ts, l2)
+  let folder_ok : @workflow_ledger.LedgerFolder = {
+    project: rp_project(),
+    description: Some(@utf8.encode(good_description)),
+    receipts: Some(receipts_bytes),
+    streams: [
+      stream_file("g_links", "\{l1}\n\{l2_only_bad_ts}\n\{l3}\n\{l4}\n\{l5}\n"),
+    ],
+  }
+  let auto_ok = @workflow_ledger.plan_ledger_repair(
+    rp_input(folder_ok, shared=Available(snap), mode=Automatic),
+  )
+  assert_eq(auto_ok.result.records_restored, 1)
+  assert_eq(auto_ok.items[0].selected, Restore)
+
+  // 1. LinkAdded with intact different `to_ref` and malformed provenance timestamp.
+  let l2_diff_to = corrupt_observed_at(l2, 2000L).replace(
+    old="\"milestone_id\":\"beta\"",
+    new="\"milestone_id\":\"gamma\"",
+  )
+  assert_not_eq(l2_diff_to, l2_only_bad_ts)
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2_diff_to}\n\{l3}\n\{l4}\n\{l5}\n")],
+    "LinkAdded to_ref",
+  )
+
+  // 2. LinkAdded with intact different `from_ref` and malformed provenance timestamp.
+  let l2_diff_from = corrupt_observed_at(l2, 2000L).replace(
+    old="\"work_item_id\":\"WI-2\"",
+    new="\"work_item_id\":\"WI-99\"",
+  )
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2_diff_from}\n\{l3}\n\{l4}\n\{l5}\n")],
+    "LinkAdded from_ref",
+  )
+
+  // 3. Truncated LinkAdded line with intact different `to_ref` before the cut.
+  let l2_diff_trunc_base = l2.replace(
+    old="\"milestone_id\":\"beta\"",
+    new="\"milestone_id\":\"gamma\"",
+  )
+  let cut_at = l2_diff_trunc_base.find("\"observed_at\"").unwrap()
+  let l2_diff_trunc = l2_diff_trunc_base[:cut_at + 18].to_owned()
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2_diff_trunc}\n\{l3}\n\{l4}\n\{l5}\n")],
+    "LinkAdded truncated to_ref",
+  )
+
+  // 4. LinkAdded with intact different `observed_at` timestamp and empty rationale.
+  let l2_diff_ts = l2
+    .replace(
+      old="\"observed_at\":\"\{rp_ts(2000L).to_int64()}\"",
+      new="\"observed_at\":\"\{rp_ts(9999L).to_int64()}\"",
+    )
+    .replace(old="\"rationale\":\"Work for beta\"", new="\"rationale\":\"\"")
+  assert_not_eq(l2_diff_ts, l2)
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2_diff_ts}\n\{l3}\n\{l4}\n\{l5}\n")],
+    "LinkAdded observed_at",
+  )
+
+  // 5. EffortRegistered with intact different `effort_kind` and malformed timestamp.
+  let l3_diff_kind = corrupt_observed_at(l3, 3000L).replace(
+    old="\"effort_kind\":\"Campaign\"",
+    new="\"effort_kind\":\"Epic\"",
+  )
+  assert_not_eq(l3_diff_kind, corrupt_observed_at(l3, 3000L))
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2}\n\{l3_diff_kind}\n\{l4}\n\{l5}\n")],
+    "EffortRegistered effort_kind",
+  )
+
+  // 6. ObservationRecorded with intact different observation and malformed timestamp.
+  let l4_diff_obs = corrupt_observed_at(l4, 4000L).replace(
+    old="\"status\":\"Achieved\"",
+    new="\"status\":\"NotAchieved\"",
+  )
+  assert_not_eq(l4_diff_obs, corrupt_observed_at(l4, 4000L))
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2}\n\{l3}\n\{l4_diff_obs}\n\{l5}\n")],
+    "ObservationRecorded status",
+  )
+
+  // 7. FactCorrected with intact different resolution and malformed timestamp.
+  let l5_diff_res = corrupt_observed_at(l5, 5000L).replace(
+    old="\"resolution\":\"Superseded\"",
+    new="\"resolution\":\"Retracted\"",
+  )
+  assert_not_eq(l5_diff_res, corrupt_observed_at(l5, 5000L))
+  check_refused_auto(
+    [stream_file("g_links", "\{l1}\n\{l2}\n\{l3}\n\{l4}\n\{l5_diff_res}\n")],
+    "FactCorrected resolution",
+  )
+
+  // 8. DiscoveryRecorded with intact different `recorded_at` and empty title.
+  let dl1_diff_ts = dl1
+    .replace(
+      old="\"recorded_at\":\"\{rp_ts(1000L).to_int64()}\"",
+      new="\"recorded_at\":\"\{rp_ts(8888L).to_int64()}\"",
+    )
+    .replace(old="\"title\":\"Semantic Check\"", new="\"title\":\"\"")
+  assert_not_eq(dl1_diff_ts, dl1)
+  check_refused_auto(
+    [
+      stream_file(
+        @workflow_ledger.discovery_stream_name(did),
+        "\{dl1_diff_ts}\n",
+      ),
+    ],
+    "DiscoveryRecorded recorded_at",
+  )
+}

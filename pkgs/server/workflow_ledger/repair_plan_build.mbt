@@ -999,6 +999,7 @@ pub fn plan_ledger_repair(
 
       // Check RPR-2 restore eligibility.
       let restore_check = find_restore_candidate(
+        folder.project,
         pf.stream,
         local_stream_name,
         p,
