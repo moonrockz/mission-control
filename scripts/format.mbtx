@@ -1,9 +1,11 @@
 ----
 import {
   "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
 }
 ----
 
@@ -11,7 +13,7 @@ import {
 /// Format all MoonBit code in the workspace and in the desktop app (`apps/desktop-host`), which has its own
 /// `moon.work`.
 ///
-/// Usage: `mise run format`, or `moonx scripts/format.mbtx`.
+/// Use mise run format:staged to check just the Git index without writing to the workspace.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -36,7 +38,125 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: mise run format"
+let usage : String = "Usage: moonx scripts/format.mbtx [--staged]"
+
+///|
+#derive(Eq, Debug)
+struct StagedSource {
+  path : String
+  blob : String
+  suffix : String
+}
+
+///|
+/// With rename detection off, each raw Git record is a header and one
+/// NUL-terminated path. Only the object ID is passed back to Git.
+fn staged_sources(raw : String) -> Array[StagedSource] raise {
+  let fields = raw.split("\u{0}")
+  let sources = []
+  while fields.next() is Some(header) && header != "" {
+    guard header.split(" ").collect() is [_, mode, _, blob, _] &&
+      fields.next() is Some(path) else {
+      fail("Incomplete staged file record from Git")
+    }
+    guard mode is ("100644" | "100755") else { continue }
+    for suffix in [".mbt", ".mbtx", ".mbt.md"] {
+      if path.has_suffix(suffix) {
+        sources.push(StagedSource::{
+          path: path.to_owned(),
+          blob: blob.to_owned(),
+          suffix,
+        })
+        break
+      }
+    }
+  }
+  sources
+}
+
+///|
+async fn check_staged() -> Unit {
+  let (status, diff, errors) = @process.collect_output("git", [
+    "diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff",
+    "--no-color", "--diff-filter=AMT", "-z", "--",
+  ])
+  guard status == 0 else { fail(errors.text()) }
+  let sources = staged_sources(diff.text())
+  guard !sources.is_empty() else { return }
+  let dir = @fs.tmpdir(prefix="mc-staged-")
+  defer @fs.rmdir(dir, recursive=true)
+  let mut clean = true
+  for source in sources {
+    let (code, data, err) = @process.collect_output("git", [
+      "cat-file",
+      "blob",
+      source.blob,
+    ])
+    guard code == 0 else { fail(err.text()) }
+    if format_problem(dir, source.suffix, data.binary()) is Some(reason) {
+      eprintln("\{source.path}: \{reason}")
+      clean = false
+    }
+  }
+  guard clean else { fail("Staged MoonBit formatting failed") }
+}
+
+///|
+/// Keep the staged path out of the filesystem and command line. Only the
+/// suffix is needed to select the parser. Each check reuses its own scratch file.
+async fn format_problem(dir : String, suffix : String, data : Bytes) -> String? {
+  let tmp = dir + "/source" + suffix
+  @fs.write_file(tmp, data, create_mode=CreateOrTruncate)
+  let (result, formatted, diagnostic) = @process.collect_output("moonfmt", [tmp])
+  if result != 0 {
+    Some(diagnostic.text())
+  } else if formatted.binary() != data {
+    Some("Run moonfmt -w on this file and stage the intended changes again.")
+  } else {
+    None
+  }
+}
+
+///|
+test "staged sources use the new blob and preserve literal paths" {
+  let raw = ":100644 100644 old new M\u{0}root.mbt\u{0}" +
+    ":000000 100755 000 script A\u{0}scripts/a b.mbtx\u{0}" +
+    ":120000 100644 link book T\u{0}apps/a\tb\nc.mbt.md\u{0}" +
+    ":100644 120000 old link T\u{0}link.mbt\u{0}" +
+    ":160000 160000 old sub M\u{0}sub.mbt\u{0}" +
+    ":100644 100644 old docs M\u{0}README.md\u{0}" +
+    ":100644 100644 old config M\u{0}moon.pkg\u{0}"
+  @expect.expect(staged_sources(raw)).to_equal([
+    { path: "root.mbt", blob: "new", suffix: ".mbt", },
+    { path: "scripts/a b.mbtx", blob: "script", suffix: ".mbtx", },
+    { path: "apps/a\tb\nc.mbt.md", blob: "book", suffix: ".mbt.md", },
+  ])
+  @expect.expect(staged_sources("")).to_equal([])
+}
+
+///|
+async test "staged checks compare bytes for sources, scripts and literate tests" {
+  let dir = @fs.tmpdir(prefix="staged-format-test-")
+  defer @fs.rmdir(dir, recursive=true)
+  let good = format_problem(
+    dir, ".mbt", b"///|\nfn example() -> Int32 {\n  1\n}\n",
+  )
+  let bad = format_problem(dir, ".mbt", b"fn example()->Int32{1}\n")
+  let untyped = format_problem(
+    dir, ".mbt", b"///|\nfn example() -> Int32 {\n  missing_name\n}\n",
+  )
+  let script = format_problem(dir, ".mbtx", b"fn main{println(1)}\n")
+  let book = format_problem(
+    dir, ".mbt.md", b"```mbt\nfn example()->Int32{1}\n```\n",
+  )
+  @expect.expect_all(s => {
+    s.expect(good, label="clean source").to_equal(None)
+    s.expect(bad is Some(_), label="unformatted source").to_be_true()
+    s.expect(untyped, label="type checks run on push").to_equal(None)
+    s.expect(script is Some(_), label="script").to_be_true()
+    s.expect(book is Some(_), label="literate test").to_be_true()
+  })
+}
 
 ///|
 /// The folders with a `moon.work`.
@@ -44,6 +164,15 @@ let workspaces : Array[String] = [".", "apps/desktop-host"]
 
 ///|
 async fn main {
+  if @env.args()[1:] is ["--staged"] {
+    check_staged() catch {
+      error => {
+        eprintln("\{error}")
+        ExitCode::Failure.exit()
+      }
+    }
+    return
+  }
   guard @env.args().length() <= 1 else {
     eprintln(usage)
     ExitCode::Usage.exit()

@@ -136,6 +136,10 @@ run = "moonx scripts/test.mbtx"
 description = "Format MoonBit code"
 run = "moonx scripts/format.mbtx"
 
+[tasks."format:staged"]
+description = "Check formatting of staged MoonBit sources without editing the working tree"
+run = "moonx scripts/format.mbtx --staged"
+
 [tasks.lint]
 description = "Run all lint tasks (YAML, MoonBit format and check)"
 run = "moonx scripts/lint.mbtx"
