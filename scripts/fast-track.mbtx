@@ -1778,6 +1778,28 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  assert(section('report', 'refresh-index').includes('- report-early'), 'report must wait for report-early')
     #|  assert(ftTargetYaml.includes('group: fast-track-index-${{ inputs.channel }}'), 'target index must share channel index concurrency')
     #|  assert(section('refresh-index', null).includes('group: fast-track-index-${{ inputs.channel }}'))
+    #|  // Publication wait predicates must match ONLY producer `target (` jobs, never self-matching `Post-check ...`.
+    #|  for (const [jobName, nextJob, plat] of [
+    #|    ['check-linux-verify', 'report-early', 'linux-x64'],
+    #|    ['check-windows', 'check-windows-arm64', 'windows-x64'],
+    #|    ['check-windows-arm64', 'check-macos', 'windows-arm64'],
+    #|  ]) {
+    #|    const sec = section(jobName, nextJob)
+    #|    assert(sec.includes('startswith("target (")'), jobName + ' wait predicate must restrict to target producer jobs')
+    #|    assert(sec.includes('test("' + plat + '")'), jobName + ' wait predicate must match ' + plat)
+    #|  }
+    #|  // Verify predicate behavior directly: completed producer + in-progress Post-check -> 0 active producers!
+    #|  const countActiveProducers = (jobs, plat) => jobs.filter(
+    #|    j => j.name.startsWith('target (') && j.name.includes(plat) && j.status !== 'completed'
+    #|  ).length
+    #|  assert.equal(countActiveProducers([
+    #|    {name: 'target (cli, windows-arm64, windows-arm64, ubuntu-latest, false) / publish', status: 'completed'},
+    #|    {name: 'Post-check Windows (windows-arm64)', status: 'in_progress'},
+    #|  ], 'windows-arm64'), 0)
+    #|  assert.equal(countActiveProducers([
+    #|    {name: 'target (cli, windows-x64, windows-x64, windows-latest, true) / windows', status: 'in_progress'},
+    #|    {name: 'Post-check Windows (windows-x64)', status: 'in_progress'},
+    #|  ], 'windows-x64'), 1)
     #|
     #|  // Invalid SHA rejected by fast-track-index.
     #|  const savedSha = env.REVISION

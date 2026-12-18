@@ -509,9 +509,10 @@ jobs:
             if [ "$done_all" -eq 1 ]; then
               break
             fi
+            jq_wait='[.jobs[] | select((.name | startswith("target ("))'
+            jq_wait+=' and (.name | test("linux-x64")) and (.status != "completed"))] | length'
             active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '[.jobs[] | select((.name | test("linux-x64")) and (.status != "completed"))] | length' \
-              2>/dev/null || echo 1)"
+              --jq "$jq_wait" 2>/dev/null || echo 1)"
             if [ "$active" -eq 0 ]; then
               break
             fi
@@ -841,9 +842,10 @@ jobs:
             if [ "$done_all" -eq 1 ]; then
               break
             fi
+            jq_wait='[.jobs[] | select((.name | startswith("target ("))'
+            jq_wait+=' and (.name | test("windows-x64")) and (.status != "completed"))] | length'
             active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '[.jobs[] | select((.name | test("windows-x64")) and (.status != "completed"))] | length' \
-              2>/dev/null || echo 1)"
+              --jq "$jq_wait" 2>/dev/null || echo 1)"
             if [ "$active" -eq 0 ]; then
               break
             fi
@@ -948,9 +950,10 @@ jobs:
               present=true
               break
             fi
+            jq_wait='[.jobs[] | select((.name | startswith("target ("))'
+            jq_wait+=' and (.name | test("windows-arm64")) and (.status != "completed"))] | length'
             active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '[.jobs[] | select((.name | test("windows-arm64")) and (.status != "completed"))] | length' \
-              2>/dev/null || echo 1)"
+              --jq "$jq_wait" 2>/dev/null || echo 1)"
             if [ "$active" -eq 0 ]; then
               break
             fi
