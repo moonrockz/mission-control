@@ -78,6 +78,7 @@ Feature: Local CI proxy
       """
       mise run lint
       mise run validate
+      mise run validate:kb
       mise run build -- native --release
       mise run build -- wasm --release
       mise run build -- wasm-gc --release

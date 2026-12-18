@@ -86,6 +86,25 @@ WHEN an ordinary Linux code run has a validated comparison for a same-repository
 - **WHEN** a file moves from the UI into an independent directory
 - **THEN** the original path keeps the browser checks selected
 
+### Requirement: Knowledge base documents
+WHEN a validated same-repository pull request or push to `main` changes only regular `100644` Markdown files under `kb/` outside `kb/generated/`, optionally alongside requirement files, the CI workflow SHALL run lint, validation and strict knowledge base checks, SHALL keep explicitly requested platform slices, SHALL skip the ordinary Linux jobs and SHALL NOT record a full Linux pass.
+
+#### Scenario: Plan update
+- **WHEN** a pull request edits only plans under `kb/mission-control/plans/` and carries no platform labels
+- **THEN** the lint job checks the knowledge base, `ci-ok` requires that job to succeed, and the build, test, browser, site and smoke jobs are skipped
+
+#### Scenario: Broken knowledge link
+- **WHEN** a changed document introduces a broken link that the validator reports as a warning
+- **THEN** strict validation fails the lint job and `ci-ok` fails
+
+#### Scenario: Mixed or unsafe change
+- **WHEN** a comparison includes a knowledge document and application code, a file under `kb/generated/`, a non-Markdown file under `kb/`, a symbolic link or an executable document
+- **THEN** the workflow keeps ordinary coverage and validates the knowledge base when a Markdown document changed
+
+#### Scenario: Missing comparison
+- **WHEN** the checkout lacks the previous commit of a push
+- **THEN** strict knowledge validation runs alongside ordinary coverage
+
 ### Requirement: Static site image assets
 WHEN a validated same-repository pull request or push to `main` changes only regular image blobs under `site/assets/screenshots/` or `site/assets/front-page/`, optionally combined with requirement files or eligible guide prose, the CI workflow SHALL run the lint, validate, and site checks, SHALL keep any explicitly requested non-Linux slices, SHALL skip the ordinary Linux build and test jobs, and SHALL NOT write a complete Linux pass record.
 

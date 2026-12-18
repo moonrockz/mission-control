@@ -106,6 +106,8 @@ During development update early for a conflict, relevant dependency or required 
 
 **CI scope.** Lint and validation always run. On a same-repository PR or push to main, independent prose in the product layout and release process guides and regular static image assets under `site/assets/screenshots/` and `site/assets/front-page/` require the site checks. A verified application preparation also requires version reports. Both paths keep requested platform coverage. A mixed PR needs normal program coverage unless a complete slice already passed for the same program inputs on that PR. Site work remains required for changed prose or site assets. A lightweight result never creates a complete Linux pass. Forks with code, missing comparisons, manual runs and merge groups run the usual selected jobs. Linux smoke tests remain part of the ordinary program slice.
 
+For Markdown changes under `kb/` or an unavailable comparison, the lint job runs `mise run validate:kb`. A warning or error fails `ci-ok`. On a verified same-repository PR or push to main, changes limited to regular `100644` knowledge documents and optional OpenSpec requirements skip the ordinary Linux jobs. Requested platforms still run. Changes to code, `kb/generated/`, other file types or unsafe file modes retain ordinary coverage. The full local CI proxy always runs the knowledge check.
+
 #### Browser checks
 
 At **Verify**, run `mise run verify:browser` against the intended base (default `origin/main`, or `-- <target-ref>`). Review the whole change, including work from other agents. Pass the result, host constraints and remaining job to the next agent. Recheck after integrating changes or changing the target.

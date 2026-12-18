@@ -258,6 +258,7 @@ fn coverage_table() -> Array[Entry] {
     Check([Step("validate")]),
   )
   add(ci, "lint", "Find out which slices must run", Setup)
+  add(ci, "lint", "Validate the knowledge base", Check([Step("validate:kb")]))
   add(
     ci,
     "lint",

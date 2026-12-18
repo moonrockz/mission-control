@@ -23,7 +23,7 @@ import {
 ///   also `code` when the script cannot find what changed, because then the run must test everything selected.
 /// - `code`: a SHA-256 of program inputs, with base entries restored for proven guide prose and static site image assets.
 /// - `site`: the same tree including exact guide and site asset content. Each key excludes requirements.
-/// - `cacheable`, `preparation` and `site-required` govern reuse and checks outside the slices.
+/// - `cacheable`, `preparation`, `knowledge-required` and `site-required` govern reuse and checks outside the slices.
 /// - `linux-selected`, `windows-selected`, `macos-selected`, `binaries-selected`: `true` or `false` for each slice.
 ///
 /// Default pull requests, pushes to `main`, and merge groups select only `linux`. Pull request labels (`ci:windows`,
@@ -556,9 +556,15 @@ fn is_site_image_asset(path : StringView) -> Bool {
 }
 
 ///|
+fn is_knowledge_document(path : String) -> Bool {
+  path.has_prefix("kb/") && path.has_suffix(".md")
+}
+
+///|
 #derive(Eq, Debug)
 enum Coverage {
   Ordinary
+  Knowledge
   Guides
   SiteAssets
   Preparation
@@ -680,6 +686,7 @@ struct Comparison {
   browser : BrowserScope
   changes : Changes
   coverage : Coverage
+  knowledge_required : Bool
   // Restore the base tree entry (or omit an added file) only for a verified guide prose edit
   // or static site image asset. A mode change, symlink, move or new example still changes the
   // program key.
@@ -692,6 +699,8 @@ fn ordinary(changes : Changes, cacheable~ : Bool = false) -> Comparison {
   {
     changes,
     coverage: Ordinary,
+    // Without a comparison we cannot rule out knowledge changes.
+    knowledge_required: true,
     browser: Required("unverified comparison"),
     originals: {},
     cacheable,
@@ -772,15 +781,14 @@ async fn original_guide(
 }
 
 ///|
-/// Verifies that a changed static site image asset (addition, modification, or deletion)
+/// Verifies that a changed file (addition, modification, or deletion)
 /// uses ordinary file blobs (`100644`) only. Any symlink, executable mode, directory
 /// replacement, or unexpected tree entry falls back to ordinary coverage.
-async fn original_site_asset(
+async fn regular_file_change(
   dir : String,
   base : String,
   path : String,
 ) -> TreeOverride? {
-  guard is_site_image_asset(path) else { return None }
   match (tree_slot(dir, base, path), tree_slot(dir, "HEAD", path)) {
     (Absent, RegularBlob(_)) => Some(OmitAdded)
     (RegularBlob(before), RegularBlob(_)) => Some(BaseEntry(before))
@@ -825,8 +833,9 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   ])
   let paths = changed_paths(names)
   let changes = Changes::of_paths(paths)
+  let knowledge_required = paths.iter().any(is_knowledge_document)
   guard eligible && !paths.is_empty() && changes is Code(_) else {
-    return ordinary(changes)
+    return { ..ordinary(changes), knowledge_required, }
   }
   let originals : Map[String, TreeOverride] = Map([])
   let mut has_guide = false
@@ -837,13 +846,26 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
       has_guide = true
     }
   }
+  // mission-control.toml excludes generated Markdown from the stray document check.
+  let mut knowledge_only = knowledge_required
   for path in paths {
-    if !originals.contains(path) &&
-      original_site_asset(dir, revision, path) is Some(entry) {
+    if knowledge_only &&
+      FileKind::of(path) is Code &&
+      (
+        !is_knowledge_document(path) ||
+        path.has_prefix("kb/generated/") ||
+        regular_file_change(dir, revision, path) is None
+      ) {
+      knowledge_only = false
+    }
+    if is_site_image_asset(path) &&
+      regular_file_change(dir, revision, path) is Some(entry) {
       originals[path] = entry
     }
   }
-  let coverage = if paths
+  let coverage = if knowledge_only {
+    Knowledge
+  } else if paths
     .iter()
     .all(path => originals.contains(path) || FileKind::of(path) is Requirement) {
     if has_guide {
@@ -859,7 +881,11 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   } else {
     Ordinary
   }
-  let mut browser = BrowserScope::of_paths(paths)
+  let mut browser = if knowledge_only {
+    BrowserScope::Independent
+  } else {
+    BrowserScope::of_paths(paths)
+  }
   if browser is Independent {
     for path in paths {
       if is_site_image_asset(path) && !originals.contains(path) {
@@ -868,7 +894,14 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
       }
     }
   }
-  { changes, coverage, originals, browser, cacheable: true, }
+  {
+    changes,
+    coverage,
+    knowledge_required,
+    originals,
+    browser,
+    cacheable: true,
+  }
 }
 
 ///|
@@ -899,6 +932,7 @@ fn decisions(
   )
   standard +
   "browser-required=\{bool_text(force_browser || comparison.browser != Independent)}\n" +
+  "knowledge-required=\{bool_text(comparison.knowledge_required)}\n" +
   "site-required=\{bool_text(extra_site)}\n" +
   "preparation=\{bool_text(comparison.coverage == Preparation)}\n" +
   "cacheable=\{bool_text(comparison.cacheable)}\n"
@@ -1074,6 +1108,8 @@ async fn main {
     println(
       match (changes, comparison.coverage) {
         (Requirements, _) => "Only requirement files changed."
+        (_, Knowledge) =>
+          "Knowledge base documents. Validate the knowledge base and check requested platforms."
         (_, Guides) =>
           "Independent prose. Check the site and requested platforms."
         (_, SiteAssets) =>
@@ -1725,11 +1761,14 @@ async test "browser scope covers committed, staged, untracked and moved paths an
         "browser-required=true",
       ),
     )
-    assert_true(
-      decisions(compare_tree(dir, Missing("unknown"), true), code, labels).contains(
-        "browser-required=true",
-      ),
+    let unknown = decisions(
+      compare_tree(dir, Missing("unknown"), true),
+      code,
+      labels,
     )
+    assert_true(unknown.contains("browser-required=true"))
+    assert_true(unknown.contains("linux-selected=true"))
+    assert_true(unknown.contains("knowledge-required=true"))
     @expect.expect(local_browser_scope(dir, revision)).to_equal(Independent)
     for flag in ["skip-worktree", "assume-unchanged"] {
       ignore(git(dir, ["update-index", "--\{flag}", "apps/main.mbt"]))
@@ -1771,6 +1810,119 @@ async test "CI and release invoke the full browser task without local deferral" 
       }),
     )
   }
+}
+
+///|
+async test "knowledge documents keep strict validation and requested platforms without a Linux pass" {
+  with_repository(async fn(dir) {
+    let plan = "kb/mission-control/plans/next-results.md"
+    let old = "kb/mission-control/plans/old.md"
+    commit(dir, plan, "Next")
+    commit(dir, old, "Old")
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let before = code_of(dir)
+    commit(dir, plan, "Delivered")
+    let changed = compare_tree(dir, base, true)
+    @expect.expect(changed.coverage).to_equal(Knowledge)
+    assert_true(code_of(dir, originals=changed.originals) != before)
+    ignore(git(dir, ["rm", "--quiet", old]))
+    commit(dir, "kb/mission-control/plans/new.md", "New")
+    commit(dir, "openspec/changes/a/tasks.md", "- [x] 1.1 Do it")
+    let labels = SliceSelection::from_labels(["ci:windows"])
+    let out = decisions(compare_tree(dir, base, true), code_of(dir), labels)
+    for
+      flag in [
+        "knowledge-required=true", "linux-selected=false", "browser-required=false",
+        "site-required=false", "windows-selected=true", "macos-selected=false",
+      ] {
+      assert_true(out.contains(flag), msg=flag)
+    }
+    let untrusted = compare_tree(dir, base, false)
+    @expect.expect(untrusted.coverage).to_equal(Ordinary)
+    assert_true(untrusted.knowledge_required && !untrusted.cacheable)
+    commit(dir, "apps/main.mbt", "two")
+    let mixed = decisions(compare_tree(dir, base, true), code_of(dir), labels)
+    for
+      flag in [
+        "knowledge-required=true", "linux-selected=true", "browser-required=true",
+      ] {
+      assert_true(mixed.contains(flag), msg=flag)
+    }
+  })
+}
+
+///|
+async test "non-documents, unsafe modes and moves from code retain ordinary coverage" {
+  with_repository(async fn(dir) {
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let blob = git(dir, ["rev-parse", "HEAD:apps/main.mbt"]).trim().to_owned()
+    let path = "kb/plans/example.md"
+    for
+      (mode, file) in [
+        ("100644", "kb/config.json"),
+        ("100644", "kb/generated/ignored.md"),
+        ("100755", path),
+        ("120000", path),
+      ] {
+      ignore(
+        git(dir, [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          "\{mode},\{blob},\{file}",
+        ]),
+      )
+      ignore(git(dir, ["commit", "--quiet", "-m", mode]))
+      let result = compare_tree(dir, base, true)
+      @expect.expect(result.coverage).to_equal(Ordinary)
+      @expect.expect(result.browser).to_equal(Required(file))
+      ignore(git(dir, ["reset", "--quiet", "--hard", "HEAD^"]))
+    }
+    ignore(git(dir, ["rm", "--quiet", "apps/main.mbt"]))
+    commit(dir, path, "one")
+    @expect.expect(compare_tree(dir, base, true).coverage).to_equal(Ordinary)
+  })
+}
+
+///|
+async test "the scope action routes knowledge validation through the required lint job" {
+  let action = @fs.read_file("../.github/actions/scope/action.yml").text()
+  guard @yaml.Yaml::load_from_string(action)
+    is [
+      Map(
+        {
+          "outputs": Map(
+            { "knowledge-required": Map({ "value": String(value), .. }), .. },
+          ),
+          ..
+        },
+      ),
+    ] else {
+    fail("Missing knowledge-required output")
+  }
+  assert_eq(value, "${{ steps.changes.outputs.knowledge-required }}")
+  guard jobs_of("ci.yml").get("lint")
+    is Some(Map({ "steps": Array(steps), .. })) else {
+    fail("Missing lint steps")
+  }
+  assert_true(
+    steps
+    .iter()
+    .any(step => {
+      step
+      is Map(
+        {
+          "run": String("mise run validate:kb"),
+          "if": String("steps.scope.outputs.knowledge-required == 'true'"),
+          ..
+        },
+      )
+    }),
+  )
 }
 
 ///|
