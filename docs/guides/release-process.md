@@ -141,7 +141,7 @@ The merge changes `moon.mod` on `main`, so the Release workflow
 
 Mission Control classifies release channels into two grades:
 
-- **Non-production (`dev`, `nightly`, `insiders`, `preview`):** runs Linux
+- **Non-production on `release.yml` (`nightly`, `preview`):** runs Linux
   validation (`mise run check`), all three browser engines (`test-browser`),
   cross-platform builds (`binaries`, `build-desktop`, `build`), and Linux smoke
   checks, publishes a GitHub `prerelease`, defers `mooncakes.io` publication by
@@ -151,7 +151,11 @@ Mission Control classifies release channels into two grades:
   (`attest/<YYYY>`) and `PostReleaseVerificationRecorded` events
   (`release/ledger`) to `__mission-control__` via
   `mise run release:record-post-release`. `mise run release:status` reports this
-  state as `PrereleaseDeferred` without error.
+  state as `PrereleaseDeferred` without error. `release.yml` refuses `insiders`
+  and `dev` and directs administrators to `.github/workflows/fast-track.yml`.
+- **Fast-track (`insiders`, `dev`):** published via
+  `.github/workflows/fast-track.yml` with per-target upload before full checks
+  complete (see [Fast-track builds](#fast-track-builds-insiders-and-dev)).
 - **Production (`stable`):** requires cross-OS smoke verification (or a
   verified signed `Commit`-targeted smoke waiver / pre-1.0 admin override),
   publishes to `mooncakes.io`, and marks the GitHub Release `latest`.
@@ -208,6 +212,64 @@ pass the `channel` input on `workflow_dispatch`.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
   the run. `publish` skips a version that is already published. `release`
   uploads only the missing assets.
+
+## Fast-track builds (`insiders` and `dev`)
+
+Fast-track builds ship testable binaries and desktop apps in under 30 minutes on
+Linux and Windows without waiting on starved runners or full CI gates. See
+[Insiders builds](insiders.md) for the user-facing installation guide.
+
+### One-time environment setup
+
+Create a GitHub Environment named `release-insiders` with:
+
+- A custom deployment branch policy restricted to `main` only.
+- **Zero secrets** (never add `MOONCAKES_USER_TOKEN` or reuse
+  `release-production`).
+
+### Starting a fast-track build
+
+Only repository administrators can dispatch or rerun
+`.github/workflows/fast-track.yml`, and it always runs from `main`:
+
+```shell
+# Publish an insiders build from main for all platforms
+gh workflow run fast-track.yml --ref main \
+  -f channel=insiders -f source=main -f platforms=all
+
+# Publish a dev build from a topic branch for Linux and Windows only
+gh workflow run fast-track.yml --ref main \
+  -f channel=dev -f source=fix/today -f platforms=linux-x64,windows-x64
+```
+
+What the workflow does:
+
+1. **`plan`** verifies admin permissions for both the original actor and
+   `GITHUB_TRIGGERING_ACTOR`, pins the source branch to a single commit SHA,
+   inspects existing `ci.yml` runs on that commit, reserves the next monotonic
+   `<channel>-<number>` tag, and creates a GitHub prerelease (`make_latest: false`)
+   listing every unpassed check under `## Not checked`.
+2. **`target`** builds each CLI and desktop target independently with
+   `contents: read` (keeping branch code away from release credentials). A
+   wrong checksum or failed startup check stops only that target; every passing
+   target publishes its archive, `.sha256`, and per-target `desktop-<target>.json`
+   immediately without waiting for other platforms. Each published desktop target
+   refreshes the `<channel>` prerelease (`insiders/desktop.json` or
+   `dev/desktop.json`) immediately.
+3. **Post-publication checks** run after builds finish: `check-ci` waits for any
+   in-progress `ci.yml` run on the same commit instead of duplicating work, and
+   defers macOS checks whenever a `release.yml` run is active. Remaining Linux,
+   browser, Windows, and macOS checks run with `contents: read`.
+4. **`report`** updates the `<channel>-<number>` release page with passed,
+   failed, and unavailable checks. Any failed check prepends a `> [!WARNING]`
+   banner and automatically rolls the `<channel>` channel index back to the
+   newest earlier build without a failed check.
+5. **Retention cleanup** removes assets from old `<channel>-<number>` releases
+   while keeping the newest 10 builds, every build currently referenced by the
+   channel index, and every Git tag (so build numbers are never reused).
+
+Fast-track builds never publish to `mooncakes.io`, never move `releases/latest`,
+and are refused by `release:promote`.
 
 ## Tools CLI releases (`apps/tools`)
 

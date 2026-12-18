@@ -66,11 +66,39 @@ pub(all) enum StepOutput {
 }
 
 ///|
+/// The release channel explicitly requested via `--channel`.
+#derive(Eq, Debug)
+pub(all) enum DesktopChannel {
+  Stable
+  FastTrack(@contracts.FastTrackChannel)
+}
+
+///|
+/// The lowercase CLI name of the requested channel.
+pub fn DesktopChannel::name(self : DesktopChannel) -> String {
+  match self {
+    Stable => "stable"
+    FastTrack(ch) => ch.name()
+  }
+}
+
+///|
+/// The runtime channel corresponding to this `--channel` option.
+pub fn DesktopChannel::to_channel(self : DesktopChannel) -> @contracts.Channel {
+  match self {
+    Stable => Stable
+    FastTrack(ch) => ch.to_channel()
+  }
+}
+
+///|
 /// `desktop install`: installs the desktop app.
 #derive(Eq, Debug)
 pub(all) struct DesktopInstallRequest {
   instance : @app.InstanceName?
   version : @contracts.Version?
+  /// Explicit `--channel` selection (`None` when omitted).
+  channel : DesktopChannel?
   /// The folder with the files of a release.
   from : TargetPath?
   steps : StepOutput
@@ -82,6 +110,8 @@ pub(all) struct DesktopInstallRequest {
 #derive(Eq, Debug)
 pub(all) struct DesktopUpdateRequest {
   instance : @app.InstanceName?
+  /// Explicit `--channel` selection (`None` stays on the installed app's channel or stable).
+  channel : DesktopChannel?
   steps : StepOutput
   format : OutputFormat
 }
@@ -213,12 +243,26 @@ fn parse_desktop(args : ArrayView[String]) -> DesktopRequest raise UsageError {
 }
 
 ///|
+fn parse_desktop_channel(
+  option : String,
+  text : String,
+) -> DesktopChannel raise UsageError {
+  match text {
+    "stable" => Stable
+    "insiders" => FastTrack(Insiders)
+    "dev" => FastTrack(Dev)
+    _ => raise InvalidValue(option, text, "use stable, insiders or dev")
+  }
+}
+
+///|
 fn parse_desktop_install(
   args : ArrayView[String],
 ) -> DesktopInstallRequest raise UsageError {
   let r : Reader = { args, i: 0, }
   let mut instance = None
   let mut version = None
+  let mut channel = None
   let mut from = None
   let mut steps = LogFileOnly
   let mut format = Text
@@ -226,6 +270,8 @@ fn parse_desktop_install(
     match arg {
       "--format" => format = parse_format(r.value(arg, inline))
       "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--channel" =>
+        channel = Some(parse_desktop_channel(arg, r.value(arg, inline)))
       "--version" => {
         let text = r.value(arg, inline)
         version = Some(
@@ -241,7 +287,23 @@ fn parse_desktop_install(
       _ => raise UnexpectedArgument(arg)
     }
   }
-  { instance, version, from, steps, format, }
+  if channel is Some(ch) {
+    if version is Some(_) {
+      raise InvalidValue(
+        "--channel",
+        ch.name(),
+        "cannot be combined with --version",
+      )
+    }
+    if from is Some(_) {
+      raise InvalidValue(
+        "--channel",
+        ch.name(),
+        "cannot be combined with --from",
+      )
+    }
+  }
+  { instance, version, channel, from, steps, format, }
 }
 
 ///|
@@ -250,18 +312,21 @@ fn parse_desktop_update(
 ) -> DesktopUpdateRequest raise UsageError {
   let r : Reader = { args, i: 0, }
   let mut instance = None
+  let mut channel = None
   let mut steps = LogFileOnly
   let mut format = Text
   while r.next() is Some((arg, inline)) {
     match arg {
       "--format" => format = parse_format(r.value(arg, inline))
       "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      "--channel" =>
+        channel = Some(parse_desktop_channel(arg, r.value(arg, inline)))
       "--verbose" => steps = parse_verbose(arg, inline)
       _ if arg.has_prefix("-") => raise UnknownOption(arg)
       _ => raise UnexpectedArgument(arg)
     }
   }
-  { instance, steps, format, }
+  { instance, channel, steps, format, }
 }
 
 ///|
@@ -322,6 +387,12 @@ pub extend DesktopRequest with Eq::{not_equal, equal}
 
 ///|
 pub extend DesktopRequest with @debug.Debug::{to_repr}
+
+///|
+pub extend DesktopChannel with Eq::{not_equal, equal}
+
+///|
+pub extend DesktopChannel with @debug.Debug::{to_repr}
 
 ///|
 pub extend DesktopInstallRequest with Eq::{not_equal, equal}

@@ -3,7 +3,7 @@
 /// the check. An archive that is not the one of the list does not stay.
 async fn get_archive(
   source : &@desktop.ReleaseSource,
-  version : @contracts.Version,
+  folder : @desktop.ReleaseFolder,
   archive : @desktop.ArchiveFile,
   path : String,
   report : Report,
@@ -25,7 +25,7 @@ async fn get_archive(
     _ => ()
   })
   defer file.close()
-  source.fetch(version, archive, write=chunk => {
+  source.fetch(folder, archive, write=chunk => {
     guard part.add(chunk) is Some(next) else { raise wrong }
     part = next
     hash.update(chunk)

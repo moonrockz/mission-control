@@ -254,6 +254,10 @@ test "a mirror has a folder for each release" {
 test "each site has a folder for a release" {
   let list = @desktop.FileName(@desktop.release_list_file)
   let version = @desktop.VersionFolder(@contracts.Version::Version("0.6.0"))
+  let channel = @desktop.ChannelFolder(Insiders)
+  let build = @desktop.BuildFolder(
+    @contracts.FastBuildIdentity(Insiders, 42L, "a".repeat(40)),
+  )
   let mirror = @desktop.Mirror(
     @desktop.SourceAddress::parse("https://mirror.example.com/m"),
   )
@@ -265,6 +269,8 @@ test "each site has a folder for a release" {
         "https://mirror.example.com/m/latest/desktop.json",
       ),
       (mirror, version, "https://mirror.example.com/m/v0.6.0/desktop.json"),
+      (mirror, channel, "https://mirror.example.com/m/insiders/desktop.json"),
+      (mirror, build, "https://mirror.example.com/m/insiders-42/desktop.json"),
       (
         GitHub,
         LatestFolder,
@@ -274,6 +280,16 @@ test "each site has a folder for a release" {
         GitHub,
         version,
         "https://github.com/moonrockz/mission-control/releases/download/v0.6.0/desktop.json",
+      ),
+      (
+        GitHub,
+        channel,
+        "https://github.com/moonrockz/mission-control/releases/download/insiders/desktop.json",
+      ),
+      (
+        GitHub,
+        build,
+        "https://github.com/moonrockz/mission-control/releases/download/insiders-42/desktop.json",
       ),
     ] {
     assert_eq(item.0.file(item.1, list).shown(), item.2)

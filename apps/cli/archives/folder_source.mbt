@@ -21,8 +21,33 @@ pub impl @desktop.ReleaseSource for FolderSource with fn release(self, choice) {
   let list = @desktop.ReleaseList::parse(text) catch {
     error => raise BadRelease(error, source~)
   }
-  guard choice is Newest || choice == Exact(list.version()) else {
-    raise NoRelease(choice, source~)
+  match choice {
+    Newest =>
+      if list.channel() is Some(ch) {
+        raise BadRelease(
+          WrongList(
+            "The list is for fast-track channel \{ch.name()}, not a stable release.",
+          ),
+          source~,
+        )
+      }
+    Exact(version) => {
+      if list.channel() is Some(ch) {
+        raise BadRelease(
+          WrongList(
+            "The list is for fast-track channel \{ch.name()}, not a stable release.",
+          ),
+          source~,
+        )
+      }
+      if list.version() != version {
+        raise NoRelease(choice, source~)
+      }
+    }
+    Channel(channel) =>
+      if list.channel() != Some(channel) {
+        raise NoRelease(choice, source~)
+      }
   }
   list
 }
@@ -30,7 +55,7 @@ pub impl @desktop.ReleaseSource for FolderSource with fn release(self, choice) {
 ///|
 pub impl @desktop.ReleaseSource for FolderSource with fn fetch(
   self,
-  _version,
+  _folder,
   archive,
   write~,
 ) {

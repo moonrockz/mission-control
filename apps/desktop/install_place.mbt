@@ -19,6 +19,7 @@ pub fn InstallPlace::InstallPlace(
   instance : @app.InstanceName,
   base : @core.BaseFolder,
   platform : @core.Platform,
+  app_channel~ : @contracts.Channel = @contracts.Channel::current(),
 ) -> InstallPlace {
   let folder = base.desktop(instance)
   let program = @core.desktop_program(folder)
@@ -30,8 +31,7 @@ pub fn InstallPlace::InstallPlace(
   }
   // A file in a bundle changes its signature. The app opens the instance of its channel
   // without the file.
-  let is_own = instance ==
-    @app.InstanceName::of_channel(@contracts.Channel::current())
+  let is_own = instance == @app.InstanceName::of_channel(app_channel)
   {
     instance,
     folder,
