@@ -38,6 +38,7 @@ jobs:
       selected: ${{ steps.reserve.outputs.selected }}
       absent: ${{ steps.reserve.outputs.absent }}
       skipped_start: ${{ steps.reserve.outputs.skipped_start }}
+      failed_checks: ${{ steps.reserve.outputs.failed_checks }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -164,6 +165,7 @@ jobs:
             core.setOutput('selected', JSON.stringify(selected))
             core.setOutput('absent', JSON.stringify(plan.absent))
             core.setOutput('skipped_start', JSON.stringify(skipped))
+            core.setOutput('failed_checks', JSON.stringify(failedChecks))
 
   target:
     needs: plan
@@ -651,6 +653,8 @@ jobs:
           SELECTED: ${{ needs.plan.outputs.selected }}
           ABSENT: ${{ needs.plan.outputs.absent }}
           SKIPPED_START: ${{ needs.plan.outputs.skipped_start }}
+          PLAN_FAILED: ${{ needs.plan.outputs.failed_checks }}
+          RES_CHECK_CI: ${{ needs.check-ci.result }}
           CI_RESULTS: ${{ needs.check-ci.outputs.ci_results }}
           CI_EVIDENCE: ${{ needs.check-ci.outputs.ci_evidence }}
           RUN_LINUX_CI: ${{ needs.check-ci.outputs.run_linux_ci }}
@@ -680,7 +684,13 @@ jobs:
               try { return JSON.parse(raw) } catch { return fallback }
             }
             const url = env.RUN_URL || ''
-            const updates = parseJson(env.CI_RESULTS, {})
+            const updates = {}
+            for (const name of parseJson(env.PLAN_FAILED, [])) {
+              updates[name] = {kind: 'failed', url}
+            }
+            for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
+              updates[k] = v
+            }
             const allowedReasons = new Set([
               'no machine', 'cancelled', 'not run', 'target not published',
               'platform not selected', 'deferred while a stable release runs',
@@ -908,13 +918,14 @@ jobs:
     needs: [plan, check-ci, check-linux-verify]
     if: always() && needs.plan.result == 'success' && needs.check-ci.outputs.run_windows_arm64 == 'true'
     runs-on: windows-11-arm
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
+      actions: read
       contents: read
     outputs:
       results: ${{ steps.collect.outputs.results }}
     steps:
-      - name: Check windows-arm64 asset presence
+      - name: Wait for windows-arm64 target to publish
         id: check_asset
         shell: bash
         env:
@@ -922,13 +933,25 @@ jobs:
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           set -euo pipefail
-          assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
-          if jq -e 'index("mission-control-windows-arm64.tar.gz") != null' <<<"$assets" >/dev/null; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
+          present=false
+          for _ in $(seq 1 60); do
+            assets="$(gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '[.assets[] | select(.state == "uploaded" or .state == null) | .name]')"
+            if jq -e \
+              'index("mission-control-windows-arm64.tar.gz") != null and index("cli-windows-arm64.sha256") != null' \
+              <<<"$assets" >/dev/null; then
+              present=true
+              break
+            fi
+            active="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | test("windows-arm64")) and (.status != "completed"))] | length' \
+              2>/dev/null || echo 1)"
+            if [ "$active" -eq 0 ]; then
+              break
+            fi
+            sleep 15
+          done
+          echo "present=${present}" >> "$GITHUB_OUTPUT"
       - name: Verify published windows-arm64 archive
         id: verify
         if: steps.check_asset.outputs.present == 'true'
@@ -1188,6 +1211,8 @@ jobs:
           SELECTED: ${{ needs.plan.outputs.selected }}
           ABSENT: ${{ needs.plan.outputs.absent }}
           SKIPPED_START: ${{ needs.plan.outputs.skipped_start }}
+          PLAN_FAILED: ${{ needs.plan.outputs.failed_checks }}
+          RES_CHECK_CI: ${{ needs.check-ci.result }}
           CI_RESULTS: ${{ needs.check-ci.outputs.ci_results }}
           CI_EVIDENCE: ${{ needs.check-ci.outputs.ci_evidence }}
           STABLE_RUNNING: ${{ needs.check-ci.outputs.stable_release_running }}
@@ -1230,7 +1255,13 @@ jobs:
               try { return JSON.parse(raw) } catch { return fallback }
             }
             const url = env.RUN_URL || ''
-            const updates = parseJson(env.CI_RESULTS, {})
+            const updates = {}
+            for (const name of parseJson(env.PLAN_FAILED, [])) {
+              updates[name] = {kind: 'failed', url}
+            }
+            for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
+              updates[k] = v
+            }
             const allowedReasons = new Set([
               'no machine', 'cancelled', 'not run', 'target not published',
               'platform not selected', 'deferred while a stable release runs',

@@ -1742,9 +1742,33 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  await assert.rejects(refreshIndex(...args), /Invalid commit SHA/)
     #|  env.REVISION = savedSha
     #|
+    #|  // Inspection error safeguard: if plan recorded a failed CI check and check-ci failed before
+    #|  // setting outputs (empty CI_RESULTS / skipped post-checks), both report-early and report
+    #|  // MUST preserve the failed status and never turn the build into good!
+    #|  assert.deepEqual(JSON.parse(outputs.failed_checks), ['Test (portable)'])
+    #|  Object.assign(env, {
+    #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: outputs.failed_checks, RES_CHECK_CI: 'failure',
+    #|    CI_RESULTS: '', CI_EVIDENCE: '', STABLE_RUNNING: 'false',
+    #|    RUN_LINUX_CI: '', RES_LINUX_CI: 'skipped', OUT_LINUX_CI: '',
+    #|    RUN_BROWSER: '', RES_BROWSER: 'skipped',
+    #|    RUN_LINUX_VERIFY: '', RES_LINUX_VERIFY: 'skipped', OUT_LINUX_VERIFY: '',
+    #|    RUN_WINDOWS: '', RES_WINDOWS: 'skipped', OUT_WINDOWS: '',
+    #|    RUN_WINDOWS_ARM64: '', RES_WINDOWS_ARM64: 'skipped', OUT_WINDOWS_ARM64: '',
+    #|    RUN_MACOS: '', RES_MACOS: 'skipped', OUT_MACOS: '',
+    #|    RUN_MACOS_X64: '', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
+    #|    RUN_URL: 'https://example.test/ft/43'
+    #|  })
+    #|  await reportEarlyStep(...args)
+    #|  assert.equal(outputs.status, 'failed', 'report-early must preserve plan failed checks when check-ci fails')
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'))
+    #|  await reportStep(...args)
+    #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'), 'final report must preserve plan failed checks when check-ci fails')
+    #|
     #|  // Once all checks pass (report updates insiders-43 to good), refreshIndex promotes linux-x64 to insiders-43!
     #|  Object.assign(env, {
     #|    SELECTED: outputs.selected, ABSENT: outputs.absent, SKIPPED_START: outputs.skipped_start,
+    #|    PLAN_FAILED: outputs.failed_checks, RES_CHECK_CI: 'success',
     #|    CI_RESULTS: outputs.ci_results, CI_EVIDENCE: outputs.ci_evidence,
     #|    STABLE_RUNNING: 'false', RUN_LINUX_CI: 'false', RUN_BROWSER: 'false',
     #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
