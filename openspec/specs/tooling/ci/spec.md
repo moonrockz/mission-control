@@ -86,6 +86,21 @@ WHEN an ordinary Linux code run has a validated comparison for a same-repository
 - **WHEN** a file moves from the UI into an independent directory
 - **THEN** the original path keeps the browser checks selected
 
+### Requirement: Static site image assets
+WHEN a validated same-repository pull request or push to `main` changes only regular image blobs under `site/assets/screenshots/` or `site/assets/front-page/`, optionally combined with requirement files or eligible guide prose, the CI workflow SHALL run the lint, validate, and site checks, SHALL keep any explicitly requested non-Linux slices, SHALL skip the ordinary Linux build and test jobs, and SHALL NOT write a complete Linux pass record.
+
+#### Scenario: Screenshot-only pull request
+- **WHEN** a same-repository pull request adds or updates `.png` files under `site/assets/screenshots/` or `.webp` files under `site/assets/front-page/` with ordinary `100644` file mode
+- **THEN** the lint and site jobs run, the ordinary Linux build, test, browser, Rego, and Linux smoke jobs are skipped, `ci-ok` passes, and no complete Linux slice cache record is written
+
+#### Scenario: Screenshot added after a code pass
+- **WHEN** the Linux slice already passed for a same-repository code pull request and a subsequent push adds or updates a regular image blob under `site/assets/screenshots/`
+- **THEN** the program digest matches the passed Linux slice, the site digest invalidates, only the lint and site jobs run, and `ci-ok` passes
+
+#### Scenario: Unsafe asset mode or non-image path
+- **WHEN** a pull request commits an executable file, a symbolic link, a non-image file under `site/assets/screenshots/`, or an asset outside `site/assets/screenshots/` and `site/assets/front-page/`
+- **THEN** the CI workflow falls back to ordinary code coverage and runs the selected Linux jobs
+
 ### Requirement: Only a complete result counts
 The CI workflow SHALL record a code pull request slice (`ci-linux`, `ci-windows`, `ci-macos`, or `ci-binaries`) as passed only when every job of that slice succeeded for the current code hash, and SHALL save the cache records from `ci-ok` only for the slices that ran and passed in that run.
 
