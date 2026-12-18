@@ -1,0 +1,26 @@
+@prefix bmad: <https://mission-control.local/ns/framework/bmad#> .
+@prefix delivery: <https://mission-control.local/ns/delivery#> .
+@prefix kind: <https://mission-control.local/ns/artifact-kind#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix suite: <https://moonrockz.org/standards/mission-control/artifacts#> .
+
+suite:adr a skos:Concept, delivery:ArtifactKind ;
+    skos:broadMatch kind:design ;
+    skos:definition "A record of an architectural choice, its context, the alternatives considered and the consequences of that choice."@en ;
+    skos:prefLabel "Architecture Decision Record"@en .
+
+suite:erd a skos:Concept, delivery:ArtifactKind ;
+    skos:broadMatch kind:requirements-specification ;
+    skos:definition "A specification of the technical behavior, constraints and measurable conditions needed to meet product requirements."@en ;
+    skos:prefLabel "Engineering Requirements Document"@en .
+
+suite:prd a skos:Concept, delivery:ArtifactKind ;
+    skos:broadMatch kind:requirements-specification ;
+    skos:closeMatch bmad:prd ;
+    skos:definition "A description of the people a product serves, the outcomes they need, the scope and how to recognize success."@en ;
+    skos:prefLabel "Product Requirements Document"@en .
+
+suite:test-plan a skos:Concept, delivery:ArtifactKind ;
+    skos:definition "A description of what to verify, the cases, environments and expected results, and the evidence to collect when the checks run."@en ;
+    skos:prefLabel "Test Plan"@en ;
+    skos:relatedMatch kind:test .

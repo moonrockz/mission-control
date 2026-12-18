@@ -94,3 +94,7 @@ _site/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Local standards installer lock and unfinished snapshots
+/.mission-control/standards/.writer
+/.mission-control/standards/.stage-*
