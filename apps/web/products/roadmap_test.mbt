@@ -37,6 +37,7 @@ fn roadmap_milestone(
     status,
     outcome: None,
     work,
+    counterparts: [],
   }
 }
 

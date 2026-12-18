@@ -98,7 +98,7 @@ let github_user_args : ReadOnlyArray[String] = [
 ///|
 /// The reason that `RealMachine::run` refuses a call, or `None` when it runs
 /// the call. A tool must be in `allowed_tools`. `gh` runs only as `gh pr list`
-/// or a fixed issue, Discussion, Actions or project read, the authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
+/// or a fixed issue, Discussion, Actions, project or milestone read, the authenticated user query or `gh auth status`, and `gh auth status` never with the option that prints
 /// the token (`--show-token`, `-t`, or `t` in a group of short options), so a
 /// call cannot write to GitHub or read a token (design RUN-3, ACC-1).
 fn tool_refusal(call : @core.ToolCall) -> String? {
@@ -326,9 +326,12 @@ pub impl Machine for RealMachine with fn run(self, call) {
     return Failed(reason)
   }
   if call.program == @core.ToolName::gh() && is_work_read(call.args) {
-    let result = @async.with_timeout_opt(self.timeout.millis(), () => {
-      self.run_work_read(call)
-    }) catch {
+    let limit = if @core.is_counterpart_read(call.args) {
+      counterpart_read_millis
+    } else {
+      self.timeout.millis()
+    }
+    let result = @async.with_timeout_opt(limit, () => self.run_work_read(call)) catch {
       @os_error.OSError(_) as err if err.is_ENOENT() => return NotInstalled
       _ => return Failed("Cannot read the GitHub response.")
     }
@@ -656,7 +659,13 @@ async fn RealMachine::run_work_read(
 }
 
 ///|
+/// The time for one read of a counterpart. A normal read takes 3 to 10 seconds,
+/// and no view waits for it (`map-github-milestones`, design SRC-2).
+let counterpart_read_millis : Int32 = 30000
+
+///|
 fn is_work_read(args : ReadOnlyArray[String]) -> Bool {
+  @core.is_counterpart_read(args) ||
   @core.is_issue_read(args) ||
   @core.is_action_read(args) ||
   @core.is_discussion_read(args) ||

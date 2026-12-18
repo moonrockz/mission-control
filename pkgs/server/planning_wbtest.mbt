@@ -33,6 +33,7 @@ fn plan_milestone(
     conditions: [],
     workstream: None,
     products: [],
+    maps_to: [],
   }
 }
 

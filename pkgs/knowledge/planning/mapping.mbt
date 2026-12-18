@@ -172,6 +172,31 @@ fn mapping_entries(
 }
 
 ///|
+/// The correct addresses in the text of a milestone document.
+pub fn mapped_in(
+  text : String,
+) -> ReadOnlyArray[MappedAddress] raise MappingEditError {
+  ReadOnlyArray::from_array(
+    mapping_entries(metadata_of(text)).filter_map(MappedAddress::parse),
+  )
+}
+
+///|
+/// The text of each field except `maps_to`, then the text after the fields.
+fn other_parts(text : String) -> Array[String] raise MappingEditError {
+  let metadata = metadata_of(text)
+  let lines = @okf.split_lines(metadata.raw()).map(line => line.text)
+  let parts : Array[String] = []
+  for entry in @okf.scan_entries(metadata.raw()) {
+    if entry.key != maps_to_key {
+      parts.push(lines[entry.first_line:entry.last_line + 1].join("\n"))
+    }
+  }
+  parts.push(@okf.split_header(text).body)
+  parts
+}
+
+///|
 /// Adds and removes entries of the field `maps_to` in the text of a milestone
 /// document. Each other byte of the text stays the same. An entry that the
 /// change does not name also stays, when it is not a correct address. With no
@@ -203,6 +228,13 @@ pub fn edit_mapping(
   ]) catch {
     _ => raise BrokenDocument("the block has no end")
   }
-  let after = mapping_lines(metadata_of(edited.text))
+  let changed = metadata_of(edited.text)
+  guard mapping_entries(changed) == next &&
+    other_parts(edited.text) == other_parts(text) else {
+    raise BrokenDocument(
+      "the change is not possible without a change of a different field",
+    )
+  }
+  let after = mapping_lines(changed)
   { text: edited.text, before, after, }
 }

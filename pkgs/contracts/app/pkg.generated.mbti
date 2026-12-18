@@ -214,6 +214,8 @@ pub let list_agent_sessions : @proton_contract.Command[ListAgentSessionsRequest,
 
 pub let list_config_files : @proton_contract.Command[ListConfigFilesRequest, WorkspaceConfigFiles]
 
+pub let list_counterpart_choices : @proton_contract.Command[ListCounterpartChoicesRequest, CounterpartChoices]
+
 pub let list_diagnostics : @proton_contract.Command[@proton_contract.EmptyRequest, DiagnosticsSnapshot]
 
 pub let list_ledger_discoveries : @proton_contract.Command[ProjectId, ListLedgerDiscoveriesReply]
@@ -310,6 +312,8 @@ pub let preview_ledger_publication : @proton_contract.Command[PreviewLedgerPubli
 
 pub let preview_ledger_retention : @proton_contract.Command[PreviewLedgerRetentionRequest, LedgerRetentionPreviewReply]
 
+pub let preview_milestone_mapping : @proton_contract.Command[MilestoneMappingRequest, MilestoneMapping]
+
 pub let preview_product_draft : @proton_contract.Command[PreviewProductDraftRequest, ProductDraftPreview]
 
 pub let preview_trigger_edit : @proton_contract.Command[TriggerDraft, TriggerDiff]
@@ -382,6 +386,8 @@ pub let record_milestone_result : @proton_contract.Command[RecordMilestoneResult
 
 pub let record_run_step : @proton_contract.Command[RecordRunStepRequest, LiveRunDetail]
 
+pub let refresh_counterparts : @proton_contract.Command[RefreshCounterpartsRequest, CounterpartsRefreshed]
+
 pub let register_ledger_effort : @proton_contract.Command[RegisterLedgerEffortRequest, LedgerLinksReply]
 
 pub let release_channels : @proton_contract.Command[WireReleaseChannelsRequest, WireReleaseChannelsReply]
@@ -419,6 +425,8 @@ pub let run_healths : ReadOnlyArray[RunHealth]
 pub fn safe_assist_failure(String) -> String?
 
 pub let save_config_file : @proton_contract.Command[SaveConfigFileRequest, WorkspaceConfigFiles]
+
+pub let save_milestone_mapping : @proton_contract.Command[SaveMilestoneMappingRequest, MilestoneMappingSaved]
 
 pub let save_product_resource : @proton_contract.Command[SaveProductResourceRequest, ProductMutationReply]
 
@@ -2488,6 +2496,20 @@ pub fn CheckResult::to_json(Self) -> @json.Json
 pub fn CheckResult::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CheckedCounterpart {
+  address : String
+  platform : String?
+  check : CounterpartCheck
+}
+pub fn CheckedCounterpart::equal(Self, Self) -> Bool
+pub fn CheckedCounterpart::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CheckedCounterpart::not_equal(Self, Self) -> Bool
+pub fn CheckedCounterpart::to_json(Self) -> @json.Json
+pub fn CheckedCounterpart::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CheckedCounterpart
+pub impl @json.ToJson for CheckedCounterpart
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ChildLifecyclePolicy {
   RefuseIfActiveChildren
   Cascade(expected_children~ : ReadOnlyArray[ChildTargetSnapshot])
@@ -2846,6 +2868,160 @@ pub(all) struct CorrectLedgerFactRequest {
 pub fn CorrectLedgerFactRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CorrectLedgerFactRequest
 pub impl @json.ToJson for CorrectLedgerFactRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartCheck {
+  Found(title~ : String, state~ : CounterpartState)
+  NotChecked(String)
+}
+pub fn CounterpartCheck::equal(Self, Self) -> Bool
+pub fn CounterpartCheck::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartCheck::not_equal(Self, Self) -> Bool
+pub fn CounterpartCheck::to_json(Self) -> @json.Json
+pub fn CounterpartCheck::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartCheck
+pub impl @json.ToJson for CounterpartCheck
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartChoice {
+  address : String
+  title : String
+  due : String?
+}
+pub fn CounterpartChoice::equal(Self, Self) -> Bool
+pub fn CounterpartChoice::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartChoice::not_equal(Self, Self) -> Bool
+pub fn CounterpartChoice::to_json(Self) -> @json.Json
+pub fn CounterpartChoice::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartChoice
+pub impl @json.ToJson for CounterpartChoice
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartChoices {
+  Platforms(ReadOnlyArray[CounterpartPlatform])
+  Unavailable(String)
+}
+pub fn CounterpartChoices::equal(Self, Self) -> Bool
+pub fn CounterpartChoices::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartChoices::not_equal(Self, Self) -> Bool
+pub fn CounterpartChoices::to_json(Self) -> @json.Json
+pub fn CounterpartChoices::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartChoices
+pub impl @json.ToJson for CounterpartChoices
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartFacts {
+  title : String
+  address : String
+  state : CounterpartState
+  totals : CounterpartTotals
+  read_at : UnixMillis
+  uncounted : String?
+  problem : String?
+}
+pub fn CounterpartFacts::equal(Self, Self) -> Bool
+pub fn CounterpartFacts::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartFacts::not_equal(Self, Self) -> Bool
+pub fn CounterpartFacts::to_json(Self) -> @json.Json
+pub fn CounterpartFacts::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartFacts
+pub impl @json.ToJson for CounterpartFacts
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartOffer {
+  Offered(place~ : String, choices~ : ReadOnlyArray[CounterpartChoice], more~ : Bool)
+  NotOffered(String)
+}
+pub fn CounterpartOffer::equal(Self, Self) -> Bool
+pub fn CounterpartOffer::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartOffer::not_equal(Self, Self) -> Bool
+pub fn CounterpartOffer::to_json(Self) -> @json.Json
+pub fn CounterpartOffer::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartOffer
+pub impl @json.ToJson for CounterpartOffer
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartPlatform {
+  platform : String
+  offer : CounterpartOffer
+}
+pub fn CounterpartPlatform::equal(Self, Self) -> Bool
+pub fn CounterpartPlatform::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartPlatform::not_equal(Self, Self) -> Bool
+pub fn CounterpartPlatform::to_json(Self) -> @json.Json
+pub fn CounterpartPlatform::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartPlatform
+pub impl @json.ToJson for CounterpartPlatform
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartReading {
+  Read(CounterpartFacts)
+  NotRead(String)
+  NotReadYet
+  NoReader
+}
+pub fn CounterpartReading::equal(Self, Self) -> Bool
+pub fn CounterpartReading::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartReading::not_equal(Self, Self) -> Bool
+pub fn CounterpartReading::to_json(Self) -> @json.Json
+pub fn CounterpartReading::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartReading
+pub impl @json.ToJson for CounterpartReading
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartRefresh {
+  Every
+  Old
+}
+pub fn CounterpartRefresh::equal(Self, Self) -> Bool
+pub fn CounterpartRefresh::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartRefresh::not_equal(Self, Self) -> Bool
+pub fn CounterpartRefresh::to_json(Self) -> @json.Json
+pub fn CounterpartRefresh::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartRefresh
+pub impl @json.ToJson for CounterpartRefresh
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartState {
+  Open
+  Closed
+}
+pub fn CounterpartState::equal(Self, Self) -> Bool
+pub fn CounterpartState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartState::label(Self) -> String
+pub fn CounterpartState::not_equal(Self, Self) -> Bool
+pub fn CounterpartState::to_json(Self) -> @json.Json
+pub fn CounterpartState::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartState
+pub impl @json.ToJson for CounterpartState
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CounterpartTotals {
+  work_items : Int32
+  closed_work_items : Int32
+  pull_requests : Int32
+  merged_pull_requests : Int32
+}
+pub fn CounterpartTotals::equal(Self, Self) -> Bool
+pub fn CounterpartTotals::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartTotals::not_equal(Self, Self) -> Bool
+pub fn CounterpartTotals::to_json(Self) -> @json.Json
+pub fn CounterpartTotals::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartTotals
+pub impl @json.ToJson for CounterpartTotals
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CounterpartsRefreshed {
+  Done
+  Unavailable(String)
+}
+pub fn CounterpartsRefreshed::equal(Self, Self) -> Bool
+pub fn CounterpartsRefreshed::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CounterpartsRefreshed::not_equal(Self, Self) -> Bool
+pub fn CounterpartsRefreshed::to_json(Self) -> @json.Json
+pub fn CounterpartsRefreshed::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for CounterpartsRefreshed
+pub impl @json.ToJson for CounterpartsRefreshed
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CreatePlacementError {
@@ -4686,6 +4862,19 @@ pub impl @json.FromJson for ListConfigFilesRequest
 pub impl @json.ToJson for ListConfigFilesRequest
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ListCounterpartChoicesRequest {
+  workspace : WorkspaceRef
+  from : String?
+}
+pub fn ListCounterpartChoicesRequest::equal(Self, Self) -> Bool
+pub fn ListCounterpartChoicesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ListCounterpartChoicesRequest::not_equal(Self, Self) -> Bool
+pub fn ListCounterpartChoicesRequest::to_json(Self) -> @json.Json
+pub fn ListCounterpartChoicesRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for ListCounterpartChoicesRequest
+pub impl @json.ToJson for ListCounterpartChoicesRequest
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ListLedgerDiscoveriesReply {
   Ready(project~ : ProjectId, discoveries~ : ReadOnlyArray[WireLedgerDiscoverySummary], freshness~ : WireLedgerFreshness)
   Refused(code~ : WireLedgerRefusalCode, reason~ : String)
@@ -5063,6 +5252,65 @@ pub fn Merge::to_json(Self) -> @json.Json
 pub fn Merge::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for Merge
 pub impl @json.ToJson for Merge
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneMapping {
+  Ready(MilestoneMappingPreview)
+  Unchanged
+  ReadOnly(reason~ : String, lines~ : ReadOnlyArray[String])
+  Refused(String)
+}
+pub fn MilestoneMapping::equal(Self, Self) -> Bool
+pub fn MilestoneMapping::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneMapping::not_equal(Self, Self) -> Bool
+pub fn MilestoneMapping::to_json(Self) -> @json.Json
+pub fn MilestoneMapping::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneMapping
+pub impl @json.ToJson for MilestoneMapping
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneMappingPreview {
+  file : String
+  fingerprint : String
+  before : ReadOnlyArray[String]
+  after : ReadOnlyArray[String]
+  added : ReadOnlyArray[CheckedCounterpart]
+}
+pub fn MilestoneMappingPreview::equal(Self, Self) -> Bool
+pub fn MilestoneMappingPreview::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneMappingPreview::not_equal(Self, Self) -> Bool
+pub fn MilestoneMappingPreview::to_json(Self) -> @json.Json
+pub fn MilestoneMappingPreview::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneMappingPreview
+pub impl @json.ToJson for MilestoneMappingPreview
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MilestoneMappingRequest {
+  workspace : WorkspaceRef
+  milestone : String
+  add : ReadOnlyArray[String]
+  remove : ReadOnlyArray[String]
+}
+pub fn MilestoneMappingRequest::equal(Self, Self) -> Bool
+pub fn MilestoneMappingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneMappingRequest::not_equal(Self, Self) -> Bool
+pub fn MilestoneMappingRequest::to_json(Self) -> @json.Json
+pub fn MilestoneMappingRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneMappingRequest
+pub impl @json.ToJson for MilestoneMappingRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MilestoneMappingSaved {
+  Saved(String)
+  NotSaved(MilestoneMapping)
+}
+pub fn MilestoneMappingSaved::equal(Self, Self) -> Bool
+pub fn MilestoneMappingSaved::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn MilestoneMappingSaved::not_equal(Self, Self) -> Bool
+pub fn MilestoneMappingSaved::to_json(Self) -> @json.Json
+pub fn MilestoneMappingSaved::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for MilestoneMappingSaved
+pub impl @json.ToJson for MilestoneMappingSaved
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MilestoneStatus {
@@ -5457,6 +5705,23 @@ pub impl @json.FromJson for PlanIntentReconcileRequest
 pub impl @json.ToJson for PlanIntentReconcileRequest
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PlanningCounterpart {
+  address : String
+  platform : String?
+  reading : CounterpartReading
+}
+pub fn PlanningCounterpart::equal(Self, Self) -> Bool
+pub fn PlanningCounterpart::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PlanningCounterpart::is_counted(Self) -> Bool
+pub fn PlanningCounterpart::label(Self) -> String
+pub fn PlanningCounterpart::not_equal(Self, Self) -> Bool
+pub fn PlanningCounterpart::notice(Self) -> String?
+pub fn PlanningCounterpart::to_json(Self) -> @json.Json
+pub fn PlanningCounterpart::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for PlanningCounterpart
+pub impl @json.ToJson for PlanningCounterpart
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PlanningDocument {
   title : String
   name : String
@@ -5539,6 +5804,7 @@ pub(all) struct PlanningMilestone {
   status : MilestoneStatus
   outcome : PlanningOutcome?
   work : PlanningWork
+  counterparts : ReadOnlyArray[PlanningCounterpart]
 }
 pub fn PlanningMilestone::equal(Self, Self) -> Bool
 pub fn PlanningMilestone::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -7113,6 +7379,19 @@ pub fn RecordRunStepRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for RecordRunStepRequest
 pub impl @json.ToJson for RecordRunStepRequest
 
+#derive(Eq, @debug.Debug)
+pub(all) struct RefreshCounterpartsRequest {
+  workspace : WorkspaceRef
+  which : CounterpartRefresh
+}
+pub fn RefreshCounterpartsRequest::equal(Self, Self) -> Bool
+pub fn RefreshCounterpartsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RefreshCounterpartsRequest::not_equal(Self, Self) -> Bool
+pub fn RefreshCounterpartsRequest::to_json(Self) -> @json.Json
+pub fn RefreshCounterpartsRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for RefreshCounterpartsRequest
+pub impl @json.ToJson for RefreshCounterpartsRequest
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct RefusedMount {
   id : SourceId
@@ -7982,6 +8261,19 @@ pub fn SaveConfigFileRequest::to_json(Self) -> @json.Json
 pub fn SaveConfigFileRequest::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for SaveConfigFileRequest
 pub impl @json.ToJson for SaveConfigFileRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SaveMilestoneMappingRequest {
+  change : MilestoneMappingRequest
+  expected_fingerprint : String
+}
+pub fn SaveMilestoneMappingRequest::equal(Self, Self) -> Bool
+pub fn SaveMilestoneMappingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SaveMilestoneMappingRequest::not_equal(Self, Self) -> Bool
+pub fn SaveMilestoneMappingRequest::to_json(Self) -> @json.Json
+pub fn SaveMilestoneMappingRequest::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for SaveMilestoneMappingRequest
+pub impl @json.ToJson for SaveMilestoneMappingRequest
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SaveProductResourceRequest {

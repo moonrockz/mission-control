@@ -121,6 +121,34 @@ test "the profile knows the field" {
     .iter()
     .any(definition => definition.key.to_string() == "maps_to"),
   )
+  let profiles : Array[&@knowledge.Profile] = [
+    @planning.PlanningProfile(),
+    @product.ProductProfile(),
+  ]
+  let files = [
+    root_index("A"),
+    file(
+      "kb/A/m.md",
+      "Milestone",
+      "id: m\nowner: Team\nmaps_to: \{seven}\n",
+      body=good_body,
+    ),
+  ]
+  let report = @knowledge.validate(
+    knowledge_of(files, profiles),
+    [],
+    @okf.FixedClock::at("2026-12-16"),
+    profiles~,
+  )
+  assert_false(
+    report
+    .findings()
+    .iter()
+    .any(finding => {
+      finding.rule.to_string() == "frontmatter-unknown-key" ||
+      finding.rule.to_string() == "milestone-invalid-mapping"
+    }),
+  )
 }
 
 ///|

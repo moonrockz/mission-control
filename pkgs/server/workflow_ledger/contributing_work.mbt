@@ -33,28 +33,81 @@ fn LedgerLinkState::work_graph(self : LedgerLinkState) -> WorkGraph {
 }
 
 ///|
+/// One item that an outside platform gives to an entity, as if a person had
+/// linked it (`map-github-milestones`, design SRV-1).
+#derive(Eq, Debug)
+pub struct OutsideWork {
+  priv first : LedgerEntityRef
+  priv others : ReadOnlyArray[LedgerEntityRef]
+  priv merged : Bool
+}
+
+///|
+/// An item with each entity that the ledger can have for it. One issue has a
+/// different work item in each workspace, and all of them are the same item.
+/// `merged` is true for a pull request that the platform merged.
+pub fn OutsideWork::OutsideWork(
+  first : LedgerEntityRef,
+  others~ : ReadOnlyArray[LedgerEntityRef] = [],
+  merged~ : Bool = false,
+) -> OutsideWork {
+  { first, others, merged, }
+}
+
+///|
+pub extend OutsideWork with Eq::{equal, not_equal}
+
+///|
+pub extend OutsideWork with @debug.Debug::{to_repr}
+
+///|
 /// Each entity that contributes to `root`, directly or through another one,
-/// without `root` itself.
+/// without `root` itself. The walk also starts from the items of `outside`. The
+/// result has an item one time, also when the ledger has it by a different name.
 fn WorkGraph::reachable(
   self : WorkGraph,
   root : LedgerEntityRef,
+  outside~ : ReadOnlyArray[OutsideWork] = [],
 ) -> Array[LedgerEntityRef] {
+  let same : Map[String, OutsideWork] = Map([])
+  for item in outside {
+    same[item.first.work_key()] = item
+    for name in item.others {
+      same[name.work_key()] = item
+    }
+  }
   let seen : Map[String, Unit] = Map([(root.work_key(), ())])
   let found : Array[LedgerEntityRef] = []
-  let mut current = root
-  let mut next = 0
-  while true {
-    for entity in self.steps.get(current.work_key()).unwrap_or([]) {
-      let key = entity.work_key()
-      if !seen.contains(key) {
+  let names : Array[LedgerEntityRef] = [root]
+  fn add(entity : LedgerEntityRef) {
+    let key = entity.work_key()
+    if seen.contains(key) {
+      return
+    }
+    found.push(entity)
+    match same.get(key) {
+      None => {
         seen[key] = ()
-        found.push(entity)
+        names.push(entity)
+      }
+      Some(item) => {
+        seen[item.first.work_key()] = ()
+        names.push(item.first)
+        for name in item.others {
+          seen[name.work_key()] = ()
+          names.push(name)
+        }
       }
     }
-    if next >= found.length() {
-      break
+  }
+  for item in outside {
+    add(item.first)
+  }
+  let mut next = 0
+  while next < names.length() {
+    for entity in self.steps.get(names[next].work_key()).unwrap_or([]) {
+      add(entity)
     }
-    current = found[next]
     next += 1
   }
   found
@@ -110,9 +163,27 @@ pub fn LedgerLinkState::contributing_work(
   self : LedgerLinkState,
   entities : ReadOnlyArray[LedgerEntityRef],
 ) -> ReadOnlyArray[ContributingWork] {
+  self.contributing_work_with(entities.map(entity => (entity, [])))
+}
+
+///|
+/// The distinct work for each of the entities, with the items that outside
+/// platforms give to it. A pull request is merged when the ledger or the platform
+/// says so, because a merge is final.
+pub fn LedgerLinkState::contributing_work_with(
+  self : LedgerLinkState,
+  entities : ReadOnlyArray[(LedgerEntityRef, ReadOnlyArray[OutsideWork])],
+) -> ReadOnlyArray[ContributingWork] {
   let graph = self.work_graph()
   let merged = self.merged_pull_requests()
-  entities.map(entity => {
+  entities.map(pair => {
+    let (entity, outside) = pair
+    let merged_outside : Map[String, Unit] = Map([])
+    for item in outside {
+      if item.merged {
+        merged_outside[item.first.work_key()] = ()
+      }
+    }
     let efforts : Array[LedgerEntityRef] = []
     let effort_ids : Map[EffortId, Unit] = Map([])
     if entity is Effort(effort_id~, ..) {
@@ -120,7 +191,7 @@ pub fn LedgerLinkState::contributing_work(
     }
     let work_items : Array[LedgerEntityRef] = []
     let pull_requests : Array[LedgerEntityRef] = []
-    for found in graph.reachable(entity) {
+    for found in graph.reachable(entity, outside~) {
       match found {
         Effort(effort_id~, ..) =>
           if !effort_ids.contains(effort_id) {
@@ -137,7 +208,10 @@ pub fn LedgerLinkState::contributing_work(
       work_items: ReadOnlyArray::from_array(work_items),
       pull_requests: ReadOnlyArray::from_array(pull_requests),
       merged_pull_requests: ReadOnlyArray::from_array(
-        pull_requests.filter(pr => merged.contains(pr.work_key())),
+        pull_requests.filter(pr => {
+          let key = pr.work_key()
+          merged.contains(key) || merged_outside.contains(key)
+        }),
       ),
     }
   })

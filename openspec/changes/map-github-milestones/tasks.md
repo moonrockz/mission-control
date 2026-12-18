@@ -4,28 +4,28 @@
 
 - [x] 1.1 Add `Counterpart` and `GitHub milestone` to the project dictionary, the second with `skos:closeMatch` to Milestone, and correct the scope note of Milestone. Verify `dictionary show` for each term and the canonical form.
 - [x] 1.2 Read `maps_to` in `pkgs/knowledge/planning` into typed addresses. Verify one text, a list, an equal address two times, an empty field, an unknown platform and a `Release Gate` on the four targets.
-- [ ] 1.3 Add `maps_to` to the vocabulary of the profile and add the rule `milestone-invalid-mapping`. Verify that a correct address gives no finding, also not `frontmatter-unknown-key` (finding 6). Verify each form that the rule refuses, and verify that a milestone with no mapping has no finding in `kb validate` and in the server.
+- [x] 1.3 Add `maps_to` to the vocabulary of the profile and add the rule `milestone-invalid-mapping`. Verify that a correct address gives no finding, also not `frontmatter-unknown-key` (finding 6). Verify each form that the rule refuses, and verify that a milestone with no mapping has no finding in `kb validate` and in the server.
 - [x] 1.4 Add the pure edit of `maps_to`. Verify with laws in `tests/okf-laws/` that each other byte stays the same for LF, CRLF, a BOM, a block list and comments, and that a second edit with the same list changes nothing.
 
 ## 2. Platforms
 
-- [ ] 2.1 Add the trait `CounterpartSource` and its neutral types to the server core. Verify the standard form of each address on the four targets, with capital letters, a `/` at the end and a query (finding 7).
-- [ ] 2.2 Add the GitHub reader with the fixed query, the pages and the limits. Verify with recorded answers: one page, three pages, more than 1,000 items, no such milestone, no such repository, a new name of the repository, exit code 1 with a reason in the output (finding 9), no login, no `gh`, and an answer that is not complete.
-- [ ] 2.3 Admit only the exact arguments of the reader in `tool_refusal`, with the limit of 30 seconds. Verify that a changed query, a mutation, an added option, a wrong owner, `-F` for a text, a value that starts with `@` and a wrong cursor are refused (finding 8).
-- [ ] 2.4 Verify the reader one time with the real `gh` command, read only, on a public repository, and record the result in the pull request.
+- [x] 2.1 Add the trait `CounterpartSource` and its neutral types to the server core. Verify the standard form of each address on the four targets, with capital letters, a `/` at the end and a query (finding 7).
+- [x] 2.2 Add the GitHub reader with the fixed query, the pages and the limits. Verify with recorded answers: one page, three pages, more than 1,000 items, no such milestone, no such repository, a new name of the repository, exit code 1 with a reason in the output (finding 9), no login, no `gh`, and an answer that is not complete.
+- [x] 2.3 Admit only the exact arguments of the reader in `tool_refusal`, with the limit of 30 seconds. Verify that a changed query, a mutation, an added option, a wrong owner, `-F` for a text, a value that starts with `@` and a wrong cursor are refused (finding 8).
+- [x] 2.4 Verify the reader one time with the real `gh` command, read only, on a public repository, and record the result in the pull request.
 
 ## 3. Counts and refresh
 
-- [ ] 3.1 Let the walk of the ledger start also from the items of a counterpart. Verify an issue that is tracked and mapped, one tracked in a second workspace, a pull request of a campaign, work for a mapped issue, two counterparts with one item, and a circle. Add a law: the order of the items does not change the counts.
-- [ ] 3.2 Add the counterparts to the planning data and the command `refresh_counterparts` with the store in memory. Verify each state of the diagram in SRV-2, a refresh during a read, the calls to `gh` of parallel refreshes, 60 counterparts in two refreshes (finding 4), the end after 45 seconds (finding 1), the example project, and a damaged ledger.
-- [ ] 3.3 Verify that a plan with no mapping starts no `gh` process and that its JSON has the same bytes as before.
-- [ ] 3.4 Verify that a closed counterpart with only closed issues does not reach a milestone.
-- [ ] 3.5 Add the acceptance test with a second platform (SRC-1), from the list of choices to the counts (finding 5), and one with a `Release Gate`.
+- [x] 3.1 Let the walk of the ledger start also from the items of a counterpart. Verify an issue that is tracked and mapped, one tracked in a second workspace, a pull request of a campaign, work for a mapped issue, two counterparts with one item, and a circle. Add a law: the order of the items does not change the counts.
+- [x] 3.2 Add the counterparts to the planning data and the command `refresh_counterparts` with the store in memory. Verify each state of the diagram in SRV-2, a refresh during a read, the calls to `gh` of parallel refreshes, 60 counterparts in two refreshes (finding 4), the end after 45 seconds (finding 1), the example project, and a damaged ledger.
+- [x] 3.3 Verify that a plan with no mapping starts no `gh` process and that its JSON has the same bytes as before.
+- [x] 3.4 Verify that a closed counterpart with only closed issues does not reach a milestone.
+- [x] 3.5 Add the acceptance test with a second platform (SRC-1), from the list of choices to the counts (finding 5), and one with a `Release Gate`.
 
 ## 4. Change of a mapping
 
-- [ ] 4.1 Add the commands for the choices, the preview and the save to the contracts and the server. Verify a save, a document that changed after the preview, a mount, a symbolic link, a workspace without the permission to write, an address that nobody could check, a closed counterpart in the list (finding 11), and the removal of the last address.
-- [ ] 4.2 Verify that the tool lists for agents do not have the new commands.
+- [x] 4.1 Add the commands for the choices, the preview and the save to the contracts and the server. Verify a save, a document that changed after the preview, a mount, a symbolic link, a workspace without the permission to write, an address that nobody could check, a closed counterpart in the list (finding 11), and the removal of the last address.
+- [x] 4.2 Verify that the tool lists for agents do not have the new commands.
 
 ## 5. Commands
 

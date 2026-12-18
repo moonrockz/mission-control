@@ -48,24 +48,38 @@ async fn App::list_planning(
       Err(Unread(err)) => Err(err.for_person())
     }
   }
+  let workspaces = if documents.milestones
+    .iter()
+    .any(item => !item.maps_to.is_empty()) {
+    self.workspaces_of(request.workspace)
+  } else {
+    []
+  }
   Available(
     planning_report(
       request,
       documents,
       facts,
       today=iso_date_from_unix_millis((self.now)()),
+      counterparts=milestone => {
+        self.milestone_counterparts(project, workspaces, milestone)
+      },
     ),
   )
 }
 
 ///|
 /// The planning data from the documents and the facts. `today` is the current
-/// date as `YYYY-MM-DD`.
+/// date as `YYYY-MM-DD`. `counterparts` gives the latest known facts of the
+/// counterparts of a milestone.
 fn planning_report(
   request : @app.ListPlanningRequest,
   documents : @core.PlanningDocuments,
   facts : PlanningFactsResult,
   today~ : String,
+  counterparts~ : (@core.MilestoneRecord) -> MilestoneCounterparts = _ => {
+    MilestoneCounterparts::none()
+  },
 ) -> @app.PlanningReport {
   let project = request.workspace.project
   let roadmaps_of : Map[String, Array[String]] = Map([])
@@ -109,6 +123,7 @@ fn planning_report(
       facts,
       roadmaps=roadmaps_of.get(milestone.document.name).unwrap_or([]),
       today~,
+      counterparts=counterparts(milestone),
     )
   })
   {
@@ -142,6 +157,7 @@ fn planning_milestone(
   facts : PlanningFactsResult,
   roadmaps~ : Array[String],
   today~ : String,
+  counterparts~ : MilestoneCounterparts,
 ) -> @app.PlanningMilestone {
   let others = documents.same_milestones(milestone)
   let entity : @workflow_ledger.LedgerEntityRef? = milestone.id.bind(id => {
@@ -194,7 +210,9 @@ fn planning_milestone(
           open
         },
         outcome.map(planning_outcome),
-        Counted(work_counts(facts.state, documents, entity)),
+        Counted(
+          work_counts(facts.state, documents, entity, outside=counterparts.work),
+        ),
       )
     }
   }
@@ -209,6 +227,7 @@ fn planning_milestone(
     status,
     outcome,
     work,
+    counterparts: counterparts.shown,
   }
 }
 
@@ -261,8 +280,9 @@ fn work_counts(
   state : @workflow_ledger.LedgerLinkState,
   documents : @core.PlanningDocuments,
   entity : @workflow_ledger.LedgerEntityRef,
+  outside~ : ReadOnlyArray[@workflow_ledger.OutsideWork] = [],
 ) -> @app.PlanningWorkCounts {
-  let work = state.contributing_work([entity])[0]
+  let work = state.contributing_work_with([(entity, outside)])[0]
   let efforts : Array[@app.PlanningEffort] = []
   for effort in work.efforts {
     guard effort is Effort(effort_id~, kind~, ..) else { continue }

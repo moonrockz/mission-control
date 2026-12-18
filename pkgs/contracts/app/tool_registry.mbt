@@ -1366,6 +1366,39 @@ pub let tool_registry : ReadOnlyArray[ToolSpec] = [
     "planning",
     ["planning", "write", "ledger"],
   ),
+  // A person decides what a milestone maps to, so no agent gets these tools.
+  internal_spec(
+    refresh_counterparts.name(),
+    "Read the counterparts of the milestones of a workspace from their platforms.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read"],
+  ),
+  internal_spec(
+    list_counterpart_choices.name(),
+    "List the open counterparts that each platform offers for a project.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read"],
+  ),
+  internal_spec(
+    preview_milestone_mapping.name(),
+    "Show the exact change of the counterparts in a milestone document.",
+    ReadOnly,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "read"],
+  ),
+  internal_spec(
+    save_milestone_mapping.name(),
+    "Write the counterparts of one milestone into its document.",
+    WorkspaceMutation,
+    WorkspaceScoped,
+    "planning",
+    ["planning", "write"],
+  ),
   // 10. preview_product_draft
   {
     id: preview_product_draft.name(),

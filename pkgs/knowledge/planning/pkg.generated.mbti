@@ -18,6 +18,8 @@ pub fn document_id(@okf.Document) -> PlanningId?
 
 pub fn edit_mapping(String, add? : ReadOnlyArray[MappedAddress], remove? : ReadOnlyArray[MappedAddress]) -> MappingEdit raise MappingEditError
 
+pub fn mapped_in(String) -> ReadOnlyArray[MappedAddress] raise MappingEditError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror MappingEditError {

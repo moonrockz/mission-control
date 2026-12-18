@@ -605,6 +605,7 @@ pub fn LedgerLinkState::active_links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::apply_checked(Self, StoredLinkEvent) -> Self raise WorkflowLedgerError
 pub fn LedgerLinkState::apply_event(Self, Int64, LedgerLinkEvent) -> Self
 pub fn LedgerLinkState::contributing_work(Self, ReadOnlyArray[LedgerEntityRef]) -> ReadOnlyArray[ContributingWork]
+pub fn LedgerLinkState::contributing_work_with(Self, ReadOnlyArray[(LedgerEntityRef, ReadOnlyArray[OutsideWork])]) -> ReadOnlyArray[ContributingWork]
 pub fn LedgerLinkState::corrections(Self) -> ReadOnlyArray[CorrectionRecord]
 pub fn LedgerLinkState::discrepancies(Self) -> ReadOnlyArray[ObservationDiscrepancy]
 pub fn LedgerLinkState::distinct_merged_prs_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
@@ -796,6 +797,15 @@ pub struct ObservationRecord {
 pub fn ObservationRecord::fact_id(Self) -> FactId
 pub fn ObservationRecord::observation(Self) -> LedgerObservationPayload
 pub fn ObservationRecord::provenance(Self) -> ObservationProvenance
+
+#derive(Eq, @debug.Debug)
+pub struct OutsideWork {
+  // private fields
+}
+pub fn OutsideWork::OutsideWork(LedgerEntityRef, others? : ReadOnlyArray[LedgerEntityRef], merged? : Bool) -> Self
+pub fn OutsideWork::equal(Self, Self) -> Bool
+pub fn OutsideWork::not_equal(Self, Self) -> Bool
+pub fn OutsideWork::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct PlannedExportBatch {

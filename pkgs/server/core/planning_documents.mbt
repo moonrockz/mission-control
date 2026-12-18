@@ -14,6 +14,8 @@ pub(all) struct MilestoneRecord {
   conditions : ReadOnlyArray[String]
   workstream : @app.PlanningLink?
   products : ReadOnlyArray[@app.PlanningLink]
+  /// The addresses of the counterparts on outside platforms.
+  maps_to : ReadOnlyArray[@planning.MappedAddress]
 }
 
 ///|
@@ -111,11 +113,24 @@ pub impl ToJson for MilestoneRecord with fn to_json(self) {
     "workstream",
     self.workstream.map(link => link.to_json()),
   )
+  if !self.maps_to.is_empty() {
+    fields["maps_to"] = ToJson::to_json(
+      self.maps_to.map(@planning.MappedAddress::to_string),
+    )
+  }
   Json::object(fields)
 }
 
 ///|
 pub impl @json.FromJson for MilestoneRecord with fn from_json(json, path) {
+  let texts : Array[String]? = planning_optional(json, path, "maps_to")
+  let maps_to : Array[@planning.MappedAddress] = []
+  for text in texts.unwrap_or([]) {
+    match @planning.MappedAddress::parse(text) {
+      Some(address) => maps_to.push(address)
+      None => raise path.add_key("maps_to").error("expected an address")
+    }
+  }
   {
     document: effort_kind_field(json, path, "document"),
     id: planning_id(json, path),
@@ -124,6 +139,7 @@ pub impl @json.FromJson for MilestoneRecord with fn from_json(json, path) {
     conditions: planning_list(json, path, "conditions"),
     workstream: planning_optional(json, path, "workstream"),
     products: planning_list(json, path, "products"),
+    maps_to: ReadOnlyArray::from_array(maps_to),
   }
 }
 
@@ -318,6 +334,7 @@ pub fn LoadedWorkspaceProducts::planning_documents(
               is Some(Product | ProductSuite)
             })
           }),
+          maps_to: milestone.maps_to,
         })
       }
       Some(Workstream) => {

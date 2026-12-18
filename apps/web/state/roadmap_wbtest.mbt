@@ -36,6 +36,7 @@ fn plan_milestone(
       pull_requests: 0,
       merged_pull_requests: 0,
     }),
+    counterparts: [],
   }
 }
 

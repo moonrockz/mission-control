@@ -414,7 +414,11 @@ pub(all) struct PlanningMilestone {
   roadmaps : ReadOnlyArray[String]
   status : MilestoneStatus
   outcome : PlanningOutcome?
+  /// The distinct work of the ledger and of the counterparts.
   work : PlanningWork
+  /// The equivalents on outside platforms, in the order of the document. Most
+  /// milestones have none.
+  counterparts : ReadOnlyArray[PlanningCounterpart]
 }
 
 ///|
@@ -439,6 +443,9 @@ pub impl ToJson for PlanningMilestone with fn to_json(self) {
   if self.outcome is Some(outcome) {
     fields["outcome"] = outcome.to_json()
   }
+  if !self.counterparts.is_empty() {
+    fields["counterparts"] = ToJson::to_json(self.counterparts)
+  }
   Json::object(fields)
 }
 
@@ -447,6 +454,9 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
   let conditions : Array[String] = required_field(json, path, "conditions")
   let products : Array[PlanningLink] = required_field(json, path, "products")
   let roadmaps : Array[String] = required_field(json, path, "roadmaps")
+  let counterparts : Array[PlanningCounterpart]? = optional_field(
+    json, path, "counterparts",
+  )
   {
     document: required_field(json, path, "document"),
     id: optional_field(json, path, "id"),
@@ -458,6 +468,7 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
     status: required_field(json, path, "status"),
     outcome: optional_field(json, path, "outcome"),
     work: required_field(json, path, "work"),
+    counterparts: ReadOnlyArray::from_array(counterparts.unwrap_or([])),
   }
 }
 
