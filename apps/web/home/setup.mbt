@@ -8,7 +8,7 @@ fn step_info(
   match step {
     Profile =>
       (
-        "My profile", "Link my identity", "Account", "My profile", "Connect your own GitHub identity to an Individual in Config DB.",
+        "My profile", "Link my identity", "Account", "My profile", "Connect your GitHub identity to your Account, or choose your own Individual.",
         "",
       )
     Teams =>
@@ -552,7 +552,7 @@ fn setup_checklist(
         }
       ReviewReads(_, _) => "Check selected reads"
       Password => "Verify token"
-      Selection(_) if d.phase is (Create | Inspect) => "Review link"
+      Selection(_) if d.phase is (Create | Inspect | Alone) => "Review link"
       ReviewLink(review) => review.confirmation()
       _ => ""
     }
@@ -692,14 +692,16 @@ fn setup_checklist(
             send(Submit(step, next))
           },
           [
-            if step is Profile && d.phase is Start && r.data.account is Some(a) {
+            if step is Profile &&
+              d.phase is Start &&
+              r.data.person() is Some(person) {
               @html.div(class="mc-setup-person", [
                 @html.span(
                   class="mc-setup-avatar",
-                  @state.profile_initials(a.person.name),
+                  @state.profile_initials(person.name),
                 ),
                 @html.div([
-                  @html.strong(a.person.label()),
+                  @html.strong(person.label()),
                   @html.p(
                     s
                     .persona()
@@ -722,7 +724,7 @@ fn setup_checklist(
             ),
             @html.p(
               if welcome {
-                "Connect your GitHub identity to your own directory record. You can return from Home. A Product association is required for Project setup."
+                "Connect your GitHub identity to your Account. You can return from Home. A Product association is required for Project setup."
               } else {
                 desc
               },

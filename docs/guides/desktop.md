@@ -44,6 +44,14 @@ mission-control desktop install --version 0.6.0    # get this version, also an o
 `upgrade` is another name of `update`. An update has about 3 MB when the browser engine
 is the same. The app and the command can have different versions.
 
+## Sign out of the window
+
+Open **Account**, choose **Sign out** and confirm. Only this window signs out. Your
+browsers and the command line stay signed in. Text that you did not save is lost.
+
+To come back, close the window and start the app again. A second start does not sign
+in a window that is still open.
+
 ## Download through a proxy or from a mirror
 
 The command uses the variables `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` of your shell. You
@@ -74,7 +82,7 @@ command uses. A file in a project cannot change them.
 ## What the installation does
 
 The app of an instance is in `desktop/<instance>` below the
-[base folder](web-ui.md#files). On macOS, the app is in `~/Applications`, and that
+[base folder](instances.md#files). On macOS, the app is in `~/Applications`, and that
 folder has a link to it.
 
 The installation checks the size and the SHA-256 of each file. It makes the new app
@@ -194,7 +202,7 @@ in the menu is `Mission Control (dev)`.
 
 | System | Files |
 | --- | --- |
-| Each system | `desktop/stable` and `desktop/stable.lock` below the [base folder](web-ui.md#files) |
+| Each system | `desktop/stable` and `desktop/stable.lock` below the [base folder](instances.md#files) |
 | Windows | the shortcut `Mission Control` in the Start menu |
 | macOS | `Mission Control.app` in `~/Applications` |
 | Linux | `dev.moonrockz.mission-control.stable.desktop` in `~/.local/share/applications`, the icons with that name in `~/.local/share/icons/hicolor`, and `desktop/_engine.<name>` when no other app uses it |

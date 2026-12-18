@@ -92,6 +92,8 @@ pub fn build_workspace_rule_plan(workspace~ : @app.WorkspaceId, scope~ : @app.Wi
 
 pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto]
 
+pub fn builtin_type_label(String) -> String?
+
 pub fn builtin_types() -> @types.BuiltinVocabulary
 
 pub fn bundle_dir_is_discoverable(String, DiscoveryPlan) -> Bool
@@ -131,6 +133,8 @@ pub fn check_store_outside_git(FolderPath, ReadOnlyArray[FolderPath], ReadOnlyAr
 pub fn checkout_role(FolderPath, FolderPath) -> Inquiry[Bool?]
 
 pub fn classifier_limits_key(@packs.RegoClassifierLimits) -> String
+
+pub fn clear_cookie(CookieName) -> String
 
 pub fn code_point_compare(String, String) -> Int32
 
@@ -414,7 +418,7 @@ pub fn inspect_workspace_effective_workflow(@app.WorkspaceId, @app.WireWorkflowN
 
 pub fn inspect_workspace_intent(@app.WorkspaceId, FolderPath, adapters? : Array[&@intent.IntentAdapter], superpowers_options? : SuperpowersAdapterOptions) -> Inquiry[@app.WorkspaceIntent]
 
-pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources) -> Inquiry[@app.WorkspaceKnowledge]
+pub fn inspect_workspace_knowledge(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, types? : @types.TypeIndex) -> Inquiry[@app.WorkspaceKnowledge]
 
 pub fn inspect_workspace_products(@app.WorkspaceId, FolderPath, DomainWorkspaceSources, disabled_rules? : ReadOnlyArray[@mission-control-knowledge.RuleName], severity_overrides? : ReadOnlyArray[(@mission-control-knowledge.RuleName, @mission-control-knowledge.Severity)]) -> Inquiry[@app.WorkspaceProducts]
 
@@ -965,6 +969,11 @@ pub(all) suberror BaseFolderError {
   NotAbsolute(variable~ : String, value~ : String)
 }
 pub fn BaseFolderError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClientIdError {
+  InvalidClientId
+}
 
 #derive(Eq, @debug.Debug)
 pub suberror ConfigFileSyntaxError {
@@ -1815,6 +1824,11 @@ pub struct ClassFileCache {
 }
 pub fn ClassFileCache::ClassFileCache() -> Self
 pub fn ClassFileCache::parsed_files(Self) -> Int32
+
+#derive(Eq, Hash, @debug.Debug)
+type ClientId
+pub fn ClientId::ClientId(String) -> Self raise ClientIdError
+pub fn ClientId::to_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CollectedFormEvidence {
@@ -4023,8 +4037,10 @@ pub fn ServerRecord::to_text(Self) -> String
 
 #derive(Eq, @debug.Debug)
 type Sessions
-pub fn Sessions::add(Self, cookie~ : Secret, key~ : Secret, @app.Surface) -> Self
+pub fn Sessions::add(Self, cookie~ : Secret, key~ : Secret, @app.Surface, browser? : Secret) -> Self
+pub fn Sessions::browser_of(Self, CookieName, String?) -> Secret?
 pub fn Sessions::empty() -> Self
+pub fn Sessions::end(Self, CookieName, cookie_header~ : String?, key~ : String?) -> (Self, Array[Secret])?
 pub fn Sessions::equal(Self, Self) -> Bool
 pub fn Sessions::find(Self, CookieName, String?) -> @app.Surface?
 pub fn Sessions::find_view(Self, CookieName, cookie_header~ : String?, key~ : String?) -> @app.Surface?

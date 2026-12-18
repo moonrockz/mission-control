@@ -447,3 +447,55 @@ test "An answer has the labels of no more than 20 declared kinds" {
   assert_eq(found.more_declared, 3)
   assert_true(found.answers[0].kind is Some(Declared(_)))
 }
+
+///|
+test "a query for a built-in type finds the documents of a declared subtype" {
+  let document_of = (kind : String) => {
+    "---\ntype: \{kind}\ntitle: T\n---\n# T\n"
+  }
+  let terms = "https://acme.example/terms#"
+  let documents = [
+    ("a.md", "Partner Suite", Some("PartnerSuite")),
+    ("b.md", "\{terms}PartnerSuite", Some("PartnerSuite")),
+    ("c.md", "Regional suite", Some("RegionalSuite")),
+    ("d.md", "Product Suite", None),
+    ("e.md", "Reading list", None),
+  ]
+  let files = documents.map(d => ("/repo/kb/\{d.0}", document_of(d.1)))
+  files.push(
+    (
+      "/repo/.mission-control/dictionary/types.ttl",
+      classes(
+        "acme:PartnerSuite a owl:Class ; rdfs:label \"Partner Suite\" ; rdfs:subClassOf mc:ProductSuite . acme:RegionalSuite a owl:Class ; rdfs:label \"Regional suite\" ; rdfs:subClassOf acme:PartnerSuite . acme:ReadingList <http://www.w3.org/2004/02/skos/core#broader> mc:ProductSuite ; rdfs:label \"Reading list\" .",
+      ),
+    ),
+  )
+  let sources = sources_of([
+    local_dictionary(),
+    Bundle(bundle_source(repo_ws_id(), linux_path("/repo"), "kb")),
+  ])
+  let knowledge = DictTree(files).run(
+    @core.inspect_workspace_knowledge(
+      repo_ws_id(),
+      linux_path("/repo"),
+      sources,
+    ),
+  )
+  assert_eq(knowledge.problems, [])
+  assert_eq(knowledge.documents.length(), documents.length())
+  for i, document in knowledge.documents {
+    let (_, written, declared) = documents[i]
+    assert_eq(document.concept_type, Some(written))
+    assert_eq(
+      document.declared_type.map(t => t.iri),
+      declared.map(name => terms + name),
+    )
+    assert_eq(document.builtin_type, declared.map(_ => "Product Suite"))
+    assert_eq(
+      document.type_names().iter().any(name => name == "Product Suite"),
+      written != "Reading list",
+    )
+    let reply : @app.WireKnowledgeDocument = @json.from_json(document.to_json())
+    assert_eq(reply, document)
+  }
+}

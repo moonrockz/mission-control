@@ -22,6 +22,8 @@ pub fn copy_github_code(@state.GitHubCopy) -> Unit
 
 pub fn diagram_host() -> @diagrams.DiagramHost
 
+pub fn end_session_js(String, () -> Unit, (String) -> Unit) -> Unit
+
 pub fn focus_element_cmd(String) -> @cmd.Cmd
 
 pub fn focus_element_or_fallback_cmd(String, String) -> @cmd.Cmd
@@ -39,6 +41,8 @@ pub fn is_mac() -> Bool
 pub fn keep_focus_cmd(String) -> @cmd.Cmd
 
 pub fn keep_focus_or_fallback_cmd(String, String, reveal? : Bool) -> @cmd.Cmd
+
+pub fn leave_after_sign_out(String, () -> Unit) -> Unit
 
 pub fn navigate_to_local_url_cmd(@reconnect.LocalLaunchUrl, on_before_navigate? : () -> Unit) -> @cmd.Cmd
 

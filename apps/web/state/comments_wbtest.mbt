@@ -676,6 +676,8 @@ fn kb_fixture(workspace : @app.WorkspaceId) -> @app.WorkspaceKnowledge raise {
       summary: "",
       kind: Document,
       concept_type: None,
+      declared_type: None,
+      builtin_type: None,
       status: None,
       trust_tier: Unverified,
       tags: [],

@@ -4,7 +4,7 @@ pub let perspective_guide : String = "A perspective is a part of Mission Control
 
 ///|
 /// Account and directory vocabulary for the built-in Knowledge article.
-pub let account_guide : String = "An Account records your access to one instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the provider and the stable user ID verified at link time. You confirm your own Individual separately. A Principal is the actor whose permissions the system evaluates. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
+pub let account_guide : String = "An Account records your access to one instance. An Individual is a person in Config DB. Adding a colleague creates only that directory record. A verified external identity records the provider and the stable user ID verified at link time. Both are optional, and you confirm your own Individual separately. A Principal is the actor whose permissions the system evaluates. Your default persona orders Today. Display profiles, membership and ownership grant no permissions."
 
 ///|
 /// An instance record kind. A group can exist without a parent.
@@ -260,17 +260,19 @@ pub(all) struct IdentityLink {
 }
 
 ///|
-/// This instance's personal directory entry survives removal of the last link.
+/// The directory entry and the links of one Account. The entry survives the
+/// removal of the last link. An Account without a directory entry has no
+/// `person`.
 #derive(Eq, Debug, ToJson)
 pub(all) struct PersonalAccount {
-  person : Party
+  person : Party?
   identities : ReadOnlyArray[GitHubIdentity]
 }
 
 ///|
 pub impl @json.FromJson for PersonalAccount with fn from_json(json, path) {
   {
-    person: required_field(json, path, "person"),
+    person: optional_field(json, path, "person"),
     identities: ReadOnlyArray::from_array(
       required_field(json, path, "identities"),
     ),
@@ -327,6 +329,23 @@ pub(all) struct ReviewedCreation {
 }
 
 ///|
+/// The directory record that the user confirmed as their own. `before` is the
+/// Individual of the Account that the review showed.
+#derive(Eq, Debug, ToJson)
+pub(all) struct IndividualChoice {
+  person : Party
+  before : Party?
+}
+
+///|
+pub impl @json.FromJson for IndividualChoice with fn from_json(json, path) {
+  {
+    person: required_field(json, path, "person"),
+    before: optional_field(json, path, "before"),
+  }
+}
+
+///|
 /// One explicit update or a read of the latest state.
 #derive(Eq, Debug)
 pub(all) enum SetupAction {
@@ -334,7 +353,11 @@ pub(all) enum SetupAction {
   VerifyGitHub
   LinkNew(IdentityLink)
   ConfirmExisting(IdentityLink)
+  /// A link of an Account that has no Individual.
+  LinkAccount(GitHubIdentity)
   Unlink(GitHubIdentity)
+  /// Select or change the Individual of the Account. The links stay.
+  ChooseIndividual(IndividualChoice)
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
@@ -383,6 +406,12 @@ pub fn SetupData::empty() -> SetupData {
     products: [],
     records: [],
   }
+}
+
+///|
+/// The own Individual of the Account, if it has one.
+pub fn SetupData::person(self : SetupData) -> Party? {
+  self.account.bind(a => a.person)
 }
 
 ///|
@@ -550,7 +579,10 @@ pub impl ToJson for SetupAction with fn to_json(self) {
     LinkNew(value) => union_variant("LinkNew", ToJson::to_json(value))
     ConfirmExisting(value) =>
       union_variant("ConfirmExisting", ToJson::to_json(value))
+    LinkAccount(value) => union_variant("LinkAccount", ToJson::to_json(value))
     Unlink(value) => union_variant("Unlink", ToJson::to_json(value))
+    ChooseIndividual(value) =>
+      union_variant("ChooseIndividual", ToJson::to_json(value))
     Directory(value) => union_variant("Directory", ToJson::to_json(value))
     PreviewCreation(value) =>
       union_variant("PreviewCreation", ToJson::to_json(value))
@@ -582,7 +614,9 @@ pub impl @json.FromJson for SetupAction with fn from_json(json, path) {
   match key {
     "LinkNew" => LinkNew(@json.from_json(value, path~))
     "ConfirmExisting" => ConfirmExisting(@json.from_json(value, path~))
+    "LinkAccount" => LinkAccount(@json.from_json(value, path~))
     "Unlink" => Unlink(@json.from_json(value, path~))
+    "ChooseIndividual" => ChooseIndividual(@json.from_json(value, path~))
     "Directory" => Directory(@json.from_json(value, path~))
     "PreviewCreation" => PreviewCreation(@json.from_json(value, path~))
     "CreateReviewed" => CreateReviewed(@json.from_json(value, path~))

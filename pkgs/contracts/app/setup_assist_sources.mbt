@@ -56,14 +56,14 @@ fn SetupAssistOffer::factory_agent(
 
 ///|
 fn SetupAssistOffer::teams(self : SetupAssistOffer) -> Array[Party] {
-  guard self.report.data.account is Some(account) else { return [] }
+  guard self.report.data.person() is Some(person) else { return [] }
   let teams : Map[Party, Bool] = Map([])
   let joined : Map[Party, Bool] = Map([])
   for row in self.report.data.records {
     if row.party.kind is Team {
       teams[row.party] = true
     }
-    if row.party == account.person && row.relation is Some(MemberOf(team)) {
+    if row.party == person && row.relation is Some(MemberOf(team)) {
       joined[team] = true
     }
   }
@@ -405,7 +405,9 @@ fn SetupAssistOffer::options(
         "A verified identity is linked. Review the profile.",
         VerifiedProfile(identity),
         "Account · Verified GitHub identity",
-        "@" + identity.login + " · " + a.person.label(),
+        "@" +
+        identity.login +
+        a.person.map(p => " · " + p.label()).unwrap_or(""),
         false,
       )
     }

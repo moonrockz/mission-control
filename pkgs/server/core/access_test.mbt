@@ -886,3 +886,86 @@ test "the error of a damaged record does not show the secret" {
     assert_false(@debug.to_string(error).contains("1234567890"))
   }
 }
+
+///|
+test "a session ends only for a request with its cookie and its key" {
+  let stable = cookie_of("stable", 3090)
+  let sessions = two_views().add(
+    cookie=secret_of(b'\x03'),
+    key=secret_of(b'\x13'),
+    Browser,
+  )
+  let header = byte => "mc_stable_3090=\{secret_of(byte).to_text()}"
+  let end = (cookie, key : Byte?) => {
+    sessions.end(
+      stable,
+      cookie_header=cookie,
+      key=key.map(byte => secret_of(byte).to_text()),
+    )
+  }
+  assert_true(end(Some(header(b'\x01')), None) is None)
+  assert_true(end(None, Some(b'\x11')) is None)
+  assert_true(end(Some(header(b'\x01')), Some(b'\x12')) is None)
+  guard end(Some(header(b'\x01')), Some(b'\x11')) is Some((kept, [key])) else {
+    fail("the first session did not end")
+  }
+  assert_eq(key, secret_of(b'\x11'))
+  // The page needs only the cookie, and that also ends.
+  assert_eq(kept.find(stable, Some(header(b'\x01'))), None)
+  assert_eq(kept.find(stable, Some(header(b'\x02'))), Some(Desktop))
+  assert_eq(kept.find(stable, Some(header(b'\x03'))), Some(Browser))
+  let both = "\{header(b'\x02')}; \{header(b'\x03')}"
+  guard end(Some(both), Some(b'\x13')) is Some((kept, [key])) else {
+    fail("the last session did not end")
+  }
+  assert_eq(key, secret_of(b'\x13'))
+  assert_eq(kept, two_views())
+}
+
+///|
+test "the sessions of one browser end together" {
+  let stable = cookie_of("stable", 3090)
+  let header = byte => "mc_stable_3090=\{secret_of(byte).to_text()}"
+  let before = two_views()
+  assert_eq(before.browser_of(stable, None), None)
+  assert_eq(before.browser_of(stable, Some(header(b'\x77'))), None)
+  // The browser of the first session opens two more links, one after the other.
+  let mut sessions = before
+  for item in [(b'\x01', b'\x03', b'\x13'), (b'\x03', b'\x04', b'\x14')] {
+    let (last, cookie, key) = item
+    guard sessions.browser_of(stable, Some(header(last))) is Some(browser) else {
+      fail("no browser")
+    }
+    sessions = sessions.add(
+      cookie=secret_of(cookie),
+      key=secret_of(key),
+      Browser,
+      browser~,
+    )
+  }
+  let end = (cookie, key) => {
+    sessions.end(
+      stable,
+      cookie_header=Some(header(cookie)),
+      key=Some(secret_of(key).to_text()),
+    )
+  }
+  // An open page can have the key of an earlier link of the same browser.
+  for pair in [(b'\x04', b'\x14'), (b'\x04', b'\x11'), (b'\x01', b'\x13')] {
+    guard end(pair.0, pair.1) is Some((kept, ended)) else {
+      fail("the sessions did not end")
+    }
+    assert_eq(ended, [
+      secret_of(b'\x11'),
+      secret_of(b'\x13'),
+      secret_of(b'\x14'),
+    ])
+    for gone in [b'\x01', b'\x03', b'\x04'] {
+      assert_eq(kept.find(stable, Some(header(gone))), None)
+    }
+    assert_eq(kept.find(stable, Some(header(b'\x02'))), Some(Desktop))
+  }
+  // The other view has another browser.
+  assert_true(end(b'\x04', b'\x12') is None)
+  assert_true(end(b'\x02', b'\x14') is None)
+}

@@ -570,6 +570,7 @@ fn kb_doc_id(
 fn project_workspace_knowledge(
   workspace_id : @app.WorkspaceId,
   loaded : Array[LoadedKbBundle],
+  types : @types.TypeIndex,
   problems : Array[String],
 ) -> @app.WorkspaceKnowledge {
   let okf_bundles : Array[@okf.Bundle] = []
@@ -704,6 +705,9 @@ fn project_workspace_knowledge(
               line: h.line,
             })
             .collect()
+          let declared = doc
+            .concept_type()
+            .bind(written => types.resolve(written.to_string()))
           wire_docs.push({
             id,
             bundle_id: item.source.id,
@@ -713,6 +717,11 @@ fn project_workspace_knowledge(
             summary: meta.description().unwrap_or(""),
             kind: kb_doc_kind_wire(doc.kind()),
             concept_type: doc.concept_type().map(ct => ct.to_string()),
+            declared_type: declared.map(t => @app.DeclaredType::{
+              iri: t.iri(),
+              label: t.label(),
+            }),
+            builtin_type: declared.bind(t => builtin_type_label(t.ancestor())),
             status: meta.effective_status().map(st => st.to_string()),
             trust_tier: kb_trust_tier_wire(meta.trust_tier()),
             tags: ReadOnlyArray::from_array(meta.tags()),
@@ -738,11 +747,29 @@ fn project_workspace_knowledge(
 ///|
 /// Pure `Inquiry` loading all available knowledge bundles (in-tree and mounted)
 /// for a workspace into OKF bundles, computing document outlines and resolved
-/// outgoing/incoming link neighborhoods.
+/// outgoing/incoming link neighborhoods. `types` has the declared types of the
+/// workspace when the caller already read them.
 pub fn inspect_workspace_knowledge(
   workspace_id : @app.WorkspaceId,
   workspace_root : FolderPath,
   sources : DomainWorkspaceSources,
+  types? : @types.TypeIndex,
+) -> Inquiry[@app.WorkspaceKnowledge] {
+  let declared = match types {
+    Some(types) => Done(types)
+    None => load_declared_types(workspace_root, sources)
+  }
+  declared.then(types => {
+    inspect_knowledge_with_types(workspace_id, workspace_root, sources, types)
+  })
+}
+
+///|
+fn inspect_knowledge_with_types(
+  workspace_id : @app.WorkspaceId,
+  workspace_root : FolderPath,
+  sources : DomainWorkspaceSources,
+  types : @types.TypeIndex,
 ) -> Inquiry[@app.WorkspaceKnowledge] {
   RealPath(workspace_root, root_ans => {
     let problems : Array[String] = []
@@ -776,7 +803,9 @@ pub fn inspect_workspace_knowledge(
       let loaded : Array[LoadedKbBundle] = []
       load_kb_bundles(
         bundles, real_root_opt, mount_roots, all_roots, 0, loaded, problems,
-      ).map(_ => project_workspace_knowledge(workspace_id, loaded, problems))
+      ).map(_ => {
+        project_workspace_knowledge(workspace_id, loaded, types, problems)
+      })
     })
   })
 }

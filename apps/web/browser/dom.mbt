@@ -251,6 +251,67 @@ pub extern "js" fn redeem_token_js(
   #| }
 
 ///|
+/// Ends the session of this browser or window on the server. Then the page
+/// forgets the view key, calls `on_before_leave` synchronously to end its
+/// connection, and shows how to come back. Without an answer in 10 seconds the
+/// page stays, and it does not know if the session ended. A retry is safe.
+///
+/// The key comes from the storage: after a second link, the storage and the
+/// cookie have the session of that link, and the open page can have an old key.
+/// With the status 403 the server has no such session, so the page leaves without
+/// the claim that it signed out.
+pub extern "js" fn end_session_js(
+  surface : String,
+  on_before_leave : () -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit =
+  #| (surface, onBeforeLeave, onError) => {
+  #|   const name = "mission-control-view-key";
+  #|   let key = "";
+  #|   try { key = localStorage.getItem(name) ?? ""; } catch {}
+  #|   fetch("/session/end", {
+  #|     method: "POST",
+  #|     credentials: "same-origin",
+  #|     headers: { Authorization: "Bearer " + key },
+  #|     signal: AbortSignal.timeout(10000),
+  #|   })
+  #|     .then((res) => {
+  #|       if (res.status !== 204 && res.status !== 403) {
+  #|         onError("Mission Control could not sign out (HTTP " + res.status + "). You can still be signed in. Try again.");
+  #|         return;
+  #|       }
+  #|       // The other tabs get this change as an event.
+  #|       try { localStorage.removeItem(name); } catch {}
+  #|       try { onBeforeLeave(); } catch {}
+  #|       location.replace(res.status === 204 ? "/?signed_out=" + surface : "/");
+  #|     }, () => {
+  #|       onError("Mission Control did not answer. You can still be signed in. Try again.");
+  #|     });
+  #| }
+
+///|
+/// Leaves this page when another tab of the browser signed out. A page that the
+/// browser kept for its Back button gets no event, so it looks when it returns.
+pub extern "js" fn leave_after_sign_out(
+  surface : String,
+  on_before_leave : () -> Unit,
+) -> Unit =
+  #| (surface, onBeforeLeave) => {
+  #|   const name = "mission-control-view-key";
+  #|   const leave = () => {
+  #|     try { onBeforeLeave(); } catch {}
+  #|     location.replace("/?signed_out=" + surface);
+  #|   };
+  #|   window.addEventListener("storage", (event) => {
+  #|     if ((event.key === name || event.key === null) && event.newValue === null) leave();
+  #|   });
+  #|   window.addEventListener("pageshow", (event) => {
+  #|     if (!event.persisted) return;
+  #|     try { if (localStorage.getItem(name) === null) leave(); } catch {}
+  #|   });
+  #| }
+
+///|
 /// Current browser location URL, or `""` when running without `location`.
 extern "js" fn current_href_js() -> String =
   #| () => (typeof location !== "undefined" && typeof location.href === "string") ? location.href : ""

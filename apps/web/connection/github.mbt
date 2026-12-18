@@ -144,7 +144,13 @@ fn Connection::start_github(
       channel.retire()
       return
     }
-    Select(_, ..) | Reselect | Confirm(..) | Poll | Cleanup | CheckReads => {
+    Select(_, ..)
+    | SelectAccount(..)
+    | Reselect
+    | Confirm(..)
+    | Poll
+    | Cleanup
+    | CheckReads => {
       guard channel.active is Some(old) else {
         reply(None)
         return

@@ -190,7 +190,7 @@ test "setup assistance confines account, team and factory options to local revie
   let identity : @app.GitHubIdentity = { login: "private-login", id: "123", }
   let data = {
     ..offer.report.data,
-    account: Some({ person, identities: [identity], }),
+    account: Some({ person: Some(person), identities: [identity], }),
     records: [{ party: team, relation: None, }],
   }
   let report = {

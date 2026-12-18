@@ -19,10 +19,12 @@ priv struct Handlers {
   is_same_site : (Request) -> Bool
   /// Whether a request for the hub has the login of a view.
   is_view : (Request) -> Bool
-  /// The kind of the view with a view key, after `is_view` accepted the request.
-  surface_of : (String) -> @app.Surface?
+  /// The view with a view key, after `is_view` accepted the request.
+  view_of : (String) -> ViewLogin?
   /// The event that only this new view gets: its name in the contract and its payload.
-  greeting : (@app.Surface) -> (String, Json)?
+  greeting : (ViewLogin) -> (String, Json)?
+  /// Whether a client still has a user.
+  has_session : (@core.ClientId) -> Bool
   /// Answers a request for a path that is not of the hub.
   answer : async (Request) -> Reply
   /// Streams an authenticated agent session NDJSON response. Returns `Some(reply)`
@@ -34,15 +36,26 @@ priv struct Handlers {
   tool : async (Request, @core.ToolCallerSurface, Bytes) -> Reply
   /// Private requests authenticate before invoking the body reader.
   private_request : async (Request, async () -> Result[Bytes, Reply]) -> Reply
-  /// Does a command. The name is the name in the contract.
-  call : async (String, String, Json) -> Json
+  /// Does a command of the client of a connection. The name is the name in the
+  /// contract.
+  call : async (String, @core.ClientId, String, Json) -> Json
+}
+
+///|
+/// What the login of a view says about it.
+priv struct ViewLogin {
+  surface : @app.Surface
+  client : @core.ClientId
 }
 
 ///|
 /// A view that is connected to the hub.
 priv struct ConnectedView {
   surface : @app.Surface
-  connection : @signalr_server.Connection
+  client : @core.ClientId
+  /// Puts a message in the queue of the connection.
+  post : (@signalr.MethodName, Array[@signalr.HubValue]) -> Unit
+  close : () -> Unit
 }
 
 ///|
@@ -100,7 +113,22 @@ fn Views::clients(self : Views) -> ReadOnlyArray[@app.ConnectedClientEntry] {
 }
 
 ///|
-/// Sends an event of the contract to each view.
+/// Ends each connection of a client. A call that runs now gets no reply, and no
+/// event reaches the client after this.
+fn Views::leave(self : Views, client : @core.ClientId) -> Unit {
+  // A copy, because the map loses entries here.
+  for entry in self.connections.iter().to_array() {
+    let (id, view) = entry
+    if view.client == client {
+      self.connections.remove(id)
+      (view.close)()
+    }
+  }
+}
+
+///|
+/// Sends an event of the contract to each view. `connected` refuses a view
+/// without a session, and `leave` removes a view that signs out.
 fn Views::publish(self : Views, name : String, payload : Json) -> Unit {
   // A copy, because a connection that ends leaves the map.
   for view in self.connections.values().collect() {
@@ -123,21 +151,20 @@ fn ConnectedView::send(
     // The names and the types of the contract are always correct.
     error => abort("the event \{name} is not correct: \{error}")
   }
-  self.connection.send(name, [payload])
+  (self.post)(name, [payload])
 }
 
 ///|
-/// The identity that SignalR keeps with the connection of a view of this kind. It is
-/// the only way to bring the kind from the request to the connection.
-fn identity_of(surface : @app.Surface) -> @signalr.Identity raise {
-  @signalr.Identity::user(
-    @signalr.UserId::parse(
-      match surface {
-        Browser => "browser"
-        Desktop => "desktop"
-      },
-    ),
-  )
+/// The claim of an identity that names the kind of the view.
+let surface_claim : String = "surface"
+
+///|
+/// The identity that SignalR keeps with the connection of a view. It is the only
+/// way to bring the client and the kind from the request to the connection.
+fn ViewLogin::identity(self : ViewLogin) -> @signalr.Identity raise {
+  @signalr.Identity::user(@signalr.UserId::parse(self.client.to_string()), claims=[
+    (surface_claim, surface_name(self.surface)),
+  ])
 }
 
 ///|
@@ -145,8 +172,21 @@ fn identity_of(surface : @app.Surface) -> @signalr.Identity raise {
 fn ConnectedView::ConnectedView(
   connection : @signalr_server.Connection,
 ) -> ConnectedView raise {
-  let is_window = connection.identity() == identity_of(Desktop)
-  { surface: if is_window { Desktop } else { Browser }, connection, }
+  let identity = connection.identity()
+  guard identity.user_id() is Some(user) else {
+    raise @signalr.AuthRejected("no client")
+  }
+  let is_window = identity.has_claim(surface_claim, surface_name(Desktop))
+  {
+    surface: if is_window {
+      Desktop
+    } else {
+      Browser
+    },
+    client: @core.ClientId(user.to_string()),
+    post: (name, values) => connection.send(name, values),
+    close: () => connection.close(),
+  }
 }
 
 ///|
@@ -225,10 +265,10 @@ async fn HubServer::bind(
     authenticate=credentials => {
       // `admit` accepted the same key before.
       guard credentials.token is Some(key) &&
-        (get_handlers().surface_of)(key.expose()) is Some(surface) else {
+        (get_handlers().view_of)(key.expose()) is Some(view) else {
         raise @signalr.AuthRejected("no session")
       }
-      identity_of(surface)
+      view.identity()
     },
     fallback=seen => {
       let reply = (get_handlers().answer)(request_of(seen))
@@ -250,8 +290,11 @@ async fn HubServer::bind(
   let service = hub_service(
     views,
     commands,
-    greeting=surface => (get_handlers().greeting)(surface),
-    call=(id, name, request) => (get_handlers().call)(id, name, request),
+    has_session=client => (get_handlers().has_session)(client),
+    greeting=view => (get_handlers().greeting)(view),
+    call=(id, client, name, request) => {
+      (get_handlers().call)(id, client, name, request)
+    },
   )
   let number = match port {
     Some(port) => port.to_int()
@@ -351,8 +394,9 @@ fn request_of(request : @signalr_server.HttpRequest) -> Request {
 fn hub_service(
   views : Views,
   commands : Array[String],
-  greeting~ : (@app.Surface) -> (String, Json)?,
-  call~ : async (String, String, Json) -> Json,
+  has_session~ : (@core.ClientId) -> Bool,
+  greeting~ : (ViewLogin) -> (String, Json)?,
+  call~ : async (String, @core.ClientId, String, Json) -> Json,
 ) -> @signalr_server.HubService raise {
   let names : Map[@signalr.MethodName, String] = Map([])
   let mut contract = @signalr.HubContract::new(
@@ -373,8 +417,13 @@ fn hub_service(
     contract,
     connected=connection => {
       let view = ConnectedView(connection)
+      // The client can sign out after the request and before the handshake.
+      guard has_session(view.client) else {
+        raise @signalr.AuthRejected("no session")
+      }
       views.connections[connection.connection_id().to_string()] = view
-      if greeting(view.surface) is Some((name, payload)) {
+      let login = { surface: view.surface, client: view.client, }
+      if greeting(login) is Some((name, payload)) {
         view.send(name, payload)
       }
     },
@@ -384,6 +433,10 @@ fn hub_service(
     invoke=(connection, invocation) => {
       // The contract checked the name and the number of arguments.
       let command = names.get(invocation.target).unwrap()
+      let id = connection.connection_id().to_string()
+      guard views.connections.get(id) is Some(view) else {
+        raise @signalr.HubError(SIGNED_OUT)
+      }
       let request = invocation.arguments[0]
       if is_deeper(request, levels_of_a_request) {
         raise @signalr.HubError(
@@ -392,11 +445,7 @@ fn hub_service(
       }
       // There is no wait between the call and the end of this function, so a reply
       // is not older than an event that a view got before it.
-      let reply = call(
-        connection.connection_id().to_string(),
-        command,
-        request.to_json(),
-      ) catch {
+      let reply = call(id, view.client, command, request.to_json()) catch {
         Refusal(text) | AgentOwnedByOtherInstance(message=text, ..) =>
           raise @signalr.HubError(text)
         BadRequest(text) =>

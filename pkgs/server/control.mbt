@@ -62,6 +62,15 @@ fn Site::code(self : Site, request : Request) -> Reply raise NoRandomBytes {
 }
 
 ///|
+/// The name of a kind of view, as `surface_of` reads it.
+fn surface_name(surface : @app.Surface) -> String {
+  match surface {
+    Browser => "browser"
+    Desktop => "desktop"
+  }
+}
+
+///|
 /// Reads the URL query parameter name of a kind of view (`browser` or `desktop`).
 fn surface_of(text : String) -> @app.Surface? {
   match text {
@@ -98,7 +107,7 @@ async fn Site::control_call(self : Site, request : Request) -> Reply {
   let json = @json.parse(text) catch {
     _ => return Reply::error(BadInput, "The request is not JSON.")
   }
-  try self.call(name, json) catch {
+  try self.call(Program, name, json) catch {
     Refusal(text) => Reply::error(Refused, text)
     AgentOwnedByOtherInstance(instance_id~, message~) =>
       Reply::json(Refused, {

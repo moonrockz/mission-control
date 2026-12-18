@@ -185,10 +185,10 @@ pub fn SetupAdvice::problem(
       }
     Teams(team) =>
       if team.kind is Team &&
-        report.data.account is Some(a) &&
+        report.data.person() is Some(person) &&
         report.data.has_party(team) &&
         !report.data.records.contains({
-          party: a.person,
+          party: person,
           relation: Some(MemberOf(team)),
         }) {
         None

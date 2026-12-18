@@ -127,19 +127,19 @@ fn Model::github_reply(
       self.setup_page(Profile, {
         ..base,
         github: Selection(v),
-        phase: if v.account is Some(_) {
+        phase: if v.account is Some({ person: Some(_), .. }) {
           Inspect
         } else {
           Find
         },
-        selected: v.account.map(a => a.person),
+        selected: v.account.bind(a => a.person),
       })
     Some(Review(r)) =>
       self.setup_page(Profile, {
         ..base,
         github: ReviewLink(r),
         phase: if r.disconnect {
-          Disconnect(r.link.identity)
+          Disconnect(r.identity)
         } else {
           Confirm
         },
@@ -215,6 +215,8 @@ fn Model::submit_github(self : Model) -> (Model, Array[Effect]) {
         },
         [],
       )
+    Selection(_) if draft.phase is Alone =>
+      self.github_call(SelectAccount(remember=draft.remember))
     Selection(_) if draft.phase is (Inspect | Create) =>
       self.github_call(
         Select(

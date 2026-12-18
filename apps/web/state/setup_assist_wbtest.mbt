@@ -258,7 +258,10 @@ test "Assist setup routes optional advice to its editor without changing the acc
   let team : @app.Party = { name: "Research", kind: Team, identifier: None, }
   let data = {
     ..fixture.report.data,
-    account: Some({ person, identities: [{ id: "84", login: "sam", }], }),
+    account: Some({
+      person: Some(person),
+      identities: [{ id: "84", login: "sam", }],
+    }),
     records: [
       { party: person, relation: None, },
       { party: team, relation: None, },

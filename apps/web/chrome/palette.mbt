@@ -352,6 +352,7 @@ fn palette_entry(
     | SetProjectHeader(_)
     | ToggleSectionReadingTime(_)
     | ToggleVoiceNarration(_)
+    | SignOut
     | StopApp => ()
   }
   if action.tool_id() is Some(tid) {
@@ -528,6 +529,7 @@ fn palette_entry(
       | SetProjectHeader(_)
       | ToggleSectionReadingTime(_)
       | ToggleVoiceNarration(_)
+      | SignOut
       | StopApp => palette_command_label(action)
     },
   )

@@ -216,12 +216,7 @@ async fn App::claude_owner(
     let path = self.folder.file("setup.json")
     let present = claude_regular_file(path)
     if ordinary && !present {
-      return {
-        account_id: None,
-        data: @app.SetupData::empty(),
-        history: [],
-        entries: [],
-      }
+      return StoredSetup::empty()
     }
     self.check_work_store()
     read_stored_setup(path)

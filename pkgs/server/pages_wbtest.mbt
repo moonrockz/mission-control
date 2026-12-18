@@ -261,9 +261,10 @@ async test "each path has one method" {
     ]
     for
       line in [
-        "POST /", "HEAD /", "POST /app.js", "DELETE /app.js", "POST /session", "PUT /control/status",
-        "POST /control/status", "GET /control/link?surface=browser", "GET /control/call?command=app_info&request=%7B%7D",
-        "GET /control/stop", "HEAD /control/stop", "GET /hub/negotiate",
+        "POST /", "HEAD /", "POST /app.js", "DELETE /app.js", "POST /session", "GET /session/end",
+        "PUT /control/status", "POST /control/status", "GET /control/link?surface=browser",
+        "GET /control/call?command=app_info&request=%7B%7D", "GET /control/stop",
+        "HEAD /control/stop", "GET /hub/negotiate",
       ] {
       let tcp = connect_to(running.port)
       defer tcp.close()
@@ -444,6 +445,7 @@ async test "a request from another site is refused on each path" {
           "GET /app.js",
           "GET \{link}",
           "GET /session",
+          "POST /session/end",
           "POST /hub/negotiate?negotiateVersion=1",
           "GET /control/status",
           "POST /control/link?surface=browser",

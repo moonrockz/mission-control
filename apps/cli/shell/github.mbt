@@ -1,32 +1,5 @@
 ///|
 #cfg(target="native")
-#borrow(buffer)
-extern "C" fn read_hidden(buffer : FixedArray[Byte], size : Int32) -> Int32 = "mc_read_github_token"
-
-///|
-#cfg(target="native")
-fn protected_input() -> String? {
-  let bytes : FixedArray[Byte] = FixedArray::make(2560, 0)
-  defer (for i in 0..<bytes.length() {
-    bytes[i] = 0
-  })
-  let n = read_hidden(bytes, bytes.length())
-  guard n > 0 && n <= bytes.length() else { return None }
-  let text = StringBuilder()
-  for i in 0..<n {
-    text.write_char(bytes[i].to_int().unsafe_to_char())
-  }
-  Some(text.to_string())
-}
-
-///|
-#cfg(target="wasm")
-fn protected_input() -> String? {
-  None
-}
-
-///|
-#cfg(target="native")
 fn interactive_account() -> Bool {
   is_terminal(0) != 0 && is_terminal(1) != 0 && is_terminal(2) != 0
 }
@@ -87,10 +60,7 @@ impl @command.Launcher for MachineLauncher with fn github(self, info) {
         )
       }
       let token = if action is (Token | PrepareReads({ credential: Pat, .. })) {
-        guard protected_input() is Some(value) else {
-          raise Refused("Protected input cancelled or unavailable.")
-        }
-        Some(value)
+        Some(TokenEntry::read().token())
       } else {
         None
       }

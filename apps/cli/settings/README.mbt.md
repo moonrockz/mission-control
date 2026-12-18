@@ -54,7 +54,7 @@ logging:
 - With `download.ca_file`, the command trusts only the certificates in this PEM file.
   Without it, the command trusts the ones of the system.
 - `logging.level` is `trace`, `debug`, `information`, `warning`, `error` or `critical`. The
-  log is in the folder `logs` of [the base folder](../../../docs/guides/web-ui.md#files).
+  log is in the folder `logs` of [the base folder](../../../docs/guides/instances.md#files).
 
 Only the system file, the user file and the environment can have these sections. A cloned
 repository cannot change where the app comes from. The command ignores the sections in a

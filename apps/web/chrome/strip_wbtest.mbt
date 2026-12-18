@@ -280,6 +280,41 @@ test "scenario Menu: the menu lists the profiles with their sources and distingu
 }
 
 ///|
+test "the open account menu names the instance and offers sign-out" {
+  let html = strip_html(apply_msgs(account_model(), [AccountMenuChanged(true)]))
+  let menu = html_part(html, "id=\"mc-account-menu\"", "</nav>")
+  assert_true(menu.contains("Signed in to <b>stable</b> from this computer."))
+  assert_true(menu.contains(">Sign out</button>"))
+  // A closed menu has no button that the keyboard can find.
+  assert_false(strip_html(account_model()).contains("Sign out"))
+}
+
+///|
+test "the sign-out dialog says what ends, and shows each state" {
+  let html = (model : Model) => {
+    sign_out_dialog(model, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  }
+  let asking = apply_msgs(account_model(), [ActionChosen(SignOut)])
+  assert_false(html(account_model()).contains("Sign out"))
+  for
+    text in [
+      "Sign out of this browser?", "text that you did not save is lost", "the command line stay signed in",
+    ] {
+    assert_true(html(asking).contains(text), msg=text)
+  }
+  let desktop = apply_msgs(connected_model(surface=Desktop), [
+    ActionChosen(SignOut),
+  ])
+  assert_true(html(desktop).contains("Sign out of this window?"))
+  let ending = apply_msgs(asking, [SignOutConfirmed])
+  assert_true(html(ending).contains("Signing out…"))
+  assert_eq(count_of(html(ending), "disabled"), 2)
+  let failed = apply_msgs(ending, [SignOutFailed("No answer.")])
+  assert_true(html(failed).contains("No answer."))
+  assert_false(html(failed).contains("disabled"))
+}
+
+///|
 test "a chosen profile moves the mark and the initials" {
   let model = apply_msgs(account_model(), [
     ProfileChosen(@app.ProfileId("local:mona")),

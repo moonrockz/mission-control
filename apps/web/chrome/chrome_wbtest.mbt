@@ -723,6 +723,9 @@ test "each button uses the action list" {
           // actions. `Refresh` of the `Problems` tab is in the drawer, which
           // these views do not open (`problems_wbtest.mbt` tests it).
           GoToNextProblem | GoToPreviousProblem | RefreshProblems => true
+          // `Sign out` is in the Account menu, which these views do not open
+          // (`strip_wbtest.mbt` tests it).
+          SignOut => true
           _ => buttons.contains(action)
         }
       }),

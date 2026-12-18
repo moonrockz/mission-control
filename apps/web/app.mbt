@@ -248,6 +248,14 @@ fn effect_command(
     CopyGitHubCode(choice) =>
       @cmd.custom_cmd(_ => @browser.copy_github_code(choice))
     EndConnection => @connection.end_connection_cmd(connection)
+    EndSession =>
+      @cmd.custom_cmd(scheduler => {
+        @browser.end_session_js(
+          surface_mark(model.surface),
+          connection.dispose,
+          text => scheduler.add(emit(@state.SignOutFailed(text))),
+        )
+      })
     ReadSourceSelection(root_id) =>
       @browser.read_source_selection_cmd(root_id, points => {
         emit(@state.SourceSelectionRead(points))

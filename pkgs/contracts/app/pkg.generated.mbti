@@ -3891,7 +3891,8 @@ pub fn GitHubAnswer::parse(@json.Json) -> Self raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GitHubConfirmation {
-  link : IdentityLink
+  identity : GitHubIdentity
+  person : Party?
   relationships : ReadOnlyArray[PartyLink]
   existing : Bool
   remember : Bool
@@ -3919,6 +3920,7 @@ pub(all) enum GitHubIntent {
   Reuse(String)
   Disconnect(String)
   Select(Party, existing~ : Bool, remember~ : Bool)
+  SelectAccount(remember~ : Bool)
   Reselect
   Confirm(existing~ : Bool, remember~ : Bool)
   Cancel
@@ -4210,6 +4212,13 @@ pub fn InTreeStatus::to_json(Self) -> @json.Json
 pub fn InTreeStatus::to_repr(Self) -> @debug.Repr
 pub impl @json.FromJson for InTreeStatus
 pub impl @json.ToJson for InTreeStatus
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct IndividualChoice {
+  person : Party
+  before : Party?
+}
+pub impl @json.FromJson for IndividualChoice
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InspectWorkflowRequest {
@@ -5704,7 +5713,7 @@ pub impl @json.ToJson for PartyRelation
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct PersonalAccount {
-  person : Party
+  person : Party?
   identities : ReadOnlyArray[GitHubIdentity]
 }
 pub impl @json.FromJson for PersonalAccount
@@ -8422,7 +8431,9 @@ pub(all) enum SetupAction {
   VerifyGitHub
   LinkNew(IdentityLink)
   ConfirmExisting(IdentityLink)
+  LinkAccount(GitHubIdentity)
   Unlink(GitHubIdentity)
+  ChooseIndividual(IndividualChoice)
   Directory(DirectoryEdit)
   PreviewCreation(SetupCreation)
   CreateReviewed(ReviewedCreation)
@@ -8550,6 +8561,7 @@ pub fn SetupData::empty() -> Self
 pub fn SetupData::has_party(Self, Party) -> Bool
 pub fn SetupData::linked_products(Self) -> Array[SetupProduct]
 pub fn SetupData::parties(Self) -> Array[Party]
+pub fn SetupData::person(Self) -> Party?
 pub fn SetupData::relationships(Self, Party, memberships_only? : Bool) -> Array[PartyLink]
 pub fn SetupData::review_directory(Self, Party, ReadOnlyArray[PartyLink]) -> DirectoryEdit
 pub impl @json.FromJson for SetupData
@@ -11990,6 +12002,8 @@ pub(all) struct WireKnowledgeDocument {
   summary : String
   kind : WireKnowledgeDocKind
   concept_type : String?
+  declared_type : DeclaredType?
+  builtin_type : String?
   status : String?
   trust_tier : WireKnowledgeTrustTier
   tags : ReadOnlyArray[String]
@@ -12005,6 +12019,8 @@ pub fn WireKnowledgeDocument::from_json(@json.Json, @json.DecodeContext) -> Self
 pub fn WireKnowledgeDocument::not_equal(Self, Self) -> Bool
 pub fn WireKnowledgeDocument::to_json(Self) -> @json.Json
 pub fn WireKnowledgeDocument::to_repr(Self) -> @debug.Repr
+pub fn WireKnowledgeDocument::type_name(Self) -> String?
+pub fn WireKnowledgeDocument::type_names(Self) -> ReadOnlyArray[String]
 pub impl @json.FromJson for WireKnowledgeDocument
 pub impl @json.ToJson for WireKnowledgeDocument
 

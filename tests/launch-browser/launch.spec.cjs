@@ -1336,6 +1336,70 @@ test("the account item shows the profiles of the test and none of the machine", 
   await expect(menu).not.toContainText("GitHub");
 });
 
+test("a user signs out of one browser from the keyboard, and the other clients continue", async ({ page, machine, browser }) => {
+  const link = machine.link("docs");
+  await open(page, link);
+  await connected(page);
+  // A second link in the same browser opens a second session.
+  const tab = await page.context().newPage();
+  await open(tab, machine.run("web", "--no-open"));
+  const elsewhere = await browser.newContext();
+  const other = await elsewhere.newPage();
+  await open(other, link);
+  await connected(other);
+
+  const account = page.locator("#mc-account-item");
+  const dialog = page.getByRole("alertdialog", { name: "Sign out of this browser?" });
+  const ask = async () => {
+    await account.press("Enter");
+    const menu = page.locator("#mc-account-menu");
+    await expect(menu).toContainText("Signed in to review-42 from this computer.");
+    await menu.getByRole("button", { name: "Sign out" }).press("Enter");
+    await expect(dialog).toContainText("text that you did not save is lost");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  };
+  await ask();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(account).toBeFocused();
+  await connected(page);
+
+  // Without an answer the browser stays signed in, and the user can try again.
+  await page.route("**/session/end", route => route.abort());
+  await ask();
+  await dialog.getByRole("button", { name: "Sign out" }).press("Enter");
+  await expect(dialog).toContainText("You can still be signed in. Try again.");
+  await page.unroute("**/session/end");
+  await dialog.getByRole("button", { name: "Sign out" }).press("Enter");
+
+  // Each tab of this browser leaves, and nothing of the session stays.
+  for (const left of [page, tab]) {
+    await expect(left.getByRole("heading", { name: "You are signed out" })).toBeVisible();
+    await expect(left.locator("main")).toContainText("mission-control web --instance review-42");
+    expect(await left.evaluate(() => localStorage.getItem("mission-control-view-key"))).toBeNull();
+  }
+  expect((await page.context().cookies()).filter(cookie => cookie.name.startsWith("mc_"))).toEqual([]);
+  await page.goto(new URL("/#/home", link).href);
+  await expect(page.locator("main")).toContainText("This browser has no session");
+  // The first link of this browser does not bring it back.
+  await page.goto(link);
+  await expect(page.locator("main")).toContainText("the link is too old");
+  await tab.goBack();
+  await expect(tab.locator("#mc-account-item")).toHaveCount(0);
+
+  await connected(other);
+  machine.run("project", "add", machine.folder("more"));
+  await other.keyboard.press("2");
+  expect(machine.projects().map(project => project.name)).toContain("more");
+  await connected(other);
+  await other.reload();
+  await connected(other);
+  await elsewhere.close();
+
+  await open(page, machine.link());
+  await connected(page);
+});
+
 test("a user collapses and expands the project header", async ({ page, machine }) => {
   const folder = machine.gitRepo("header-demo");
   const link = machine.link("header-demo");
@@ -7515,7 +7579,7 @@ test("Account retries protected token entry and distinguishes a link from a fail
         expect(body.person.name).toBe(operations.includes("reselect") ? person.name : "Wrong record");
         expect(body.remember).toBe(true);
         return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-          remember: true, disconnect: false, link: { identity, person: body.person } } });
+          remember: true, disconnect: false, identity, person: body.person } });
       case "confirm":
         expect(route.request().headers()["x-mission-control-review"]).toBe("c".repeat(43));
         expect(body.remember).toBe(true);
@@ -7561,6 +7625,82 @@ test("Account retries protected token entry and distinguishes a link from a fail
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(marker);
 });
 
+test("Account links without a directory record", async ({ page, machine }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  const marker = "synthetic-token-account-alone";
+  const identity = { id: "123", login: "sample" };
+  const selected = [];
+  await page.route("**/api/account/github", async route => {
+    const body = route.request().postDataJSON();
+    switch (body.operation) {
+      case "start":
+        return route.fulfill({ json: { handle: "d".repeat(43) } });
+      case "cancel":
+        return route.fulfill({ status: 204 });
+      case "verify":
+        return route.fulfill({ json: { state: "select", account: null, directory: [], identity, can_remember: false } });
+      case "select":
+        selected.push(body);
+        return route.fulfill({ json: { state: "review", relationships: [], existing: false,
+          remember: false, disconnect: false, identity, person: null } });
+      case "confirm":
+        return route.fulfill({ json: { state: "saved", storage: "temporary", cleanup_pending: false } });
+      default:
+        throw new Error("Unexpected Account operation");
+    }
+  });
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await press("Enter a personal access token");
+  await setup.getByLabel("GitHub personal access token").fill(marker);
+  await press("Verify token");
+  await setup.getByRole("button", { name: /Link without a directory record/ }).press("Enter");
+  await expect(setup).toContainText("This link belongs only to your Account.");
+  await expect(setup).toContainText("@sample · ID 123");
+  await press("Review link");
+  await expect(setup.getByRole("button", { name: /Link GitHub|Link identity/ })).toBeVisible();
+  expect(selected).toHaveLength(1);
+  expect(selected[0].person ?? null).toBeNull();
+  expect(await setup.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await setup.getByRole("button", { name: /Link GitHub|Link identity/ }).press("Enter");
+  await expect(setup).toContainText("Identity linked");
+});
+
+test("Account chooses and changes the Individual only after its own confirmation", async ({ page, machine }) => {
+  machine.run("setup", "--status");
+  const file = path.join(machine.instance, "setup.json");
+  const sam = { kind: "Individual", name: "Sam Lee" };
+  const lee = { kind: "Individual", name: "Lee Park" };
+  fs.writeFileSync(file, JSON.stringify({
+    version: 2, persona: "engineer", skipped: [], products: [],
+    records: [{ party: sam }, { party: lee }],
+  }));
+  const account = () => JSON.parse(fs.readFileSync(file, "utf8")).setup?.account;
+  await open(page, machine.link());
+  const setup = page.locator(".mc-setup");
+  const press = name => setup.getByRole("button", { name, exact: true }).press("Enter");
+  await page.locator("#mc-account-item").click();
+  await page.getByRole("button", { name: "My profile and identities" }).click();
+  await setup.getByRole("button", { name: /^Choose your Individual/ }).press("Enter");
+  await setup.getByRole("button", { name: /^Sam Lee Individual/ }).press("Enter");
+  await press("This is me");
+  await expect(setup).toContainText("Is this you?");
+  expect(account()?.person ?? null).toBeNull();
+  await press("This is me");
+  await expect(setup).toContainText("Individual · Confirmed by you");
+  await expect(setup).toContainText("Sam Lee");
+  expect(account().person.name).toBe("Sam Lee");
+  await press("Change");
+  await setup.getByRole("button", { name: /^Lee Park Individual/ }).press("Enter");
+  await press("This is me");
+  await expect(setup).toContainText("Replaces");
+  await press("This is me");
+  await expect(setup).toContainText("Lee ParkIndividual · Confirmed by you");
+  expect(account().person.name).toBe("Lee Park");
+  expect(JSON.parse(fs.readFileSync(file, "utf8")).setup.records).toHaveLength(2);
+});
+
 test("Account returns from device approval to review and ignores an abandoned login", async ({ page, machine }) => {
   await page.setViewportSize({ width: 360, height: 720 });
   const operations = [];
@@ -7593,7 +7733,7 @@ test("Account returns from device approval to review and ignores an abandoned lo
         expect(body.remember).toBe(false);
         expect(body.person).toMatchObject(person);
         return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-          remember: false, disconnect: false, link: { identity: { id: "4", login: "sample" }, person } } });
+          remember: false, disconnect: false, identity: { id: "4", login: "sample" }, person } });
       case "confirm":
         return route.fulfill({ json: { state: "saved", storage: "temporary", cleanup_pending: false } });
       default:
@@ -7725,7 +7865,7 @@ test("Account protects token entry, cancels device approval and keeps setup loca
       const { person } = request.postDataJSON();
       expect(person.identifier).toBe("sam-2");
       return route.fulfill({ json: { state: "review", relationships: [], existing: false,
-        remember: false, disconnect: false, link: { identity: { id: "123", login: "sample" }, person } } });
+        remember: false, disconnect: false, identity: { id: "123", login: "sample" }, person } });
     }
     if (operation === "poll" && expires) return route.fulfill({ status: 403 });
     return route.fulfill({ json: { state: "pending", user_code: "DEMO-TEST",
@@ -7850,9 +7990,9 @@ test("guided setup verifies the active user twice and keeps the Individual on di
   await expect(setup).not.toContainText("@sample");
   await expect(setup).toContainText("@alternate");
   await expect(setup).toContainText("Sam");
-  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8")).setup;
-  expect(persisted.records).toHaveLength(1);
-  expect(persisted.skipped.some(item => item.step === "profile")).toBe(false);
+  const persisted = JSON.parse(fs.readFileSync(path.join(machine.instance, "setup.json"), "utf8"));
+  expect(persisted.setup.records).toHaveLength(1);
+  expect(persisted.setup.skipped.some(item => item.step === "profile")).toBe(false);
 });
 
 test("guided setup shares memberships in both directions and keeps same-name colleagues separate", async ({ page, machine }) => {

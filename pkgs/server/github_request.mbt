@@ -1,4 +1,28 @@
 ///|
+/// The user whose own Account a private request is for. `Login::github_client`
+/// accepted the login of the request before.
+async fn Site::account_user(self : Site, request : Request) -> Actor? noraise {
+  let caller : Caller = match header_key(request) {
+    None => Program
+    Some(key) => {
+      guard client_of_key(key) is Some(client) else { return None }
+      View(client)
+    }
+  }
+  try {
+    let actor = self.app.actor(caller)
+    let allowed = self.app.allows(actor, [UseAccount(actor.account)])
+    if allowed {
+      Some(actor)
+    } else {
+      None
+    }
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// Account operations have no entry in the hub or tool registry. The request
 /// body and private handle must never pass through general call diagnostics.
 async fn Site::github_request(
@@ -8,6 +32,9 @@ async fn Site::github_request(
 ) -> Reply {
   guard !self.stop.requested &&
     self.login.github_client(request) is Some(client) else {
+    return Reply(Forbidden)
+  }
+  guard self.account_user(request) is Some(actor) else {
     return Reply(Forbidden)
   }
   let attempts = self.github
@@ -30,7 +57,9 @@ async fn Site::github_request(
   }
   guard body.length() <= 16_384 else { return Reply(TooLarge) }
   let active = () => {
-    !self.stop.requested && self.login.github_client(request) == Some(client)
+    !self.stop.requested &&
+    self.login.github_client(request) == Some(client) &&
+    self.app.is_current(actor)
   }
   guard active() else { return Reply(Forbidden) }
   let text = @utf8.decode(body) catch { _ => return Reply(BadInput) }
@@ -140,17 +169,21 @@ async fn Site::github_request(
         { "remember": _, .. } => return Reply(BadInput)
         _ => Temporary
       }
-      guard json is { "person": person, "existing": false | true, .. } else {
-        return Reply(BadInput)
-      }
-      let person : @app.Party = @json.from_json(person) catch {
+      let (person, action) : (@app.Party?, @app.SetupAction) = match json {
+        { "person": Null, "existing"? : None, .. } =>
+          (None, LinkAccount(identity))
+        { "person": person, "existing": False | True as existing, .. } => {
+          let person : @app.Party = @json.from_json(person) catch {
+            _ => return Reply(BadInput)
+          }
+          let link : @app.IdentityLink = { person, identity, }
+          if existing is True {
+            (Some(person), ConfirmExisting(link))
+          } else {
+            (Some(person), LinkNew(link))
+          }
+        }
         _ => return Reply(BadInput)
-      }
-      let link : @app.IdentityLink = { person, identity, }
-      let action : @app.SetupAction = if json is { "existing": true, .. } {
-        ConfirmExisting(link)
-      } else {
-        LinkNew(link)
       }
       guard (setup.github_review(
           action,
@@ -163,10 +196,17 @@ async fn Site::github_request(
         return Reply(Refused)
       }
       let snapshot = GitHubSelectionSnapshot::{ proof, setup, available, }
-      attempt.phase = Review(review, link, action, Some(snapshot), choice)
+      attempt.phase = Review(
+        review,
+        identity,
+        person,
+        action,
+        Some(snapshot),
+        choice,
+      )
       status()
     }
-    ("reselect", Review(_, link, _, Some(snapshot), _)) => {
+    ("reselect", Review(_, identity, _, _, Some(snapshot), _)) => {
       // Retire the old handle before the User can change the target. A late
       // confirm of the first review must never apply to the replacement.
       let next = new_secret() catch { _ => return Reply(Unavailable) }
@@ -175,7 +215,7 @@ async fn Site::github_request(
         handle: next,
         cancel_only: Some(attempt.handle),
         phase: Selecting(
-          link.identity,
+          identity,
           snapshot.setup,
           snapshot.proof,
           snapshot.available,
@@ -184,13 +224,13 @@ async fn Site::github_request(
       Reply::json(Success, {
         "handle": Json::string(next.to_text()),
         "selection": selection_reply(
-          link.identity,
+          identity,
           snapshot.setup,
           snapshot.available,
         ),
       })
     }
-    ("confirm", Review(review, _, action, snapshot, choice)) => {
+    ("confirm", Review(review, _, _, action, snapshot, choice)) => {
       // Confirmation cannot silently opt into or out of a reviewed save.
       if choice == Remember {
         guard json is { "remember": true, .. } else { return Reply(Refused) }
@@ -211,7 +251,7 @@ async fn Site::github_request(
       // target can reuse this review, including when a provider call fails.
       attempt.phase = Checking
       defer attempts.discard(client, attempt)
-      self.app.commit_github_review(
+      let reply = self.app.commit_github_review(
         attempt,
         review,
         action,
@@ -226,6 +266,10 @@ async fn Site::github_request(
             "The link could not be saved. Review Account again.",
           )
       }
+      // A save that started completes, but its result is private. A server that
+      // stops still gives it.
+      guard self.app.is_current(actor) else { return Reply(Forbidden) }
+      reply
     }
     _ => Reply(BadInput)
   }
@@ -260,7 +304,8 @@ async fn App::open_github_review(
     }
     attempt.phase = Review(
       review,
-      { person: owner.person, identity, },
+      identity,
+      owner.person,
       action,
       None,
       Temporary,
@@ -398,7 +443,7 @@ async fn App::commit_github_review(
   let (evidence, token) : (@core.GitHubLinkEvidence, @device.Credential?) = match
     (action, proof) {
     (Unlink(_), None) => (Disconnect, None)
-    (LinkNew(_) | ConfirmExisting(_), Some(proof)) => {
+    (LinkNew(_) | ConfirmExisting(_) | LinkAccount(_), Some(proof)) => {
       let (identity, token) = self.verified_github_identity(
         proof,
         transport,

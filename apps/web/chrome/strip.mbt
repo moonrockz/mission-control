@@ -230,5 +230,28 @@ fn account_menu_rows(
       },
     ),
   )
+  if model.account_menu_open {
+    rows.push(
+      @html.div(class="mc-account-session", [
+        @html.p(class="mc-account-status", [
+          @html.text("Signed in to "),
+          @html.b(model.instance.to_string()),
+          @html.text(" from this computer."),
+        ]),
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          attrs=action_attrs(SignOut, model),
+          // WebKit gives the first Escape to a menu that is open below a dialog. The
+          // end of the menu also gives the focus back to the account item.
+          on_click=@cmd.batch([
+            @rui.popover_close(@state.account_menu_id),
+            emit(ActionChosen(SignOut)),
+          ]),
+          Action::SignOut.title(),
+        ),
+      ]),
+    )
+  }
   rows
 }

@@ -36,7 +36,7 @@ or through a Product Suite or Component.
 
 | Step | What you can do | Where it stays |
 | --- | --- | --- |
-| My profile | [Link GitHub](#connect-your-own-account) to your Individual | Account in this instance |
+| My profile | [Link GitHub](#connect-your-own-account) and [choose your Individual](#choose-your-individual) | Account in this instance |
 | Default persona | Preview Today’s question and priorities | Your settings in this instance |
 | My teams | Review memberships | Config DB |
 | People & teams | [Find owners and members](people.md) | Config DB |
@@ -68,9 +68,10 @@ and default persona. Adding a colleague creates only an **Individual** in Config
      token and select **Verify token**. For this [GitHub identity check](https://docs.github.com/en/rest/users/users#get-the-authenticated-user),
      a fine-grained token needs no extra permissions. Leave repository access off.
    - **Approve on GitHub** gives you a [one-time user code](#approve-on-github).
-3. Check the GitHub login and numeric ID. Choose **Create my directory record**
-   or select your own Individual. Check the identifier and memberships if names match.
-   If the GitHub account is wrong, select **Cancel** and verify again.
+3. Check the GitHub login and numeric ID. If the GitHub account is wrong,
+   select **Cancel** and verify again. Then choose **Link without a directory
+   record**, **Create my directory record** or your own Individual. Check the
+   identifier and memberships if names match.
 4. Choose **Use once** or, when available, **Save in this computer’s secure store**.
 5. Select **Review link**. Check the instance, Individual and storage choice.
    **Back** resets storage to **Use once**. Confirmation rechecks the GitHub ID.
@@ -81,6 +82,19 @@ Reopen **Account** to see the linked login and numeric ID even after **Use once*
 Linking alone gives no project permissions and checks no repositories.
 
 ![Account with GitHub verification choices and Sam Lee’s linked identity](/assets/screenshots/account.png)
+
+### Choose your Individual
+
+Your Account works without a directory record. Choose one to see your teams and
+responsibilities.
+
+1. In **Account**, select **Choose your Individual** or **Change**.
+2. Open your own record. If it is not there, choose **Add a person** first.
+3. Select **This is me**, check the record and confirm.
+
+Your linked identities and both directory records stay. In a terminal, run
+`mission-control setup`, choose **My profile** and then **Choose my
+Individual**. If that choice is refused, a new record stays in the directory.
 
 ### Approve on GitHub
 
@@ -208,7 +222,7 @@ Press `Enter` on **Account** at the bottom of the strip, then `Tab` to
 **Default persona**. Or open **Find** with Ctrl+K (Cmd+K on macOS) and
 search for **Today persona**.
 
-![Account with the Default persona picker set to Engineer above the local profile choices](/assets/screenshots/home-perspective.png)
+![Account menu with the Default persona picker set to Engineer, the local profile choices and Sign out](/assets/screenshots/home-perspective.png)
 
 Your persona appears above the question. Switching changes the question,
 ordering and main button while keeping your selection, profile and permissions.

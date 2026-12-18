@@ -173,7 +173,7 @@ async test "Claude preferences follow immutable accounts across display edits an
     }
     let data : @app.SetupData = {
       ..stored.data,
-      account: Some({ person, identities: [], }),
+      account: Some({ person: Some(person), identities: [], }),
       records: [{ party: person, relation: None, }],
     }
     let setup = app.save_setup(stored, data, None)
@@ -187,7 +187,7 @@ async test "Claude preferences follow immutable accounts across display edits an
         setup,
         {
           ..data,
-          account: Some({ person: other, identities: [], }),
+          account: Some({ person: Some(other), identities: [], }),
           records: [{ party: other, relation: None, }],
         },
         None,

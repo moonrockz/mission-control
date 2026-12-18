@@ -1,5 +1,11 @@
 ///|
-/// The private file version is independent of the public setup contract.
+/// The private file. Version 4 has the same parts as version 3. Its Account can
+/// have no Individual, and a Project can link a Component or a Suite directly.
+/// A version 3 reader misreads both. The public setup contract does not depend
+/// on this file.
+///
+/// The server reads versions 1 to 4 and writes version 4 at a save, never at a
+/// read. An older server refuses version 4 and does not change the file.
 #derive(ToJson, FromJson)
 priv struct SetupFile {
   version : Int32
@@ -11,6 +17,7 @@ priv struct SetupFile {
 
 ///|
 priv struct StoredSetup {
+  /// The Account of the owner, after the first saved change.
   account_id : @app.AccountId?
   data : @app.SetupData
   history : ReadOnlyArray[GitHubLinkEvent]
@@ -18,8 +25,14 @@ priv struct StoredSetup {
 }
 
 ///|
+fn StoredSetup::empty() -> StoredSetup {
+  { account_id: None, data: @app.SetupData::empty(), history: [], entries: [], }
+}
+
+///|
 /// Check before any migration. A reader that ignores an unknown relationship
 /// cannot safely replace this file. Missing optional fields remain compatible.
+/// A value that the next save would write differently is damage also.
 fn check_setup_fields(raw : Json, encoded : Json) -> Unit raise Refusal {
   match (raw, encoded) {
     (Object(input), Object(known)) =>
@@ -38,7 +51,10 @@ fn check_setup_fields(raw : Json, encoded : Json) -> Unit raise Refusal {
         }
         check_setup_fields(value, field)
       }
-    _ => ()
+    _ =>
+      if raw != encoded {
+        raise Refusal("Unsupported values in setup.json.")
+      }
   }
 }
 
@@ -52,7 +68,11 @@ fn decode_setup(text : String) -> StoredSetup raise {
       raise Refusal("Unsupported nested setup version.")
     }
     let account = @app.AccountId(stored.account_id)
-    let data = @core.parse_setup(stored.setup)
+    let data = if stored.version == 3 {
+      parse_older_setup(stored.setup)
+    } else {
+      @core.parse_setup(stored.setup)
+    }
     check_github_history(account, data, stored.github_history)
     return {
       account_id: Some(account),
@@ -69,19 +89,23 @@ fn decode_setup(text : String) -> StoredSetup raise {
   guard data.version == 1 || data.version == 2 else {
     raise Refusal("Unsupported setup.json version. Update Mission Control.")
   }
-  { account_id: None, data: @core.parse_setup(data), history: [], entries: [], }
+  { ..StoredSetup::empty(), data: parse_older_setup(data), }
+}
+
+///|
+/// The setup of a version before 4. Each Account there has an Individual.
+fn parse_older_setup(data : @app.SetupData) -> @app.SetupData raise {
+  guard !(data.account is Some({ person: None, .. })) else {
+    raise Refusal("Invalid personal entry in setup.json.")
+  }
+  @core.parse_setup(data)
 }
 
 ///|
 async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
   let text = @fs.read_file(path).text() catch {
     @os_error.OSError(_) as err if err.is_ENOENT() =>
-      return {
-        account_id: None,
-        data: @app.SetupData::empty(),
-        history: [],
-        entries: [],
-      }
+      return StoredSetup::empty()
     err => raise Refusal("Cannot read setup.json. " + reason_of(err))
   }
   decode_setup(text) catch {
@@ -94,7 +118,7 @@ async fn read_stored_setup(path : String) -> StoredSetup raise Refusal {
 }
 
 ///|
-/// Generate an Account ID only for the first durable write under the setup lock.
+/// A new Account ID. `first_owner` keeps it for the first saved change.
 fn App::new_account_id(self : App) -> @app.AccountId raise Refusal {
   guard (self.random)(32) is Some(bytes) && bytes.length() == 32 else {
     raise Refusal("Cannot generate an Account ID. No setup changes were saved.")
@@ -110,7 +134,11 @@ async fn App::public_setup(
   request : @app.SetupRequest,
 ) -> @app.SetupReport raise Refusal {
   match request.action {
-    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | Unlink(_) =>
+    VerifyGitHub
+    | LinkNew(_)
+    | ConfirmExisting(_)
+    | LinkAccount(_)
+    | Unlink(_) =>
       raise Refusal(
         "Reopen Account with an updated client to review GitHub identities.",
       )
@@ -146,7 +174,8 @@ async fn App::guided_setup(
   let snapshot = read_stored_setup(path)
   let prior = snapshot.data
   let verified = match request.action {
-    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) => Some(self.verify_github())
+    VerifyGitHub | LinkNew(_) | ConfirmExisting(_) | LinkAccount(_) =>
+      Some(self.verify_github())
     _ => None
   }
   let review = snapshot.github_review(request.action, verified)
@@ -565,7 +594,7 @@ async fn App::save_setup(
 ) -> StoredSetup raise Refusal {
   let id = match stored.account_id {
     Some(id) => id
-    None => self.new_account_id()
+    None => self.first_owner()
   }
   let history = stored.history.iter().to_array()
   let entries = stored.entries.iter().to_array()
@@ -592,6 +621,28 @@ async fn App::save_setup(
 }
 
 ///|
+/// Keep the exact older file beside the new one. The version 4 file replaces
+/// `setup.json`, and an earlier release cannot open it.
+async fn App::keep_older_setup(self : App, path : String) -> Unit raise Refusal {
+  if !(@fs.exists(path) catch { _ => true }) {
+    return
+  }
+  let text = @fs.read_file(path).text() catch {
+    err => raise Refusal("Cannot read setup.json. " + reason_of(err))
+  }
+  let json = @json.parse(text) catch {
+    _ => raise Refusal("Cannot read setup.json.")
+  }
+  if json is { "version": 4, .. } {
+    return
+  }
+  (self.replace_setup)(self.folder.file("setup.before-version-4.json"), text) catch {
+    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
+  }
+}
+
+///|
+/// The caller holds the configuration lock.
 async fn App::write_stored_setup(
   self : App,
   stored : StoredSetup,
@@ -601,15 +652,18 @@ async fn App::write_stored_setup(
   }
   let path = self.folder.file("setup.json")
   let file : SetupFile = {
-    // A v3 writer assumes every document is a Product. Do not let it
-    // reinterpret direct Component or Suite links on its next save.
     version: 4,
     account_id: id.to_string(),
-    setup: stored.data,
+    setup: { ..stored.data, version: 2, },
     github_history: stored.history.iter().to_array(),
     github_store: Some(stored.entries.iter().map(e => e.file()).to_array()),
   }
+  self.keep_older_setup(path)
   (self.replace_setup)(path, ToJson::to_json(file).stringify()) catch {
-    _ => raise Refusal("Cannot save setup.json. Check the instance folder.")
+    _ => {
+      self.sessions.doubt()
+      raise Refusal("Cannot save setup.json. Check the instance folder.")
+    }
   }
+  self.sessions.saved(id)
 }

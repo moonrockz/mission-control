@@ -162,6 +162,47 @@ fn entrance_page(
 }
 
 ///|
+/// The page for a link that works while the server cannot say who the user is.
+/// It says what to repair. The reason can have a path or a text of the system.
+fn refused_page(
+  instance : @app.InstanceName,
+  reason : String,
+) -> Reply raise NoRandomBytes {
+  let nonce = new_secret().to_text()
+  let reason = reason
+    .replace_all(old="&", new="&amp;")
+    .replace_all(old="<", new="&lt;")
+    .replace_all(old=">", new="&gt;")
+  let page =
+    $|<!doctype html>
+    $|<html lang="en">
+    $|<head>
+    $|<meta charset="utf-8">
+    $|<meta name="viewport" content="width=device-width, initial-scale=1">
+    $|<title>\{title_of(instance)}</title>
+    $|\{icon_link}
+    $|<style nonce="\{nonce}">
+    $|:root { color-scheme: light dark; }
+    $|body { max-width: 36rem; margin: 4rem auto; padding: 0 1.5rem; font-family: system-ui, sans-serif; line-height: 1.5; }
+    $|</style>
+    $|</head>
+    $|<body>
+    $|<h1>Mission Control cannot open this instance</h1>
+    $|<p>\{reason}</p>
+    $|<p>Then open Mission Control again.</p>
+    $|</body>
+    $|</html>
+    $|
+  let policy = [
+    "default-src 'none'",
+    "style-src 'nonce-\{nonce}'",
+    icon_rule,
+    closed_rules,
+  ].join("; ")
+  Reply(Refused, kind=html, body=@utf8.encode(page), policy~)
+}
+
+///|
 /// The command that issues an 8-digit access code for `instance`.
 fn token_command_of(instance : @app.InstanceName) -> String {
   match instance.to_string() {
@@ -171,11 +212,55 @@ fn token_command_of(instance : @app.InstanceName) -> String {
 }
 
 ///|
+/// Why a view gets the page without a session.
+priv enum Entry {
+  /// The browser has no session, or its link does not work.
+  NoSession
+  /// The user signed out of this kind of view.
+  SignedOut(@app.Surface)
+}
+
+///|
+/// The reason that the address of a page request names. A view that signed out
+/// goes to `/?signed_out=browser` or `/?signed_out=desktop`. The text has no
+/// authority: it only selects the words of the page.
+fn Entry::of_request(request : Request) -> Entry {
+  match (request.query)("signed_out") {
+    Some("browser") => SignedOut(Browser)
+    Some("desktop") => SignedOut(Desktop)
+    _ => NoSession
+  }
+}
+
+///|
 /// The page for a browser with no session, and for a link that does not work.
 /// Includes a nonce-gated 8-digit access code entry form that exchanges a code
 /// or link token via `POST /session/redeem` on the same origin.
-fn no_session_page(instance : @app.InstanceName) -> Reply raise NoRandomBytes {
+fn no_session_page(
+  instance : @app.InstanceName,
+  entry : Entry,
+) -> Reply raise NoRandomBytes {
   let command = @app.Surface::Browser.open_command(instance)
+  let (title, heading, text) = match entry {
+    NoSession =>
+      (
+        title_of(instance),
+        "Mission Control",
+        "This browser has no session, or the link is too old. To get a new link, run <code>\{command}</code> in a terminal.",
+      )
+    SignedOut(Browser) =>
+      (
+        "Signed out · \{title_of(instance)}",
+        "You are signed out",
+        "To open Mission Control in this browser again, run <code>\{command}</code> in a terminal.",
+      )
+    SignedOut(Desktop) =>
+      (
+        "Signed out · \{title_of(instance)}",
+        "You are signed out",
+        "To open Mission Control again, close this window and start the desktop app.",
+      )
+  }
   let token_cmd = token_command_of(instance)
   let nonce = new_secret().to_text()
   let page =
@@ -184,7 +269,7 @@ fn no_session_page(instance : @app.InstanceName) -> Reply raise NoRandomBytes {
     $|<head>
     $|<meta charset="utf-8">
     $|<meta name="viewport" content="width=device-width, initial-scale=1">
-    $|<title>\{title_of(instance)}</title>
+    $|<title>\{title}</title>
     $|\{icon_link}
     $|<style nonce="\{nonce}">
     $|:root { color-scheme: light dark; }
@@ -222,7 +307,7 @@ fn no_session_page(instance : @app.InstanceName) -> Reply raise NoRandomBytes {
     $|  color: light-dark(#0f172a, #f8fafc);
     $|  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     $|  font-size: 0.8125rem;
-    $|  white-space: nowrap;
+    $|  overflow-wrap: anywhere;
     $|}
     $|.divider { height: 1px; background: light-dark(#e2e8f0, #1e293b); }
     $|.stack { display: flex; flex-direction: column; gap: 0.875rem; }
@@ -330,9 +415,9 @@ fn no_session_page(instance : @app.InstanceName) -> Reply raise NoRandomBytes {
     $|<main class="card">
     $|  <div class="head">
     $|    <img src="\{@ui.icon_url}" alt="">
-    $|    <h1>Mission Control</h1>
+    $|    <h1>\{heading}</h1>
     $|  </div>
-    $|  <p>This browser has no session, or the link is too old. To get a new link, run <code>\{command}</code> in a terminal.</p>
+    $|  <p>\{text}</p>
     $|  <div class="divider"></div>
     $|  <p>Or enter an 8-digit access code from <code>\{token_cmd}</code>:</p>
     $|  <form id="reconnect-form" novalidate>

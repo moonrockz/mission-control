@@ -6,7 +6,7 @@ order: 2
 # Project commands
 
 [Install Mission Control](getting-started.md). The CLI and [web UI](web-ui.md)
-share projects when they use the same [instance and base folder](web-ui.md#separate-copies).
+share projects when they use the same [instance and base folder](instances.md#run-a-separate-copy).
 
 ## Register a checkout without guided setup
 
@@ -130,7 +130,8 @@ Leaving discards unsaved drafts. `setup --status` never requests suggestions.
 
 ### Checklist choices
 
-Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account).
+Use **My profile** to [verify your GitHub login](home.md#connect-your-own-account)
+and, if you want, [choose your Individual](home.md#choose-your-individual).
 Device and token verification require an interactive native terminal.
 You can also use your active GitHub CLI login or continue locally.
 
@@ -141,7 +142,7 @@ You can also use your active GitHub CLI login or continue locally.
   Return to the terminal.
 - **Enter a personal access token (hidden)**. Paste your token only at the
   hidden prompt. Never pass it as an argument.
-- **Link review**. Check the instance, login, numeric ID and Individual.
+- **Link review**. Check the instance, login, numeric ID and any Individual.
   Type **B** to revise or press Enter to cancel. Saving credentials requires
   a separate **y**. Even after one-time use, `setup --status` shows login
   and ID. In **My profile**, disconnect a login or choose **Check saved
