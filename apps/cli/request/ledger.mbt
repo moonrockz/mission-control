@@ -346,6 +346,294 @@ fn parse_ledger_list(args : ArrayView[String]) -> Request raise UsageError {
 }
 
 ///|
+fn parse_ledger_check(args : ArrayView[String]) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  LedgerCheck({ project, instance: { instance, format, }, })
+}
+
+///|
+fn default_repair_producer() -> @app.WireProducerRef {
+  @app.WireProducerRef("user") catch {
+    _ => abort("user is a valid producer ref")
+  }
+}
+
+///|
+fn default_repair_reason_wire() -> @app.WireRationale {
+  @app.WireRationale("Damaged private ledger record") catch {
+    _ => abort("default repair rationale is valid")
+  }
+}
+
+///|
+fn parse_positive_int32(
+  option : String,
+  raw : String,
+  full : String,
+) -> Int32 raise UsageError {
+  let rule = "must be a whole number >= 1"
+  guard raw.length() > 0 &&
+    raw.length() <= 9 &&
+    raw.iter().all(c => c >= '0' && c <= '9') else {
+    raise InvalidValue(option, full, rule)
+  }
+  let mut n = 0
+  for c in raw {
+    n = n * 10 + (c.to_int() - '0'.to_int())
+  }
+  guard n >= 1 else { raise InvalidValue(option, full, rule) }
+  n
+}
+
+///|
+fn parse_positive_position(
+  option : String,
+  raw : String,
+  full : String,
+) -> @app.WireStreamPosition raise UsageError {
+  let rule = "position must be a whole number >= 1"
+  guard raw.length() > 0 &&
+    raw.length() <= 18 &&
+    raw.iter().all(c => c >= '0' && c <= '9') else {
+    raise InvalidValue(option, full, rule)
+  }
+  let mut n : Int64 = 0L
+  for c in raw {
+    n = n * 10L + (c.to_int() - '0'.to_int()).to_int64()
+  }
+  guard n >= 1L else { raise InvalidValue(option, full, rule) }
+  @app.WireStreamPosition(n) catch {
+    _ => raise InvalidValue(option, full, rule)
+  }
+}
+
+///|
+/// Parses a per-record repair choice option of the form `<TARGET>=<ACTION>`:
+/// - Target: `<file>:<line>` (stream line), `<file>@<pos>` (missing position),
+///   or `<file>` (whole file such as `manifest.json` or `publication_receipts.json`)
+/// - Action: `restore`, `set-aside`, `set-discovery-aside`, `keep:<line>`,
+///   `remove-line`, `correct-line`, `rebuild`, `leave`, `force-restore`,
+///   `force-set-aside`, `force-set-discovery-aside`.
+fn parse_ledger_repair_choice(
+  option : String,
+  text : String,
+  default_reason : @app.WireRationale,
+) -> @app.WireRepairSelection raise UsageError {
+  guard split_once_char(text, '=') is Some((target_raw, action_raw)) else {
+    raise InvalidValue(
+      option, text, "expected <target>=<action>, e.g. g_links.jsonl:12=set-aside",
+    )
+  }
+  let target_str = target_raw.trim().to_owned()
+  let action_str = action_raw.trim().to_owned()
+  guard !target_str.is_empty() else {
+    raise InvalidValue(option, text, "target before '=' must not be empty")
+  }
+  let target : @app.WireRepairTarget = match split_last_char(target_str, ':') {
+    Some((file, line_s)) => {
+      guard !file.is_empty() else {
+        raise InvalidValue(
+          option, text, "file name before ':' must not be empty",
+        )
+      }
+      let line = parse_positive_int32(option, line_s, text)
+      StreamLine(file~, line~)
+    }
+    None =>
+      match split_last_char(target_str, '@') {
+        Some((file, pos_s)) => {
+          guard !file.is_empty() else {
+            raise InvalidValue(
+              option, text, "file name before '@' must not be empty",
+            )
+          }
+          let position = parse_positive_position(option, pos_s, text)
+          MissingPosition(file~, position~)
+        }
+        None => LedgerFile(file=target_str)
+      }
+  }
+  let lower = action_str.to_lower()
+  let (decision, treat_newer_as_damaged) : (@app.WireRepairDecision, Bool) = match
+    lower {
+    "restore" => (Restore, false)
+    "force-restore" => (Restore, true)
+    "set-aside" => (SetAside(reason=default_reason), false)
+    "force-set-aside" => (SetAside(reason=default_reason), true)
+    "set-discovery-aside" => (SetDiscoveryAside(reason=default_reason), false)
+    "force-set-discovery-aside" =>
+      (SetDiscoveryAside(reason=default_reason), true)
+    "remove-line" => (RemoveLine, false)
+    "correct-line" => (CorrectLine, false)
+    "rebuild" => (Rebuild, false)
+    "leave" => (LeaveUnchanged, false)
+    _ if lower.has_prefix("keep:") => {
+      let chars = lower.to_array()
+      let line_s = String::from_array(chars[5:])
+      let line = parse_positive_int32(option, line_s, text)
+      (KeepLine(line~), false)
+    }
+    _ =>
+      raise InvalidValue(
+        option,
+        text,
+        "unknown repair choice action '\{action_str}'; use restore, set-aside, set-discovery-aside, keep:<line>, remove-line, correct-line, rebuild, leave, force-restore, force-set-aside, or force-set-discovery-aside",
+      )
+  }
+  { target, decision, treat_newer_as_damaged, }
+}
+
+///|
+fn parse_ledger_repair_id(
+  option : String,
+  text : String,
+) -> @app.WireRepairId raise UsageError {
+  @app.WireRepairId(text) catch {
+    err => raise InvalidValue(option, text, err.message())
+  }
+}
+
+///|
+fn parse_ledger_repair_preview(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let raw_choices : Array[String] = []
+  let mut producer : @app.WireProducerRef = default_repair_producer()
+  let mut default_reason : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--choice" => raw_choices.push(r.value(arg, inline))
+      "--producer" =>
+        producer = parse_ledger_producer(arg, r.value(arg, inline))
+      "--reason" =>
+        default_reason = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  let effective_reason = default_reason.unwrap_or(default_repair_reason_wire())
+  let choices : Array[@app.WireRepairSelection] = []
+  for spec in raw_choices {
+    choices.push(parse_ledger_repair_choice("--choice", spec, effective_reason))
+  }
+  LedgerRepairPreview({
+    project,
+    workspace,
+    choices: ReadOnlyArray::from_array(choices),
+    choice_specs: ReadOnlyArray::from_array(raw_choices),
+    producer,
+    default_reason,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_repair_confirm(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut project : String? = None
+  let mut workspace : String? = None
+  let raw_choices : Array[String] = []
+  let mut expected_digest : @app.WirePreviewDigest? = None
+  let mut producer : @app.WireProducerRef = default_repair_producer()
+  let mut default_reason : @app.WireRationale? = None
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--workspace" => workspace = Some(r.value(arg, inline))
+      "--digest" =>
+        expected_digest = Some(
+          parse_ledger_preview_digest(arg, r.value(arg, inline)),
+        )
+      "--choice" => raw_choices.push(r.value(arg, inline))
+      "--producer" =>
+        producer = parse_ledger_producer(arg, r.value(arg, inline))
+      "--reason" =>
+        default_reason = Some(parse_ledger_rationale(arg, r.value(arg, inline)))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard expected_digest is Some(dig) else { raise MissingArgument("--digest") }
+  let effective_reason = default_reason.unwrap_or(default_repair_reason_wire())
+  let choices : Array[@app.WireRepairSelection] = []
+  for spec in raw_choices {
+    choices.push(parse_ledger_repair_choice("--choice", spec, effective_reason))
+  }
+  LedgerRepairConfirm({
+    project,
+    workspace,
+    choices: ReadOnlyArray::from_array(choices),
+    expected_digest: dig,
+    producer,
+    default_reason,
+    instance: { instance, format, },
+  })
+}
+
+///|
+fn parse_ledger_repair_undo(
+  args : ArrayView[String],
+) -> Request raise UsageError {
+  let r : Reader = { args, i: 0, }
+  let mut repair_id : @app.WireRepairId? = None
+  let mut project : String? = None
+  let mut producer : @app.WireProducerRef = default_repair_producer()
+  let mut instance = None
+  let mut format = Text
+  while r.next() is Some((arg, inline)) {
+    match arg {
+      "--project" => project = Some(r.value(arg, inline))
+      "--producer" =>
+        producer = parse_ledger_producer(arg, r.value(arg, inline))
+      "--format" => format = parse_format(r.value(arg, inline))
+      "--instance" => instance = Some(parse_instance(arg, r.value(arg, inline)))
+      _ if arg.has_prefix("-") => raise UnknownOption(arg)
+      _ if repair_id is None =>
+        repair_id = Some(parse_ledger_repair_id("REPAIR_ID", arg))
+      _ if project is None => project = Some(arg)
+      _ => raise UnexpectedArgument(arg)
+    }
+  }
+  guard repair_id is Some(rid) else { raise MissingArgument("REPAIR_ID") }
+  LedgerRepairUndo({
+    repair_id: rid,
+    project,
+    producer,
+    instance: { instance, format, },
+  })
+}
+
+///|
 fn default_source_authority() -> @app.WireSourceAuthorityId {
   @app.WireSourceAuthorityId("mission-control") catch {
     _ => abort("mission-control is valid source authority")

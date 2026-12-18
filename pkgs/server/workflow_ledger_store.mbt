@@ -24,11 +24,25 @@ pub(all) suberror WorkflowLedgerStoreError {
     expected~ : @eventing.ExpectedVersion,
     actual~ : Int64?,
   )
+  /// A record has a name that this version does not know. A newer version
+  /// possibly wrote it, so it is not damage.
+  LedgerUnknownName(
+    stream~ : String,
+    sequence~ : Int64,
+    what~ : String,
+    name~ : String,
+  )
+  /// A line has a format of a newer version, so the library stops there.
+  LedgerNewerLine(file~ : String, line~ : Int32, reason~ : String)
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
   /// A file of the store is damaged. `file` is its name without its folder.
   LedgerCorruptFile(file~ : String, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
 }
+
+///|
+/// How a person sees each problem of the ledger and not only the first one.
+let ledger_check_hint : String = "To see each problem: mission-control ledger check"
 
 ///|
 /// Human-readable message for a `WorkflowLedgerStoreError`.
@@ -41,15 +55,19 @@ pub fn WorkflowLedgerStoreError::message(
     LedgerStorePathEscapesRoot(store_path~, expected_root~) =>
       "StorePathEscapesRoot: workflow ledger store path '\{store_path}' resolves outside canonical workflow ledger root '\{expected_root}'"
     LedgerUnsupportedEventSchemaVersion(stream~, sequence~, found~, supported~) =>
-      "UnsupportedEventSchemaVersion: stream '\{stream}' sequence \{sequence} has schema_version \{found} (supported: \{supported})"
+      "UnsupportedEventSchemaVersion: stream '\{stream}' sequence \{sequence} has schema_version \{found} (supported: \{supported}). \{ledger_check_hint}"
+    LedgerUnknownName(stream~, sequence~, what~, name~) =>
+      "UnknownName: stream '\{stream}' sequence \{sequence} has the \{what} '\{name}', which this version does not know. A newer version of Mission Control possibly wrote it. Update Mission Control to read it. \{ledger_check_hint}"
+    LedgerNewerLine(file~, line~, reason~) =>
+      "NewerLine: line \{line} of the file '\{file}' of the workflow ledger is possibly from a newer version of Mission Control: \{reason}. Update Mission Control to read it. \{ledger_check_hint}"
     LedgerVersionConflict(discovery_id~, expected~, actual~) =>
       "VersionConflict on discovery '\{discovery_id}': expected \{Repr(expected)}, actual \{Repr(actual)}"
     LedgerLinksVersionConflict(expected~, actual~) =>
       "VersionConflict on project links stream: expected \{Repr(expected)}, actual \{Repr(actual)}"
     LedgerCorruptEvent(stream~, sequence~, reason~) =>
-      "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}"
+      "Corrupt workflow ledger event in stream '\{stream}' at sequence \{sequence}: \{reason}. \{ledger_check_hint}"
     LedgerCorruptFile(file~, reason~) =>
-      "The file '\{file}' of the workflow ledger is damaged: \{reason}"
+      "The file '\{file}' of the workflow ledger is damaged: \{reason}. \{ledger_check_hint}"
     LedgerIoError(operation~, reason~) =>
       "Workflow ledger store I/O failure during \{operation}: \{reason}"
   }
@@ -68,28 +86,42 @@ fn last_segment(path : String) -> String {
 fn WorkflowLedgerStoreError::for_person(
   self : WorkflowLedgerStoreError,
 ) -> (@app.LedgerFault, String) {
+  let check_hint = "The command `mission-control ledger check` shows each problem."
   match self {
     LedgerUnsupportedEventSchemaVersion(..) =>
       (
         NewerVersion,
         "A newer version of Mission Control wrote the private records of this project. The records are good. Update Mission Control to read them.",
       )
+    LedgerUnknownName(sequence~, what~, name~, ..) =>
+      (
+        NewerVersion,
+        "A newer version of Mission Control possibly wrote record \{sequence} of the private records of this project. It has the \{what} \{name}, which this version does not know. Update Mission Control to read it.",
+      )
+    LedgerNewerLine(file~, line~, reason~) =>
+      (
+        NewerVersion,
+        "A newer version of Mission Control possibly wrote line \{line} of the file \{file} in the private records of this project: \{reason}. Update Mission Control to read it.",
+      )
     LedgerCorruptEvent(sequence~, reason~, ..) if sequence > 0L =>
       (
         Damaged,
-        "Record \{sequence} of the private records of this project is damaged: \{reason}",
+        "Record \{sequence} of the private records of this project is damaged: \{reason}. \{check_hint}",
       )
     LedgerCorruptEvent(reason~, ..) =>
-      (Damaged, "The private records of this project are damaged: \{reason}")
+      (
+        Damaged,
+        "The private records of this project are damaged: \{reason}. \{check_hint}",
+      )
     LedgerCorruptFile(file~, reason~) =>
       (
         Damaged,
-        "The private records of this project are damaged in the file \{file}: \{reason}",
+        "The private records of this project are damaged in the file \{file}: \{reason}. \{check_hint}",
       )
     _ =>
       (
         NotAvailable,
-        "Mission Control cannot open the private records of this project. The command `mission-control ledger links` shows the cause.",
+        "Mission Control cannot open the private records of this project. The command `mission-control ledger check` shows the cause.",
       )
   }
 }
@@ -167,6 +199,29 @@ pub(open) trait WorkflowLedgerStore {
     @app.ProjectId,
     @app.WireArchiveId,
   ) -> Unit raise WorkflowLedgerStoreError
+  /// The bytes of all files for a check. A store that has no files gives
+  /// `LedgerFiles::empty`. It takes the lock of the project itself, so the files
+  /// never have a half of a write. It makes no folder.
+  async fn read_files(Self, @app.ProjectId) -> LedgerFiles raise WorkflowLedgerStoreError
+  /// Same as `read_files` when the caller ALREADY holds `with_project_lock`.
+  async fn read_files_under_lock(Self, @app.ProjectId) -> LedgerFiles raise WorkflowLedgerStoreError
+  async fn confirm_repair(Self, @app.ProjectId, LedgerRepairConfirmSpec) -> LedgerRepairConfirmOutcome raise WorkflowLedgerStoreError
+  async fn undo_repair(
+    Self,
+    @app.ProjectId,
+    @workflow_ledger.RepairId,
+    @workflow_ledger.ProducerRef,
+    @app.UnixMillis,
+  ) -> LedgerRepairUndoOutcome raise WorkflowLedgerStoreError
+  async fn read_repair_history(Self, @app.ProjectId) -> ReadOnlyArray[
+    (@workflow_ledger.RepairArchiveRecord, @workflow_ledger.RepairUndoState),
+  ] raise WorkflowLedgerStoreError
+  async fn read_repair_before_copy(
+    Self,
+    @app.ProjectId,
+    @workflow_ledger.RepairId,
+    String,
+  ) -> Bytes? raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }
 
@@ -179,19 +234,6 @@ fn map_containment_err(err : LiveRunStoreError) -> WorkflowLedgerStoreError {
       LedgerStorePathEscapesRoot(store_path~, expected_root~)
     IoError(operation~, reason~) => LedgerIoError(operation~, reason~)
     other => LedgerIoError(operation="containment", reason=other.message())
-  }
-}
-
-///|
-fn event_recorded_at(
-  event : @workflow_ledger.WorkflowLedgerEvent,
-) -> @app.UnixMillis {
-  match event {
-    DiscoveryRecorded(recorded_at~, ..) => recorded_at
-    RevisionRecorded(recorded_at~, ..) => recorded_at
-    DiscoveryDeferred(recorded_at~, ..) => recorded_at
-    DiscoveryWithdrawn(recorded_at~, ..) => recorded_at
-    IntentHandoffRecorded(recorded_at~, ..) => recorded_at
   }
 }
 
@@ -422,18 +464,58 @@ async fn JsonlWorkflowLedgerStore::verify_stream_path(
 }
 
 ///|
+/// The first line that a newer version possibly wrote in `file`, when that file
+/// has no damage of its own. The library gives one general error for both.
+async fn newer_ledger_line(
+  project : @app.ProjectId,
+  dir : @core.FolderPath,
+  file : String,
+) -> WorkflowLedgerStoreError? raise WorkflowLedgerStoreError {
+  let check = @workflow_ledger.check_ledger(
+    read_ledger_files(project, dir).folder,
+  )
+  let mut first_newer : WorkflowLedgerStoreError? = None
+  for finding in check.findings() {
+    match finding {
+      PossiblyNewer(place~, reason~, ..) if place.file() == file =>
+        if first_newer is None {
+          first_newer = Some(
+            LedgerNewerLine(file=place.file(), line=place.line(), reason~),
+          )
+        }
+      DamagedRecord(place~, ..)
+      | RepeatedLine(place~, ..)
+      | TwoRecords(place~, ..)
+      | MisplacedRecord(place~)
+      | IncompleteGroup(place~, ..)
+      | RepeatedIdentifier(place~, ..) if place.file() == file => return None
+      MissingRecords(file=missing_file, ..) if missing_file == file =>
+        return None
+      _ => ()
+    }
+  }
+  first_newer
+}
+
+///|
 /// The error of the ledger for a store that does not open.
-fn ledger_open_error(
+async fn ledger_open_error(
   files : LedgerFileSystem,
-  folder : String,
+  project : @app.ProjectId,
+  dir : @core.FolderPath,
   err : @jsonl_core.JsonlOpenError,
-) -> WorkflowLedgerStoreError {
+) -> WorkflowLedgerStoreError raise WorkflowLedgerStoreError {
   if files.take_refusal() is Some(refused) {
     return refused
   }
   match err {
-    CorruptLog(path~, reason~) =>
-      LedgerCorruptFile(file=last_segment(path.as_string()), reason~)
+    CorruptLog(path~, reason~) => {
+      let file = last_segment(path.as_string())
+      match newer_ledger_line(project, dir, file) {
+        Some(newer) => newer
+        None => LedgerCorruptFile(file~, reason~)
+      }
+    }
     CorruptManifest(reason~) => LedgerCorruptFile(file="manifest.json", reason~)
     UnsupportedFormatVersion(found~, max_supported~) =>
       LedgerUnsupportedEventSchemaVersion(
@@ -444,7 +526,7 @@ fn ledger_open_error(
       )
     err =>
       LedgerIoError(
-        operation="JsonlStore::open(\{folder})",
+        operation="JsonlStore::open(\{dir.to_string()})",
         reason=@debug.to_string(err),
       )
   }
@@ -503,7 +585,7 @@ async fn JsonlWorkflowLedgerStore::open_project_store(
   let opened = for ;; {
     break @jsonl_core.JsonlStore::open(files, config) catch {
       _ if files.take_completed() => continue
-      err => raise ledger_open_error(files, raw_dir, err)
+      err => raise ledger_open_error(files, project_id, resolved_proj, err)
     }
   }
   self.project_stores[project_id] = opened
@@ -585,51 +667,37 @@ async fn JsonlWorkflowLedgerStore::open_for_append(
 }
 
 ///|
+/// The error of the store for a record that the codec refuses.
+fn ledger_codec_error(
+  stream : String,
+  sequence : Int64,
+  err : @workflow_ledger.LedgerCodecError,
+) -> WorkflowLedgerStoreError {
+  match err {
+    UnsupportedSchemaVersion(found~, supported~) =>
+      LedgerUnsupportedEventSchemaVersion(
+        stream~,
+        sequence~,
+        found~,
+        supported~,
+      )
+    UnknownName(what~, name~) =>
+      LedgerUnknownName(stream~, sequence~, what~, name~)
+    MalformedEnvelope(reason~) =>
+      LedgerCorruptEvent(stream~, sequence~, reason~)
+  }
+}
+
+///|
 fn decode_stored_ledger_event(
   stream_name : String,
   stored : @eventing.StoredEvent[@eventing.Payload],
 ) -> @workflow_ledger.StoredLedgerEvent raise WorkflowLedgerStoreError {
-  let seq = stored.stream_version().to_int64()
-  let outer_schema = stored.schema_version().to_int()
-  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
-    raise LedgerUnsupportedEventSchemaVersion(
-      stream=stream_name,
-      sequence=seq,
-      found=outer_schema,
-      supported=@workflow_ledger.workflow_ledger_event_schema_version,
-    )
-  }
-  let payload_json : Json = match stored.data() {
-    Json(j) => j
-    _ =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason="unexpected non-JSON payload in workflow ledger event stream",
-      )
-  }
-  let event = @workflow_ledger.decode_event_json(payload_json) catch {
-    UnsupportedSchemaVersion(found~, supported~) =>
-      raise LedgerUnsupportedEventSchemaVersion(
-        stream=stream_name,
-        sequence=seq,
-        found~,
-        supported~,
-      )
-    MalformedEnvelope(reason~) =>
-      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
-  }
-  @workflow_ledger.StoredLedgerEvent(
-    sequence=seq,
-    recorded_at=event_recorded_at(event),
-    event~,
-  ) catch {
-    err =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason=err.message(),
-      )
+  @workflow_ledger.read_stored_ledger_event(stored) catch {
+    err => {
+      let sequence = stored.stream_version().to_int64()
+      raise ledger_codec_error(stream_name, sequence, err)
+    }
   }
 }
 
@@ -695,9 +763,9 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append(
       _ => abort("event type name is valid")
     }
     let schema_version = @eventing.SchemaVersion(
-      @workflow_ledger.workflow_ledger_event_schema_version,
+      @workflow_ledger.event_schema_version(ev),
     ) catch {
-      _ => abort("schema version 1 is valid")
+      _ => abort("event schema version is valid")
     }
     proposed.push(
       @eventing.ProposedEvent(
@@ -799,19 +867,6 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn list_project_d
 }
 
 ///|
-fn link_event_recorded_at(
-  event : @workflow_ledger.LedgerLinkEvent,
-) -> @app.UnixMillis {
-  match event {
-    EffortRegistered(provenance~, ..)
-    | LinkAdded(provenance~, ..)
-    | LinkRemoved(provenance~, ..)
-    | ObservationRecorded(provenance~, ..)
-    | FactCorrected(provenance~, ..) => provenance.observed_at()
-  }
-}
-
-///|
 fn project_links_stream_id() -> @eventing.StreamId raise WorkflowLedgerStoreError {
   let name = @workflow_ledger.project_links_stream_name
   @eventing.StreamId(name) catch {
@@ -867,47 +922,11 @@ fn decode_stored_link_event(
   stream_name : String,
   stored : @eventing.StoredEvent[@eventing.Payload],
 ) -> @workflow_ledger.StoredLinkEvent raise WorkflowLedgerStoreError {
-  let seq = stored.stream_version().to_int64()
-  let outer_schema = stored.schema_version().to_int()
-  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
-    raise LedgerUnsupportedEventSchemaVersion(
-      stream=stream_name,
-      sequence=seq,
-      found=outer_schema,
-      supported=@workflow_ledger.workflow_ledger_event_schema_version,
-    )
-  }
-  let payload_json : Json = match stored.data() {
-    Json(j) => j
-    _ =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason="unexpected non-JSON payload in workflow ledger link event stream",
-      )
-  }
-  let event = @workflow_ledger.decode_link_event_json(payload_json) catch {
-    UnsupportedSchemaVersion(found~, supported~) =>
-      raise LedgerUnsupportedEventSchemaVersion(
-        stream=stream_name,
-        sequence=seq,
-        found~,
-        supported~,
-      )
-    MalformedEnvelope(reason~) =>
-      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
-  }
-  @workflow_ledger.StoredLinkEvent(
-    sequence=seq,
-    recorded_at=link_event_recorded_at(event),
-    event~,
-  ) catch {
-    err =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason=err.message(),
-      )
+  @workflow_ledger.read_stored_link_event(stored) catch {
+    err => {
+      let sequence = stored.stream_version().to_int64()
+      raise ledger_codec_error(stream_name, sequence, err)
+    }
   }
 }
 
@@ -931,9 +950,9 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_links(
       _ => abort("link event type name is valid")
     }
     let schema_version = @eventing.SchemaVersion(
-      @workflow_ledger.workflow_ledger_event_schema_version,
+      @workflow_ledger.link_event_schema_version(ev),
     ) catch {
-      _ => abort("schema version 1 is valid")
+      _ => abort("link event schema version is valid")
     }
     proposed.push(
       @eventing.ProposedEvent(
@@ -1023,19 +1042,7 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_export_re
       )
   }
   @workflow_ledger.decode_export_receipts_json(parsed) catch {
-    UnsupportedSchemaVersion(found~, supported~) =>
-      raise LedgerUnsupportedEventSchemaVersion(
-        stream="publication_receipts",
-        sequence=0L,
-        found~,
-        supported~,
-      )
-    MalformedEnvelope(reason~) =>
-      raise LedgerCorruptEvent(
-        stream="publication_receipts",
-        sequence=0L,
-        reason~,
-      )
+    err => raise ledger_codec_error("publication_receipts", 0L, err)
   }
 }
 
@@ -1092,6 +1099,7 @@ fn retention_event_type_name(
     LocalDetailCompacted(..) =>
       "workflow_ledger.retention.local_detail_compacted"
     LocalDetailRestored(..) => "workflow_ledger.retention.local_detail_restored"
+    RecordSetAside(..) => @workflow_ledger.record_set_aside_event_type_name
   }
 }
 
@@ -1112,47 +1120,11 @@ fn decode_stored_retention_event(
   stream_name : String,
   stored : @eventing.StoredEvent[@eventing.Payload],
 ) -> @workflow_ledger.StoredRetentionEvent raise WorkflowLedgerStoreError {
-  let seq = stored.stream_version().to_int64()
-  let outer_schema = stored.schema_version().to_int()
-  if outer_schema != @workflow_ledger.workflow_ledger_event_schema_version {
-    raise LedgerUnsupportedEventSchemaVersion(
-      stream=stream_name,
-      sequence=seq,
-      found=outer_schema,
-      supported=@workflow_ledger.workflow_ledger_event_schema_version,
-    )
-  }
-  let raw_json : Json = match stored.data() {
-    Json(j) => j
-    _ =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason="expected JSON payload in retention stream",
-      )
-  }
-  let event = @workflow_ledger.decode_retention_event(raw_json) catch {
-    UnsupportedSchemaVersion(found~, supported~) =>
-      raise LedgerUnsupportedEventSchemaVersion(
-        stream=stream_name,
-        sequence=seq,
-        found~,
-        supported~,
-      )
-    MalformedEnvelope(reason~) =>
-      raise LedgerCorruptEvent(stream=stream_name, sequence=seq, reason~)
-  }
-  @workflow_ledger.StoredRetentionEvent(
-    sequence=seq,
-    recorded_at=@workflow_ledger.retention_event_recorded_at(event),
-    event~,
-  ) catch {
-    err =>
-      raise LedgerCorruptEvent(
-        stream=stream_name,
-        sequence=seq,
-        reason=err.message(),
-      )
+  @workflow_ledger.read_stored_retention_event(stored) catch {
+    err => {
+      let sequence = stored.stream_version().to_int64()
+      raise ledger_codec_error(stream_name, sequence, err)
+    }
   }
 }
 
@@ -1176,9 +1148,9 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn append_retenti
       _ => abort("retention event type name is valid")
     }
     let schema_version = @eventing.SchemaVersion(
-      @workflow_ledger.workflow_ledger_event_schema_version,
+      @workflow_ledger.retention_event_schema_version(ev),
     ) catch {
-      _ => abort("schema version 1 is valid")
+      _ => abort("retention event schema version is valid")
     }
     proposed.push(
       @eventing.ProposedEvent(
@@ -1231,6 +1203,51 @@ pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_retention
     out.push(decode_stored_retention_event(stream_name, ev))
   }
   ReadOnlyArray::from_array(out)
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_files(
+  self,
+  project_id,
+) {
+  if self.closed {
+    raise LedgerIoError(operation="read_files", reason="store is closed")
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  self.verify_streams_entries(project_id)
+  let has_folder = (self.probe.val.path_exists)(resolved_proj.to_string()) catch {
+    err => raise map_containment_err(err)
+  }
+  if !has_folder {
+    return LedgerFiles::empty(project_id)
+  }
+  let files : Ref[LedgerFiles] = Ref(LedgerFiles::empty(project_id))
+  WorkflowLedgerStore::with_project_lock(self, project_id, () => {
+    files.val = read_ledger_files(project_id, resolved_proj)
+  })
+  files.val
+}
+
+///|
+pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore with fn read_files_under_lock(
+  self,
+  project_id,
+) {
+  if self.closed {
+    raise LedgerIoError(
+      operation="read_files_under_lock",
+      reason="store is closed",
+    )
+  }
+  let (_, resolved_proj) = self.verify_project_subtree(project_id)
+  self.verify_streams_entries(project_id)
+  let has_folder = (self.probe.val.path_exists)(resolved_proj.to_string()) catch {
+    err => raise map_containment_err(err)
+  }
+  if !has_folder {
+    return LedgerFiles::empty(project_id)
+  }
+  read_ledger_files(project_id, resolved_proj)
 }
 
 ///|
@@ -1542,6 +1559,22 @@ pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn with_projec
 }
 
 ///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_files(
+  _,
+  project_id,
+) {
+  LedgerFiles::empty(project_id)
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_files_under_lock(
+  _,
+  project_id,
+) {
+  LedgerFiles::empty(project_id)
+}
+
+///|
 pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn append(
   self,
   project_id,
@@ -1823,6 +1856,56 @@ pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn discard_unc
   archive_id,
 ) {
   self.retained_snapshots.remove((project_id, archive_id))
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn confirm_repair(
+  _self,
+  project_id,
+  spec,
+) {
+  let empty_plan = @workflow_ledger.plan_ledger_repair({
+    folder: LedgerFiles::empty(project_id).folder,
+    shared: spec.shared,
+    choices: spec.choices,
+    repair_id: spec.repair_id,
+    producer: spec.producer,
+    recorded_at: spec.recorded_at,
+    default_reason: spec.default_reason,
+    mode: spec.mode,
+  })
+  NothingToRepair(fresh_plan=empty_plan)
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn undo_repair(
+  _self,
+  _project_id,
+  repair_id,
+  _producer,
+  _undone_at,
+) {
+  Refused(
+    reason="Repair '\{repair_id.as_str()}' was not found in the in-memory store.",
+  )
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_repair_history(
+  _self,
+  _project_id,
+) {
+  []
+}
+
+///|
+pub impl WorkflowLedgerStore for InMemoryWorkflowLedgerStore with fn read_repair_before_copy(
+  _self,
+  _project_id,
+  _repair_id,
+  _copy_name,
+) {
+  None
 }
 
 ///|

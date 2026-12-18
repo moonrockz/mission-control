@@ -394,48 +394,103 @@ fn scope_bar(
 ///|
 /// What the person has to know about the records, above the plan.
 fn ledger_notes(
+  model : @state.Model,
   report : @app.PlanningReport,
   emit : @cmd.Emit[@state.Msg],
+  multiple~ : Bool = false,
 ) -> Array[@html.Html] {
-  let notes : Array[@html.Html] = []
+  let notes : Array[@html.Html] = ledger_repair_status_notes(
+    model, report, emit,
+  )
   let scope = match report.scope {
     Private => "private"
     Published => "shared"
   }
   match report.ledger {
     Unread(fault~, reason~) => {
-      let next = match fault {
+      let body : Array[@html.Html] = match fault {
+        NewerVersion if report.scope is Private =>
+          [
+            @html.p([
+              @html.strong(
+                "Update Mission Control to see the work and the results. ",
+              ),
+              with_code(reason),
+              @html.text(" No record is damaged."),
+            ]),
+            @html.p("The plan below comes from the documents and is complete."),
+            @html.details(class="mc-rm-more", [
+              @html.summary("The update did not help"),
+              @html.p([
+                @html.text("If you know that a record is damaged, "),
+                @html.code(
+                  "mission-control ledger repair preview --choice <file:line>=force-set-aside",
+                ),
+                @html.text(
+                  " (or force-restore when a shared copy exists) treats it like a damaged record.",
+                ),
+              ]),
+            ]),
+          ]
         Damaged =>
-          "Nobody can add links or results to them until they are repaired. The plan below comes from the documents and is complete."
-        NewerVersion | NotAvailable =>
-          "The plan below comes from the documents and is complete."
-      }
-      notes.push(
-        note(
-          Warning,
-          Warn,
           [
             @html.p([
               @html.strong("The work and the results are unknown. "),
               with_code(reason),
             ]),
-            @html.p(next),
-          ],
-          action=if report.scope is Published {
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              on_click=emit(Roadmap(ScopeChosen(Private))),
-              "Show private records",
-            )
+            @html.p(
+              "Nobody can add links or results to them until they are repaired. The plan below comes from the documents and is complete.",
+            ),
+          ]
+        NewerVersion | NotAvailable =>
+          [
+            @html.p([
+              @html.strong("The work and the results are unknown. "),
+              with_code(reason),
+            ]),
+            @html.p("The plan below comes from the documents and is complete."),
+          ]
+      }
+      let action : @html.Html = if report.scope is Published {
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(Roadmap(ScopeChosen(Private))),
+          "Show private records",
+        )
+      } else if fault is Damaged {
+        button_when(
+          model.connection is Connected,
+          emit(LedgerRepair(OpenFromRoadmap(report.workspace.project))),
+          @html.text("Repair records"),
+          id=@state.ledger_repair_open_btn_id_for(
+            report.workspace.project,
+            multiple~,
+          ),
+        )
+      } else {
+        @html.nothing
+      }
+      notes.push(
+        note(
+          if fault is NewerVersion && report.scope is Private {
+            Info
           } else {
-            @html.nothing
+            Warning
           },
+          Warn,
+          body,
+          action~,
           is_status=true,
         ),
       )
     }
-    Read(missing~, shared_has_records~) => {
+    Read(
+      missing~,
+      shared_has_records~,
+      set_aside_records~,
+      set_aside_discoveries~,
+    ) => {
       if report.scope is Private && shared_has_records {
         notes.push(
           note(
@@ -452,6 +507,33 @@ fn ledger_notes(
               on_click=emit(Roadmap(ScopeChosen(Published))),
               "Show shared records",
             ),
+            is_status=true,
+          ),
+        )
+      }
+      if set_aside_records > 0 || set_aside_discoveries > 0 {
+        let parts : Array[String] = []
+        if set_aside_records > 0 {
+          let word = if set_aside_records == 1 { "record" } else { "records" }
+          parts.push("\{set_aside_records} \{word}")
+        }
+        if set_aside_discoveries > 0 {
+          let word = if set_aside_discoveries == 1 {
+            "discovery"
+          } else {
+            "discoveries"
+          }
+          parts.push("\{set_aside_discoveries} \{word}")
+        }
+        notes.push(
+          note(
+            Info,
+            Plain,
+            [
+              @html.p(
+                "Some damaged \{scope} items were set aside: \{parts.join(", ")}.",
+              ),
+            ],
             is_status=true,
           ),
         )
@@ -615,7 +697,9 @@ fn roadmap_page(
       ) {
       body.push(@html.h2(class="mc-rm-h2", project_title(model, report)))
     }
-    body.append(ledger_notes(report, emit))
+    body.append(
+      ledger_notes(model, report, emit, multiple=reports.length() > 1),
+    )
     let read = model.roadmap.reads
       .iter()
       .find_first(r => {
@@ -1539,7 +1623,7 @@ fn milestones_page(
         detail = if model.active_workspace_ref() == Some(report.workspace) {
           @html.fragment(
             [
-              ..ledger_notes(report, emit),
+              ..ledger_notes(model, report, emit),
               milestone_page(model, report, milestone, emit),
             ],
           )
@@ -1637,6 +1721,9 @@ pub fn roadmap_view(
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
+  if model.ledger_repair.screen is Some(screen) {
+    return repair_screen_view(model, screen, emit)
+  }
   let reports = model.delivery_reports()
   let loading = model.delivery_loading()
   let problems = model.delivery_problems()
@@ -1669,7 +1756,9 @@ pub fn roadmap_view(
       report.workstreams.is_empty()
     }) {
     for report in reports {
-      body.append(ledger_notes(report, emit))
+      body.append(
+        ledger_notes(model, report, emit, multiple=reports.length() > 1),
+      )
     }
     body.push(no_plan_page(emit))
   } else if model.roadmap.milestones_tab {

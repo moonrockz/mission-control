@@ -626,6 +626,12 @@ pub(all) struct LedgerArchiveShowRequest {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerCheckRequest {
+  project : String?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LedgerCorrectRequest {
   corrects_fact : @app.WireFactId
   project : String?
@@ -771,6 +777,36 @@ pub(all) struct LedgerPublishSyncRequest {
   project : String?
   workspace : String?
   attempts : @app.WireSyncAttempts?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerRepairConfirmRequest {
+  project : String?
+  workspace : String?
+  choices : ReadOnlyArray[@app.WireRepairSelection]
+  expected_digest : @app.WirePreviewDigest
+  producer : @app.WireProducerRef
+  default_reason : @app.WireRationale?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerRepairPreviewRequest {
+  project : String?
+  workspace : String?
+  choices : ReadOnlyArray[@app.WireRepairSelection]
+  choice_specs : ReadOnlyArray[String]
+  producer : @app.WireProducerRef
+  default_reason : @app.WireRationale?
+  instance : InstanceRequest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LedgerRepairUndoRequest {
+  repair_id : @app.WireRepairId
+  project : String?
+  producer : @app.WireProducerRef
   instance : InstanceRequest
 }
 
@@ -1220,6 +1256,10 @@ pub(all) enum Request {
   LedgerObserve(LedgerObserveRequest)
   LedgerCorrect(LedgerCorrectRequest)
   LedgerLinks(LedgerLinksRequest)
+  LedgerCheck(LedgerCheckRequest)
+  LedgerRepairPreview(LedgerRepairPreviewRequest)
+  LedgerRepairConfirm(LedgerRepairConfirmRequest)
+  LedgerRepairUndo(LedgerRepairUndoRequest)
   LedgerPublishPreview(LedgerPublishPreviewRequest)
   LedgerPublishConfirm(LedgerPublishConfirmRequest)
   LedgerPublishSync(LedgerPublishSyncRequest)

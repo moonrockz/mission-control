@@ -1274,6 +1274,10 @@ pub(all) enum Record {
   WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerCheck(@app.WireLedgerCheck)
+  WorkflowLedgerRepairPreview(@app.WireLedgerRepairPreview)
+  WorkflowLedgerRepairConfirm(@app.WireLedgerRepairConfirmed)
+  WorkflowLedgerRepairUndo(@app.WireLedgerRepairUndone)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
   WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
   WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
@@ -1646,6 +1650,10 @@ pub(all) enum RecordType {
   WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
+  WorkflowLedgerCheckType
+  WorkflowLedgerRepairPreviewType
+  WorkflowLedgerRepairConfirmType
+  WorkflowLedgerRepairUndoType
   WorkflowLedgerPublicationPreviewType
   WorkflowLedgerPublicationStatusType
   WorkflowLedgerReportHandoffsType
@@ -1734,6 +1742,10 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkProjectType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
+  WorkflowLedgerCheckType,
+  WorkflowLedgerRepairPreviewType,
+  WorkflowLedgerRepairConfirmType,
+  WorkflowLedgerRepairUndoType,
   WorkflowLedgerPublicationPreviewType,
   WorkflowLedgerPublicationStatusType,
   WorkflowLedgerReportHandoffsType,
@@ -1825,6 +1837,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
+    WorkflowLedgerCheckType => "workflow.ledger_check"
+    WorkflowLedgerRepairPreviewType => "workflow.ledger_repair_preview"
+    WorkflowLedgerRepairConfirmType => "workflow.ledger_repair_confirm"
+    WorkflowLedgerRepairUndoType => "workflow.ledger_repair_undo"
     WorkflowLedgerPublicationPreviewType =>
       "workflow.ledger_publication_preview"
     WorkflowLedgerPublicationStatusType => "workflow.ledger_publication_status"
@@ -1913,6 +1929,10 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkProjectType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
+    | WorkflowLedgerCheckType
+    | WorkflowLedgerRepairPreviewType
+    | WorkflowLedgerRepairConfirmType
+    | WorkflowLedgerRepairUndoType
     | WorkflowLedgerPublicationPreviewType
     | WorkflowLedgerPublicationStatusType
     | WorkflowLedgerReportHandoffsType
@@ -2027,6 +2047,10 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
+    WorkflowLedgerCheck(_) => WorkflowLedgerCheckType
+    WorkflowLedgerRepairPreview(_) => WorkflowLedgerRepairPreviewType
+    WorkflowLedgerRepairConfirm(_) => WorkflowLedgerRepairConfirmType
+    WorkflowLedgerRepairUndo(_) => WorkflowLedgerRepairUndoType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
     WorkflowLedgerPublicationStatus(_) => WorkflowLedgerPublicationStatusType
     WorkflowLedgerReportHandoffs(_) => WorkflowLedgerReportHandoffsType

@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_repair_confirm/0.1.json",
+  "title": "workflow.ledger_repair_confirm record, version 0.1",
+  "description": "Confirmed private workflow ledger repair summary and post-repair check, emitted by ledger repair confirm. The object under the key \"workflow.ledger_repair_confirm\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "repair",
+    "preview_digest",
+    "check_after"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "repair": {
+      "description": "Summary of the confirmed repair including its repair_id, producer, timestamp, and copy_folder.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "preview_digest": {
+      "description": "SHA-256 confirmation digest that authorized this repair.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "check_after": {
+      "description": "Ledger check after the repair completed.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

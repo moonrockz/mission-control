@@ -16,6 +16,7 @@ import {
   "moonrockz/mission-control-agents@0.19.0",
   "moonrockz/eventing@0.6.0",
   "moonrockz/eventing-git@0.6.1",
+  "moonrockz/eventing-jsonl@0.6.0",
   "moonrockz/moon-lander-runtime@0.25.0",
   "moonrockz/moon-lander-eventing@0.25.0",
   "moonrockz/ears@0.19.0",

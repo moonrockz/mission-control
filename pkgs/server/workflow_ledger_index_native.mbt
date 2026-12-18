@@ -1357,10 +1357,17 @@ pub impl WorkflowLedgerReportIndex for SqliteWorkflowLedgerReportIndex with fn l
           let stored_progress = read_stored_progress(
             driver, project_str, scope_str,
           )
+          let stored_repair_rev = @workflow_ledger.repair_revision_token_from_fingerprint(
+            meta.state_fingerprint,
+          )
+          let current_repair_rev = sig.repair_revision.map(r => r.token())
+          let allow_local_repair = current_repair_rev is Some(_) &&
+            current_repair_rev != stored_repair_rev
           let lineage_mismatches = @workflow_ledger.detect_prefix_lineage_mismatch(
             indexed_progress=stored_progress[:],
             current_progress=sig.stream_progress[:],
             current_published_history=sig.published_history,
+            allow_local_repair~,
           )
           if !lineage_mismatches.is_empty() {
             let reason = lineage_mismatches.iter().collect().join("; ")

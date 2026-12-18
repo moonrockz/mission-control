@@ -36,10 +36,14 @@ async fn App::list_planning(
       published_commit_id=None,
       published_history=None,
       pending_conflicts=[],
+      repair_state=@workflow_ledger.PrivateRepairState::none(),
     )
     .planning_facts()
     .map_err(reason => (NotAvailable, reason))
   } else {
+    if request.scope is Private {
+      self.maybe_schedule_first_open_ledger_check(project)
+    }
     match
       self.load_report_sources(project, Some(request.workspace), request.scope) {
       Ok(sources) =>
@@ -153,7 +157,12 @@ fn planning_report(
     today,
     ledger: match facts {
       Ok(facts) =>
-        Read(missing=facts.missing, shared_has_records=facts.shared_has_records)
+        Read(
+          missing=facts.missing,
+          shared_has_records=facts.shared_has_records,
+          set_aside_records=facts.set_aside_records,
+          set_aside_discoveries=facts.set_aside_discoveries,
+        )
       Err((fault, reason)) => Unread(fault~, reason~)
     },
     roadmaps: documents.roadmaps,

@@ -353,3 +353,425 @@ async test "two processes that write and read at the same time lose no record" {
     assert_eq(ledger.copies(), [])
   })
 }
+
+///|
+async test "a record with an unknown name is possibly newer, and a wrong value is damage" {
+  with_kept_ledger([["E1"], ["E2"], ["E3"]], (ledger, _, good) => {
+    let lines = good.split("\n").map(line => line.to_owned()).collect()
+    for number in [1, 2, 3] {
+      let with_line = (change : (String) -> String) => {
+        let changed = lines.copy()
+        changed[number - 1] = change(changed[number - 1])
+        changed.join("\n")
+      }
+      let newer = with_line(line => {
+        line.replace(old="EffortRegistered", new="EffortRenamed")
+      })
+      @fs.write_file(ledger.file(), newer, create_mode=CreateOrTruncate)
+      let fault = kept_fault(() => ignore(ledger.names()))
+      guard fault is LedgerUnknownName(sequence~, what~, name~, ..) else {
+        fail(fault.message())
+      }
+      assert_eq(
+        (sequence, what, name),
+        (number.to_int64(), "link event", "EffortRenamed"),
+      )
+      assert_eq(
+        fault.for_person(),
+        (
+          NewerVersion,
+          "A newer version of Mission Control possibly wrote record \{number} of the private records of this project. It has the link event EffortRenamed, which this version does not know. Update Mission Control to read it.",
+        ),
+      )
+      assert_true(
+        fault
+        .message()
+        .contains("A newer version of Mission Control possibly wrote it"),
+        msg=fault.message(),
+      )
+      assert_eq(@fs.read_file(ledger.file()).text(), newer)
+
+      let damaged = with_line(line => {
+        line.replace(old="\"title\":\"Title ", new="\"title\":7,\"t\":\"")
+      })
+      assert_not_eq(damaged, good)
+      @fs.write_file(ledger.file(), damaged, create_mode=CreateOrTruncate)
+      let fault = kept_fault(() => ignore(ledger.names()))
+      assert_true(fault is LedgerCorruptEvent(..), msg=fault.message())
+      assert_true(fault.for_person().0 is Damaged)
+    }
+  })
+}
+
+///|
+/// The check of the files of a ledger as the server gives it.
+async fn KeptLedger::check(
+  self : KeptLedger,
+  store : &WorkflowLedgerStore,
+) -> @app.WireLedgerCheck {
+  let files = store.read_files(self.project)
+  @workflow_ledger.check_ledger(files.folder).to_wire(
+    self.project,
+    files.copies[:],
+  )
+}
+
+///|
+/// Each finding as one short text.
+fn finding_texts(check : @app.WireLedgerCheck) -> Array[String] {
+  check.findings
+  .iter()
+  .map(finding => {
+    let line = match finding.line {
+      Some(line) => " line \{line}"
+      None => ""
+    }
+    let choices = finding.choices.iter().map(choice => choice.label()).collect()
+    "\{finding.problem.label()} \{finding.file}\{line} \{choices.join("+")}"
+  })
+  .collect()
+}
+
+///|
+async test "a check gives each problem and changes no file" {
+  with_kept_ledger([["E1"], ["E2"], ["E3"], ["E4"]], (ledger, store, good) => {
+    let check = ledger.check(store)
+    assert_eq((check.records, check.fault), (4, None))
+    assert_eq(finding_texts(check), [])
+    let lines = good.split("\n").map(line => line.to_owned()).collect()
+    lines[1] = half_of(lines[1])
+    lines[3] = half_of(lines[3])
+    let damaged = lines.join("\n")
+    let file = ledger.file()
+    @fs.write_file(file, damaged, create_mode=CreateOrTruncate)
+    let check = ledger.check(store)
+    assert_eq((check.records, check.fault), (2, Some(Damaged)))
+    let name = last_segment(file)
+    assert_eq(finding_texts(check), [
+      "DamagedRecord \{name} line 2 Restore+SetAside",
+      "DamagedRecord \{name} line 4 Restore+SetAside",
+    ])
+    assert_eq(check.findings[0].text, Some(lines[1]))
+    assert_eq(@fs.read_file(file).text(), damaged)
+
+    // An unfinished write is not damage. The check leaves it for the next read.
+    let stopped = good + "{\"v\":1,\"glob"
+    @fs.write_file(file, stopped, create_mode=CreateOrTruncate)
+    let check = ledger.check(store)
+    assert_eq((check.records, check.fault), (4, None))
+    assert_eq(finding_texts(check), ["UnfinishedWrite \{name} line 5 "])
+    assert_eq(check.copies.length(), 0)
+    assert_eq(@fs.read_file(file).text(), stopped)
+
+    // The next read removes it, and the check then names the copy.
+    assert_eq(ledger.names().length(), 4)
+    let check = ledger.check(store)
+    assert_eq(finding_texts(check), [])
+    guard check.copies is [UnfinishedWrite(file=copied, saved_at~, ..)] else {
+      fail("not one copy")
+    }
+    assert_eq(copied, name)
+    assert_eq(saved_at.to_int64(), 1_765_700_000_000L)
+  })
+}
+
+///|
+async test "a check finds a missing description, and an absent ledger is good" {
+  with_kept_ledger([["E1"], ["E2"]], (ledger, store, _) => {
+    let description = ledger.project_dir().child("manifest.json").to_string()
+    @fs.remove(description)
+    let check = ledger.check(store)
+    assert_eq((check.records, check.fault), (2, Some(Damaged)))
+    assert_eq(finding_texts(check), ["MissingDescription manifest.json Rebuild"])
+    assert_false(@fs.exists(description))
+    let other = @app.ProjectId("urn:mc:proj:other-11223344")
+    let files = store.read_files(other)
+    assert_eq(files.folder.streams.length(), 0)
+    let folder = ledger.dir
+      .child("projects")
+      .child(@workflow_ledger.project_store_dir_name(other))
+    assert_false(@fs.exists(folder.to_string()))
+  })
+}
+
+///|
+async test "a newer line in the middle of a file is not damage" {
+  with_kept_ledger([["E1"], ["E2"], ["E3"]], (ledger, store, good) => {
+    let lines = good.split("\n").map(line => line.to_owned()).collect()
+    lines[1] = lines[1].replace(old="\"v\":1", new="\"v\":2")
+    let newer = lines.join("\n")
+    @fs.write_file(ledger.file(), newer, create_mode=CreateOrTruncate)
+    let fault = kept_fault(() => ignore(ledger.names()))
+    guard fault is LedgerNewerLine(line~, ..) else { fail(fault.message()) }
+    assert_eq(line, 2)
+    assert_true(fault.for_person().0 is NewerVersion)
+    assert_eq(finding_texts(ledger.check(store)), [
+      "PossiblyNewer \{last_segment(ledger.file())} line 2 Update",
+    ])
+
+    // With damage in a different line, an update is not sufficient.
+    lines[2] = half_of(lines[2])
+    @fs.write_file(
+      ledger.file(),
+      lines.join("\n"),
+      create_mode=CreateOrTruncate,
+    )
+    let fault = kept_fault(() => ignore(ledger.names()))
+    assert_true(fault.for_person().0 is Damaged)
+    assert_true(
+      fault.message().contains("mission-control ledger check"),
+      msg=fault.message(),
+    )
+  })
+}
+
+///|
+async test "damaged receipts do not mask a newer stream line on open" {
+  with_kept_ledger([["E1"], ["E2"], ["E3"]], (ledger, _store, good) => {
+    let lines = good.split("\n").map(line => line.to_owned()).collect()
+    lines[1] = lines[1].replace(old="\"v\":1", new="\"v\":2")
+    @fs.write_file(
+      ledger.file(),
+      lines.join("\n"),
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      ledger.project_dir().child("publication_receipts.json").to_string(),
+      "{broken",
+      create_mode=CreateOrTruncate,
+    )
+    let fault = kept_fault(() => ignore(ledger.names()))
+    guard fault is LedgerNewerLine(line~, ..) else { fail(fault.message()) }
+    assert_eq(line, 2)
+    assert_true(fault.for_person().0 is NewerVersion)
+  })
+}
+
+///|
+async test "new record appends cleanly after a set-aside marker at the end of all three streams (finding 6)" {
+  with_kept_ledger([["E1"]], (ledger, store, _) => {
+    let ts1 = @app.UnixMillis(1_765_700_001_000L)
+    let ts2 = @app.UnixMillis(1_765_700_002_000L)
+    let ts3 = @app.UnixMillis(1_765_700_003_000L)
+    let marker = @workflow_ledger.SetAsideMarker(
+      repair_id=@workflow_ledger.RepairId("rep-end-1"),
+      producer=@workflow_ledger.ProducerRef("user:alex"),
+      reason=@workflow_ledger.Rationale("Damaged last record"),
+      recorded_at=ts2,
+    )
+
+    // 1. Links stream (`g_links`): E1 at seq 1, marker at seq 2, new effort at seq 3.
+    let v_links_m = store.append_links(
+      ledger.project,
+      Exact(@eventing.StreamVersion(1L)),
+      [RecordSetAside(marker~)],
+    )
+    assert_eq(v_links_m, 2L)
+    let link_evs = store.read_links_stream(ledger.project)
+    let link_state = @workflow_ledger.LedgerLinkState::fold_checked(
+      ledger.project,
+      link_evs[:],
+    )
+    assert_eq(link_state.last_sequence(), 2L)
+    assert_eq(link_state.set_aside_markers().length(), 1)
+    let v_links_next = store.append_links(
+      ledger.project,
+      Exact(@eventing.StreamVersion(link_state.last_sequence())),
+      [
+        EffortRegistered(
+          fact_id=@workflow_ledger.FactId("f-after-marker"),
+          project=ledger.project,
+          effort_id=@workflow_ledger.EffortId("eff-after"),
+          kind=Campaign,
+          title=@workflow_ledger.DiscoveryTitle("After Marker"),
+          provenance=@workflow_ledger.ObservationProvenance(
+            producer=@workflow_ledger.ProducerRef("user:alex"),
+            source=@workflow_ledger.SourceAuthorityId("mission-control"),
+            source_revision=@workflow_ledger.SourceRevision("local"),
+            observed_at=ts3,
+            rationale=@workflow_ledger.Rationale("New record after marker"),
+          ),
+        ),
+      ],
+    )
+    assert_eq(v_links_next, 3L)
+    assert_eq(store.read_links_stream(ledger.project).length(), 3)
+
+    // 2. Discovery stream (`d_*`): DiscoveryRecorded at seq 1, marker at seq 2, RevisionRecorded at seq 3.
+    let disc_id = @workflow_ledger.DiscoveryId("search-end")
+    let v_d1 = store.append(ledger.project, disc_id, NoStream, [
+      DiscoveryRecorded(
+        fact_id=@workflow_ledger.FactId("f-d-1"),
+        project=ledger.project,
+        discovery_id=disc_id,
+        title=@workflow_ledger.DiscoveryTitle("Search End"),
+        producer=@workflow_ledger.ProducerRef("pm:alex"),
+        source_ref=@workflow_ledger.SourceRef("kb/search.md"),
+        rationale=@workflow_ledger.Rationale("Initial"),
+        recorded_at=ts1,
+      ),
+    ])
+    assert_eq(v_d1, 1L)
+    let v_dm = store.append(
+      ledger.project,
+      disc_id,
+      Exact(@eventing.StreamVersion(1L)),
+      [RecordSetAside(marker~)],
+    )
+    assert_eq(v_dm, 2L)
+    let disc_state = @workflow_ledger.WorkflowLedgerState::fold_checked(
+      store.read_stream(ledger.project, disc_id)[:],
+    )
+    assert_eq(disc_state.last_sequence(), 2L)
+    assert_eq(disc_state.set_aside_markers().length(), 1)
+    let v_d3 = store.append(
+      ledger.project,
+      disc_id,
+      Exact(@eventing.StreamVersion(disc_state.last_sequence())),
+      [
+        RevisionRecorded(
+          fact_id=@workflow_ledger.FactId("f-d-3"),
+          revision=@workflow_ledger.RevisionNumber(2),
+          supersedes=None,
+          intent_uri=None,
+          source_ref=@workflow_ledger.SourceRef("kb/search.md"),
+          source_digest=@workflow_ledger.SourceDigest(
+            "fnv1a64:0123456789abcdef:10",
+          ),
+          status=Draft,
+          producer=@workflow_ledger.ProducerRef("pm:alex"),
+          rationale=@workflow_ledger.Rationale("Revision after marker"),
+          recorded_at=ts3,
+        ),
+      ],
+    )
+    assert_eq(v_d3, 3L)
+    assert_eq(store.read_stream(ledger.project, disc_id).length(), 3)
+
+    // 3. Retention stream (`g_retention`): CompletionRecorded at seq 1, marker at seq 2, RetentionHoldPlaced at seq 3.
+    let subject : @app.WireRetentionSubject = Discovery(
+      discovery_id=@app.WireDiscoveryId("search-end"),
+    )
+    let v_r1 = store.append_retention(ledger.project, NoStream, [
+      CompletionRecorded(
+        fact_id=@workflow_ledger.FactId("f-r-1"),
+        subject~,
+        disposition=Delivered,
+        producer=@workflow_ledger.ProducerRef("pm:alex"),
+        rationale=@workflow_ledger.Rationale("Done"),
+        recorded_at=ts1,
+      ),
+    ])
+    assert_eq(v_r1, 1L)
+    let v_rm = store.append_retention(
+      ledger.project,
+      Exact(@eventing.StreamVersion(1L)),
+      [RecordSetAside(marker~)],
+    )
+    assert_eq(v_rm, 2L)
+    let ret_state = @workflow_ledger.LedgerRetentionState::fold(
+      ledger.project,
+      store.read_retention_stream(ledger.project)[:],
+    )
+    assert_eq(ret_state.last_sequence(), 2L)
+    assert_eq(ret_state.set_aside_markers().length(), 1)
+    let v_r3 = store.append_retention(
+      ledger.project,
+      Exact(@eventing.StreamVersion(ret_state.last_sequence())),
+      [
+        RetentionHoldPlaced(
+          fact_id=@workflow_ledger.FactId("f-r-3"),
+          hold_id=@app.WireRetentionHoldId("hold-after-marker"),
+          subject~,
+          producer=@workflow_ledger.ProducerRef("pm:alex"),
+          rationale=@workflow_ledger.Rationale("Hold after marker"),
+          recorded_at=ts3,
+        ),
+      ],
+    )
+    assert_eq(v_r3, 3L)
+    assert_eq(store.read_retention_stream(ledger.project).length(), 3)
+
+    // Check finds zero problems across all three streams.
+    assert_eq(finding_texts(ledger.check(store)), [])
+  })
+}
+
+///|
+async test "marker at each index of a four-record group reads cleanly through the store and allows new records (finding 1)" {
+  for idx in [0, 1, 2, 3] {
+    with_kept_ledger([["E1", "E2", "E3", "E4"]], (ledger, store, good) => {
+      let lines = good
+        .split("\n")
+        .map(line => line.to_owned())
+        .filter(line => !line.is_empty())
+        .collect()
+      assert_eq(lines.length(), 4)
+      let pos = (idx + 1).to_int64()
+      let marker_line = @workflow_ledger.encode_set_aside_line(
+        stream_id=@eventing.StreamId("g_links"),
+        sequence=pos,
+        global_position=pos,
+        event_id=@eventing.EventId("ev-m-\{idx}"),
+        marker=@workflow_ledger.SetAsideMarker(
+          repair_id=@workflow_ledger.RepairId("rep-grp-\{idx}"),
+          producer=@workflow_ledger.ProducerRef("user:alex"),
+          reason=@workflow_ledger.Rationale("Damaged group record"),
+          recorded_at=@app.UnixMillis(1_765_700_005_000L),
+        ),
+        batch=@jsonl_core.BatchPosition(index=idx, size=4),
+      )
+      let replaced = lines.copy()
+      replaced[idx] = marker_line
+      for other in [0, 1, 2, 3] {
+        if other != idx {
+          assert_eq(replaced[other], lines[other])
+        }
+      }
+      store.close()
+      @fs.write_file(
+        ledger.file(),
+        replaced.join("\n") + "\n",
+        create_mode=CreateOrTruncate,
+      )
+      let fresh = ledger.open()
+      defer @async.protect_from_cancel(() => fresh.close() catch { _ => () })
+
+      // Both check_ledger and real JsonlWorkflowLedgerStore read all 4 records cleanly.
+      assert_eq(finding_texts(ledger.check(fresh)), [])
+      let read = fresh.read_links_stream(ledger.project)
+      assert_eq(read.length(), 4)
+      let state = @workflow_ledger.LedgerLinkState::fold_checked(
+        ledger.project,
+        read[:],
+      )
+      assert_eq(state.last_sequence(), 4L)
+      assert_eq(state.efforts().length(), 3)
+      assert_eq(state.set_aside_markers().length(), 1)
+      assert_eq(state.set_aside_markers()[0].sequence(), pos)
+
+      // Appending a 5th record succeeds cleanly.
+      let v5 = fresh.append_links(
+        ledger.project,
+        Exact(@eventing.StreamVersion(4L)),
+        [
+          EffortRegistered(
+            fact_id=@workflow_ledger.FactId("f-after-grp-\{idx}"),
+            project=ledger.project,
+            effort_id=@workflow_ledger.EffortId("eff-5"),
+            kind=Campaign,
+            title=@workflow_ledger.DiscoveryTitle("Effort 5"),
+            provenance=@workflow_ledger.ObservationProvenance(
+              producer=@workflow_ledger.ProducerRef("user:alex"),
+              source=@workflow_ledger.SourceAuthorityId("mission-control"),
+              source_revision=@workflow_ledger.SourceRevision("local"),
+              observed_at=@app.UnixMillis(1_765_700_006_000L),
+              rationale=@workflow_ledger.Rationale("After group repair"),
+            ),
+          ),
+        ],
+      )
+      assert_eq(v5, 5L)
+    })
+  }
+}

@@ -31,7 +31,12 @@ fn sample_planning_report(
     workspace: ws,
     scope: Private,
     today: "2026-12-17",
-    ledger: Read(missing=[], shared_has_records=false),
+    ledger: Read(
+      missing=[],
+      shared_has_records=false,
+      set_aside_records=0,
+      set_aside_discoveries=0,
+    ),
     roadmaps: [],
     milestones: [
       {

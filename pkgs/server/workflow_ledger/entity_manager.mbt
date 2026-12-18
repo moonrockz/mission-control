@@ -12,6 +12,7 @@ fn discovery_event_timestamp(event : WorkflowLedgerEvent) -> @app.UnixMillis {
     | DiscoveryDeferred(recorded_at~, ..)
     | DiscoveryWithdrawn(recorded_at~, ..)
     | IntentHandoffRecorded(recorded_at~, ..) => recorded_at
+    RecordSetAside(marker~) => marker.recorded_at()
   }
 }
 
@@ -49,9 +50,7 @@ pub fn discovery_event_codec() -> @eventing.EventCodec[WorkflowLedgerEvent] {
         err =>
           raise @eventing.CodecError::EncodeFailed(reason=@debug.to_string(err))
       }
-      let schema_version = @eventing.SchemaVersion(
-        workflow_ledger_event_schema_version,
-      ) catch {
+      let schema_version = @eventing.SchemaVersion(event_schema_version(ev)) catch {
         err =>
           raise @eventing.CodecError::EncodeFailed(reason=@debug.to_string(err))
       }
@@ -119,7 +118,7 @@ pub fn links_event_codec() -> @eventing.EventCodec[LedgerLinkEvent] {
           raise @eventing.CodecError::EncodeFailed(reason=@debug.to_string(err))
       }
       let schema_version = @eventing.SchemaVersion(
-        workflow_ledger_event_schema_version,
+        link_event_schema_version(ev),
       ) catch {
         err =>
           raise @eventing.CodecError::EncodeFailed(reason=@debug.to_string(err))

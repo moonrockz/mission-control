@@ -619,7 +619,9 @@ test "law: workflow ledger event schema v1 codec round-trips and forbids kind/ty
       }
       let encoded = @workflow_ledger.encode_event_json(event)
       let decoded = @workflow_ledger.decode_event_json(encoded)
-      let future_ver = dice.roll(100) + 2
+      let future_ver = dice.roll(100) +
+        @workflow_ledger.workflow_ledger_marker_schema_version +
+        1
       let future_res : Result[
         @workflow_ledger.WorkflowLedgerEvent,
         @workflow_ledger.LedgerCodecError,

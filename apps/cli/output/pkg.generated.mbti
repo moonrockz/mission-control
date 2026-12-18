@@ -612,6 +612,10 @@ pub(all) enum Record {
   WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerCheck(@app.WireLedgerCheck)
+  WorkflowLedgerRepairPreview(@app.WireLedgerRepairPreview)
+  WorkflowLedgerRepairConfirm(@app.WireLedgerRepairConfirmed)
+  WorkflowLedgerRepairUndo(@app.WireLedgerRepairUndone)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
   WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
   WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
@@ -705,6 +709,10 @@ pub(all) enum RecordType {
   WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
+  WorkflowLedgerCheckType
+  WorkflowLedgerRepairPreviewType
+  WorkflowLedgerRepairConfirmType
+  WorkflowLedgerRepairUndoType
   WorkflowLedgerPublicationPreviewType
   WorkflowLedgerPublicationStatusType
   WorkflowLedgerReportHandoffsType

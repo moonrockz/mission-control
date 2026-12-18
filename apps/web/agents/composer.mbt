@@ -37,7 +37,11 @@ fn target_summary_text(
     Some(ResourceTarget(resource_id~, ..)) =>
       match (resource_id.has_prefix("milestone:"), label) {
         (true, Some(title)) => Some("Milestone: \{title}")
-        _ => Some("Resource: \{resource_id}")
+        _ =>
+          match (resource_id.has_prefix("ledger-repair:"), label) {
+            (true, Some(title)) => Some(title)
+            _ => Some("Resource: \{resource_id}")
+          }
       }
     Some(PartRange(path~, part_id~, ..)) => Some("Part: \{path} (§\{part_id})")
     Some(
@@ -325,7 +329,7 @@ fn composer_view(
   let agents = model.agents
   let draft = agents.composer
   let connected = model.connection is Connected
-  let has_ws = model.active_workspace_ref() is Some(_)
+  let has_ws = model.active_agent_workspace_id() is Some(_)
   let effective_policies = agents.effective_policies_for(draft.provider_id)
   let selected_provider_ready = match
     draft.provider_id.bind(id => agents.provider_by_id(id)) {
@@ -358,10 +362,10 @@ fn composer_view(
         items.push((act, act.display_name()))
       }
     }
-    // Only the `Roadmap` view starts `Link work`, because it has the milestone.
-    items.retain(item => !(item.0 is LinkWork))
-    if draft.action is LinkWork {
-      items.push((LinkWork, draft.action.display_name()))
+    // Only the `Roadmap` and `Repair records` flows start these actions.
+    items.retain(item => !(item.0 is (LinkWork | RepairRecords)))
+    if draft.action is (LinkWork | RepairRecords) {
+      items.push((draft.action, draft.action.display_name()))
     }
     items
   }
@@ -388,7 +392,7 @@ fn composer_view(
         )
       }),
     ),
-    if draft.action is LinkWork {
+    if draft.action is (LinkWork | RepairRecords) {
       @html.span(class="mc-agent-plain", [
         @assets.decorative_icon(Shield, size=Md),
         @html.span(policy_label(ReadOnly)),
@@ -610,7 +614,11 @@ fn composer_view(
         hint_node,
       ])
     }
-    AuthorDocument | ResolveFindings | AuthorDataDictionary | LinkWork =>
+    AuthorDocument
+    | ResolveFindings
+    | AuthorDataDictionary
+    | LinkWork
+    | RepairRecords =>
       match target_error {
         Some(err) =>
           @html.div(
@@ -690,6 +698,8 @@ fn composer_view(
     controls,
     if draft.action is LinkWork {
       link_work_context()
+    } else if draft.action is RepairRecords {
+      repair_records_context()
     } else {
       @html.nothing
     },

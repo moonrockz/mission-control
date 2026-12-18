@@ -719,3 +719,104 @@ test "F10: Sessions list and transcript header render latest provenance badges w
   assert_true(tr_html.contains("Fresh context"))
   assert_false(tr_html.contains("SECRET_PROOF_REF"))
 }
+
+///|
+test "repair-records drawer shows suggestion gate while damaged and unlocks Add once repaired" {
+  let (m0, ws_id) = agents_view_model()
+  let pid = try! @app.ProjectId("urn:mc:proj:demo-12345678")
+  let suggestion : @app.RepairLedgerSuggestion = AddLink(
+    from_ref=WorkItem(
+      project=pid,
+      work_item_id=try! @app.WireWorkItemKey("bead-153"),
+    ),
+    to_ref=Milestone(
+      project=pid,
+      milestone_id=try! @app.WireMilestoneId("traceable-intake"),
+    ),
+    relation=ContributesTo,
+    from_label="Issue 153",
+    to_label="Traceable intake",
+    damaged_record="Links, record 12",
+    reason="Surrounding records target traceable-intake.",
+  )
+  let output : @app.RepairRecordsSuggestions = {
+    project: pid,
+    ledger_damaged: true,
+    agent_name: "Claude Code",
+    suggestions: [suggestion],
+    removed: 2,
+    unreadable: false,
+  }
+  let summary : @app.AgentSessionSummaryDto = {
+    session_id: "sess-repair-1",
+    provider_id: "claude",
+    status: Ready,
+    mutation_policy: ReadOnly,
+    action_id: "repair-records",
+    workspace_id: ws_id.to_string(),
+    turn_count: 1,
+    target_label: Some("Damaged private records of Northwind"),
+    provenance: None,
+    active_turn_id: None,
+    external_handle: None,
+    total_usage: @app.AgentUsageDto::zero(),
+    last_committed_sequence: 3L,
+  }
+  let turn : @app.AgentTurnViewDto = {
+    turn_id: "turn-1",
+    prompt: "Find what record 12 said",
+    status: Completed,
+    streamed_text: "",
+    reasoning_text: "",
+    tool_activities: [],
+    answer: "Record 12 looks like a link from issue 153 to traceable-intake.",
+    structured_output: Some(output.to_json()),
+    proposals: [],
+    verification: None,
+    usage: None,
+  }
+  let (m1, _) = @state.step(m0, ActionChosen(ToggleAgentDrawer))
+  let (m2, _) = @state.step(m1, AgentSessionsLoaded([summary]))
+  let (m3, fx) = @state.step(m2, AgentSessionSelected("sess-repair-1"))
+  let mut gen = 1
+  for eff in fx {
+    if eff is Call(ReadAgentSession("sess-repair-1", g, _)) {
+      gen = g
+    }
+  }
+  let (m4, _) = @state.step(
+    m3,
+    AgentSessionRead("sess-repair-1", gen, {
+      summary,
+      turns: [turn],
+      last_committed_sequence: 3L,
+      events: [],
+    }),
+  )
+  let damaged_html = @agents.drawer(m4, dummy_emit()).render_to_string()
+  assert_true(
+    damaged_html.contains("Confirm the repair first before adding this record."),
+  )
+  assert_true(damaged_html.contains("Links, record 12"))
+  assert_true(damaged_html.contains("2 suggestions were removed"))
+  assert_true(damaged_html.contains("disabled"))
+
+  // Once a clean check arrives, the warning disappears and Add becomes enabled.
+  let clean_check : @app.WireLedgerCheck = {
+    project: pid,
+    records: 2,
+    findings: [],
+    copies: [],
+    repairs: [],
+    fault: None,
+    last_auto_repair: None,
+  }
+  let (m5, _) = @state.step(m4, LedgerCheckChanged(clean_check))
+  let repaired_html = @agents.drawer(m5, dummy_emit()).render_to_string()
+  assert_false(
+    repaired_html.contains(
+      "Confirm the repair first before adding this record.",
+    ),
+  )
+  assert_true(repaired_html.contains("Add: Link Issue 153"))
+}

@@ -1276,9 +1276,52 @@ fn step_roadmap(model : Model, msg : RoadmapMsg) -> (Model, Array[Effect]) {
         Err(reason) => Failed(reason)
       }
       let next = { ..model, roadmap: state.with_read({ ..previous, load, }), }
-      // New counts replace the control that had the focus after an undo.
+      if load is Ready(Available(report)) &&
+        report.scope is Private &&
+        report.ledger is Unread(fault=Damaged, ..) &&
+        next.ledger_repair.check_of(report.workspace.project) is Some(check) &&
+        check.fault is None &&
+        next.ledger_repair.discrepancy_retry_count(report.workspace.project) < 2 {
+        let bumped = {
+          ..next,
+          ledger_repair: next.ledger_repair.bump_discrepancy_retry(
+            report.workspace.project,
+          ),
+        }
+        return bumped.ensure_planning(
+          report.workspace.project,
+          report.workspace.workspace,
+          force=true,
+        )
+      }
+      // New counts replace the control that had the focus after an undo or
+      // after confirming a repair from a cold Today session.
+      let multiple_reports = next.delivery_reports().length() > 1
       let focus : Effect = if state.saved is Some({ undone: true, .. }) {
         KeepFocusOn(MilestoneLinkButton)
+      } else if load is Ready(Available(report)) &&
+        report.scope is Private &&
+        report.ledger is Read(..) &&
+        (match next.ledger_repair.banner {
+          Some(ManualRepaired(project~, undone=false, ..)) =>
+            project == report.workspace.project
+          _ => false
+        }) {
+        FocusElementId(ledger_repair_undo_btn_id)
+      } else if load is Ready(Available(report)) &&
+        report.scope is Private &&
+        report.ledger is Unread(fault=Damaged, ..) &&
+        (match next.ledger_repair.banner {
+          Some(ManualRepaired(project~, undone=true, ..))
+          | Some(AutoUndone(project~)) => project == report.workspace.project
+          _ => false
+        }) {
+        FocusElementId(
+          ledger_repair_open_btn_id_for(
+            report.workspace.project,
+            multiple=multiple_reports,
+          ),
+        )
       } else {
         KeepFocus
       }

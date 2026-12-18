@@ -436,6 +436,7 @@ test "scenario Pull request to review, of a branch that is not fetched, and Stuc
       ArchiveRun(_, run) => "archive \{run.name}"
       TriggerDecision(_, _, row) => "decision " + row.rule.text
       ReplanRun(_, run) => "replan \{run.name}"
+      RepairLedger(project, _) => "repair \{project.name}"
     }
   })
   assert_eq(items, [

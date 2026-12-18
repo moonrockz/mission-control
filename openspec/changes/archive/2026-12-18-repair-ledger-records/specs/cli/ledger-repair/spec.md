@@ -10,7 +10,7 @@ Check and repair the private ledger records of a project from a terminal or a sc
 WHEN a user runs `mission-control ledger check`, the command SHALL give the same result as the check of the server as text or versioned JSON. The command SHALL exit with 0 for good records and with 1 for a record that is damaged or possibly newer.
 
 #### Scenario: Damaged record in a script
-- **WHEN** record 12 is damaged and a script runs `ledger check --format json`
+- **WHEN** record 12 is damaged and a script runs `ledger check --format jsonl`
 - **THEN** the output has the file, the position, the reason and the possible choices, and the exit code is 1
 
 #### Scenario: Other ledger command

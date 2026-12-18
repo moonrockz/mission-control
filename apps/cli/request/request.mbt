@@ -432,6 +432,52 @@ pub(all) struct LedgerLinksRequest {
 }
 
 ///|
+/// Parsed request for `ledger check`.
+#derive(Eq, Debug)
+pub(all) struct LedgerCheckRequest {
+  project : String?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger repair preview`.
+#derive(Eq, Debug)
+pub(all) struct LedgerRepairPreviewRequest {
+  project : String?
+  workspace : String?
+  choices : ReadOnlyArray[@app.WireRepairSelection]
+  /// Raw `--choice` option texts preserved verbatim for printing the
+  /// confirmation command.
+  choice_specs : ReadOnlyArray[String]
+  producer : @app.WireProducerRef
+  default_reason : @app.WireRationale?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger repair confirm`.
+#derive(Eq, Debug)
+pub(all) struct LedgerRepairConfirmRequest {
+  project : String?
+  workspace : String?
+  choices : ReadOnlyArray[@app.WireRepairSelection]
+  expected_digest : @app.WirePreviewDigest
+  producer : @app.WireProducerRef
+  default_reason : @app.WireRationale?
+  instance : InstanceRequest
+}
+
+///|
+/// Parsed request for `ledger repair undo`.
+#derive(Eq, Debug)
+pub(all) struct LedgerRepairUndoRequest {
+  repair_id : @app.WireRepairId
+  project : String?
+  producer : @app.WireProducerRef
+  instance : InstanceRequest
+}
+
+///|
 /// Parsed request for `ledger publish preview`.
 #derive(Eq, Debug)
 pub(all) struct LedgerPublishPreviewRequest {
@@ -781,6 +827,14 @@ pub(all) enum Request {
   LedgerCorrect(LedgerCorrectRequest)
   /// `ledger links [PROJECT] [--effort EFFORT_ID]`.
   LedgerLinks(LedgerLinksRequest)
+  /// `ledger check [PROJECT]`.
+  LedgerCheck(LedgerCheckRequest)
+  /// `ledger repair preview [PROJECT] ...`.
+  LedgerRepairPreview(LedgerRepairPreviewRequest)
+  /// `ledger repair confirm [PROJECT] --digest SHA256 ...`.
+  LedgerRepairConfirm(LedgerRepairConfirmRequest)
+  /// `ledger repair undo REPAIR_ID [PROJECT] ...`.
+  LedgerRepairUndo(LedgerRepairUndoRequest)
   /// `ledger publish preview [PROJECT] ...`.
   LedgerPublishPreview(LedgerPublishPreviewRequest)
   /// `ledger publish confirm [PROJECT] --digest SHA256 ...`.
@@ -945,6 +999,10 @@ pub fn Request::format(self : Request) -> OutputFormat {
     LedgerObserve(r) => r.instance.format
     LedgerCorrect(r) => r.instance.format
     LedgerLinks(r) => r.instance.format
+    LedgerCheck(r) => r.instance.format
+    LedgerRepairPreview(r) => r.instance.format
+    LedgerRepairConfirm(r) => r.instance.format
+    LedgerRepairUndo(r) => r.instance.format
     LedgerPublishPreview(r) => r.instance.format
     LedgerPublishConfirm(r) => r.instance.format
     LedgerPublishSync(r) => r.instance.format

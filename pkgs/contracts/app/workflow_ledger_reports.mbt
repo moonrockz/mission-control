@@ -340,6 +340,8 @@ pub(all) struct WireReportFreshness {
   published_commit_id : WireGitCommitId?
   stream_progress : ReadOnlyArray[WireStreamSourceProgress]
   pending_conflicts : ReadOnlyArray[WirePublicationConflict]
+  set_aside_records : Int32
+  set_aside_discoveries : Int32
   verified_at : UnixMillis
 }
 
@@ -358,6 +360,8 @@ pub impl ToJson for WireReportFreshness with fn to_json(self) {
       "pending_conflicts",
       Json::array(self.pending_conflicts.iter().map(c => c.to_json()).collect()),
     ),
+    ("set_aside_records", @json.to_json(self.set_aside_records)),
+    ("set_aside_discoveries", @json.to_json(self.set_aside_discoveries)),
     ("verified_at", self.verified_at.to_json()),
   ])
   if self.published_commit_id is Some(cid) {
@@ -380,6 +384,22 @@ pub impl @json.FromJson for WireReportFreshness with fn from_json(json, path) {
   let pending_conflicts : Array[WirePublicationConflict] = required_field(
     json, path, "pending_conflicts",
   )
+  let set_aside_records : Int32 = optional_field(
+    json, path, "set_aside_records",
+  ).unwrap_or(0)
+  guard set_aside_records >= 0 else {
+    raise path
+      .add_key("set_aside_records")
+      .error("set_aside_records must not be negative")
+  }
+  let set_aside_discoveries : Int32 = optional_field(
+    json, path, "set_aside_discoveries",
+  ).unwrap_or(0)
+  guard set_aside_discoveries >= 0 else {
+    raise path
+      .add_key("set_aside_discoveries")
+      .error("set_aside_discoveries must not be negative")
+  }
   {
     scope: required_field(json, path, "scope"),
     index_backend: required_field(json, path, "index_backend"),
@@ -388,6 +408,8 @@ pub impl @json.FromJson for WireReportFreshness with fn from_json(json, path) {
     published_commit_id: optional_field(json, path, "published_commit_id"),
     stream_progress: ReadOnlyArray::from_array(stream_progress),
     pending_conflicts: ReadOnlyArray::from_array(pending_conflicts),
+    set_aside_records,
+    set_aside_discoveries,
     verified_at: required_field(json, path, "verified_at"),
   }
 }
@@ -1302,6 +1324,7 @@ pub(all) enum WireLedgerFactKind {
   LinkRemoved
   ObservationRecorded
   FactCorrected
+  RecordSetAside
 }
 
 ///|
@@ -1318,6 +1341,7 @@ pub fn WireLedgerFactKind::label(self : WireLedgerFactKind) -> String {
     LinkRemoved => "LinkRemoved"
     ObservationRecorded => "ObservationRecorded"
     FactCorrected => "FactCorrected"
+    RecordSetAside => "RecordSetAside"
   }
 }
 
@@ -1342,6 +1366,7 @@ pub impl @json.FromJson for WireLedgerFactKind with fn from_json(json, path) {
       LinkRemoved,
       ObservationRecorded,
       FactCorrected,
+      RecordSetAside,
     ],
     WireLedgerFactKind::label,
   )

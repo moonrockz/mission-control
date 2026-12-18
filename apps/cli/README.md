@@ -51,13 +51,21 @@ mission-control ledger unlink l-run1-pr --producer pm:alex --rationale "Preserve
 mission-control ledger observe --observation release --release release:github.com/acme/search-cli@v1.4.0 --delivered discovery:offline-search@r3 --producer release:bot --source github.com --rationale "Record release"
 mission-control ledger correct obs-1 --resolution disputed --authoritative-fact obs-0 --producer forge:github --rationale "Forge shows Open"
 mission-control ledger links --format jsonl
+mission-control ledger check
+mission-control ledger repair preview
+mission-control ledger repair confirm --digest sha256:...
+mission-control ledger repair undo rep-...
 ```
 
 `ledger` records private outside-Git discoveries, revisions, deferrals,
 withdrawals, verified Ready intent handoffs, effort groups, relationship links,
 delivery/release observations, and corrections without requiring a branch or
 live run, and queries them in text or versioned `workflow.ledger_discovery` and
-`workflow.ledger_links` JSONL with source freshness and no implicit publication. See
+`workflow.ledger_links` JSONL with source freshness and no implicit publication.
+`ledger check` shows each damaged record and lists previous repairs and their
+saved copy folders without changing any file. `ledger repair preview`,
+`confirm`, and `undo` plan, apply (bound to the preview digest), and roll back
+private ledger repairs. See
 [Trace an idea in the workflow ledger](../../docs/guides/workflow-ledger.md).
 
 ## Open Mission Control

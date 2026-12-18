@@ -413,3 +413,91 @@ test "a milestone reference has the identifier of its document" {
     assert_true(found is None)
   }
 }
+
+///|
+test "ledger check reads a project, an instance and a format" {
+  let parse = args => {
+    @request.Request::parse(@contracts.Command::Ledger(Check), args)
+  }
+  for
+    args in [
+      ["search", "--format", "jsonl"],
+      ["--project=search", "--format=jsonl"],
+    ] {
+    guard parse(args) is LedgerCheck(r) else { fail("expected LedgerCheck") }
+    assert_eq(r.project, Some("search"))
+    assert_true(r.instance.format is Jsonl)
+  }
+  guard parse([])
+    is LedgerCheck({ project: None, instance: { format: Text, .. }, }) else {
+    fail("expected the project of the current folder")
+  }
+  let refused = args => {
+    try parse(args) catch {
+      err => Some(err)
+    } noraise {
+      _ => None
+    }
+  }
+  assert_true(refused(["--repair"]) is Some(UnknownOption("--repair")))
+  assert_true(refused(["a", "b"]) is Some(UnexpectedArgument("b")))
+}
+
+///|
+test "ledger repair preview, confirm, and undo parse per-record choices and digest" {
+  let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let preview = @request.Request::parse(
+    @contracts.Command::Ledger(Repair(Preview)),
+    [
+      "search", "--choice", "g_links.jsonl:12=set-aside", "--choice", "g_links.jsonl@14=restore",
+      "--choice", "manifest.json=rebuild", "--choice", "g_links.jsonl:20=keep:21",
+      "--choice", "g_links.jsonl:25=force-set-aside", "--producer", "pm:alex", "--reason",
+      "Lost line", "--format", "jsonl",
+    ],
+  )
+  guard preview is LedgerRepairPreview(p) else {
+    fail("expected LedgerRepairPreview")
+  }
+  assert_eq(p.project, Some("search"))
+  assert_eq(p.producer.to_string(), "pm:alex")
+  assert_eq(p.choices.length(), 5)
+  assert_true(p.choices[0].target is StreamLine(file="g_links.jsonl", line=12))
+  assert_true(p.choices[0].decision is SetAside(..))
+  assert_true(p.choices[1].target is MissingPosition(file="g_links.jsonl", ..))
+  assert_true(p.choices[1].decision is Restore)
+  assert_true(p.choices[2].target is LedgerFile(file="manifest.json"))
+  assert_true(p.choices[2].decision is Rebuild)
+  assert_true(p.choices[3].decision is KeepLine(line=21))
+  assert_true(p.choices[4].treat_newer_as_damaged)
+  assert_true(p.instance.format is Jsonl)
+
+  let confirm = @request.Request::parse(
+    @contracts.Command::Ledger(Repair(Confirm)),
+    [
+      "search", "--digest", digest, "--choice", "g_links.jsonl:12=set-aside", "--producer",
+      "pm:alex",
+    ],
+  )
+  guard confirm is LedgerRepairConfirm(c) else {
+    fail("expected LedgerRepairConfirm")
+  }
+  assert_eq(c.expected_digest.to_string(), digest)
+  assert_eq(c.choices.length(), 1)
+
+  let missing_digest : Result[@request.Request, @request.UsageError] = Ok(
+    @request.Request::parse(@contracts.Command::Ledger(Repair(Confirm)), [
+      "search",
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(missing_digest is Err(MissingArgument("--digest")))
+
+  let undo = @request.Request::parse(@contracts.Command::Ledger(Repair(Undo)), [
+    "rep-1", "search", "--producer", "pm:alex",
+  ])
+  guard undo is LedgerRepairUndo(u) else { fail("expected LedgerRepairUndo") }
+  assert_eq(u.repair_id.to_string(), "rep-1")
+  assert_eq(u.project, Some("search"))
+  assert_eq(u.producer.to_string(), "pm:alex")
+}

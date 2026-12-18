@@ -30,6 +30,7 @@ pub(all) enum AuthoringAction {
   ResolveFindings
   AssistForm
   LinkWork
+  RepairRecords
 }
 
 ///|
@@ -49,6 +50,7 @@ pub fn AuthoringAction::parse(raw : String) -> AuthoringAction? {
     "resolve-findings" => Some(ResolveFindings)
     "assist-form" => Some(AssistForm)
     "link-work" => Some(LinkWork)
+    "repair-records" => Some(RepairRecords)
     _ => None
   }
 }
@@ -64,6 +66,7 @@ pub fn AuthoringAction::as_id(self : AuthoringAction) -> String {
     ResolveFindings => "resolve-findings"
     AssistForm => "assist-form"
     LinkWork => "link-work"
+    RepairRecords => "repair-records"
   }
 }
 
@@ -137,6 +140,14 @@ pub fn AuthoringAction::descriptor(
         supported_targets: [ResourceIdKind],
         default_mutation_policy: ReadOnly,
       }
+    RepairRecords =>
+      {
+        id: "repair-records",
+        display_name: "Repair records",
+        description: "Find what a damaged or set-aside private ledger record said and suggest new efforts, links, or withdrawals for a person to add. Never suggests milestone results. The target is the resource `ledger-repair:<project_id>`.",
+        supported_targets: [ResourceIdKind],
+        default_mutation_policy: ReadOnly,
+      }
   }
 }
 
@@ -161,6 +172,7 @@ pub fn builtin_agent_actions() -> Array[@app.AgentActionDescriptorDto] {
     ResolveFindings.descriptor(),
     AssistForm.descriptor(),
     LinkWork.descriptor(),
+    RepairRecords.descriptor(),
   ]
 }
 
@@ -519,6 +531,7 @@ pub fn check_proposal_in_action_scope(
     General => raise ActionDisallowsProposalApply(General)
     AssistForm => raise ActionDisallowsProposalApply(AssistForm)
     LinkWork => raise ActionDisallowsProposalApply(LinkWork)
+    RepairRecords => raise ActionDisallowsProposalApply(RepairRecords)
   }
 }
 

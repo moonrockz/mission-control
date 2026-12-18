@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_repair_preview/0.1.json",
+  "title": "workflow.ledger_repair_preview record, version 0.1",
+  "description": "Preview of a private workflow ledger repair, its projected post-repair state, and its confirmation digest, emitted by ledger repair preview. The object under the key \"workflow.ledger_repair_preview\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "preview_digest",
+    "can_confirm",
+    "check_before",
+    "check_after",
+    "items",
+    "files_changed",
+    "result",
+    "blockers"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "recorded_as": {
+      "description": "The producer identity that will be recorded on markers and repair metadata.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "preview_digest": {
+      "description": "SHA-256 confirmation digest binding the current files, shared records, and selected choices.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "can_confirm": {
+      "description": "True when the preview has concrete file changes and no blockers.",
+      "type": "boolean",
+      "x-since": "0.1.0"
+    },
+    "check_before": {
+      "description": "Ledger check before applying the planned repair.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "check_after": {
+      "description": "Projected ledger check after applying the planned repair.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "items": {
+      "description": "Planned repair decision and available options for each finding.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "object"
+      }
+    },
+    "files_changed": {
+      "description": "Relative paths of files that will be modified or removed.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "string"
+      }
+    },
+    "result": {
+      "description": "Projected post-repair links, outcomes, discoveries, counts, and warnings.",
+      "type": "object",
+      "x-since": "0.1.0"
+    },
+    "blockers": {
+      "description": "Reasons preventing confirmation until choices are supplied.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

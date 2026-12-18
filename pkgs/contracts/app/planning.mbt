@@ -582,8 +582,15 @@ pub impl @json.FromJson for LedgerFault with fn from_json(json, path) {
 pub(all) enum PlanningLedger {
   /// The records of the scope. `missing` has the records that the server cannot
   /// read. `shared_has_records` is true when the private scope is selected and
-  /// empty, and the shared journal has records.
-  Read(missing~ : ReadOnlyArray[String], shared_has_records~ : Bool)
+  /// empty, and the shared journal has records. `set_aside_records` and
+  /// `set_aside_discoveries` count the damaged records and discoveries that a
+  /// person set aside.
+  Read(
+    missing~ : ReadOnlyArray[String],
+    shared_has_records~ : Bool,
+    set_aside_records~ : Int32,
+    set_aside_discoveries~ : Int32,
+  )
   /// The server cannot read the scope. The reason is a text for a person.
   Unread(fault~ : LedgerFault, reason~ : String)
 }
@@ -591,12 +598,19 @@ pub(all) enum PlanningLedger {
 ///|
 pub impl ToJson for PlanningLedger with fn to_json(self) {
   match self {
-    Read(missing~, shared_has_records~) =>
+    Read(
+      missing~,
+      shared_has_records~,
+      set_aside_records~,
+      set_aside_discoveries~,
+    ) =>
       union_variant(
         "Read",
         Json::object({
           "missing": ToJson::to_json(missing),
           "shared_has_records": Json::boolean(shared_has_records),
+          "set_aside_records": @json.to_json(set_aside_records),
+          "set_aside_discoveries": @json.to_json(set_aside_discoveries),
         }),
       )
     Unread(fault~, reason~) =>
@@ -617,9 +631,27 @@ pub impl @json.FromJson for PlanningLedger with fn from_json(json, path) {
   match name {
     "Read" => {
       let missing : Array[String] = required_field(payload, at, "missing")
+      let set_aside_records : Int32 = optional_field(
+        payload, at, "set_aside_records",
+      ).unwrap_or(0)
+      guard set_aside_records >= 0 else {
+        raise at
+          .add_key("set_aside_records")
+          .error("set_aside_records must not be negative")
+      }
+      let set_aside_discoveries : Int32 = optional_field(
+        payload, at, "set_aside_discoveries",
+      ).unwrap_or(0)
+      guard set_aside_discoveries >= 0 else {
+        raise at
+          .add_key("set_aside_discoveries")
+          .error("set_aside_discoveries must not be negative")
+      }
       Read(
         missing=ReadOnlyArray::from_array(missing),
         shared_has_records=required_field(payload, at, "shared_has_records"),
+        set_aside_records~,
+        set_aside_discoveries~,
       )
     }
     "Unread" =>

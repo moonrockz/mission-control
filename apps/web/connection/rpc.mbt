@@ -539,6 +539,87 @@ pub fn start_server_call(
           send(@state.Roadmap(ResultRecorded(call, Err(failure_text(error)))))
         },
       )
+    CheckLedgerRecords(gen, project) =>
+      client.invoke_with_callbacks(
+        @app.check_ledger_records,
+        project,
+        reply => send(@state.LedgerRepair(CheckLoaded(gen, project, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(
+              CheckLoaded(gen, project, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
+    PreviewLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.preview_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(PreviewLoaded(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(PreviewLoaded(call, Err(failure_text(error)))),
+          )
+        },
+      )
+    ConfirmLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.confirm_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(ConfirmReplied(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(ConfirmReplied(call, Err(failure_text(error)))),
+          )
+        },
+      )
+    UndoLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.undo_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(UndoReplied(call, Ok(reply)))),
+        error => {
+          send(@state.LedgerRepair(UndoReplied(call, Err(failure_text(error)))))
+        },
+      )
+    PrepareRepairRecordsPrompt(call, project, workspace, request) =>
+      client.invoke_with_callbacks(
+        @app.prepare_repair_records_prompt,
+        request,
+        reply => {
+          send(
+            @state.LedgerRepair(
+              AgentPromptLoaded(call, project, workspace, Ok(reply)),
+            ),
+          )
+        },
+        error => {
+          send(
+            @state.LedgerRepair(
+              AgentPromptLoaded(
+                call,
+                project,
+                workspace,
+                Err(failure_text(error)),
+              ),
+            ),
+          )
+        },
+      )
+    ApplyRepairSuggestion(call, request) =>
+      client.invoke_with_callbacks(
+        @app.apply_repair_suggestion,
+        request,
+        reply => send(@state.LedgerRepair(SuggestionApplied(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(
+              SuggestionApplied(call, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
     ReadWorkspaceWork(ws_ref, seq) =>
       client.invoke_with_callbacks(
         @app.list_workspace_work,
@@ -1393,6 +1474,12 @@ pub fn server_subscriptions(
     @proton_rabbita.subscribe(
       @app.agent_session_event,
       ev => emit(@state.AgentSessionEventReceived(ev)),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.ledger_check_changed,
+      check => emit(@state.LedgerCheckChanged(check)),
       failed,
       client~,
     ),

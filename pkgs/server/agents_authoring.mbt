@@ -588,6 +588,8 @@ priv struct AuthoringTurnSnapshot {
   workspace_eval : FrozenWorkspaceEvalSnapshot?
   /// The milestone and the list of work of a `link-work` turn.
   link_work : LinkWorkSnapshot?
+  /// The project, known work, and active links of a `repair-records` turn.
+  repair_records : RepairRecordsSnapshot?
 }
 
 ///|
@@ -1011,6 +1013,18 @@ async fn App::prepare_authoring_turn(
   let ws_real_root = @core.FolderPath(ws_real_str, platform) catch {
     _ => raise Refusal("Workspace physical root '\{ws_real_str}' is invalid.")
   }
+  // Fail closed on read-only actions BEFORE capturing a checkout manifest so
+  // refused write-policy calls never scan or hash workspace files.
+  if action == LinkWork && mutation_policy != ReadOnly {
+    raise Refusal(
+      "The action 'link-work' is read-only. Start it with the policy ReadOnly.",
+    )
+  }
+  if action == RepairRecords && mutation_policy != ReadOnly {
+    raise Refusal(
+      "The action 'repair-records' is read-only. Start it with the policy ReadOnly.",
+    )
+  }
   // Pre-turn checkout manifest:
   // - WorkspaceWrite: capture from `ws_folder`
   // - IsolatedWorktree with existing binding: capture from `wb.checkout_root()`
@@ -1055,6 +1069,7 @@ async fn App::prepare_authoring_turn(
         is_isolated_worktree: mutation_policy == IsolatedWorktree,
         workspace_eval: None,
         link_work: None,
+        repair_records: None,
       },
     )
   }
@@ -1087,6 +1102,35 @@ async fn App::prepare_authoring_turn(
         is_isolated_worktree: false,
         workspace_eval: None,
         link_work: Some(link_work),
+        repair_records: None,
+      },
+    )
+  }
+  if action == RepairRecords {
+    if mutation_policy != ReadOnly {
+      raise Refusal(
+        "The action 'repair-records' is read-only. Start it with the policy ReadOnly.",
+      )
+    }
+    let (context, repair_records) = self.prepare_repair_records_turn(
+      target, prompt, workspace_id_str,
+    )
+    return (
+      context,
+      {
+        action,
+        workspace_id: ws_id,
+        ws_folder,
+        ws_real_root,
+        authorized_target_rel: None,
+        base_fingerprint: None,
+        before_text: None,
+        pre_manifest: None,
+        had_worktree_binding: false,
+        is_isolated_worktree: false,
+        workspace_eval: None,
+        link_work: None,
+        repair_records: Some(repair_records),
       },
     )
   }
@@ -1332,8 +1376,8 @@ async fn App::prepare_authoring_turn(
         err => raise Refusal(err.message())
       }
     }
-    General | AssistForm | LinkWork =>
-      abort("General, AssistForm and LinkWork are handled above")
+    General | AssistForm | LinkWork | RepairRecords =>
+      abort("General, AssistForm, LinkWork and RepairRecords are handled above")
   }
   let action_id = @agents_core.ActionId(action.as_id()) catch {
     err => raise Refusal("Invalid action id: \{@debug.to_string(err)}")
@@ -1362,6 +1406,7 @@ async fn App::prepare_authoring_turn(
       is_isolated_worktree: mutation_policy == IsolatedWorktree,
       workspace_eval: Some(frozen_eval),
       link_work: None,
+      repair_records: None,
     },
   )
 }
@@ -1519,7 +1564,7 @@ async fn run_single_file_domain_verifier(
         eval_real_root,
         snapshot.workspace_eval,
       )
-    General | AssistForm | LinkWork => {
+    General | AssistForm | LinkWork | RepairRecords => {
       let msg = "Action 'general' does not have a ReadOnly proposal domain verifier."
       {
         report: {

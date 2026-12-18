@@ -3,6 +3,7 @@ import {
   "moonrockz/eventing",
   "moonrockz/eventing/digest",
   "moonrockz/eventing-git/core" @journal,
+  "moonrockz/eventing-jsonl/core" @jsonl,
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-actors" @actors_policy,
   "moonrockz/moon-lander-actors/runtime" @actors_rt,
@@ -12,6 +13,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {

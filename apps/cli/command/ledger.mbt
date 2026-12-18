@@ -1000,6 +1000,22 @@ fn ledger_report_freshness_lines(f : @app.WireReportFreshness) -> Array[String] 
   lines.push(
     "Freshness: scope=\{f.scope.label()}  backend=\{f.index_backend.label()}  schema=v\{f.projection_schema_version}  coverage=\{ledger_report_coverage_text(f.coverage)}\{commit_part}  verified_at=\{f.verified_at.iso8601()}",
   )
+  if f.set_aside_records > 0 || f.set_aside_discoveries > 0 {
+    let parts : Array[String] = []
+    if f.set_aside_records > 0 {
+      let word = if f.set_aside_records == 1 { "record" } else { "records" }
+      parts.push("\{f.set_aside_records} \{word}")
+    }
+    if f.set_aside_discoveries > 0 {
+      let word = if f.set_aside_discoveries == 1 {
+        "discovery"
+      } else {
+        "discoveries"
+      }
+      parts.push("\{f.set_aside_discoveries} \{word}")
+    }
+    lines.push("Set aside: \{parts.join(", ")}")
+  }
   if !f.stream_progress.is_empty() {
     let parts : Array[String] = []
     for sp in f.stream_progress {

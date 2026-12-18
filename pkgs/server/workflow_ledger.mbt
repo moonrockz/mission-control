@@ -20,6 +20,11 @@ pub struct WorkflowLedgerService {
   ]
   priv now : () -> @app.UnixMillis
   priv mut fact_counter : Int64
+  priv mut repair_counter : Int64
+  priv opened_projects : Map[@app.ProjectId, Unit]
+  priv auto_check_states : Map[@app.ProjectId, AutoLedgerCheckState]
+  priv on_read_failure : Ref[((@app.ProjectId) -> Unit)?]
+  priv applied_repair_suggestions : Map[String, Unit]
 }
 
 ///|
@@ -39,6 +44,64 @@ pub fn WorkflowLedgerService::WorkflowLedgerService(
     tamper_compaction_trial_hook: Ref(None),
     now,
     fact_counter: 0L,
+    repair_counter: 0L,
+    opened_projects: Map([]),
+    auto_check_states: Map([]),
+    on_read_failure: Ref(None),
+    applied_repair_suggestions: Map([]),
+  }
+}
+
+///|
+fn WorkflowLedgerService::set_on_read_failure(
+  self : WorkflowLedgerService,
+  cb : (@app.ProjectId) -> Unit,
+) -> Unit {
+  self.on_read_failure.val = Some(cb)
+}
+
+///|
+fn WorkflowLedgerService::notify_read_failure(
+  self : WorkflowLedgerService,
+  project : @app.ProjectId,
+) -> Unit {
+  if self.on_read_failure.val is Some(cb) {
+    cb(project)
+  }
+}
+
+///|
+fn hex_of_bytes(bytes : Bytes) -> String {
+  let digits = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+  ]
+  let sb = StringBuilder()
+  for b in bytes {
+    let n = b.to_int()
+    sb.write_char(digits[(n >> 4) & 0xF])
+    sb.write_char(digits[n & 0xF])
+  }
+  sb.to_string()
+}
+
+///|
+/// Allocates a unique `RepairId` for a confirmed or automatic repair
+/// (`rep-<millis>-<seq>` plus random hex entropy when available so IDs do not
+/// collide across server restarts or clock adjustments — `SAFE-1`).
+fn WorkflowLedgerService::next_repair_id(
+  self : WorkflowLedgerService,
+  now : @app.UnixMillis,
+  entropy~ : Bytes? = None,
+) -> @workflow_ledger.RepairId {
+  self.repair_counter += 1L
+  let suffix = match entropy {
+    Some(b) if !b.is_empty() => "-\{hex_of_bytes(b)}"
+    _ => ""
+  }
+  @workflow_ledger.RepairId(
+    "rep-\{now.to_int64()}-\{self.repair_counter}\{suffix}",
+  ) catch {
+    _ => abort("generated repair id must be valid")
   }
 }
 
@@ -200,6 +263,7 @@ async fn WorkflowLedgerService::load_state(
   project : @app.ProjectId,
   discovery_id : @workflow_ledger.DiscoveryId,
 ) -> @workflow_ledger.WorkflowLedgerState raise WorkflowLedgerStoreError {
+  errdefer self.notify_read_failure(project)
   let events = self.store.val.read_stream(project, discovery_id)
   @workflow_ledger.WorkflowLedgerState::fold_checked(events[:]) catch {
     InvalidEventOrder(sequence~, reason~) =>
@@ -919,6 +983,16 @@ async fn App::record_ledger_handoff(
               evidence_refs=ReadOnlyArray::from_array(caller_evidence),
             )
           }
+          let gate_check : @workflow_ledger.GateEvidenceStatus = match
+            gate_check {
+            Satisfied(gate~, evidence_refs~) =>
+              match
+                links_state.check_evidence_against_markers(evidence_refs[:]) {
+                Ok(_) => Satisfied(gate~, evidence_refs~)
+                Err(reason) => Unsatisfied(gate~, unmet_condition=reason)
+              }
+            other => other
+          }
           let fact_id = self.workflow_ledger.next_fact_id("handoff")
           let recorded_at = (self.now)()
           let cmd : @workflow_ledger.WorkflowLedgerCommand = RecordIntentHandoff(
@@ -1046,7 +1120,10 @@ async fn App::list_ledger_discoveries(
     Ok(_) => ()
   }
   let ids = self.workflow_ledger.store.val.list_project_discoveries(project) catch {
-    err => return Refused(code=StorageFailure, reason=err.message())
+    err => {
+      self.workflow_ledger.notify_read_failure(project)
+      return Refused(code=StorageFailure, reason=err.message())
+    }
   }
   let now = (self.now)()
   let pub_snap = self.read_ledger_publication_freshness_snapshot(project)
@@ -1087,6 +1164,7 @@ async fn WorkflowLedgerService::load_links_state(
   self : WorkflowLedgerService,
   project : @app.ProjectId,
 ) -> @workflow_ledger.LedgerLinkState raise WorkflowLedgerStoreError {
+  errdefer self.notify_read_failure(project)
   let stored = self.store.val.read_links_stream(project)
   @workflow_ledger.LedgerLinkState::fold_checked(project, stored[:]) catch {
     InvalidEventOrder(sequence~, reason~) =>
@@ -1457,6 +1535,7 @@ async fn App::commit_ledger_links(
   project : @app.ProjectId,
   kinds~ : @workflow_ledger.EffortKinds,
   milestones~ : @workflow_ledger.MilestoneDocuments,
+  require_clean_ledger~ : Bool = false,
   commands : (@workflow_ledger.LedgerLinkState) -> Result[
     ReadOnlyArray[@workflow_ledger.LedgerLinkCommand],
     LedgerRefusal,
@@ -1467,6 +1546,30 @@ async fn App::commit_ledger_links(
   )
   let lock_res : Result[Unit, WorkflowLedgerStoreError] = try {
     self.workflow_ledger.store.val.with_project_lock(project, () => {
+      if require_clean_ledger {
+        let files = self.workflow_ledger.store.val.read_files_under_lock(
+          project,
+        )
+        let check = @workflow_ledger.check_ledger(files.folder)
+        if check.fault() is Some(Damaged) {
+          outcome.val = Err(
+            (
+              InvalidInput,
+              "Confirm the repair first before adding this record.",
+            ),
+          )
+          return
+        }
+        if check.fault() is Some(NewerVersion) {
+          outcome.val = Err(
+            (
+              InvalidInput,
+              "Update Mission Control before adding records to this ledger.",
+            ),
+          )
+          return
+        }
+      }
       let current = self.workflow_ledger.load_links_state(project)
       let commands = match commands(current) {
         Ok(commands) => commands

@@ -287,7 +287,7 @@ fn App::App(
     ledger_dir=folder.workflow_ledger_dir(),
     workspace_roots=() => initial_roots.val,
   )
-  {
+  let app : App = {
     folder,
     version,
     publish,
@@ -366,6 +366,10 @@ fn App::App(
     intent_sync_after_file_published_hook: Ref(None),
     intent_sync_draft_tamper_hook: Ref(None),
   }
+  app.workflow_ledger.set_on_read_failure(project => {
+    app.schedule_auto_ledger_check(project)
+  })
+  app
 }
 
 ///|
@@ -712,6 +716,16 @@ let operations : ReadOnlyArray[Operation] = [
   on(@app.show_ledger_discovery, (app, req) => app.show_ledger_discovery(req)),
   on(@app.list_ledger_discoveries, (app, req) => {
     app.list_ledger_discoveries(req)
+  }),
+  on(@app.check_ledger_records, (app, req) => app.check_ledger_records(req)),
+  on(@app.preview_ledger_repair, (app, req) => app.preview_ledger_repair(req)),
+  on(@app.confirm_ledger_repair, (app, req) => app.confirm_ledger_repair(req)),
+  on(@app.undo_ledger_repair, (app, req) => app.undo_ledger_repair(req)),
+  on(@app.prepare_repair_records_prompt, (app, req) => {
+    app.prepare_repair_records_prompt(req)
+  }),
+  on(@app.apply_repair_suggestion, (app, req) => {
+    app.apply_repair_suggestion(req)
   }),
   on(@app.register_ledger_effort, (app, req) => app.register_ledger_effort(req)),
   on(@app.add_ledger_link, (app, req) => app.add_ledger_link(req)),
@@ -1126,6 +1140,7 @@ async fn App::open_project(
   }
   let project = project_of(self.save(next), id)
   self.resume_demo(id)
+  self.maybe_schedule_first_open_ledger_check(id)
   project
 }
 
@@ -1373,6 +1388,7 @@ async fn App::open_workspace(
     membership_wire(entry, domain_ws, linked),
     force=true,
   )
+  self.maybe_schedule_first_open_ledger_check(target.project)
   updated_ws.to_wire()
 }
 

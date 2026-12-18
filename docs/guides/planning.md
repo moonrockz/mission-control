@@ -313,6 +313,6 @@ gate"` gives only these documents. The same is possible for `mc:Workstream` and
 | --- | --- |
 | This milestone has no id | Add an `id` to its document. Then work can point to it. |
 | The id is also the id of a different document | Give one of the two documents a new `id`. |
-| The records are damaged | The message names the record. The documents are complete, and nobody can add a link until the file is correct again. Then select **Refresh**. |
+| The records are damaged | Select **Repair records** on **Today** or **Roadmaps**, or follow [Repair damaged ledger records](damaged-records.md) to check and repair the private ledger. The documents stay complete, and nobody can add a link until the file is readable again. |
 | A newer version of Mission Control wrote the records | The records are good. Update Mission Control. |
 | This project does not share its records yet | [Select a branch for the shared journal](workflow-ledger.md#opt-in-branch-setup). |

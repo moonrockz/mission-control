@@ -279,6 +279,7 @@ test "law 4.1: portable handoff, progress, outcome, and history views verify cro
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let mat = @workflow_ledger.materialize_report_index_bundle(
     private_bundle,
@@ -503,6 +504,7 @@ test "law 4.1 property: N overlapping campaigns sharing one PR never inflate par
         published_commit_id=None,
         published_history=None,
         pending_conflicts=[],
+        repair_state=@workflow_ledger.PrivateRepairState::none(),
       )
       let mat = @workflow_ledger.materialize_report_index_bundle(
         bundle,
@@ -792,6 +794,7 @@ test "law 4.1 property: filter_*_report equals direct filtered build_*_report an
         published_commit_id=None,
         published_history=None,
         pending_conflicts=[],
+        repair_state=@workflow_ledger.PrivateRepairState::none(),
       )
       let now = rep_law_ts(9000L)
       let mat = @workflow_ledger.materialize_report_index_bundle(

@@ -292,6 +292,7 @@ test "portable reports verify ready backlog vs delivered r3, overlapping effort 
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
 
   let handoffs = @workflow_ledger.build_handoffs_report(
@@ -788,6 +789,7 @@ test "traverse_effort_paths enforces link relations, traverses WorkItem chains, 
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let mat = @workflow_ledger.materialize_report_index_bundle(
     bundle,
@@ -874,6 +876,7 @@ test "build_outcomes_report preserves delivered_revision when a later sparse Rel
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let report = @workflow_ledger.build_outcomes_report(
     bundle,
@@ -1042,6 +1045,7 @@ test "progress and history reports mark coverage Incomplete when attribution pat
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let t = pub_test_ts(9000L)
   let unfiltered = @workflow_ledger.build_progress_report(bundle, verified_at=t)

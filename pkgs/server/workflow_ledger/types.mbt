@@ -34,6 +34,7 @@ pub(all) suberror WorkflowLedgerError {
   InvalidJournalBranchName(input~ : String, rule~ : String)
   InvalidExportId(input~ : String, rule~ : String)
   InvalidPreviewDigest(input~ : String, rule~ : String)
+  InvalidRepairId(input~ : String, rule~ : String)
 }
 
 ///|
@@ -82,6 +83,7 @@ pub fn WorkflowLedgerError::message(self : WorkflowLedgerError) -> String {
     InvalidExportId(input~, rule~) => "Invalid export id '\{input}': \{rule}"
     InvalidPreviewDigest(input~, rule~) =>
       "Invalid preview digest '\{input}': \{rule}"
+    InvalidRepairId(input~, rule~) => "Invalid repair id '\{input}': \{rule}"
   }
 }
 
