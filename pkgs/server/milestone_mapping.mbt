@@ -118,7 +118,10 @@ fn MappingTarget::entries(
   (
     ReadOnlyArray::from_array(add),
     ReadOnlyArray::from_array(
-      present.iter().filter(address => has(self.remove, address)).collect(),
+      present
+      .iter()
+      .filter(address => has(self.remove, address) && !has(self.add, address))
+      .collect(),
     ),
   )
 }

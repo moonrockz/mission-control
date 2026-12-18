@@ -60,6 +60,7 @@ fn link_milestone() -> @app.PlanningMilestone {
       pull_requests: 0,
       merged_pull_requests: 0,
     }),
+    attached: [],
     counterparts: [],
   }
 }

@@ -139,7 +139,7 @@ test "Delivery reads parked-only history using the live binding and project ID" 
     updated_at: minute(2L),
   }
   let reply = report([], parked=[parked], live_runs=Known([summary]))
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   view.answer_runs(row.project, reply, at=minute(3L))
   let entry = {
     ..row,
@@ -200,9 +200,9 @@ test "Delivery receives history while another project writes and keeps it after 
     view.send(Automation(Preauthorize))
     view.send(Automation(Confirm))
     let call = view.take("control_trigger")
-    view.send(ActionChosen(SelectStripItem(Delivery)))
+    view.send(ActionChosen(SetPerspective(Build)))
     view.send(HashChanged(ProjectRoute(id(2))))
-    view.send(ActionChosen(SelectStripItem(Delivery)))
+    view.send(ActionChosen(SetPerspective(Build)))
     let run = intervention_run()
     view.answer_runs(id(2), report([run]), at=minute(2L))
     let other = {

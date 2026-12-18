@@ -686,14 +686,14 @@ pub fn app(
         } else {
           @html.nothing
         },
+        planning_view=if model.delivery_planning() {
+          @products.roadmap_view(model, emit)
+        } else {
+          @html.nothing
+        },
         products_view=if model.strip is Products {
           @html.div(class="mc-config-db", [
-            // The plan of a project has nothing from the product catalog.
-            if model.products_mode is Roadmap && model.open_project() is Some(_) {
-              @html.nothing
-            } else {
-              @home.config_records(model, emit)
-            },
+            @home.config_records(model, emit),
             if model.open_project() is Some(_) {
               @products.view(model, emit, host~)
             } else {

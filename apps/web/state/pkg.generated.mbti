@@ -115,6 +115,10 @@ pub let default_secondary_width : Int32
 
 pub let default_sidebar_width : Int32
 
+pub fn delivery_milestone_row_id(@app.WorkspaceRef, String, String) -> String
+
+pub let delivery_milestone_title_id : String
+
 pub fn diagnostic_severity_label(@app.DiagnosticSeverity) -> String
 
 pub fn diagnostic_source_label(@app.DiagnosticSource) -> String
@@ -1040,6 +1044,16 @@ pub(all) enum AssociationPage {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum AttachedFilter {
+  WorkItems
+  OpenItems
+  Pulls
+}
+pub fn AttachedFilter::equal(Self, Self) -> Bool
+pub fn AttachedFilter::not_equal(Self, Self) -> Bool
+pub fn AttachedFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub enum AttachmentMode {
   Preview
   Source
@@ -1649,6 +1663,21 @@ pub(all) enum DecisionSubject {
 pub fn DecisionSubject::equal(Self, Self) -> Bool
 pub fn DecisionSubject::not_equal(Self, Self) -> Bool
 pub fn DecisionSubject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeliveryTab {
+  RoadmapsTab
+  MilestonesTab
+  BuildTab
+  ReviewTab
+}
+pub fn DeliveryTab::all() -> ReadOnlyArray[Self]
+pub fn DeliveryTab::equal(Self, Self) -> Bool
+pub fn DeliveryTab::id(Self) -> String
+pub fn DeliveryTab::label(Self) -> String
+pub fn DeliveryTab::move_tab(Self, String) -> Self?
+pub fn DeliveryTab::not_equal(Self, Self) -> Bool
+pub fn DeliveryTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryView {
@@ -2980,6 +3009,40 @@ pub fn MainCanvasSurface::not_equal(Self, Self) -> Bool
 pub fn MainCanvasSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct MappingDraft {
+  workspace : @app.WorkspaceRef
+  document : String
+  choices_request : Int32
+  choices : @app.CounterpartChoices?
+  current : ReadOnlyArray[String]
+  selected : ReadOnlyArray[String]
+  address : String
+  phase : MappingPhase
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MappingMsg {
+  Edit(@app.WorkspaceRef, String)
+  Toggle(String)
+  Address(String)
+  Cancel
+  Preview
+  Save
+  Offered(Int32, Result[@app.CounterpartChoices, String])
+  Previewed(Int32, Result[@app.MilestoneMapping, String])
+  Saved(Int32, Result[@app.MilestoneMappingSaved, String])
+  Refreshed(Int32, @app.WorkspaceRef, Result[@app.CounterpartsRefreshed, String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MappingPhase {
+  Editing
+  Checking(Int32, @app.MilestoneMappingRequest)
+  Checked(@app.MilestoneMappingRequest, @app.MilestoneMapping, changed~ : Bool)
+  Saving(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Measure {
   Narrow
   Medium
@@ -3295,6 +3358,11 @@ pub fn Model::decision_document(Self) -> @app.WirePacketDocument?
 pub fn Model::decision_epoch(Self, @app.WorkspaceId) -> Int32
 pub fn Model::decision_load(Self, @app.WorkspaceId) -> DecisionLoad?
 pub fn Model::decision_subject(Self, @app.WorkspaceDecisionReport) -> DecisionSubject
+pub fn Model::delivery_loading(Self) -> Bool
+pub fn Model::delivery_planning(Self) -> Bool
+pub fn Model::delivery_problems(Self) -> ReadOnlyArray[String]
+pub fn Model::delivery_reports(Self) -> ReadOnlyArray[@app.PlanningReport]
+pub fn Model::delivery_tab(Self) -> DeliveryTab
 pub fn Model::demo_project(Self) -> @app.Project?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
@@ -3931,6 +3999,7 @@ pub fn NavHistory::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct NavTarget {
   route : Route
+  planning : PlanningLocation?
   strip : StripItem
   perspective : Perspective
   plan_view : PlanView
@@ -3938,7 +4007,7 @@ pub struct NavTarget {
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, process_view? : ProcessView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, planning? : PlanningLocation?, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, process_view? : ProcessView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -4113,7 +4182,22 @@ pub fn PlanningLoad::not_equal(Self, Self) -> Bool
 pub fn PlanningLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct PlanningLocation {
+  project : @app.ProjectId?
+  workspace : @app.WorkspaceRef?
+  roadmap : String?
+  milestone : String?
+  milestones_tab : Bool
+}
+pub fn PlanningLocation::equal(Self, Self) -> Bool
+pub fn PlanningLocation::not_equal(Self, Self) -> Bool
+pub fn PlanningLocation::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct PlanningRead {
+  refresh : @app.CounterpartRefresh?
+  refreshing : Bool
+  problem : String?
   workspace : @app.WorkspaceId
   scope : @app.WireReportScope
   request : Int32
@@ -4952,6 +5036,13 @@ pub(all) enum RoadmapContent {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RoadmapMsg {
+  Mapping(MappingMsg)
+  DeliveryTabChosen(DeliveryTab)
+  ProjectChosen(@app.ProjectId?)
+  ShowMilestone(@app.WorkspaceRef, String, roadmap~ : String?)
+  ShowOnRoadmap(@app.WorkspaceRef, String, String)
+  ShowDocument(@app.WorkspaceRef, @app.PlanningDocument)
+  FilterWork(AttachedFilter)
   RoadmapOpened(String)
   MilestoneOpened(String, roadmap~ : String?)
   RoadmapReturned
@@ -4987,6 +5078,13 @@ pub fn RoadmapMsg::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RoadmapState {
+  mapping : MappingDraft?
+  mapped : (@app.WorkspaceRef, String, String)?
+  planning : Bool
+  milestones_tab : Bool
+  project : @app.ProjectId?
+  selected_workspace : @app.WorkspaceRef?
+  work_filter : AttachedFilter
   reads : ReadOnlyArray[PlanningRead]
   scope : @app.WireReportScope
   roadmap : String?
@@ -5446,6 +5544,10 @@ pub(all) enum ServerCall {
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
   ReadPlanning(Int32, @app.ListPlanningRequest)
+  RefreshMapped(Int32, @app.RefreshCounterpartsRequest)
+  MappingChoices(Int32, @app.ListCounterpartChoicesRequest)
+  PreviewMapping(Int32, @app.MilestoneMappingRequest)
+  SaveMapping(Int32, @app.SaveMilestoneMappingRequest)
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)

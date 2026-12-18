@@ -12,6 +12,7 @@ milestones:
     confidence: medium
   - milestone: /plans/milestones-from-github.md
     confidence: medium
+  - milestone: /plans/create-github-milestone.md
   - milestone: /plans/shared-instance.md
     confidence: low
 ---
@@ -20,4 +21,4 @@ milestones:
 
 An agent wrote this order on 2026-12-16 from the open changes and issues. The owner confirmed the order, the confidence and the conditions on the same day.
 
-No milestone has a target date, because the owner has not given one.
+The owner has yet to order the draft milestone to create a GitHub milestone. No milestone has a target date.

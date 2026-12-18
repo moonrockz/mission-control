@@ -136,13 +136,13 @@ let milestone_query =
   #|      items: issues(first: 100, after: $items) {
   #|        totalCount
   #|        pageInfo { hasNextPage endCursor }
-  #|        nodes { id }
+  #|        nodes { id number title state }
   #|      }
   #|      mergedPulls: pullRequests(states: MERGED) { totalCount }
   #|      pulls: pullRequests(first: 100, after: $pulls) {
   #|        totalCount
   #|        pageInfo { hasNextPage endCursor }
-  #|        nodes { number merged }
+  #|        nodes { number merged title state }
   #|      }
   #|    }
   #|  }
@@ -261,7 +261,8 @@ priv enum GitHubReply {
 /// Reads the reply to a query. Any other error and any part that is missing is
 /// not a reply.
 fn github_reply(text : String) -> GitHubReply raise GhOutputError {
-  guard text.length() <= 32768 && !@app.json_text_exceeds_depth(text, 16) else {
+  guard text.length() <= counterpart_page_bytes &&
+    !@app.json_text_exceeds_depth(text, 16) else {
     raise GhOutputError("the answer is too large")
   }
   let json = @json.parse(text, reject_duplicate_keys=true) catch {
@@ -394,18 +395,18 @@ priv struct MilestonePage {
   state : @app.CounterpartState
   closed_items : Int32
   merged_pulls : Int32
-  items : GitHubPage[OutsideWorkItem]
-  pulls : GitHubPage[(@app.WirePullRequestNumber, Bool)]
+  items : GitHubPage[(OutsideWorkItem, Json)]
+  pulls : GitHubPage[(@app.WirePullRequestNumber, Bool, Json)]
 }
 
 ///|
-fn issue_item(json : Json) -> OutsideWorkItem raise GhOutputError {
+fn issue_item(json : Json) -> (OutsideWorkItem, Json) raise GhOutputError {
   guard json is { "id": String(id), .. } else {
     raise GhOutputError("an issue has no ID")
   }
   check_github_node(id)
   match OutsideWorkItem::parse(id) {
-    Some(item) => item
+    Some(item) => (item, json)
     None => raise GhOutputError("an issue has no ID")
   }
 }
@@ -413,7 +414,7 @@ fn issue_item(json : Json) -> OutsideWorkItem raise GhOutputError {
 ///|
 fn pull_item(
   json : Json,
-) -> (@app.WirePullRequestNumber, Bool) raise GhOutputError {
+) -> (@app.WirePullRequestNumber, Bool, Json) raise GhOutputError {
   guard json is { "number": Number(number, ..), "merged": merged, .. } &&
     merged is (True | False) &&
     number >= 1.0 &&
@@ -424,7 +425,7 @@ fn pull_item(
   let number = @app.WirePullRequestNumber(number.to_int()) catch {
     _ => raise GhOutputError("a pull request is not complete")
   }
-  (number, merged is True)
+  (number, merged is True, json)
 }
 
 ///|
@@ -523,16 +524,29 @@ fn read_milestone(
     }
     // Each resume of an inquiry can run again, so it never changes `found`.
     let found = found.copy()
-    for item in page.items.items {
-      found["item:\{item.to_string()}"] = WorkItem(item)
+    for pair in page.items.items {
+      let (item, json) = pair
+      found["item:\{item.to_string()}"] = describe_item(
+        WorkItem(item),
+        page.repository,
+        json,
+        false,
+        false,
+      )
     }
     for pull in page.pulls.items {
-      let (number, merged) = pull
-      found["pull:\{number.to_int()}"] = PullRequest(
-        forge=github_forge,
-        repository=page.repository,
-        number~,
-        merged~,
+      let (number, merged, json) = pull
+      found["pull:\{number.to_int()}"] = describe_item(
+        PullRequest(
+          forge=github_forge,
+          repository=page.repository,
+          number~,
+          merged~,
+        ),
+        page.repository,
+        json,
+        true,
+        merged,
       )
     }
     if page.items.next is None && page.pulls.next is None {

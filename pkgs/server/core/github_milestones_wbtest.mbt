@@ -7,6 +7,7 @@ let milestone_address = "https://github.com/acme/billing/milestone/7"
 fn milestone_reply(
   items~ : Array[String],
   pulls~ : Array[(Int32, Bool)],
+  detailed~ : Bool = false,
   item_total~ : Int32 = items.length(),
   pull_total~ : Int32 = pulls.length(),
   item_next? : String,
@@ -40,13 +41,38 @@ fn milestone_reply(
           "items": page(
             item_total,
             item_next,
-            items.map(id => ({ "id": Json::string(id) } : Json)),
+            items.mapi((i, id) => {
+              if detailed {
+                (
+                  {
+                    "id": Json::string(id),
+                    "number": ToJson::to_json(i + 1),
+                    "title": Json::string("I".repeat(180)),
+                    "state": if i == 0 {
+                      "CLOSED"
+                    } else {
+                      "OPEN"
+                    },
+                  } : Json)
+              } else {
+                ({ "id": Json::string(id) } : Json)
+              }
+            }),
           ),
           "mergedPulls": { "totalCount": 1 },
           "pulls": page(
             pull_total,
             pull_next,
             pulls.map(pull => {
+              if detailed {
+                return (
+                  {
+                    "number": ToJson::to_json(pull.0),
+                    "merged": Json::boolean(pull.1),
+                    "title": Json::string("P".repeat(180)),
+                    "state": "CLOSED",
+                  } : Json)
+              }
               (
                 {
                   "number": ToJson::to_json(pull.0),
@@ -179,6 +205,31 @@ test "one page gives the facts and the items" {
   assert_eq(forge.to_string(), "github.com")
   assert_eq(repository.to_string(), "acme/billing")
   assert_eq(number.to_int(), 11)
+}
+
+///|
+test "a full page of titles keeps issue states and distinguishes closed pulls from merges" {
+  let text = milestone_reply(
+    items=Array::makei(100, i => "I_\{i}"),
+    pulls=Array::makei(100, i => (i + 101, i == 0)),
+    detailed=true,
+  )
+  assert_true(text.length() > 32768)
+  guard read_with([exited(text)]) is Ok({ items: All(rows), .. }) else {
+    fail("expected detailed page")
+  }
+  assert_eq(rows.length(), 200)
+  guard rows[0] is Described(_, issue) &&
+    rows[100] is Described(_, merged) &&
+    rows[101] is Described(_, closed) else {
+    fail("missing display facts")
+  }
+  assert_eq(issue.title, "I".repeat(180))
+  assert_eq(issue.status, Closed)
+  assert_eq(issue.url, Some("https://github.com/acme/billing/issues/1"))
+  assert_eq(merged.status, Merged)
+  assert_eq(closed.status, Closed)
+  assert_eq(closed.reference, "acme/billing#102")
 }
 
 ///|
@@ -329,7 +380,10 @@ test "an answer that is not complete gives no facts" {
     assert_not_eq(bad, good)
     assert_eq(failure_of([exited(bad)]), gh_wrong_answer)
   }
-  assert_eq(failure_of([exited("x".repeat(32769))]), gh_wrong_answer)
+  assert_eq(
+    failure_of([exited("x".repeat(counterpart_page_bytes + 1))]),
+    gh_wrong_answer,
+  )
 }
 
 ///|

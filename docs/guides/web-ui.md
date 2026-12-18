@@ -68,9 +68,9 @@ unless you're typing or using a dialog.
 | `1` | **Home** | Switch between **Today**, **My reviews** and **Setup**. The badge counts pending requests in your scope. |
 | `2` | **Intents** | Select a project and open its **Plan** board. |
 | `3` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
+| `4` | **Delivery** | Browse **Roadmaps** and **Milestones**, or open a run in **Build** or **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
-| `6` | **Linked Data** | Browse the Product catalog, the capabilities and the roadmap. |
+| `6` | **Linked Data** | Browse the Product catalog and capabilities. |
 | `7` | **Processes** | Open [Automation](automation.md), **Workflow** or **Improvements**. Demos start on **Workflow**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
@@ -80,8 +80,9 @@ Use **My profile and identities** to [link GitHub](home.md#connect-your-own-acco
 **My teams** to manage memberships or [Default persona](home.md#switch-today-personas)
 to change your Home view. Home also has **Stop Mission Control** above Account.
 
-**Delivery** remembers your last view. Focus the switch in the top bar
-and press Left or Right to move between **Build** and **Review**.
+**Delivery** opens **Roadmaps** across the suite. Use the project filter to narrow the list.
+With a Delivery tab in focus, press Left or Right to move between tabs.
+**Show in Delivery** on Home takes you directly to the selected run.
 Open [Delivery checks](review-documents.md#delivery-checks) in **Review**
 to see what blocks a change.
 

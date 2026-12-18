@@ -17,7 +17,7 @@ const stripItem = (page, name) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true });
 
 // Shows a perspective. Plan is the view of the strip item `Intents`, Knowledge is the view of
-// `Knowledge`, and Build and Review are the two views of `Delivery`.
+// `Knowledge`, and Delivery opens Roadmaps before the run perspectives.
 const showPerspective = async (page, name) => {
   if (name === "Build" || name === "Review") {
     await stripItem(page, "Delivery").click();
@@ -492,6 +492,7 @@ test("Review reader shows reading time, toggles section times, narrates sections
   // Return to Review reader, start Listen again, then disable Voice Narration in Settings
   // and verify disable itself triggers a fresh cancellation and hides read controls.
   await page.keyboard.press("4");
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
   await page.getByRole("button", { name: "Read document aloud" }).click();
   await expect(page.locator('section[data-speech-section="0"]')).toHaveAttribute("aria-current", "true");
   await page.getByRole("button", { name: "Open Settings" }).click();
@@ -1060,6 +1061,14 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   for (const name of ["Work in flight", "Action items", "Recent"]) {
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
+  await page.keyboard.press("4");
+  const roadmaps = page.getByRole("tab", { name: "Roadmaps" });
+  await expect(roadmaps).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("combobox", { name: "Delivery scope" })).toHaveValue("");
+  await roadmaps.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(roadmaps).toBeFocused();
   await page.keyboard.press("3");
   await expect(page.getByRole("main")).toContainText("Select a project and workspace");
   await page.keyboard.press("7");
@@ -1088,7 +1097,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Delivery lists the runs of the open project. The run of a peer workspace opens it.
   await page.evaluate(hash => (location.hash = hash), `#/projects/${machine.projectId("home-demo")}`);
   await title(page, "home-demo");
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
   const run = sidebar.getByRole("button", { name: /feat\/demo/ });
   await expect(run).toContainText("Branch");
   await run.click();
@@ -1437,14 +1446,14 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.getByRole("button", { name: "Navigate Forward" }).click();
   await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
 
-  // Home has the address #/home, and Delivery opens its last view again.
+  // Home has the address #/home, and Delivery starts with Roadmaps.
   await page.keyboard.press("1");
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/home$/);
   await expect(page.getByRole("tablist", { name: "Delivery view" })).toHaveCount(0);
   await page.keyboard.press("4");
   await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Roadmaps" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Navigate Back" }).click();
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/home$/);
@@ -1546,7 +1555,7 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
 
   // Top-bar workspace switcher shows the live grade badge without overlapping the Delivery switch.
   await page.setViewportSize({ width: 1000, height: 800 });
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
   const switcher = page.getByRole("button", { name: /Switch project or workspace/ });
   const tabs = page.getByRole("tablist", { name: "Delivery view" });
   await expect(switcher.locator(".mc-grade")).toBeVisible();
@@ -1620,7 +1629,7 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${machine.projectId(name)}`);
   await title(page, name);
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
 
   const bar = page.locator(".mc-shell-bar");
   const switcher = bar.getByRole("button", { name: /Switch project or workspace/ });
@@ -2110,6 +2119,7 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
 
   // Build renders the live OpenSpec delivery pipeline.
   await page.keyboard.press("4");
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
   await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
   await expect(page.getByText("openspec/changes/add-live-audit")).toBeVisible();
 
@@ -4933,7 +4943,7 @@ test("a discovered run offers its existing checkout without silently adding it",
   const id = machine.projectId("payments");
   await open(page,machine.run("web","--no-open"),"#/projects/"+id);
   await title(page,"payments");
-  await stripItem(page,"Delivery").click();
+  await showPerspective(page, "Build");
   const sidebar = page.getByRole("complementary",{name:"Primary sidebar"});
   await sidebar.getByRole("button",{name:"Discover repository activity"}).click();
   await sidebar.getByRole("button",{name:/feat\/billing/}).click();
@@ -5639,6 +5649,149 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   expect(overflow).toBeLessThanOrEqual(2);
 });
 
+test("Delivery refreshes mapped work and keeps earlier facts after a failed read", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind");
+  const kb = path.join(repo, "kb");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.3"\ntitle: Northwind\n---\n');
+  fs.writeFileSync(path.join(kb, "2027.md"), [
+    "---", "type: Roadmap", "title: Billing 2027", "owner: Product team", "milestones:",
+    "  - milestone: /invoice.md", "    confidence: high",
+    "  - milestone: /statements.md", "    confidence: medium", "---", "",
+  ].join("\n"));
+  for (const [id, title, target] of [["invoice", "Invoice corrections", "2027-03"], ["statements", "Accessible statements", "2027-06"]]) {
+    fs.writeFileSync(path.join(kb, id + ".md"), [
+      "---", "type: Milestone", "title: " + title, "id: " + id, "owner: Billing team", "target: " + target,
+      ...(id === "invoice" ? ["maps_to: https://github.com/acme/billing/milestone/7"] : []),
+      "---", "", "## Conditions", "", "- Customers can review each change to their bill.", "",
+    ].join("\n"));
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add the billing roadmap");
+  const bin = machine.folder("milestone-tools");
+  const home = machine.folder("milestone-home");
+  const tools = isolateProviderHome(machine, home);
+  const exe = path.join(bin, process.platform === "win32" ? "gh.exe" : "gh");
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "milestone.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline GitHub fixture. " + build.stderr);
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  const answer = mode => fs.writeFileSync(path.join(bin, "answer"), mode);
+  answer("initial");
+  machine.run("project", "add", repo);
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  await stripItem(page, "Delivery").click();
+  const main = page.getByRole("main");
+  const step = main.locator(".mc-plan-step").first();
+  await expect(step.locator("summary")).toContainText("1 of 2 items closed");
+  await expect(step.locator("summary")).toContainText("1 pull request, all merged");
+  await expect(step.locator("summary")).not.toContainText("Reached");
+  await step.locator("summary").press("Enter");
+  await expect(step).toContainText("Edit the address");
+  await step.getByRole("button", { name: /View/ }).press("Enter");
+  await title(page, "Invoice corrections");
+  const rows = main.locator(".mc-attached-row");
+  await expect(rows).toHaveCount(2);
+  await main.getByRole("button", { name: "Open 1", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await main.getByRole("button", { name: "Pull requests 1", exact: true }).click();
+  await expect(rows).toContainText("Add a correction form");
+  await main.getByRole("button", { name: "Work items 2", exact: true }).click();
+  answer("updated");
+  await page.locator("#mc-roadmap-refresh").click();
+  await expect(main).toContainText("Edit the postal code");
+  answer("offline");
+  await page.locator("#mc-roadmap-refresh").click();
+  await expect(main).toContainText("GitHub did not answer");
+  await expect(main).toContainText("Edit the postal code");
+  await expect(rows).toHaveCount(2);
+});
+
+test("Delivery opens a shared milestone from either roadmap and lists independent milestones", async ({ page, machine }) => {
+  const repo = machine.gitRepo("billing");
+  const kb = path.join(repo, "kb");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.3"\ntitle: Billing\n---\n');
+  for (const [name, title] of [["invoice", "Invoice corrections"], ["statements", "Accessible statements"]]) {
+    fs.writeFileSync(path.join(kb, name + ".md"), [
+      "---", "type: Milestone", "title: " + title, "id: " + name, "owner: Billing team",
+      "---", "", "## Conditions", "", "- Customers can use it.", "",
+    ].join("\n"));
+  }
+  for (const [name, confidence] of [["Billing", "high"], ["Support", "medium"]]) {
+    fs.writeFileSync(path.join(kb, name + ".md"), [
+      "---", "type: Roadmap", "title: " + name, "owner: Billing team", "milestones:",
+      "  - milestone: /invoice.md", "    confidence: " + confidence, "---", "",
+    ].join("\n"));
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add roadmaps");
+  machine.run("project", "add", repo);
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  await stripItem(page, "Delivery").click();
+  const main = page.getByRole("main");
+  const road = name => main.locator(".mc-plan-group").filter({ has: page.locator("summary strong", { hasText: new RegExp("^" + name + "$") }) });
+  const invoice = name => road(name).locator(".mc-plan-step summary");
+  await expect(road("Billing")).toBeVisible();
+  await expect(road("Support")).toBeVisible();
+  if (!await invoice("Support").isVisible()) await road("Support").locator(":scope > summary").press("Enter");
+  await expect(invoice("Support")).toContainText("medium confidence");
+  await invoice("Support").press("Enter");
+  await road("Support").getByRole("button", { name: "View milestone" }).press("Enter");
+  await expect(page.locator("#mc-delivery-milestone-title")).toBeFocused();
+  await expect(main.locator(".mc-plan-picks button")).toHaveCount(2);
+  // An unrecognized platform needs no network calls. The document is changed
+  // only by Save, and both roadmaps refer to this one mapping.
+  const file = path.join(kb, "invoice.md");
+  const original = fs.readFileSync(file, "utf8");
+  const address = "https://tracker.example/versions/12";
+  const edit = main.locator("#mc-map-edit");
+  const input = main.getByLabel("Add by address");
+  const preview = main.getByRole("button", { name: "Preview changes" });
+  const save = main.getByRole("button", { name: "Save mapping" });
+  const diff = main.locator('[role="status"] pre');
+  await expect(edit).toHaveText("Map this milestone");
+  await expect(main).not.toContainText("GitHub");
+  for (const commit of [false, true]) {
+    await edit.press("Enter");
+    await expect(input).toBeFocused();
+    await input.fill(address);
+    await expect(save).toHaveCount(0);
+    await preview.press("Enter");
+    await expect(diff).toContainText("+ maps_to:");
+    await expect(diff).toContainText(address);
+    expect(fs.readFileSync(file, "utf8")).toBe(original);
+    if (commit) {
+      await save.press("Enter");
+    } else {
+      await main.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+      await expect(edit).toBeFocused();
+      expect(fs.readFileSync(file, "utf8")).toBe(original);
+    }
+  }
+  await expect(main.getByRole("link", { name: address })).toBeVisible();
+  await expect(main).toContainText("cannot count work from this platform");
+  expect(fs.readFileSync(file, "utf8")).toContain(address);
+  await edit.press("Enter");
+  await main.getByRole("checkbox", { name: /Current mapping/ }).uncheck();
+  await preview.press("Enter");
+  await expect(diff).toContainText("- maps_to:");
+  await save.press("Enter");
+  await expect(edit).toHaveText("Map this milestone");
+  expect(fs.readFileSync(file, "utf8")).toBe(original);
+  await main.getByRole("button", { name: "Billing", exact: true }).press("Enter");
+  await expect(invoice("Billing")).toBeFocused();
+  await expect(invoice("Billing")).toContainText("high confidence");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#mc-delivery-milestones").click();
+  await main.getByLabel("Choose a milestone").selectOption({ label: "Accessible statements" });
+  await title(page, "Accessible statements");
+  await expect(main).toContainText("On no roadmap");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+});
+
 test("the Roadmap view links work, takes suggestions of an agent and records a result", async ({ page, machine }) => {
   test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
   const repo = machine.gitRepo("northwind");
@@ -5707,21 +5860,23 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   await open(page, link, `#/projects/${machine.projectId("northwind")}`);
   await title(page, "northwind");
   await openPalette(page);
-  await palette(page).fill("Products: Roadmap");
+  await palette(page).fill("Delivery: Roadmaps");
   await page.keyboard.press("Enter");
   const main = page.getByRole("main");
   const at = id => page.locator(`[id="${id}"]`);
 
   // 1. The plan is in the order of the document. The status has a word, and each milestone without
   // work has the way to link some.
-  await title(page, "Billing 2027");
+  await expect(main.locator(".mc-plan-group > summary").first()).toContainText("Billing 2027");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Traceable risk decisions");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Overdue");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("Self-serve onboarding");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("No work linked");
 
   // 2. A new campaign becomes the work of the first milestone, with the keyboard only.
-  await at("mc-rm-open-kb:/plans/risk.md").press("Enter");
+  const steps = main.locator(".mc-rm-track .mc-plan-step");
+  await steps.nth(0).locator("summary").press("Enter");
+  await steps.nth(0).getByRole("button", { name: "View milestone" }).press("Enter");
   await title(page, "Traceable risk decisions");
   await at("mc-rm-link").press("Enter");
   await expect(at("mc-rm-work-search")).toBeFocused();
@@ -5769,8 +5924,10 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   // 6. The agent of the second milestone suggests work. The server drops the work that the agent
   // invented, and only the person makes the link.
   await at("mc-rm-back").press("Enter");
-  await expect(at("mc-rm-open-kb:/plans/risk.md")).toBeFocused();
-  await at("mc-rm-open-kb:/plans/onboarding.md").press("Enter");
+  await expect(steps.nth(0).locator("summary")).toBeFocused();
+  await expect(steps.nth(0).locator(".mc-rm-dot svg")).toBeVisible();
+  await steps.nth(1).locator("summary").press("Enter");
+  await steps.nth(1).getByRole("button", { name: "View milestone" }).press("Enter");
   await title(page, "Self-serve onboarding");
   await at("mc-rm-link").press("Enter");
   await expect(main.locator(".mc-rm-pick")).toContainText("Decision log");
@@ -6461,6 +6618,7 @@ test("Delivery checks has complete results without a [dry] section", async ({ pa
 
   // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');

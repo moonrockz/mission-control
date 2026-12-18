@@ -242,7 +242,12 @@ async fn with_counterparts(
 
 ///|
 async fn CounterpartCase::plan(self : CounterpartCase) -> @app.PlanningReport {
-  match self.app.list_planning({ workspace: self.workspace, scope: Private, }) {
+  match
+    self.app.list_planning({
+      attached: true,
+      workspace: self.workspace,
+      scope: Private,
+    }) {
     Available(report) => report
     Unavailable(reason) => fail(reason)
   }
@@ -351,6 +356,13 @@ async test "a refresh shows the facts and counts the items of a second platform"
     assert_eq(counted(first), (0, 0, 0))
     // Two forms of one address are one counterpart.
     assert_eq(first.counterparts.length(), 2)
+    assert_eq(first.counterparts[1].address, version_address(2))
+    assert_eq(
+      case.preview("kb:/beta.md", add=[version_address(2)], remove=[
+        version_address(2) + "/",
+      ]).1,
+      Unchanged,
+    )
     for counterpart in first.counterparts {
       assert_eq(counterpart.platform, Some("Test version"))
       assert_eq(counterpart.reading, NotReadYet)
@@ -359,6 +371,14 @@ async test "a refresh shows the facts and counts the items of a second platform"
     let beta = case.milestone("kb:/beta.md")
     // Issue B and pull request 1 are in both counterparts.
     assert_eq(counted(beta), (2, 2, 1))
+    assert_eq(beta.attached.length(), 4)
+    assert_eq(beta.attached.filter(item => item.status is Merged).length(), 1)
+    assert_eq(
+      beta.attached
+      .filter(item => !item.pull_request && item.status is Unknown)
+      .length(),
+      2,
+    )
     assert_eq(beta.counterparts.map(item => item.label()), [
       "Version 1", "Version 2",
     ])
@@ -541,6 +561,7 @@ test "an unreadable ledger keeps the work unknown and the facts of the counterpa
   let item = @workflow_ledger.OutsideWork(outside_issue("issue-1"))
   let report = planning_report(
     {
+      attached: true,
       workspace: {
         project: plan_project(),
         workspace: @app.WorkspaceId("urn:mc:ws:plans-11223344"),
@@ -556,7 +577,7 @@ test "an unreadable ledger keeps the work unknown and the facts of the counterpa
     },
     Err((Damaged, "A record is damaged.")),
     today="2027-01-01",
-    counterparts=_ => { shown: [counterpart], work: [item], },
+    counterparts=_ => { shown: [counterpart], work: [item], details: Map([]), },
   )
   assert_eq(report.milestones[0].work, Unknown("A record is damaged."))
   assert_eq(report.milestones[0].counterparts, [counterpart])
@@ -701,6 +722,38 @@ async test "two refreshes read 60 counterparts and the first one names the rest"
     refresh()
     assert_eq(reads.length(), 60)
     assert_true(items.iter().all(item => store.reading(item.key) is Read(_)))
+  })
+}
+
+///|
+async test "a queued read expires while all slots are occupied" {
+  @async.with_task_group(async fn(group) {
+    let store = CounterpartStore(budget=Duration(100))
+    let go_on = Ref(false)
+    let started = Ref(0)
+    let at = millis(1000L)
+    let items = ["a", "b", "c", "d", "e"].map(key => CounterpartToRead::{
+      key,
+      read: () => {
+        started.val += 1
+        while !go_on.val {
+          @async.sleep(5)
+        }
+        Ok(snapshot_of(key))
+      },
+    })
+    store.refresh(
+      items[:],
+      which=Every,
+      spawn=run => group.spawn_bg(run, no_wait=true),
+      now=() => at,
+    )
+    go_on.val = true
+    while items.iter().any(i => store.entry(i.key).active) {
+      @async.sleep(5)
+    }
+    assert_eq(started.val, 4)
+    assert_true(store.reading("e") is NotRead(_))
   })
 }
 

@@ -23,10 +23,7 @@ fn Model::sync_workspace_reads(
         keep.push(id)
       }
     }
-    let valid = (id : @app.WorkspaceId) => {
-      if !keep.contains(id) {
-        return false
-      }
+    let unchanged = (id : @app.WorkspaceId) => {
       for (pid, load) in self.workspaces {
         if self.find(pid) is Some(_) &&
           load is Ready(Populated(set)) &&
@@ -43,6 +40,7 @@ fn Model::sync_workspace_reads(
       }
       false
     }
+    let valid = (id : @app.WorkspaceId) => keep.contains(id) && unchanged(id)
     let changed = refreshed && current is Some(id) && !valid(id)
     let reset = moved || refocus || reconnect || changed
     let retain = (id : @app.WorkspaceId, loading : Bool) => {
@@ -67,7 +65,11 @@ fn Model::sync_workspace_reads(
       roadmap: {
         ..self.roadmap,
         reads: self.roadmap.reads.filter(read => {
-          retain(read.workspace, read.load is Loading)
+          if self.delivery_planning() {
+            unchanged(read.workspace) && (!reset || !(read.load is Loading))
+          } else {
+            retain(read.workspace, read.load is Loading)
+          }
         }),
       },
       resource_views: if moved || changed || refocus {
@@ -133,6 +135,7 @@ fn Model::sync_workspace_reads(
     refreshed ||
     reconnect ||
     before.strip != self.strip ||
+    before.delivery_planning() != self.delivery_planning() ||
     before.plan_view != self.plan_view ||
     before.process_view != self.process_view ||
     (msg is IntentListed(_, _) && self.strip is Intent) ||

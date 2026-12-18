@@ -579,6 +579,7 @@ pub fn actions(model : Model) -> ReadOnlyArray[Action] {
     for mode in ProductsMode::all() {
       commands.push(SetProductsMode(mode))
     }
+    commands.push(SetProductsMode(Roadmap))
     if model.can_change_project_header() {
       commands.push(SetProjectHeader(model.project_header.other()))
     }
@@ -744,7 +745,7 @@ pub fn Action::title(self : Action) -> String {
     SetHomeView(view) => "Home: \{view.label()}"
     SetProductsMode(Catalog) => "Products: Catalog"
     SetProductsMode(Capabilities) => "Products: Capabilities"
-    SetProductsMode(Roadmap) => "Products: Roadmap"
+    SetProductsMode(Roadmap) => "Delivery: Roadmaps"
     NavigateBack => "Navigate Back"
     NavigateForward => "Navigate Forward"
     OpenSettings => "Open Settings (UI)"
@@ -976,7 +977,9 @@ pub fn Action::search_words(self : Action) -> Array[String] {
       ["home", "reviews", "my reviews", "approvals", "raci", "decisions"]
     SetProductsMode(Catalog) => ["products", "catalog", "suites", "components"]
     SetProductsMode(Roadmap) =>
-      ["products", "roadmap", "milestones", "workstreams", "plan", "target"]
+      [
+        "delivery", "products", "roadmap", "milestones", "workstreams", "plan", "target",
+      ]
     SetProductsMode(Capabilities) =>
       ["products", "capabilities", "outcomes", "policy", "reuse"]
     NavigateBack => ["history", "previous", "back"]

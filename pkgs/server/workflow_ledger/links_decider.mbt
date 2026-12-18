@@ -1064,7 +1064,7 @@ pub fn LedgerLinkState::is_pull_request_merged_undisputed(
   self : LedgerLinkState,
   pr : PullRequestRef,
 ) -> Bool {
-  self.merged_pull_requests().contains(pr.to_entity_ref().work_key())
+  self.pull_request_states().get(pr.to_entity_ref().work_key()) is Some(Merged)
 }
 
 ///|
@@ -1073,12 +1073,12 @@ pub fn LedgerLinkState::distinct_merged_prs_for_effort(
   self : LedgerLinkState,
   effort_id : EffortId,
 ) -> ReadOnlyArray[LedgerEntityRef] {
-  let merged = self.merged_pull_requests()
+  let states = self.pull_request_states()
   ReadOnlyArray::from_array(
     self
     .distinct_pull_requests_for_effort(effort_id)
     .iter()
-    .filter(pr => merged.contains(pr.work_key()))
+    .filter(pr => states.get(pr.work_key()) is Some(Merged))
     .collect(),
   )
 }

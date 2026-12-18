@@ -1092,6 +1092,7 @@ fn RecordCase::planning_record(
           },
           work: self.planning_work(26),
           counterparts: self.planning_counterparts(28),
+          attached: [],
         },
       })
     _ =>

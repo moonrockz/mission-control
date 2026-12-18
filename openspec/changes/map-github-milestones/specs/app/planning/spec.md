@@ -41,7 +41,19 @@ The system SHALL show a milestone as reached only when the latest valid outcome 
 - **THEN** the milestone is not reached, and the view shows the counterpart as closed
 
 ### Requirement: Roadmap view in Products
-WHILE `Products` is selected and a project is open, the UI SHALL provide the view `Roadmap` next to `Catalog` and `Capabilities`. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL change no part of a document except the field `maps_to` of a milestone, and only after the user confirms the change.
+WHEN a user opens Delivery, the UI SHALL offer Roadmaps and Milestones before Build and Review across the entire suite with an optional project filter. The view SHALL show the milestones of the selected roadmap in order with the confidence, the target date, the result and the work, and SHALL open the document of each one. The view SHALL change no part of a document except the field `maps_to` of a milestone, and only after the user confirms the change.
+
+#### Scenario: Shared milestone
+- **WHEN** a user expands a milestone on either of two roadmaps
+- **THEN** the progress line shows its position or a checkmark for a recorded achievement, and the summary opens the same attached work in Milestones with a way back to that roadmap
+
+#### Scenario: Independent milestone
+- **WHEN** a milestone belongs to no roadmap
+- **THEN** Milestones includes it, with its work items and pull requests, even without an external mapping
+
+#### Scenario: Work from multiple sources
+- **WHEN** an issue contributes through a mapping and a direct link
+- **THEN** the list shows it once with its available title, state and source, and an unknown state never counts as closed
 
 #### Scenario: Follow a milestone to its work
 - **WHEN** a user selects a milestone in the view

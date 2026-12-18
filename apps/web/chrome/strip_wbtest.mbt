@@ -130,7 +130,7 @@ test "scenario No open project asks for a project" {
 }
 
 ///|
-test "scenario No switch outside Delivery, and a switch of Build and Review in it" {
+test "Delivery has four tabs across plans and run views" {
   let emit : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
   let bar = model => {
     shell_top_bar(model, emit, mac=false, has_project=true).render_to_string()
@@ -144,12 +144,17 @@ test "scenario No switch outside Delivery, and a switch of Build and Review in i
   let delivery = apply_msgs(open_model(), [
     ActionChosen(SelectStripItem(Delivery)),
   ])
-  let html = bar(delivery)
-  assert_eq(count_of(html, "role=\"tab\""), 2)
-  assert_true(html.contains("id=\"\{Perspective::Build.tab_id()}\""))
-  assert_true(html.contains("id=\"\{Perspective::Review.tab_id()}\""))
-  assert_false(html.contains("id=\"\{Perspective::Plan.tab_id()}\""))
-  assert_false(html.contains("id=\"\{Perspective::Knowledge.tab_id()}\""))
+  let html = delivery_planning_view(delivery, emit, @html.nothing).render_to_string()
+  assert_eq(count_of(html, "role=\"tab\""), 4)
+  assert_true(html.contains("Roadmaps"))
+  assert_true(html.contains("Milestones"))
+  assert_true(html.contains("Entire suite"))
+  assert_true(html.contains("id=\"\{@state.Perspective::Build.tab_id()}\""))
+  assert_true(html.contains("id=\"\{@state.Perspective::Review.tab_id()}\""))
+  assert_false(html.contains("id=\"\{@state.Perspective::Plan.tab_id()}\""))
+  assert_false(
+    html.contains("id=\"\{@state.Perspective::Knowledge.tab_id()}\""),
+  )
 }
 
 ///|
@@ -161,10 +166,11 @@ test "the panel of the perspective is labelled by an element of the page" {
   ])
   let main = main_content(delivery, emit).render_to_string()
   assert_true(
-    main.contains("aria-labelledby=\"\{Perspective::Review.tab_id()}\""),
+    main.contains("aria-labelledby=\"\{@state.Perspective::Review.tab_id()}\""),
   )
   let bar = shell_top_bar(delivery, emit, mac=false, has_project=true).render_to_string()
-  assert_true(bar.contains("id=\"\{Perspective::Review.tab_id()}\""))
+  assert_eq(count_of(bar, "role=\"tab\""), 4)
+  assert_true(bar.contains("id=\"\{@state.Perspective::Review.tab_id()}\""))
   for item in [StripItem::Intent, Knowledge] {
     let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])
     let main = main_content(model, emit).render_to_string()

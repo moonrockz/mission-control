@@ -21,7 +21,7 @@ work, and a milestone is reached only when a person records that result.
 | **Workstream** | A line of work that goes on after one milestone |
 | **Roadmap** | The order of the milestones, with how sure you are of each one |
 
-![The Roadmap view with the milestones of Billing 2027 in order, each with its status, target, confidence and linked work](/assets/screenshots/roadmap.png)
+![Billing 2027 with two milestones in order and the work for Invoice corrections expanded](/assets/screenshots/roadmap.png)
 
 ## Write your first milestone
 
@@ -114,8 +114,16 @@ first: `shared:streams:/invoices.md`.
 
 ## Read the plan
 
-Press `6` to open **Linked Data**, and choose **Roadmap**. You can also press
-`Ctrl+K` (`Cmd+K` on a Mac) and type `Products: Roadmap`.
+Press `4` to open **Delivery**. **Roadmaps** shows plans across the suite.
+Choose a project to narrow the list. Expand a roadmap and then a milestone
+to see its work. The numbered line shows the order. A checkmark means someone
+recorded that the team reached that milestone.
+
+Open **Milestones** to see each milestone once, including those on no roadmap.
+Choose **Work items**, **Open** or **Pull requests** to filter the attached work.
+An item whose status is unknown stays in **Work items**. Select a roadmap name
+to return to that milestone in the plan. Each roadmap can give the same
+milestone a different position and confidence.
 
 | Status | Meaning |
 | --- | --- |
@@ -128,15 +136,55 @@ Dates use the current day in UTC. Select a milestone to see its conditions, its
 workstream and its work. **Open document** shows its source, and **Back** returns
 to the same milestone.
 
+![Invoice corrections in Milestones with the work item filters and linked GitHub milestone](/assets/screenshots/milestone-detail.png)
+
+## Map an existing GitHub milestone
+
+A milestone works on its own. You can [link work directly](#link-the-work)
+without connecting to an outside service. If your team already groups issues
+in a GitHub milestone, you can count that work without linking each issue.
+
+1. In **Delivery** → **Milestones**, select your milestone.
+2. Choose **Map this milestone**. Select an open GitHub milestone or paste
+   the full address under **Add by address**.
+3. Select **Preview changes**. Check the file and the lines that change.
+4. Select **Save mapping**. Commit the document to share it with your team.
+
+The change adds a field to your local milestone document. GitHub stays unchanged.
+
+```yaml
+maps_to: ["https://github.com/acme/billing/milestone/7"]
+```
+
+Choose **Refresh** to read the latest issues and pull requests. Each item
+counts once, even if you also linked it directly. If a read fails, check the
+reason and the time of the last successful read. Incomplete counts can omit
+work. Closing a GitHub milestone leaves the result in your plan unchanged.
+
+To remove a mapping, choose **Edit mapping**, clear its checkbox, preview
+the change and save. The milestone and its direct links remain.
+
+### Map from the terminal
+
+```sh
+mission-control planning counterparts
+mission-control planning map self-corrections https://github.com/acme/billing/milestone/7
+mission-control planning unmap self-corrections https://github.com/acme/billing/milestone/7
+```
+
+Both `map` and `unmap` preview the edit. Run the confirmation command
+printed with the preview. If the file changes, review the fresh preview
+before you confirm again.
+
 ## Link the work
 
 Work moves a milestone through a link. You can link an effort (such as a
 campaign), a work item or a pull request. A pull request that comes through two
 efforts counts one time.
 
-![The panel of a milestone with a search field, the efforts and the work items to select, and the reason for the links](/assets/screenshots/roadmap-link-work.png)
+![The Link work panel with a search field, a New campaign button and a reason for the link](/assets/screenshots/roadmap-link-work.png)
 
-1. Open the milestone, and select **Link work**.
+1. Open the milestone. Select **Link work** or **Change links** if it already has work.
 2. Select each item that moves it. To link work that has no effort yet, select
    **New campaign…** and type its title.
 3. Say why, and save. All links change together, or none of them.
@@ -148,8 +196,6 @@ efforts counts one time.
 Select **Find work with an agent**. The agent starts with the milestone, its
 conditions and the work that Mission Control knows. Press Send, or change the
 question first. You can also select a different agent before you send.
-
-![An agent suggests linking the Decision log campaign to Self-serve onboarding and explains why](/assets/screenshots/roadmap-agent.png)
 
 The agent can only read. Mission Control removes a suggestion that is not in your
 list of work, and no link exists until you select **Link**. The link has your

@@ -614,13 +614,16 @@ pub extend FakeMachine with Machine::{run, look, names, read_file, real_path}
 ///|
 /// Drain both pipes concurrently. An over-limit stream cancels the child
 /// and its other reader. GitHub diagnostics never enter an intake reply.
-async fn read_work_pipe(pipe : @process.ReadFromProcess) -> Bytes {
+async fn read_work_pipe(
+  pipe : @process.ReadFromProcess,
+  limit~ : Int32 = 32768,
+) -> Bytes {
   defer pipe.close()
   let buf = Buffer()
   let mut size = 0
   while pipe.read_some(max_len=4096) is Some(chunk) {
     size += chunk.length()
-    if size > 32768 {
+    if size > limit {
       fail("GitHub response too large.")
     }
     buf.write_bytesview(chunk[:])
@@ -650,7 +653,12 @@ async fn RealMachine::run_work_read(
         no_console_window=true,
       )
     })
-    let stdout = group.spawn(() => read_work_pipe(out))
+    let limit = if @core.is_counterpart_read(call.args) {
+      @core.counterpart_page_bytes
+    } else {
+      32768
+    }
+    let stdout = group.spawn(() => read_work_pipe(out, limit~))
     let stderr = group.spawn(() => read_work_pipe(err))
     let code = process.wait()
     ignore(stderr.wait())

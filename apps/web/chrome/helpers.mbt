@@ -17,7 +17,6 @@ using @state {
   type Msg,
   type NavigationPane,
   type PaletteQuery,
-  type Perspective,
   type PrimarySidebar,
   type DocumentDestinations,
   type ProblemDestination,

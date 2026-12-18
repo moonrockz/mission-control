@@ -2103,6 +2103,24 @@ pub fn AttachResource::not_equal(Self, Self) -> Bool
 pub fn AttachResource::to_json(Self) -> @json.Json
 pub fn AttachResource::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum AttachedStatus {
+  Unknown
+  Open
+  Closed
+  Merged
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AttachedWork {
+  title : String
+  reference : String
+  source : String
+  url : String?
+  status : AttachedStatus
+  pull_request : Bool
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 type BackendId
 pub fn BackendId::BackendId(String) -> Self raise BackendIdError
@@ -4885,6 +4903,7 @@ pub impl @json.ToJson for ListLedgerDiscoveriesReply
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ListPlanningRequest {
+  attached : Bool
   workspace : WorkspaceRef
   scope : WireReportScope
 }
@@ -5794,6 +5813,7 @@ pub impl @json.ToJson for PlanningLink
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PlanningMilestone {
+  attached : ReadOnlyArray[AttachedWork]
   document : PlanningDocument
   id : String?
   target : String?

@@ -37,7 +37,7 @@ fn LedgerLinkState::work_graph(self : LedgerLinkState) -> WorkGraph {
 /// linked it (`map-github-milestones`, design SRV-1).
 #derive(Eq, Debug)
 pub struct OutsideWork {
-  priv first : LedgerEntityRef
+  first : LedgerEntityRef
   priv others : ReadOnlyArray[LedgerEntityRef]
   priv merged : Bool
 }
@@ -114,12 +114,12 @@ fn WorkGraph::reachable(
 }
 
 ///|
-/// The work keys of the pull requests that are merged. The latest active
+/// The effective state of each observed pull request. The latest active
 /// observation of the forge decides, and the latest active claim when the forge
 /// gave none. Facts that are retracted, superseded or disputed do not count.
-fn LedgerLinkState::merged_pull_requests(
+fn LedgerLinkState::pull_request_states(
   self : LedgerLinkState,
-) -> Map[String, Unit] {
+) -> Map[String, PullRequestObservedState] {
   let inactive = self.retracted_or_superseded_set()
   let disputed = self.explicitly_disputed_set(inactive)
   let claims : Map[String, PullRequestObservedState] = Map([])
@@ -136,13 +136,7 @@ fn LedgerLinkState::merged_pull_requests(
   for key, state in observed {
     claims[key] = state
   }
-  let merged : Map[String, Unit] = Map([])
-  for key, state in claims {
-    if state is Merged {
-      merged[key] = ()
-    }
-  }
-  merged
+  claims
 }
 
 ///|
@@ -153,6 +147,7 @@ pub(all) struct ContributingWork {
   efforts : ReadOnlyArray[LedgerEntityRef]
   work_items : ReadOnlyArray[LedgerEntityRef]
   pull_requests : ReadOnlyArray[LedgerEntityRef]
+  pull_states : ReadOnlyArray[PullRequestObservedState?]
   merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
 }
 
@@ -175,7 +170,7 @@ pub fn LedgerLinkState::contributing_work_with(
   entities : ReadOnlyArray[(LedgerEntityRef, ReadOnlyArray[OutsideWork])],
 ) -> ReadOnlyArray[ContributingWork] {
   let graph = self.work_graph()
-  let merged = self.merged_pull_requests()
+  let states = self.pull_request_states()
   entities.map(pair => {
     let (entity, outside) = pair
     let merged_outside : Map[String, Unit] = Map([])
@@ -207,10 +202,20 @@ pub fn LedgerLinkState::contributing_work_with(
       efforts: ReadOnlyArray::from_array(efforts),
       work_items: ReadOnlyArray::from_array(work_items),
       pull_requests: ReadOnlyArray::from_array(pull_requests),
+      pull_states: ReadOnlyArray::from_array(
+        pull_requests.map(pr => {
+          let key = pr.work_key()
+          if merged_outside.contains(key) {
+            Some(Merged)
+          } else {
+            states.get(key)
+          }
+        }),
+      ),
       merged_pull_requests: ReadOnlyArray::from_array(
         pull_requests.filter(pr => {
           let key = pr.work_key()
-          merged.contains(key) || merged_outside.contains(key)
+          states.get(key) is Some(Merged) || merged_outside.contains(key)
         }),
       ),
     }

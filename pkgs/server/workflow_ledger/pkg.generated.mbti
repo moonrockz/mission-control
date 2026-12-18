@@ -253,6 +253,7 @@ pub(all) struct ContributingWork {
   efforts : ReadOnlyArray[LedgerEntityRef]
   work_items : ReadOnlyArray[LedgerEntityRef]
   pull_requests : ReadOnlyArray[LedgerEntityRef]
+  pull_states : ReadOnlyArray[PullRequestObservedState?]
   merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
 }
 
@@ -800,6 +801,7 @@ pub fn ObservationRecord::provenance(Self) -> ObservationProvenance
 
 #derive(Eq, @debug.Debug)
 pub struct OutsideWork {
+  first : LedgerEntityRef
   // private fields
 }
 pub fn OutsideWork::OutsideWork(LedgerEntityRef, others? : ReadOnlyArray[LedgerEntityRef], merged? : Bool) -> Self

@@ -491,6 +491,7 @@ async fn planning_list(
     Err(outcome) => return outcome
   }
   let reply = host.call(server, @app.list_planning, {
+    attached: false,
     workspace,
     scope: req.scope,
   }) catch {
@@ -536,6 +537,7 @@ async fn planning_list(
     }
     if refreshed is Some(_) && has_counterparts {
       let updated = host.call(server, @app.list_planning, {
+        attached: false,
         workspace,
         scope: req.scope,
       }) catch {
@@ -653,24 +655,22 @@ fn planning_milestone_of(
 }
 
 ///|
-/// Quotes a shell token only when it has whitespace or shell punctuation.
+/// Literal arguments shared by PowerShell and POSIX shells. The caller
+/// omits the command when an argument contains a single quotation mark.
 fn quote_cli_arg(value : String) -> String {
-  if value.is_empty() ||
+  if !value.is_empty() &&
     value
     .iter()
-    .any(c => {
-      c.is_whitespace() ||
-      c == '"' ||
-      c == '\'' ||
-      c == '&' ||
-      c == ';' ||
-      c == '(' ||
-      c == ')'
+    .all(c => {
+      match c {
+        'a'..<='z' | 'A'..<='Z' | '0'..<='9' | '/' | ':' | '.' | '_' | '-' =>
+          true
+        _ => false
+      }
     }) {
-    let escaped = value.replace_all(old="\"", new="\\\"")
-    "\"\{escaped}\""
-  } else {
     value
+  } else {
+    "'\{value}'"
   }
 }
 
@@ -747,7 +747,38 @@ fn write_mapping_preview(
     }
   }
   writer.lines.push(Stdout(""))
-  writer.lines.push(Stdout("To write this change, run:"))
+  let arguments = [
+    req.milestone,
+    ..req.addresses,
+    req.project.unwrap_or(""),
+    req.instance.instance.map(i => i.to_string()).unwrap_or(""),
+    preview.fingerprint,
+  ]
+  if arguments
+    .iter()
+    .any(arg => {
+      arg
+      .iter()
+      .any(c => {
+        c == '\'' ||
+        c == '\u2018' ||
+        c == '\u2019' ||
+        c == '\u201a' ||
+        c == '\u201b' ||
+        c == '\n' ||
+        c == '\r'
+      })
+    }) {
+    writer.lines.push(
+      Stdout(
+        "To write this change, repeat your command with --expected-fingerprint and the fingerprint above.",
+      ),
+    )
+    return
+  }
+  writer.lines.push(
+    Stdout("To write this change, run in PowerShell or a POSIX shell:"),
+  )
   writer.lines.push(
     Stdout("  " + confirm_mapping_command(req, preview.fingerprint)),
   )
@@ -788,6 +819,7 @@ async fn planning_map(
     Err(outcome) => return outcome
   }
   let reply = host.call(server, @app.list_planning, {
+    attached: false,
     workspace,
     scope: Private,
   }) catch {

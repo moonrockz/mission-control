@@ -200,6 +200,64 @@ fn TestApp::record_call(
           )
         },
       })
+    RefreshMapped(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("refresh_counterparts"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(Roadmap(Mapping(Refreshed(call, request.workspace, Ok(v)))))
+            },
+            why => {
+              send(
+                Roadmap(Mapping(Refreshed(call, request.workspace, Err(why)))),
+              )
+            },
+          )
+        },
+        failure: why => {
+          send(Roadmap(Mapping(Refreshed(call, request.workspace, Err(why)))))
+        },
+      })
+    MappingChoices(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("list_counterpart_choices"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(Offered(call, Ok(v))))),
+            why => send(Roadmap(Mapping(Offered(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(Offered(call, Err(why))))),
+      })
+    PreviewMapping(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("preview_milestone_mapping"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(Previewed(call, Ok(v))))),
+            why => send(Roadmap(Mapping(Previewed(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(Previewed(call, Err(why))))),
+      })
+    SaveMapping(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("save_milestone_mapping"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(Roadmap(Mapping(Saved(call, Ok(v))))), why => {
+            send(Roadmap(Mapping(Saved(call, Err(why)))))
+          })
+        },
+        failure: why => send(Roadmap(Mapping(Saved(call, Err(why))))),
+      })
     ReadMilestoneWork(call, request) =>
       self.calls.push({
         route: @app.wire_name("read_milestone_work"),

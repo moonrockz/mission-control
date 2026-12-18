@@ -24,6 +24,7 @@ priv struct CounterpartRequest {
   /// Wakes each refresh that waits for the read.
   end : @cond_var.Cond
   mut ended : Bool
+  mut callers : Int32
 }
 
 ///|
@@ -141,9 +142,14 @@ fn CounterpartStore::ask(
 ) -> CounterpartRequest {
   let entry = self.entry(item.key)
   if entry.waiting is Some(request) {
+    request.callers += 1
     return request
   }
-  let request = CounterpartRequest::{ end: @cond_var.Cond(), ended: false, }
+  let request = CounterpartRequest::{
+    end: @cond_var.Cond(),
+    ended: false,
+    callers: 1,
+  }
   entry.waiting = Some(request)
   if !entry.active {
     entry.active = true
@@ -159,6 +165,9 @@ fn CounterpartStore::ask(
         defer {
           request.ended = true
           request.end.broadcast()
+        }
+        if request.callers == 0 {
+          continue
         }
         let result = (item.read)()
         let at = now()
@@ -247,6 +256,7 @@ async fn CounterpartStore::refresh(
   }
   for pair in requests {
     let (key, request) = pair
+    request.callers -= 1
     if !request.ended {
       self.entry(key).problem = Some(
         "The platform did not answer in time. Refresh to try again.",
@@ -258,6 +268,7 @@ async fn CounterpartStore::refresh(
 ///|
 /// The counterparts of one milestone for the plan.
 priv struct MilestoneCounterparts {
+  details : Map[String, @app.AttachedWork]
   shown : ReadOnlyArray[@app.PlanningCounterpart]
   /// The items that count as work for the milestone.
   work : ReadOnlyArray[@workflow_ledger.OutsideWork]
@@ -265,7 +276,7 @@ priv struct MilestoneCounterparts {
 
 ///|
 fn MilestoneCounterparts::none() -> MilestoneCounterparts {
-  { shown: [], work: [], }
+  { shown: [], work: [], details: Map([]), }
 }
 
 ///|
@@ -299,6 +310,7 @@ fn outside_work(
   item : @core.CounterpartItem,
 ) -> @workflow_ledger.OutsideWork? {
   match item {
+    Described(inner, _) => outside_work(project, workspaces, source, inner)
     WorkItem(item) => {
       let names : Array[@workflow_ledger.LedgerEntityRef] = []
       for workspace in workspaces {
@@ -357,6 +369,7 @@ fn App::milestone_counterparts(
   let sources = self.work_sources.counterparts
   let demo = self.is_demo(project)
   let shown : Array[@app.PlanningCounterpart] = []
+  let details : Map[String, @app.AttachedWork] = Map([])
   let work : Array[@workflow_ledger.OutsideWork] = []
   for pair in distinct_counterparts(sources, milestone.maps_to) {
     let (key, address) = pair
@@ -369,7 +382,7 @@ fn App::milestone_counterparts(
         })
       Some((source, _)) => {
         shown.push({
-          address: address.to_string(),
+          address: key,
           platform: Some(source.label()),
           reading: if demo {
             NotRead(demo_counterpart_reason)
@@ -381,6 +394,9 @@ fn App::milestone_counterparts(
           for item in self.counterparts.items(key) {
             if outside_work(project, workspaces, source, item) is Some(found) {
               work.push(found)
+              if item is Described(_, detail) {
+                details[found.first.work_key()] = detail
+              }
             }
           }
         }
@@ -388,6 +404,7 @@ fn App::milestone_counterparts(
     }
   }
   {
+    details,
     shown: ReadOnlyArray::from_array(shown),
     work: ReadOnlyArray::from_array(work),
   }

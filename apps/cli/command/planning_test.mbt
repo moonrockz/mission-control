@@ -50,6 +50,7 @@ fn sample_planning_report(
           pull_requests: 5,
           merged_pull_requests: 4,
         }),
+        attached: [],
         counterparts,
       },
     ],
@@ -263,6 +264,14 @@ async test "planning map previews, confirms with fingerprint, rejects stale fing
     fake.calls.iter().any(call => call.has_prefix("save_milestone_mapping ")),
   )
 
+  let literal = "https://tracker.example/$version?a=1&b=2"
+  let quoted = @command.execute(
+    ["planning", "map", "self-corrections", literal],
+    h,
+  )
+  assert_true(
+    stdout(quoted).join("\n").contains("'\{literal}' --expected-fingerprint"),
+  )
   // Confirm with matching fingerprint: saves.
   let save = @command.execute(
     [

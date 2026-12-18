@@ -14,7 +14,8 @@ The mapping is optional. A milestone with no mapping is complete, and a team tha
 
 - A milestone can have the field `maps_to` in its document, with one address or more. Each address names a **counterpart**: the equivalent of the milestone on an outside platform.
 - The issues and the pull requests of a counterpart count as work for the milestone, one time each, also when a person linked the same item in the ledger.
-- The view `Roadmap` and `mission-control planning list` show each counterpart with its title, its state and its closed and merged items.
+- Delivery shows ordered roadmaps with expandable work summaries and a Milestones tab for the full list of attached work. Both views open without choosing a repository.
+- The milestone detail and `mission-control planning list` show each counterpart with its title, its state and its closed and merged items.
 - A refresh reads the platform again. The plan never waits for a platform. When a read fails, the view says which counterpart it is, why, and from when its numbers are.
 - A closed counterpart never reaches a milestone. Only a person records that result, as before.
 - A person adds and removes a counterpart in the view or with `mission-control planning map` and `planning unmap`. Mission Control shows the exact change of the document and writes it only after the person confirms.
@@ -54,6 +55,7 @@ None.
 ### Modified Capabilities
 
 - `okf/planning`: A milestone can name its counterparts, and a rule checks the form of the addresses.
+- `app/workspace-shell`: Delivery opens Roadmaps with a project filter, Milestones, Build and Review.
 - `app/planning`: The work of a counterpart counts, the view shows and refreshes it, and a person changes the mapping there.
 - `cli/planning`: The list has the counterparts, and new commands map, unmap and list them.
 
@@ -79,7 +81,7 @@ The names `maps_to` and `counterpart`, the limits and the commands are proposals
 | `moonrockz/mission-control-contracts` | The counterparts in the planning data, and the commands to list, preview and save a mapping |
 | `moonrockz/mission-control-server` | The port for platforms, the GitHub reader, the counts and the write of the field |
 | `moonrockz/mission-control-cli` | `planning map`, `planning unmap` and `planning counterparts`, the list and its published schema |
-| `moonrockz/mission-control-web` | The counterparts and the mapping in the view `Roadmap` |
+| `moonrockz/mission-control-web` | Roadmaps and Milestones in Delivery, attached work and mappings |
 
 | Part | Effect |
 | --- | --- |

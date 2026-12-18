@@ -162,7 +162,7 @@ pub impl @json.FromJson for CounterpartReading with fn from_json(json, path) {
 /// One counterpart of a milestone.
 #derive(Eq, Debug)
 pub(all) struct PlanningCounterpart {
-  /// The address as the document has it.
+  /// The standard address for a known platform, otherwise the document text.
   address : String
   /// The word of the platform for its concept, such as `GitHub milestone`.
   /// Absent for a platform that Mission Control does not know.
@@ -191,10 +191,12 @@ pub fn PlanningCounterpart::is_counted(self : PlanningCounterpart) -> Bool {
 /// from the latest read. The view and the command show the same text.
 pub fn PlanningCounterpart::notice(self : PlanningCounterpart) -> String? {
   match self.reading {
-    Read({ uncounted, problem, .. }) => {
+    Read({ uncounted, problem, read_at, .. }) => {
       let parts = [
         uncounted,
-        problem.map(reason => "\{reason} These facts are from the earlier read."),
+        problem.map(reason => {
+          "\{reason} These facts are from the earlier read at \{read_at.iso8601()}."
+        }),
       ].filter_map(part => part)
       if parts.is_empty() {
         None

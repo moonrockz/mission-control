@@ -124,7 +124,11 @@ fn configure_planning_link_steps(
   ) => {
     world.step(env => {
       let workspace = env.main_workspace()
-      guard env.server.call(@app.list_planning, { workspace, scope: Private, })
+      guard env.server.call(@app.list_planning, {
+          attached: false,
+          workspace,
+          scope: Private,
+        })
         is Available({ ledger: Unread(fault~, reason~), .. }) else {
         fail("the records are not unread")
       }

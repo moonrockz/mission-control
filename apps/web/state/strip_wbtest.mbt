@@ -74,17 +74,17 @@ test "scenario Jump to Review keeps the strip correct" {
 }
 
 ///|
-test "Delivery opens Build, then the last of Build and Review" {
+test "Delivery opens Roadmaps, even after a visit to Review" {
   let view = open_view()
   view.send(ActionChosen(SelectStripItem(Delivery)))
-  assert_eq(view.model.perspective, Build)
+  assert_eq(view.model.delivery_tab(), RoadmapsTab)
   view.send(ActionChosen(SetPerspective(Review)))
   assert_eq(view.model.delivery_view, DeliveryReview)
   view.send(ActionChosen(SelectStripItem(Knowledge)))
   assert_eq(view.model.perspective, Knowledge)
   assert_eq(view.model.delivery_view, DeliveryReview)
   view.send(ActionChosen(SelectStripItem(Delivery)))
-  assert_eq(view.model.perspective, Review)
+  assert_eq(view.model.delivery_tab(), RoadmapsTab)
   assert_eq(view.model.strip, Delivery)
 }
 
@@ -430,7 +430,7 @@ test "scenario Open the open workspace again from Home" {
       @app.WorkspaceSet([w1, w2], default_id=w1.id),
     ),
   )
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   view.send(ActionChosen(SelectStripItem(Home)))
   view.take_page() |> ignore
   let back = view.model.history.back_len()

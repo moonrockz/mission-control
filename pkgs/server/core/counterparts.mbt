@@ -66,6 +66,8 @@ pub fn OutsideWorkItem::to_string(self : OutsideWorkItem) -> String {
 /// One item of a counterpart.
 #derive(Eq, Debug)
 pub(all) enum CounterpartItem {
+  /// Optional display facts, separate from identity.
+  Described(CounterpartItem, @app.AttachedWork)
   WorkItem(OutsideWorkItem)
   PullRequest(
     forge~ : @app.WireForgeHost,

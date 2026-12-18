@@ -217,7 +217,19 @@ The change is in the working copy of the person. The view says that the team see
 
 ### UI-1. The detail of a milestone has the counterparts
 
-The list of milestones shows the counts as now. A row says only when its counts are not complete. The detail has one row for each counterpart below the work: the word of the platform, the title as a link, open or closed, the two totals and the time of the read. With no counterpart, the detail has only the button `Map this milestone`.
+On 2026-12-17 the owner confirmed that the roadmap view moves from Linked Data to the first position in Delivery, before Build and Review. A person can open Delivery across the entire suite without choosing a repository first and narrow the view to one project. A direct link from Home still opens the selected run.
+
+Each roadmap puts its milestones in order and gives each one a confidence level. When two roadmaps include the same milestone, they share its conditions, work, mappings and recorded result. Each change to a mapping still targets the document in its own workspace.
+
+Keep the progress line that connects the milestones of a roadmap. Each marker shows the position of the milestone or a checkmark when a person has recorded that it was reached. The accessible text keeps both the position and the result. Closing all the work items does not change the marker to a checkmark.
+
+Roadmaps expands a milestone in place and shows a short list of its work. Milestones includes independent milestones and shows the full list with separate filters for open work and pull requests. Return to the same roadmap and position. Use the same distinct contributions as the counts. Read issue and pull request titles and states with the existing query. Keep unknown states explicit. Keep each project and workspace identity with its documents, including when names coincide. As on Home, the entire suite includes the registered projects in the activity list. Use the active workspace of the open project and a default workspace for each other project. Report each unavailable project separately. A refresh uses the server limit per workspace.
+
+The web client asks for individual contributions with the optional flag `attached` in `list_planning`. Other clients keep the same data as before. The server uses the same walk as the counts and adds available titles and states from local tracking for private records, and from the platform for mapped work. Only the fixed counterpart queries can read up to 512 KiB of standard output per page. Other reads and diagnostics keep the 32 KiB limit.
+
+The independent review of the revised design at `2bc5ea26` on 2026-12-17 found the two-tab keyboard rule, the missing work details and the scope ambiguity. The shell delta, the attached work projection and the workspace rules above address them.
+
+ The detail has one row for each counterpart below the work: the word of the platform, the title as a link, open or closed, the two totals and the time of the read. With no counterpart, the detail has only the button `Map this milestone`.
 
 The panel to map has the current counterparts, also the closed ones, then the open ones that each platform offers below the word of the platform, a field for an address and the preview with the lines before and after. The button that writes is available only with a preview. The state of a read and each failure is a text, and a screen reader gets a change of it one time. The owner approves a mockup before the code of the view starts.
 

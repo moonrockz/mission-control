@@ -320,12 +320,32 @@ fn Model::sync_runs(
     (model, [])
   }
   let (model, delivery_effects) = match (model.strip, model.open_id()) {
-    (Delivery, Some(id)) if reset ||
-      before.page_visibility is PageHidden ||
-      model.run_queue.contains(id) ||
-      !(before.strip is Delivery) ||
-      before.open_id() != Some(id) ||
-      !(before.connection is Connected) => model.ask_runs([id])
+    (Delivery, None) if !model.delivery_planning() => {
+      let all = reset ||
+        before.delivery_planning() ||
+        !(before.strip is Delivery) ||
+        before.open_id() is Some(_) ||
+        before.page_visibility is PageHidden ||
+        before.roadmap.project != model.roadmap.project
+      model.ask_runs(
+        model
+        .project_ids()
+        .filter(id => {
+          (model.roadmap.project is None || model.roadmap.project == Some(id)) &&
+          (all || model.runs_load(id) is None || model.run_queue.contains(id))
+        }),
+      )
+    }
+    (Delivery, Some(id)) if !model.delivery_planning() &&
+      (
+        reset ||
+        before.page_visibility is PageHidden ||
+        model.run_queue.contains(id) ||
+        !(before.strip is Delivery) ||
+        before.delivery_planning() ||
+        before.open_id() != Some(id) ||
+        !(before.connection is Connected)
+      ) => model.ask_runs([id])
     _ => (model, [])
   }
   (model, [..home_effects, ..delivery_effects])
@@ -433,7 +453,7 @@ fn Model::show_run(
   key : RunKey,
 ) -> (Model, Array[Effect]) {
   let (opened, effects) = if self.open_id() == Some(id) {
-    self.do_action(SelectStripItem(Delivery))
+    self.do_action(SetPerspective(self.delivery_view.perspective()))
   } else {
     guard self.find(id) is Some(project) else { (self, []) }
     // The strip goes to Delivery first, so the project opens in Delivery.

@@ -38,7 +38,7 @@ pub extend ProductsMode with @debug.Debug::{to_repr}
 
 ///|
 pub fn ProductsMode::all() -> ReadOnlyArray[ProductsMode] {
-  [Catalog, Capabilities, Roadmap]
+  [Catalog, Capabilities]
 }
 
 ///|

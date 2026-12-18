@@ -401,6 +401,8 @@ pub impl @json.FromJson for MilestoneStatus with fn from_json(json, path) {
 /// One active milestone.
 #derive(Eq, Debug)
 pub(all) struct PlanningMilestone {
+  /// Individual items when requested by Delivery.
+  attached : ReadOnlyArray[AttachedWork]
   document : PlanningDocument
   /// The identifier that the ledger uses. Absent when the document has no valid
   /// one.
@@ -443,6 +445,9 @@ pub impl ToJson for PlanningMilestone with fn to_json(self) {
   if self.outcome is Some(outcome) {
     fields["outcome"] = outcome.to_json()
   }
+  if !self.attached.is_empty() {
+    fields["attached"] = ToJson::to_json(self.attached)
+  }
   if !self.counterparts.is_empty() {
     fields["counterparts"] = ToJson::to_json(self.counterparts)
   }
@@ -454,6 +459,7 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
   let conditions : Array[String] = required_field(json, path, "conditions")
   let products : Array[PlanningLink] = required_field(json, path, "products")
   let roadmaps : Array[String] = required_field(json, path, "roadmaps")
+  let attached : Array[AttachedWork]? = optional_field(json, path, "attached")
   let counterparts : Array[PlanningCounterpart]? = optional_field(
     json, path, "counterparts",
   )
@@ -468,6 +474,7 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
     status: required_field(json, path, "status"),
     outcome: optional_field(json, path, "outcome"),
     work: required_field(json, path, "work"),
+    attached: ReadOnlyArray::from_array(attached.unwrap_or([])),
     counterparts: ReadOnlyArray::from_array(counterparts.unwrap_or([])),
   }
 }
@@ -628,6 +635,8 @@ pub impl @json.FromJson for PlanningLedger with fn from_json(json, path) {
 /// Request for `list_planning`.
 #derive(Eq, Debug)
 pub(all) struct ListPlanningRequest {
+  /// Include the individual contributors for the Delivery views.
+  attached : Bool
   workspace : WorkspaceRef
   /// The scope of the ledger that gives the work and the results.
   scope : WireReportScope
@@ -635,15 +644,20 @@ pub(all) struct ListPlanningRequest {
 
 ///|
 pub impl ToJson for ListPlanningRequest with fn to_json(self) {
-  Json::object({
-    "workspace": self.workspace.to_json(),
-    "scope": self.scope.to_json(),
-  })
+  let fields = Map([
+    ("workspace", self.workspace.to_json()),
+    ("scope", self.scope.to_json()),
+  ])
+  if self.attached {
+    fields["attached"] = Json::boolean(true)
+  }
+  Json::object(fields)
 }
 
 ///|
 pub impl @json.FromJson for ListPlanningRequest with fn from_json(json, path) {
   {
+    attached: optional_field(json, path, "attached").unwrap_or(false),
     workspace: required_field(json, path, "workspace"),
     scope: optional_field(json, path, "scope").unwrap_or(Private),
   }

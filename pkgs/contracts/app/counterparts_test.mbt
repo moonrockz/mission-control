@@ -65,7 +65,9 @@ test "a person sees each reason why work is not counted" {
   assert_true(earlier.is_counted())
   assert_eq(
     earlier.notice(),
-    Some("No answer. These facts are from the earlier read."),
+    Some(
+      "No answer. These facts are from the earlier read at \{counterpart_facts().read_at.iso8601()}.",
+    ),
   )
   let large = of(Read(counterpart_facts(uncounted="Too many.")))
   assert_false(large.is_counted())

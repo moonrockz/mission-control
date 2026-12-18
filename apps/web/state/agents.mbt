@@ -2103,7 +2103,7 @@ pub fn AgentComposerDraft::target_validation_error(
         None
       } else {
         Some(
-          "Open a milestone in Products, Roadmap and select Find work with an agent, or switch the action to General.",
+          "Open a milestone in Delivery, Milestones and select Find work with an agent, or switch the action to General.",
         )
       }
   }
