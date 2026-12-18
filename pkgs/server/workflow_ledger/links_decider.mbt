@@ -45,6 +45,7 @@ pub(all) enum LedgerLinkEvent {
     resolution~ : CorrectionResolution,
     provenance~ : ObservationProvenance,
   )
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 ///|
@@ -457,6 +458,8 @@ pub struct LedgerLinkState {
   priv observations : ReadOnlyArray[ObservationRecord]
   priv corrections : ReadOnlyArray[CorrectionRecord]
   priv known_facts : ReadOnlyArray[FactId]
+  priv fact_sequences : ReadOnlyArray[(FactId, Int64)]
+  priv set_aside_markers : ReadOnlyArray[PositionedSetAsideMarker]
   priv last_sequence : Int64
 }
 
@@ -471,6 +474,8 @@ pub fn LedgerLinkState::initial(project : @app.ProjectId) -> LedgerLinkState {
     observations: [],
     corrections: [],
     known_facts: [],
+    fact_sequences: [],
+    set_aside_markers: [],
     last_sequence: 0L,
   }
 }
@@ -530,6 +535,123 @@ pub fn LedgerLinkState::last_sequence(self : LedgerLinkState) -> Int64 {
 }
 
 ///|
+pub fn LedgerLinkState::set_aside_markers(
+  self : LedgerLinkState,
+) -> ReadOnlyArray[PositionedSetAsideMarker] {
+  self.set_aside_markers
+}
+
+///|
+/// Returns the 1-based stream sequence at which `fact_id` was recorded, if
+/// present in this link stream.
+pub fn LedgerLinkState::fact_sequence(
+  self : LedgerLinkState,
+  fact_id : FactId,
+) -> Int64? {
+  for pair in self.fact_sequences {
+    if pair.0 == fact_id {
+      return Some(pair.1)
+    }
+  }
+  None
+}
+
+///|
+fn observation_subject_display(obs : LedgerObservationPayload) -> String {
+  match obs {
+    PullRequestStateObserved(pr~, ..) => pr.to_entity_ref().display()
+    RunOutcomeObserved(run~, ..) => run.to_entity_ref().display()
+    ReleasePublished(release~, ..) => release.to_entity_ref().display()
+    OutcomeAssessed(subject~, ..) => subject.display()
+    ReleaseFeedbackRecorded(release~, ..) => release.to_entity_ref().display()
+  }
+}
+
+///|
+/// Returns `true` if there are no set-aside markers in this link stream, or if
+/// `fact_id` was recorded after the latest set-aside marker (`RPR-3`, `P1-3`).
+fn LedgerLinkState::is_recorded_after_latest_marker(
+  self : LedgerLinkState,
+  fact_id : FactId,
+) -> Bool {
+  if self.set_aside_markers.is_empty() {
+    return true
+  }
+  let latest = self.set_aside_markers[self.set_aside_markers.length() - 1]
+  match self.fact_sequence(fact_id) {
+    Some(seq) => seq > latest.sequence()
+    None => false
+  }
+}
+
+///|
+/// Checks whether any evidence reference cites a fact or entity subject
+/// recorded in `g_links` before a set-aside marker (`RPR-3`, finding 5). A
+/// lost record after that fact may have disputed or withdrawn it; recording a
+/// new fact after the marker and citing the new record (or updating the
+/// subject's observation after the marker) satisfies this check.
+pub fn LedgerLinkState::check_evidence_against_markers(
+  self : LedgerLinkState,
+  evidence_refs : ArrayView[EvidenceRef],
+) -> Result[Unit, String] {
+  if self.set_aside_markers.is_empty() {
+    return Ok(())
+  }
+  let latest = self.set_aside_markers[self.set_aside_markers.length() - 1]
+  // Track the latest stream sequence observed for each entity subject (PR,
+  // run, release, outcome subject, link, and effort) so entity-style evidence
+  // references are refused when their only records pre-date the marker, and
+  // permitted once a fresh record is recorded after the marker (`P1-3`).
+  let inactive = self.retracted_or_superseded_set()
+  let latest_subject_seq : Map[String, Int64] = Map([])
+  fn record_subject(subj : String, seq : Int64) -> Unit {
+    match latest_subject_seq.get(subj) {
+      Some(prev) if prev >= seq => ()
+      _ => latest_subject_seq[subj] = seq
+    }
+  }
+  for obs in self.observations {
+    if !inactive.contains(obs.fact_id) &&
+      self.fact_sequence(obs.fact_id) is Some(seq) {
+      record_subject(observation_subject_display(obs.observation), seq)
+    }
+  }
+  for link in self.links {
+    if link.lifecycle is Active &&
+      !inactive.contains(link.fact_id) &&
+      self.fact_sequence(link.fact_id) is Some(seq) {
+      record_subject("link:\{link.link_id.as_str()}", seq)
+    }
+  }
+  for effort in self.efforts {
+    if !inactive.contains(effort.fact_id) &&
+      self.fact_sequence(effort.fact_id) is Some(seq) {
+      record_subject(effort.entity_ref().display(), seq)
+      record_subject("effort:\{effort.effort_id.as_str()}", seq)
+    }
+  }
+  for ev in evidence_refs {
+    let raw = ev.as_str()
+    for pair in self.fact_sequences {
+      let (fid, seq) = pair
+      if seq < latest.sequence() && evidence_matches_token(raw, fid.as_str()) {
+        return Err(
+          "Evidence '\{fid.as_str()}' was recorded at position \{seq}, before set-aside marker at position \{latest.sequence()} (repair '\{latest.marker().repair_id().as_str()}'), which may have disputed or withdrawn it. Record a new fact after the marker and cite that new record first.",
+        )
+      }
+    }
+    for subj, max_seq in latest_subject_seq {
+      if max_seq < latest.sequence() && evidence_matches_token(raw, subj) {
+        return Err(
+          "Evidence for '\{subj}' was last recorded at position \{max_seq}, before set-aside marker at position \{latest.sequence()} (repair '\{latest.marker().repair_id().as_str()}'), which may have disputed or withdrawn it. Record a new observation after the marker first.",
+        )
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 pub fn LedgerLinkState::find_effort(
   self : LedgerLinkState,
   effort_id : EffortId,
@@ -572,19 +694,35 @@ pub fn LedgerLinkState::apply_event(
 ) -> LedgerLinkState {
   match event {
     EffortRegistered(fact_id~, project~, effort_id~, kind~, title~, provenance~) => {
-      let efforts = self.efforts.iter().collect()
-      efforts.push({ fact_id, project, effort_id, kind, title, provenance, })
+      // Replace an existing effort entry with the same `effort_id` when
+      // re-confirmed after a set-aside marker (`P1-1`), keeping `efforts`
+      // deduplicated while preserving full `known_facts`/`fact_sequences`.
+      let efforts : Array[EffortRecord] = []
+      let mut replaced = false
+      for e in self.efforts {
+        if e.effort_id == effort_id {
+          efforts.push({ fact_id, project, effort_id, kind, title, provenance, })
+          replaced = true
+        } else {
+          efforts.push(e)
+        }
+      }
+      if !replaced {
+        efforts.push({ fact_id, project, effort_id, kind, title, provenance, })
+      }
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
+      let fseqs = self.fact_sequences.iter().collect()
+      fseqs.push((fact_id, seq))
       {
         ..self,
         efforts: ReadOnlyArray::from_array(efforts),
         known_facts: ReadOnlyArray::from_array(known),
+        fact_sequences: ReadOnlyArray::from_array(fseqs),
         last_sequence: seq,
       }
     }
     LinkAdded(fact_id~, link_id~, from_ref~, to_ref~, relation~, provenance~) => {
-      let links = self.links.iter().collect()
       // One removal is for one link, so a later link with the same identifier
       // is active.
       let early_removals = self.early_removals.iter().collect()
@@ -593,7 +731,7 @@ pub fn LedgerLinkState::apply_event(
         Some(index) => early_removals.remove(index).1
         None => Active
       }
-      links.push({
+      let new_rec : LinkRecord = {
         fact_id,
         link_id,
         from_ref,
@@ -601,14 +739,38 @@ pub fn LedgerLinkState::apply_event(
         relation,
         lifecycle,
         provenance,
-      })
+      }
+      // If re-confirming an active identical link after a set-aside marker
+      // (`P1-1`), refresh its `LinkRecord` in place so `active_links()` never
+      // emits duplicate entries for the same `link_id`.
+      let links : Array[LinkRecord] = []
+      let mut replaced = false
+      for l in self.links {
+        if l.link_id == link_id &&
+          l.lifecycle is Active &&
+          lifecycle is Active &&
+          l.from_ref == from_ref &&
+          l.to_ref == to_ref &&
+          l.relation == relation {
+          links.push(new_rec)
+          replaced = true
+        } else {
+          links.push(l)
+        }
+      }
+      if !replaced {
+        links.push(new_rec)
+      }
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
+      let fseqs = self.fact_sequences.iter().collect()
+      fseqs.push((fact_id, seq))
       {
         ..self,
         links: ReadOnlyArray::from_array(links),
         early_removals: ReadOnlyArray::from_array(early_removals),
         known_facts: ReadOnlyArray::from_array(known),
+        fact_sequences: ReadOnlyArray::from_array(fseqs),
         last_sequence: seq,
       }
     }
@@ -629,11 +791,14 @@ pub fn LedgerLinkState::apply_event(
       }
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
+      let fseqs = self.fact_sequences.iter().collect()
+      fseqs.push((fact_id, seq))
       {
         ..self,
         links: ReadOnlyArray::from_array(links),
         early_removals: ReadOnlyArray::from_array(early_removals),
         known_facts: ReadOnlyArray::from_array(known),
+        fact_sequences: ReadOnlyArray::from_array(fseqs),
         last_sequence: seq,
       }
     }
@@ -642,10 +807,13 @@ pub fn LedgerLinkState::apply_event(
       observations.push({ fact_id, observation, provenance, })
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
+      let fseqs = self.fact_sequences.iter().collect()
+      fseqs.push((fact_id, seq))
       {
         ..self,
         observations: ReadOnlyArray::from_array(observations),
         known_facts: ReadOnlyArray::from_array(known),
+        fact_sequences: ReadOnlyArray::from_array(fseqs),
         last_sequence: seq,
       }
     }
@@ -654,10 +822,25 @@ pub fn LedgerLinkState::apply_event(
       corrections.push({ fact_id, corrects_fact, resolution, provenance, })
       let known = self.known_facts.iter().collect()
       known.push(fact_id)
+      let fseqs = self.fact_sequences.iter().collect()
+      fseqs.push((fact_id, seq))
       {
         ..self,
         corrections: ReadOnlyArray::from_array(corrections),
         known_facts: ReadOnlyArray::from_array(known),
+        fact_sequences: ReadOnlyArray::from_array(fseqs),
+        last_sequence: seq,
+      }
+    }
+    RecordSetAside(marker~) => {
+      let markers = self.set_aside_markers.iter().collect()
+      let positioned = PositionedSetAsideMarker(sequence=seq, marker~) catch {
+        _ => abort("link stream sequence is positive")
+      }
+      markers.push(positioned)
+      {
+        ..self,
+        set_aside_markers: ReadOnlyArray::from_array(markers),
         last_sequence: seq,
       }
     }
@@ -1298,9 +1481,25 @@ fn LedgerLinkState::decide_known(
   match command {
     RegisterEffort(fact_id~, project~, effort_id~, kind~, title~, provenance~) => {
       if state.find_effort(effort_id) is Some(existing) {
+        let same_def = existing.kind == kind && existing.title == title
+        if same_def && !state.is_recorded_after_latest_marker(existing.fact_id) {
+          // Permit post-marker re-confirmation of an identical effort (`P1-1`).
+          if state.has_fact(fact_id) {
+            return Err(DuplicateFactId(fact_id~))
+          }
+          return Ok([
+            EffortRegistered(
+              fact_id~,
+              project~,
+              effort_id~,
+              kind~,
+              title~,
+              provenance~,
+            ),
+          ])
+        }
         // Idempotent re-registration of the exact same effort definition
-        if existing.kind == kind &&
-          existing.title == title &&
+        if same_def &&
           existing.provenance.source() == provenance.source() &&
           existing.provenance.source_revision() == provenance.source_revision() {
           return Ok([])
@@ -1324,11 +1523,12 @@ fn LedgerLinkState::decide_known(
     AddLink(fact_id~, link_id~, from_ref~, to_ref~, relation~, provenance~) => {
       // Idempotent suppression if the exact same active semantic link from the
       // same source + source_revision already exists (excluding retracted or
-      // superseded link facts).
+      // superseded link facts, and only when recorded after any set-aside marker).
       let inactive = state.retracted_or_superseded_set()
       for existing in state.links {
         if existing.lifecycle is Active &&
           !inactive.contains(existing.fact_id) &&
+          state.is_recorded_after_latest_marker(existing.fact_id) &&
           existing.from_ref == from_ref &&
           existing.to_ref == to_ref &&
           existing.relation == relation &&
@@ -1338,14 +1538,20 @@ fn LedgerLinkState::decide_known(
         }
       }
       if state.find_link(link_id) is Some(existing) {
-        if existing.lifecycle is Active &&
+        let same_active = existing.lifecycle is Active &&
           !inactive.contains(existing.fact_id) &&
           existing.from_ref == from_ref &&
           existing.to_ref == to_ref &&
-          existing.relation == relation {
-          return Ok([])
+          existing.relation == relation
+        if same_active {
+          if state.is_recorded_after_latest_marker(existing.fact_id) {
+            return Ok([])
+          }
+          // Re-confirming an active pre-marker link emits a new post-marker
+          // `LinkAdded` event (`P1-1`).
+        } else {
+          return Err(LinkAlreadyExists(link_id~))
         }
-        return Err(LinkAlreadyExists(link_id~))
       }
       if state.has_fact(fact_id) {
         return Err(DuplicateFactId(fact_id~))
@@ -1392,6 +1598,7 @@ fn LedgerLinkState::decide_known(
           }
           match latest {
             Some(last) =>
+              state.is_recorded_after_latest_marker(last.fact_id) &&
               last.observation == observation &&
               last.provenance.source() == provenance.source() &&
               last.provenance.source_revision() == provenance.source_revision()
@@ -1409,6 +1616,7 @@ fn LedgerLinkState::decide_known(
           }
           match latest {
             Some(last) =>
+              state.is_recorded_after_latest_marker(last.fact_id) &&
               last.observation == observation &&
               last.provenance.source() == provenance.source() &&
               last.provenance.source_revision() == provenance.source_revision()
@@ -1426,6 +1634,7 @@ fn LedgerLinkState::decide_known(
           }
           match latest {
             Some(last) =>
+              state.is_recorded_after_latest_marker(last.fact_id) &&
               last.observation == observation &&
               last.provenance.source() == provenance.source() &&
               last.provenance.source_revision() == provenance.source_revision()
@@ -1436,6 +1645,7 @@ fn LedgerLinkState::decide_known(
           let mut dup = false
           for existing in state.observations {
             if !inactive.contains(existing.fact_id) &&
+              state.is_recorded_after_latest_marker(existing.fact_id) &&
               existing.observation == observation &&
               existing.provenance.source() == provenance.source() &&
               existing.provenance.source_revision() ==
@@ -1463,9 +1673,11 @@ fn LedgerLinkState::decide_known(
         !state.has_fact(auth_fid) {
         return Err(FactNotFound(fact_id=auth_fid))
       }
-      // Suppress identical duplicate active correction from the same source + revision.
+      // Suppress identical duplicate active correction from the same source + revision
+      // (only when recorded after the latest set-aside marker, `P1-3`).
       for existing in state.effective_corrections() {
-        if existing.corrects_fact == corrects_fact &&
+        if state.is_recorded_after_latest_marker(existing.fact_id) &&
+          existing.corrects_fact == corrects_fact &&
           existing.resolution == resolution &&
           existing.provenance.source() == provenance.source() &&
           existing.provenance.source_revision() == provenance.source_revision() {

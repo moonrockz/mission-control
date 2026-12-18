@@ -32,6 +32,7 @@ pub(all) enum ReportSourceBundle {
     published_commit_id~ : @app.WireGitCommitId?,
     published_history~ : @journal.History?,
     pending_conflicts~ : ReadOnlyArray[@journal.Conflict],
+    repair_state~ : PrivateRepairState,
   )
   PublishedSources(
     project~ : @app.ProjectId,
@@ -175,6 +176,8 @@ priv struct FoldedReportInput {
   stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
   pending_conflicts : ReadOnlyArray[@journal.Conflict]
   missing_sources : ReadOnlyArray[String]
+  set_aside_records : Int32
+  set_aside_discoveries : Int32
 }
 
 ///|
@@ -219,14 +222,17 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
       published_commit_id~,
       published_history~,
       pending_conflicts~,
+      repair_state~,
     ) => {
       let sorted_disc = discoveries.iter().collect()
       sorted_disc.sort_by((a, b) => a.0.as_str().compare(b.0.as_str()))
       let disc_states : Array[(DiscoveryId, WorkflowLedgerState)] = []
       let progress : Array[@app.WireStreamSourceProgress] = []
+      let mut set_aside_records : Int32 = repair_state.retention_set_aside_records()
       for pair in sorted_disc {
         let (disc_id, events) = pair
         let st = WorkflowLedgerState::fold(events[:])
+        set_aside_records += st.set_aside_markers().length()
         disc_states.push((disc_id, st))
         let last_seq = if events.is_empty() {
           0L
@@ -262,6 +268,7 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
       for stored in links {
         link_state = link_state.apply_event(stored.sequence(), stored.event())
       }
+      set_aside_records += link_state.set_aside_markers().length()
       {
         project,
         scope: Private,
@@ -273,6 +280,8 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
         stream_progress: ReadOnlyArray::from_array(progress),
         pending_conflicts,
         missing_sources: [],
+        set_aside_records,
+        set_aside_discoveries: repair_state.set_aside_discoveries(),
       }
     }
     PublishedSources(
@@ -300,6 +309,8 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
           stream_progress: [],
           pending_conflicts,
           missing_sources: ReadOnlyArray::from_array(missing),
+          set_aside_records: 0,
+          set_aside_discoveries: 0,
         }
       }
       let hist = match published_history {
@@ -320,6 +331,8 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
             stream_progress: [],
             pending_conflicts,
             missing_sources: ReadOnlyArray::from_array(missing),
+            set_aside_records: 0,
+            set_aside_discoveries: 0,
           }
         }
       }
@@ -646,6 +659,8 @@ fn fold_report_sources(sources : ReportSourceBundle) -> FoldedReportInput {
         stream_progress: ReadOnlyArray::from_array(progress),
         pending_conflicts,
         missing_sources: ReadOnlyArray::from_array(missing),
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
       }
     }
   }
@@ -664,6 +679,7 @@ pub fn detect_prefix_lineage_mismatch(
   indexed_progress~ : ArrayView[@app.WireStreamSourceProgress],
   current_progress~ : ArrayView[@app.WireStreamSourceProgress],
   current_published_history~ : @journal.History?,
+  allow_local_repair~ : Bool = false,
 ) -> ReadOnlyArray[String] {
   let curr_local : Map[String, Int64] = Map([])
   let curr_pub : Map[String, (Int64, String)] = Map([])
@@ -681,21 +697,22 @@ pub fn detect_prefix_lineage_mismatch(
   let mismatches : Array[String] = []
   for idx in indexed_progress {
     match idx {
-      LocalStream(stream~, sequence~) => {
-        let s = stream.to_string()
-        let seq = sequence.to_int64()
-        match curr_local.get(s) {
-          None if seq > 0L =>
-            mismatches.push(
-              "local stream '\{s}' disappeared after sequence \{seq}",
-            )
-          Some(curr_seq) if curr_seq < seq =>
-            mismatches.push(
-              "local stream '\{s}' rewound from sequence \{seq} to \{curr_seq}",
-            )
-          _ => ()
+      LocalStream(stream~, sequence~) =>
+        if !allow_local_repair {
+          let s = stream.to_string()
+          let seq = sequence.to_int64()
+          match curr_local.get(s) {
+            None if seq > 0L =>
+              mismatches.push(
+                "local stream '\{s}' disappeared after sequence \{seq}",
+              )
+            Some(curr_seq) if curr_seq < seq =>
+              mismatches.push(
+                "local stream '\{s}' rewound from sequence \{seq} to \{curr_seq}",
+              )
+            _ => ()
+          }
         }
-      }
       PublishedStream(stream_id~, version~, digest~) => {
         let sid_str = stream_id.to_string()
         let ver = version.to_int64()
@@ -798,6 +815,8 @@ fn build_report_freshness(
     published_commit_id: folded.published_commit_id,
     stream_progress: folded.stream_progress,
     pending_conflicts: ReadOnlyArray::from_array(wire_conflicts),
+    set_aside_records: folded.set_aside_records,
+    set_aside_discoveries: folded.set_aside_discoveries,
     verified_at,
   }
 }
@@ -1799,6 +1818,7 @@ fn build_outcomes_report_from_folded(
 ///|
 fn discovery_event_timeline_info(
   ev : WorkflowLedgerEvent,
+  seq : Int64,
 ) -> (FactId, @app.WireLedgerFactKind, String, ProducerRef, @app.UnixMillis) {
   match ev {
     DiscoveryRecorded(
@@ -1868,12 +1888,21 @@ fn discovery_event_timeline_info(
         producer,
         recorded_at,
       )
+    RecordSetAside(marker~) =>
+      (
+        marker_report_fact_id(marker, seq),
+        RecordSetAside,
+        "Set aside damaged record (repair \{marker.repair_id().as_str()}): \{marker.reason().as_str()}",
+        marker.producer(),
+        marker.recorded_at(),
+      )
   }
 }
 
 ///|
 fn link_event_timeline_info(
   ev : LedgerLinkEvent,
+  seq : Int64,
 ) -> (FactId, @app.WireLedgerFactKind, String, ProducerRef, @app.UnixMillis) {
   match ev {
     EffortRegistered(fact_id~, effort_id~, title~, provenance~, ..) =>
@@ -1928,6 +1957,14 @@ fn link_event_timeline_info(
         "Corrected fact \{corrects_fact.as_str()}",
         provenance.producer(),
         provenance.observed_at(),
+      )
+    RecordSetAside(marker~) =>
+      (
+        marker_report_fact_id(marker, seq),
+        RecordSetAside,
+        "Set aside damaged record (repair \{marker.repair_id().as_str()}): \{marker.reason().as_str()}",
+        marker.producer(),
+        marker.recorded_at(),
       )
   }
 }
@@ -2050,6 +2087,7 @@ fn build_history_report_from_folded(
     for stored in events {
       let (fid, fkind, summary, producer, recorded_at) = discovery_event_timeline_info(
         stored.event(),
+        stored.sequence(),
       )
       let corr_fids : Array[@app.WireFactId] = []
       for cf in corrections_for.get(fid).unwrap_or([]) {
@@ -2071,6 +2109,7 @@ fn build_history_report_from_folded(
     for stored in folded.link_events {
       let (fid, fkind, summary, producer, recorded_at) = link_event_timeline_info(
         stored.event(),
+        stored.sequence(),
       )
       let corr_fids : Array[@app.WireFactId] = []
       for cf in corrections_for.get(fid).unwrap_or([]) {
@@ -2357,7 +2396,10 @@ pub fn materialize_report_index_bundle(
     let (disc_id, events) = pair
     let stream = scoped_discovery_stream_key(folded.scope, disc_id)
     for stored in events {
-      let (fid, fkind, _, _, _) = discovery_event_timeline_info(stored.event())
+      let (fid, fkind, _, _, _) = discovery_event_timeline_info(
+        stored.event(),
+        stored.sequence(),
+      )
       identities.push({
         stream_key: stream,
         fact_id: fid,
@@ -2396,7 +2438,10 @@ pub fn materialize_report_index_bundle(
     })
   }
   for stored in folded.link_events {
-    let (fid, fkind, _, _, _) = link_event_timeline_info(stored.event())
+    let (fid, fkind, _, _, _) = link_event_timeline_info(
+      stored.event(),
+      stored.sequence(),
+    )
     identities.push({
       stream_key: links_stream,
       fact_id: fid,
@@ -2646,7 +2691,21 @@ pub struct ReportSourceSignature {
   stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
   published_commit_id : @app.WireGitCommitId?
   published_history : @journal.History?
+  repair_revision : RepairRevision?
   fingerprint : String
+}
+
+///|
+/// Extracts the repair revision token recorded inside a stored report index
+/// `state_fingerprint`, if any (`SAFE-1`, finding 4).
+pub fn repair_revision_token_from_fingerprint(fingerprint : String) -> String? {
+  for segment in fingerprint.split("|") {
+    if segment.has_prefix("R:") {
+      let tok = segment[2:].to_owned()
+      return if tok == "-" || tok.is_empty() { None } else { Some(tok) }
+    }
+  }
+  None
 }
 
 ///|
@@ -2664,9 +2723,21 @@ pub fn compute_report_source_signature(
       published_commit_id~,
       published_history~,
       pending_conflicts~,
+      repair_state~,
     ) => {
       fp.write_string("private|")
       fp.write_string(project.to_string())
+      fp.write_string("|R:")
+      fp.write_string(
+        match repair_state.last_revision() {
+          Some(rev) => rev.token()
+          None => "-"
+        },
+      )
+      fp.write_string("|SD:")
+      fp.write_string(repair_state.set_aside_discoveries().to_string())
+      fp.write_string("|SR:")
+      fp.write_string(repair_state.retention_set_aside_records().to_string())
       let sorted_disc = discoveries.iter().collect()
       sorted_disc.sort_by((a, b) => a.0.as_str().compare(b.0.as_str()))
       for pair in sorted_disc {
@@ -2682,6 +2753,14 @@ pub fn compute_report_source_signature(
         fp.write_string(sname)
         fp.write_string("=")
         fp.write_string(last_seq.to_string())
+        for ev in events {
+          if ev.event() is RecordSetAside(marker~) {
+            fp.write_string(";M:")
+            fp.write_string(ev.sequence().to_string())
+            fp.write_string(":")
+            fp.write_string(marker.repair_id().as_str())
+          }
+        }
       }
       if !links.is_empty() {
         let links_last_seq = links[links.length() - 1].sequence()
@@ -2692,6 +2771,14 @@ pub fn compute_report_source_signature(
         fp.write_string(project_links_stream_name)
         fp.write_string("=")
         fp.write_string(links_last_seq.to_string())
+        for ev in links {
+          if ev.event() is RecordSetAside(marker~) {
+            fp.write_string(";M:")
+            fp.write_string(ev.sequence().to_string())
+            fp.write_string(":")
+            fp.write_string(marker.repair_id().as_str())
+          }
+        }
       }
       fp.write_string("|H:")
       match published_history {
@@ -2725,6 +2812,7 @@ pub fn compute_report_source_signature(
         stream_progress: ReadOnlyArray::from_array(progress),
         published_commit_id,
         published_history,
+        repair_revision: repair_state.last_revision(),
         fingerprint: fp.to_string(),
       }
     }
@@ -2774,6 +2862,7 @@ pub fn compute_report_source_signature(
         stream_progress: ReadOnlyArray::from_array(progress),
         published_commit_id,
         published_history,
+        repair_revision: None,
         fingerprint: fp.to_string(),
       }
     }

@@ -272,6 +272,22 @@ pub async fn execute_with_provider(
       ledger_links(host, r) catch {
         e => usage_failure(command, e)
       }
+    LedgerCheck(r) =>
+      ledger_check(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerRepairPreview(r) =>
+      ledger_repair_preview(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerRepairConfirm(r) =>
+      ledger_repair_confirm(host, r) catch {
+        e => usage_failure(command, e)
+      }
+    LedgerRepairUndo(r) =>
+      ledger_repair_undo(host, r) catch {
+        e => usage_failure(command, e)
+      }
     LedgerPublishPreview(r) =>
       ledger_publish_preview(host, r) catch {
         e => usage_failure(command, e)

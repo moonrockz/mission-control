@@ -6089,6 +6089,231 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   expect(await overflow()).toBeLessThanOrEqual(2);
 });
 
+test("Roadmap shows an automatic repair note with Undo after a lossless AUTO-1 restore", async ({ page, machine }) => {
+  const remote = machine.bareGitRepo("northwind-auto-origin");
+  const repo = machine.gitRepo("northwind-auto");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[workflow_ledger]",
+    "enabled = true",
+    'branch = "workflow-ledger"',
+    "",
+  ].join("\n"));
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "---",
+    "",
+  ].join("\n"));
+  writeRel("kb/plans/risk.md", [
+    "---",
+    "type: Milestone",
+    "title: Traceable risk decisions",
+    "id: traceable-risk",
+    "owner: Risk team",
+    "target: 2029-01",
+    "---",
+    "",
+    "## Conditions",
+    "",
+    "- Each decision has a reason.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add plan and ledger config");
+  machine.git(repo, "remote", "add", "origin", remote);
+  machine.git(repo, "push", "-u", "origin", "main");
+
+  machine.run("project", "add", repo);
+  const linkAdd = machine.runIn(
+    repo,
+    "ledger", "link", "l-pub-1",
+    "--from", "work:bead-1",
+    "--to", "milestone:traceable-risk",
+    "--relation", "contributes-to",
+    "--producer", "pm:alex",
+    "--rationale", "Published work",
+  );
+  expect(linkAdd.status).toBe(0);
+  const pubPreview = machine.runIn(repo, "ledger", "publish", "preview", "--format", "jsonl");
+  expect(pubPreview.status).toBe(0);
+  const digest = JSON.parse(pubPreview.stdout.split("\n").find(Boolean))["workflow.ledger_publication_preview"].selection_digest;
+  expect(typeof digest).toBe("string");
+  const pubConfirm = machine.runIn(repo, "ledger", "publish", "confirm", "--digest", digest);
+  expect(pubConfirm.status).toBe(0);
+  machine.run("stop");
+
+  const streams = [];
+  const findStreams = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) findStreams(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  findStreams(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const good = fs.readFileSync(streams[0], "utf8");
+  const firstLine = good.split("\n").find(Boolean);
+  fs.writeFileSync(streams[0], `${firstLine.slice(0, 40)}\n`);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind-auto")}`);
+  await openPalette(page);
+  await palette(page).fill("Delivery: Roadmaps");
+  await page.keyboard.press("Enter");
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  await expect(main).toContainText("Mission Control restored 1 damaged record from the shared records. Nothing was lost.");
+  await expect(at("mc-rm-auto-undo")).toBeVisible();
+  await expect(main).toContainText("1 work item");
+
+  await at("mc-rm-auto-undo").click();
+  await expect(main).toContainText("The automatic repair was undone. Each file has the bytes from before.");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeVisible();
+});
+
+test("Repair records screen opens from Today and Roadmap, repairs with suggested choices, handles a changed file, undoes, fits a narrow window, and works with keyboard only", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-repair");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "---",
+    "",
+  ].join("\n"));
+  writeRel("kb/plans/risk.md", [
+    "---",
+    "type: Milestone",
+    "title: Traceable risk decisions",
+    "id: traceable-risk",
+    "owner: Risk team",
+    "target: 2029-01",
+    "---",
+    "",
+    "## Conditions",
+    "",
+    "- Each decision has a reason.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add plan");
+
+  machine.run("project", "add", repo);
+  for (const n of [1, 2]) {
+    const res = machine.runIn(
+      repo,
+      "ledger", "link", `l-${n}`,
+      "--from", `work:bead-${n}`,
+      "--to", "milestone:traceable-risk",
+      "--relation", "contributes-to",
+      "--producer", "pm:alex",
+      "--rationale", `Work item ${n}`,
+    );
+    expect(res.status).toBe(0);
+  }
+  machine.run("stop");
+
+  const streams = [];
+  const findStreams = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) findStreams(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  findStreams(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const goodLines = fs.readFileSync(streams[0], "utf8").split("\n").filter(Boolean);
+  expect(goodLines).toHaveLength(2);
+  const damaged1 = `${goodLines[0]}\n${goodLines[1].slice(0, 48)}\n`;
+  fs.writeFileSync(streams[0], damaged1);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link);
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  // 1. Entry from Today: one action item opens the repair screen and Back returns to Today.
+  await expect(main).toContainText("1 damaged record needs your decision");
+  await at("mc-today-repair-ledger").click();
+  await expect(at("mc-rl-title")).toBeFocused();
+  await expect(main).toContainText("Links, record 2");
+  await at("mc-rl-back").click();
+  await expect(main).toContainText("1 damaged record needs your decision");
+
+  // 2. Entry from Roadmap using keyboard only.
+  await open(page, link, `#/projects/${machine.projectId("northwind-repair")}`);
+  await title(page, "northwind-repair");
+  await openPalette(page);
+  await palette(page).fill("Delivery: Roadmaps");
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeVisible();
+  await at("mc-rm-repair-open").focus();
+  await page.keyboard.press("Enter");
+  await expect(at("mc-rl-title")).toBeFocused();
+  await expect(main).toContainText("1 of 2 private records is damaged");
+  await expect(main).toContainText("Links, record 2");
+  await expect(main).toContainText("Set it aside");
+  await expect(main).toContainText("After the repair");
+  await expect(main).toContainText("1 link is active.");
+  await expect(main).toContainText("Earlier versions of Mission Control");
+  await expect(main).toContainText("Use the terminal");
+  await main.locator("summary", { hasText: "Use the terminal" }).click();
+  await expect(main).toContainText("mission-control ledger repair confirm");
+
+  // 3. Narrow window check: no horizontal overflow and controls stay within viewport.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await expectNotCut(at("mc-rl-confirm"), "confirm button on narrow window", { vertical: false });
+  await expectNotCut(at("mc-rl-cancel"), "cancel button on narrow window", { vertical: false });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 4. Changed file after preview -> refused with role="alert", fresh preview loaded, choices kept.
+  fs.writeFileSync(streams[0], `${goodLines[0]}\n${goodLines[1].slice(0, 44)}\n`);
+  await at("mc-rl-confirm").focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Nothing was repaired.");
+  await expect(at("mc-rl-confirm")).toBeFocused();
+
+  // 5. Confirm with suggested choices (keyboard only) -> repaired plan and Undo focused.
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("1 record repaired.");
+  await expect(main).toContainText("You can undo this until somebody adds a record.");
+  await expect(at("mc-rm-repair-undo")).toBeFocused();
+  await expect(main).toContainText("1 work item");
+
+  // 6. Undo (keyboard only) -> original bytes restored and Repair records button focused.
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The repair was undone. Each file has the bytes from before.");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeFocused();
+});
+
 test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
   const repo = machine.gitRepo("outage-demo");
   const writeRel = (rel, content) => {

@@ -840,6 +840,66 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Check) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Preview)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--workspace WS", "Workspace whose local shared ledger branch to consult",
+          ),
+          (
+            "--choice TARGET=ACTION", "Per-record repair choice (e.g. g_links.jsonl:12=set-aside or g_links.jsonl:12=keep:13)",
+          ),
+          (
+            "--producer REF", "Person or actor recorded in markers (default: user)",
+          ),
+          ("--reason TEXT", "Default rationale recorded in set-aside markers"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Confirm)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--digest SHA256", "Required confirmation digest from `ledger repair preview`",
+          ),
+          (
+            "--workspace WS", "Workspace whose local shared ledger branch to consult",
+          ),
+          (
+            "--choice TARGET=ACTION", "Same per-record choices passed to `ledger repair preview`",
+          ),
+          (
+            "--producer REF", "Person or actor recorded in repair plan and markers",
+          ),
+          ("--reason TEXT", "Default rationale recorded in set-aside markers"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Undo)) =>
+      (
+        "REPAIR_ID [PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          ("--producer REF", "Person or actor recorded in the undo record"),
+          instance,
+          format,
+        ],
+      )
     Ledger(Publish(Preview)) =>
       (
         "[PROJECT] [--scope all|links] [--discovery ID]... [--fact ID]...",

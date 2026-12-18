@@ -2073,6 +2073,19 @@ fn AgentService::spawn_provider_turn(
                 )
                 (text, Some(suggestions.to_json()))
               }
+              Some({ repair_records: Some(repair_snap), .. }) => {
+                let (text, suggestions) = @core.read_repair_records_answer(
+                  outcome.answer(),
+                  project=repair_snap.project,
+                  ledger_damaged=repair_snap.ledger_damaged,
+                  agent_name=provider.display_name,
+                  known_entities=repair_snap.known_entities[:],
+                  active_links=repair_snap.active_links[:],
+                  declared_effort_kinds=repair_snap.declared_effort_kinds[:],
+                  writable_milestones=repair_snap.writable_milestones[:],
+                )
+                (text, Some(suggestions.to_json()))
+              }
               _ => (outcome.answer(), outcome.structured_output())
             }
             commit_incremental(
@@ -2401,6 +2414,10 @@ async fn App::start_agent_session(
         target_label=match authoring_snap_opt {
           Some({ link_work: Some(link_work), .. }) =>
             Some(@agents_core.SessionTargetLabel(link_work.title)) catch {
+              _ => None
+            }
+          Some({ repair_records: Some(repair_snap), .. }) =>
+            Some(@agents_core.SessionTargetLabel(repair_snap.title)) catch {
               _ => None
             }
           _ => form_assist_snap_opt.bind(s => s.target_label)

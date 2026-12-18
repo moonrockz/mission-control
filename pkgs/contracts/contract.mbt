@@ -253,9 +253,21 @@ pub(all) enum LedgerCommand {
   Observe
   Correct
   Links
+  Check
+  Repair(LedgerRepairCommand)
   Publish(LedgerPublishCommand)
   Report(LedgerReportCommand)
   Archive(LedgerArchiveCommand)
+}
+
+///|
+/// A verb of `ledger repair`, which previews, confirms, and undoes repairs of
+/// damaged private workflow ledger files.
+#derive(Eq, Debug)
+pub(all) enum LedgerRepairCommand {
+  Preview
+  Confirm
+  Undo
 }
 
 ///|
@@ -423,6 +435,7 @@ pub(all) enum Noun {
   Intent
   Work
   Ledger
+  LedgerRepair
   LedgerPublish
   LedgerReport
   LedgerArchive
@@ -541,6 +554,10 @@ pub let commands : ReadOnlyArray[Command] = [
   Ledger(Observe),
   Ledger(Correct),
   Ledger(Links),
+  Ledger(Check),
+  Ledger(Repair(Preview)),
+  Ledger(Repair(Confirm)),
+  Ledger(Repair(Undo)),
   Ledger(Publish(Preview)),
   Ledger(Publish(Confirm)),
   Ledger(Publish(Sync)),
@@ -866,6 +883,15 @@ pub fn Command::parse(
         Some("observe") => (Ledger(Observe), args[2:])
         Some("correct") => (Ledger(Correct), args[2:])
         Some("links") => (Ledger(Links), args[2:])
+        Some("check") => (Ledger(Check), args[2:])
+        Some("repair") =>
+          match verb(2) {
+            None => raise MissingVerb(LedgerRepair)
+            Some("preview") => (Ledger(Repair(Preview)), args[3:])
+            Some("confirm") => (Ledger(Repair(Confirm)), args[3:])
+            Some("undo") => (Ledger(Repair(Undo)), args[3:])
+            Some(_) => raise unknown(3)
+          }
         Some("publish") =>
           match verb(2) {
             None => raise MissingVerb(LedgerPublish)
@@ -1055,6 +1081,7 @@ pub fn Command::parse_help(
         ..nouns,
         KbRules,
         KbProfiles,
+        LedgerRepair,
         LedgerPublish,
         LedgerReport,
         LedgerArchive,
@@ -1219,6 +1246,16 @@ pub fn Command::path(self : Command) -> Array[String] {
           Reconcile => "reconcile"
         },
       ]
+    Ledger(Repair(verb)) =>
+      [
+        "ledger",
+        "repair",
+        match verb {
+          Preview => "preview"
+          Confirm => "confirm"
+          Undo => "undo"
+        },
+      ]
     Ledger(Publish(verb)) =>
       [
         "ledger",
@@ -1283,6 +1320,8 @@ pub fn Command::path(self : Command) -> Array[String] {
           Observe => "observe"
           Correct => "correct"
           Links => "links"
+          Check => "check"
+          Repair(_) => "repair"
           Publish(_) => "publish"
           Report(_) => "report"
           Archive(_) => "archive"
@@ -1441,6 +1480,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Planning(_) => Some(Planning)
     Workflow(_) => Some(Workflow)
     Intent(_) => Some(Intent)
+    Ledger(Repair(_)) => Some(LedgerRepair)
     Ledger(Publish(_)) => Some(LedgerPublish)
     Ledger(Report(_)) => Some(LedgerReport)
     Ledger(Archive(_)) => Some(LedgerArchive)
@@ -1601,6 +1641,14 @@ pub fn Command::description(self : Command) -> String {
       "Record a correction or dispute against an earlier workflow ledger fact"
     Ledger(Links) =>
       "Show workflow ledger efforts, relationship history, distinct counts, release outcomes, and discrepancies"
+    Ledger(Check) =>
+      "Check all private workflow ledger records of a project and show each damaged or possibly newer one"
+    Ledger(Repair(Preview)) =>
+      "Preview a repair plan, projected result, and confirmation digest for damaged private ledger files without changing any file"
+    Ledger(Repair(Confirm)) =>
+      "Confirm a digest-bound private ledger repair and save immutable copies before changing any file"
+    Ledger(Repair(Undo)) =>
+      "Undo a confirmed private ledger repair when the affected files have not changed since"
     Ledger(Publish(Preview)) =>
       "Preview shareable workflow ledger facts, exclusions, and confirmation digest without publishing"
     Ledger(Publish(Confirm)) =>
@@ -1735,6 +1783,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     WorkProject => ["work", "project"]
     Work => ["work"]
     Ledger => ["ledger"]
+    LedgerRepair => ["ledger", "repair"]
     LedgerPublish => ["ledger", "publish"]
     LedgerReport => ["ledger", "report"]
     LedgerArchive => ["ledger", "archive"]
@@ -1780,6 +1829,8 @@ pub fn Noun::description(self : Noun) -> String {
     Work => "Track GitHub issues, Discussions and failed Actions attempts"
     Ledger =>
       "Record and query workflow ledger discoveries, revisions, and intent handoffs"
+    LedgerRepair =>
+      "Preview, confirm, and undo repairs of damaged private workflow ledger files"
     LedgerPublish =>
       "Preview, confirm, synchronize, and inspect opt-in workflow ledger publication"
     LedgerReport =>
@@ -2204,6 +2255,12 @@ pub extend LedgerCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend LedgerCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend LedgerRepairCommand with Eq::{not_equal, equal}
+
+///|
+pub extend LedgerRepairCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend LedgerPublishCommand with Eq::{not_equal, equal}

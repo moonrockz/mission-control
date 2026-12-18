@@ -113,7 +113,10 @@ async fn App::read_ledger_publication_freshness_snapshot(
   let receipts : ReadOnlyArray[@workflow_ledger.ExportReceiptRecord] = self.workflow_ledger.store.val.read_export_receipts(
     project,
   ) catch {
-    _ => []
+    _ => {
+      self.workflow_ledger.notify_read_failure(project)
+      []
+    }
   }
   let branch_receipts = @workflow_ledger.filter_receipts_for_branch(
     receipts[:],
@@ -164,6 +167,7 @@ async fn WorkflowLedgerService::load_all_project_streams(
   ],
   ReadOnlyArray[@workflow_ledger.StoredLinkEvent],
 ) raise WorkflowLedgerStoreError {
+  errdefer self.notify_read_failure(project)
   let ids = self.store.val.list_project_discoveries(project)
   let disc_pairs : Array[
     (
@@ -653,8 +657,16 @@ async fn App::confirm_ledger_publication(
     err => Err(err)
   }
   match lock_res {
-    Ok(_) => outcome.val
-    Err(err) => Refused(code=StorageFailure, reason=err.message())
+    Ok(_) => {
+      if outcome.val is Ready(_) {
+        self.schedule_auto_ledger_check(request.project)
+      }
+      outcome.val
+    }
+    Err(err) => {
+      self.workflow_ledger.notify_read_failure(request.project)
+      Refused(code=StorageFailure, reason=err.message())
+    }
   }
 }
 
@@ -775,8 +787,16 @@ async fn App::sync_ledger_publication(
     err => Err(err)
   }
   match lock_res {
-    Ok(_) => outcome.val
-    Err(err) => Refused(code=StorageFailure, reason=err.message())
+    Ok(_) => {
+      if outcome.val is Ready(_) {
+        self.schedule_auto_ledger_check(request.project)
+      }
+      outcome.val
+    }
+    Err(err) => {
+      self.workflow_ledger.notify_read_failure(request.project)
+      Refused(code=StorageFailure, reason=err.message())
+    }
   }
 }
 
@@ -795,7 +815,10 @@ async fn App::show_ledger_publication_status(
   let receipts = self.workflow_ledger.store.val.read_export_receipts(
     request.project,
   ) catch {
-    err => return Refused(code=StorageFailure, reason=err.message())
+    err => {
+      self.workflow_ledger.notify_read_failure(request.project)
+      return Refused(code=StorageFailure, reason=err.message())
+    }
   }
   let journal = self.workflow_ledger.git_journal()
   let adapter : @app.WireJournalAdapterState = match

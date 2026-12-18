@@ -81,7 +81,7 @@ fn parse_relation_label(text : String) -> LinkRelation raise LedgerCodecError {
     "ProducesArtifact" => ProducesArtifact
     "FeedbackFrom" => FeedbackFrom
     "Corrects" => Corrects
-    other => raise MalformedEnvelope(reason="unknown link relation '\{other}'")
+    other => raise unknown_name("link relation", other)
   }
 }
 
@@ -102,7 +102,7 @@ fn parse_pr_state_label(
     "Open" => Open
     "Merged" => Merged
     "ClosedUnmerged" => ClosedUnmerged
-    other => raise MalformedEnvelope(reason="unknown PR state '\{other}'")
+    other => raise unknown_name("pull request state", other)
   }
 }
 
@@ -127,7 +127,7 @@ fn parse_run_outcome_label(
     "Failed" => Failed
     "Cancelled" => Cancelled
     "Unknown" => Unknown
-    other => raise MalformedEnvelope(reason="unknown run outcome '\{other}'")
+    other => raise unknown_name("run outcome", other)
   }
 }
 
@@ -150,7 +150,7 @@ fn parse_goal_outcome_label(
     "Achieved" => Achieved
     "PartiallyAchieved" => PartiallyAchieved
     "NotAchieved" => NotAchieved
-    other => raise MalformedEnvelope(reason="unknown goal outcome '\{other}'")
+    other => raise unknown_name("goal outcome", other)
   }
 }
 
@@ -322,7 +322,10 @@ fn encode_entity_ref_json(entity : LedgerEntityRef) -> Json {
 fn decode_entity_ref_json(
   json : Json,
 ) -> LedgerEntityRef raise LedgerCodecError {
-  let (ctor, body) = expect_single_wrapper(json, "entity reference")
+  let (ctor, body) = expect_known_wrapper(json, "entity reference", [
+    "Effort", "DiscoveryRevision", "WorkItem", "LiveRun", "PullRequest", "Release",
+    "Artifact", "Milestone",
+  ])
   let project = @app.ProjectId(req_str(body, "project")) catch {
     err => raise MalformedEnvelope(reason=@debug.to_string(err))
   }
@@ -372,8 +375,7 @@ fn decode_entity_ref_json(
       })
       Milestone(project~, milestone_id~)
     }
-    other =>
-      raise MalformedEnvelope(reason="unknown entity ref variant '\{other}'")
+    other => raise unknown_name("entity reference", other)
   }
 }
 
@@ -527,7 +529,10 @@ fn encode_observation_json(obs : LedgerObservationPayload) -> Json {
 fn decode_observation_json(
   json : Json,
 ) -> LedgerObservationPayload raise LedgerCodecError {
-  let (ctor, body) = expect_single_wrapper(json, "observation payload")
+  let (ctor, body) = expect_known_wrapper(json, "observation", [
+    "PullRequestStateObserved", "RunOutcomeObserved", "ReleasePublished", "OutcomeAssessed",
+    "ReleaseFeedbackRecorded",
+  ])
   match ctor {
     "PullRequestStateObserved" => {
       guard body.get("pr") is Some(pr_json) else {
@@ -594,8 +599,7 @@ fn decode_observation_json(
         summary~,
       )
     }
-    other =>
-      raise MalformedEnvelope(reason="unknown observation variant '\{other}'")
+    other => raise unknown_name("observation", other)
   }
 }
 
@@ -618,44 +622,44 @@ fn encode_resolution_json(res : CorrectionResolution) -> Json {
 fn decode_resolution_json(
   json : Json,
 ) -> CorrectionResolution raise LedgerCodecError {
+  let what = "correction resolution"
+  check_known_name(json, what, ["Superseded", "Retracted", "Disputed"])
   match json {
     String("Superseded") => Superseded
     String("Retracted") => Retracted
-    String(other) =>
-      raise MalformedEnvelope(reason="unknown correction resolution '\{other}'")
-    Object(_) => {
-      let (ctor, body) = expect_single_wrapper(json, "correction resolution")
-      match ctor {
-        "Disputed" => {
-          let authoritative_fact : FactId? = match
-            opt_str(body, "authoritative_fact") {
-            None => None
-            Some(raw) =>
-              Some(
-                FactId(raw) catch {
-                  err => raise MalformedEnvelope(reason=err.message())
-                },
-              )
-          }
-          Disputed(authoritative_fact~)
-        }
-        other =>
-          raise MalformedEnvelope(
-            reason="unknown correction resolution '\{other}'",
+    Object({ "Disputed": Object(body), .. }) => {
+      let authoritative_fact : FactId? = match
+        opt_str(body, "authoritative_fact") {
+        None => None
+        Some(raw) =>
+          Some(
+            FactId(raw) catch {
+              err => raise MalformedEnvelope(reason=err.message())
+            },
           )
       }
+      Disputed(authoritative_fact~)
     }
-    _ =>
-      raise MalformedEnvelope(
-        reason="correction resolution must be string or object",
-      )
+    _ => raise MalformedEnvelope(reason="\{what} has a wrong shape")
   }
 }
 
 ///|
-/// Encodes a `LedgerLinkEvent` as a versioned JSON envelope (`schema_version = 1`)
-/// using constructor-wrapper encoding.
+/// Schema version expected on the wire and in the JSON envelope for `event`.
+pub fn link_event_schema_version(event : LedgerLinkEvent) -> Int32 {
+  match event {
+    RecordSetAside(..) => workflow_ledger_marker_schema_version
+    _ => workflow_ledger_event_schema_version
+  }
+}
+
+///|
+/// Encodes a `LedgerLinkEvent` as a versioned JSON envelope using
+/// constructor-wrapper encoding.
 pub fn encode_link_event_json(event : LedgerLinkEvent) -> Json {
+  if event is RecordSetAside(marker~) {
+    return encode_set_aside_marker_json(marker)
+  }
   let payload : Json = match event {
     EffortRegistered(fact_id~, project~, effort_id~, kind~, title~, provenance~) =>
       Json::object({
@@ -704,6 +708,7 @@ pub fn encode_link_event_json(event : LedgerLinkEvent) -> Json {
           "provenance": encode_provenance_json(provenance),
         }),
       })
+    RecordSetAside(..) => abort("handled before payload encoding")
   }
   Json::object({
     "schema_version": @json.to_json(workflow_ledger_event_schema_version),
@@ -720,16 +725,28 @@ pub fn decode_link_event_json(
     raise MalformedEnvelope(reason="envelope must be a JSON object")
   }
   let schema_version = req_int32(root, "schema_version")
-  if schema_version != workflow_ledger_event_schema_version {
+  if schema_version < 1 {
+    raise MalformedEnvelope(
+      reason="schema_version \{schema_version} is not a version",
+    )
+  }
+  if schema_version > workflow_ledger_marker_schema_version {
     raise UnsupportedSchemaVersion(
       found=schema_version,
-      supported=workflow_ledger_event_schema_version,
+      supported=workflow_ledger_marker_schema_version,
     )
   }
   guard root.get("event") is Some(event_json) else {
     raise MalformedEnvelope(reason="missing 'event' wrapper object")
   }
-  let (ctor, body) = expect_single_wrapper(event_json, "link event")
+  let (ctor, body) = expect_known_wrapper(event_json, "link event", [
+    "EffortRegistered", "LinkAdded", "LinkRemoved", "ObservationRecorded", "FactCorrected",
+    "RecordSetAside",
+  ])
+  check_event_schema_version(schema_version, ctor == "RecordSetAside")
+  if ctor == "RecordSetAside" {
+    return RecordSetAside(marker=decode_set_aside_marker_body(body))
+  }
   let fact_id = req_str_ledger(body, "fact_id", s => FactId(s))
   guard body.get("provenance") is Some(prov_json) else {
     raise MalformedEnvelope(reason="missing 'provenance'")
@@ -784,8 +801,7 @@ pub fn decode_link_event_json(
       let resolution = decode_resolution_json(res_json)
       FactCorrected(fact_id~, corrects_fact~, resolution~, provenance~)
     }
-    other =>
-      raise MalformedEnvelope(reason="unknown link event variant '\{other}'")
+    other => raise unknown_name("link event", other)
   }
 }
 
@@ -798,6 +814,7 @@ pub fn link_event_type_name(event : LedgerLinkEvent) -> String {
     LinkRemoved(..) => "workflow_ledger.link_removed.v1"
     ObservationRecorded(..) => "workflow_ledger.observation_recorded.v1"
     FactCorrected(..) => "workflow_ledger.fact_corrected.v1"
+    RecordSetAside(..) => record_set_aside_event_type_name
   }
 }
 

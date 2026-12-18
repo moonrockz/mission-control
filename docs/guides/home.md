@@ -257,10 +257,10 @@ identities get a read-only notice.
 
 ## Read the Today panels
 
-With personal sources configured, **Action items** lists your assignments.
-Otherwise it lists open pull requests that are ready for review. Both lists
-include active **Stuck** and **Off plan** runs. Choose **Show in Delivery**
-to inspect a run. Select a row to see the details directly below it.
+With personal sources configured, **Action items** lists your assignments;
+otherwise it lists open pull requests ready for review. Both include active
+**Stuck** and **Off plan** runs, plus [damaged ledger repairs](damaged-records.md).
+Select **Show in Delivery** to inspect a run, or select a row for details.
 
 The strip under the question counts active branch runs, runs **Off plan**
 and **Open pull requests**. A dash means the pull request count is unknown.

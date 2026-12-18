@@ -470,6 +470,8 @@ pub(all) enum ActionItem {
   /// A run with more requirements or commits after delivery than its budget.
   ReplanRun(@app.Project, @app.Run)
   TriggerDecision(@app.Project, @app.Run, @app.TriggerEntry)
+  /// Private ledger records of a project are damaged and need a decision.
+  RepairLedger(@app.Project, @app.WireLedgerCheck)
 }
 
 ///|
@@ -488,6 +490,7 @@ pub(all) enum TodayKey {
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)
   Decision(@app.ProjectId, @app.LiveRunId, @app.ActionItemId)
+  LedgerRepair(@app.ProjectId)
 }
 
 ///|
@@ -514,6 +517,7 @@ pub fn ActionItem::key(self : ActionItem) -> TodayKey {
       }
     ArchiveRun(project, run) | ReplanRun(project, run) =>
       Run(project.id, RunKey::of_run(run))
+    RepairLedger(project, _) => LedgerRepair(project.id)
   }
 }
 
@@ -844,6 +848,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReplanRun(_, _) => 3
         ArchiveRun(_, _) => 4
         TriggerDecision(_, _, _) => 5
+        RepairLedger(_, _) => -1
       }
     ProductDirector =>
       match item {
@@ -853,6 +858,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ConnectedWork(_) => 3
         ReviewPullRequest(_, _) => 4
         TriggerDecision(_, _, _) => 5
+        RepairLedger(_, _) => -1
       }
     TeamLead =>
       match item {
@@ -861,6 +867,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReplanRun(_, _) => 2
         ReviewPullRequest(_, _) => 3
         TriggerDecision(_, _, _) => 4
+        RepairLedger(_, _) => -1
       }
     EngineeringDirector =>
       match item {
@@ -871,6 +878,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ConnectedWork(_) => 3
         ReviewPullRequest(_, _) => 4
         TriggerDecision(_, _, _) => 5
+        RepairLedger(_, _) => -1
       }
     Architect =>
       match item {
@@ -881,6 +889,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ReviewPullRequest(_, _) => 3
         ArchiveRun(_, _) => 4
         TriggerDecision(_, _, _) => 5
+        RepairLedger(_, _) => -1
       }
     EngineeringLead =>
       match item {
@@ -889,6 +898,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ConnectedWork(_) => 2
         ReviewPullRequest(_, _) => 3
         TriggerDecision(_, _, _) => 4
+        RepairLedger(_, _) => -1
       }
     Engineer =>
       match item {
@@ -897,6 +907,7 @@ fn action_item_persona_rank(persona : HomePersona, item : ActionItem) -> Int32 {
         ArchiveRun(_, _) => 1
         ReplanRun(_, _) => 2
         TriggerDecision(_, _, _) => 3
+        RepairLedger(_, _) => -1
       }
   }
 }
@@ -916,6 +927,10 @@ fn Model::reconcile_today_selection(self : Model, msg : Msg) -> Model {
   }
   match (key, msg) {
     (Decision(_, _, _), Automation(Reply(_, Entries(_)))) => ()
+    (LedgerRepair(project), LedgerRepair(CheckLoaded(_, id, _))) if id ==
+      project => ()
+    (LedgerRepair(project), LedgerCheckChanged(check)) if check.project ==
+      project => ()
     (_, ProjectsListed(_)) => ()
     (_, WorkListed(id, seq, _)) if self.work_epoch(id) == seq => ()
     (
@@ -1072,10 +1087,23 @@ pub fn Model::today(self : Model) -> TodayFacts {
   // Single unambiguous fallback rule: retain open PRs ONLY when zero personal
   // work sources are configured; when one or more sources are configured, show
   // connected work items + Stuck/Off plan runs (never falling back to all PRs).
-  let action_items : Array[ActionItem] = if work_configured {
-    dedup_work.map(hw => ActionItem::ConnectedWork(hw))
+  let action_items : Array[ActionItem] = []
+  for project in projects {
+    if !project.demo &&
+      self.ledger_repair.check_of(project.id) is Some(check) &&
+      check.fault is Some(Damaged) &&
+      damaged_finding_count(check) > 0 {
+      action_items.push(RepairLedger(project, check))
+    }
+  }
+  if work_configured {
+    for hw in dedup_work {
+      action_items.push(ActionItem::ConnectedWork(hw))
+    }
   } else {
-    [..reviews]
+    for rev in reviews {
+      action_items.push(rev)
+    }
   }
   for item in runs {
     if item.run.health is Stuck {

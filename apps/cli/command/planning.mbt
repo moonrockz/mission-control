@@ -440,9 +440,30 @@ fn planning_notes(
   match report.ledger {
     Unread(reason~, ..) =>
       notes.push("The work and the results are not known: \{reason}")
-    Read(missing~, shared_has_records~) => {
+    Read(
+      missing~,
+      shared_has_records~,
+      set_aside_records~,
+      set_aside_discoveries~,
+    ) => {
       for record in missing {
         notes.push("The ledger is not complete: \{record}")
+      }
+      if set_aside_records > 0 || set_aside_discoveries > 0 {
+        let parts : Array[String] = []
+        if set_aside_records > 0 {
+          let word = if set_aside_records == 1 { "record" } else { "records" }
+          parts.push("\{set_aside_records} \{word}")
+        }
+        if set_aside_discoveries > 0 {
+          let word = if set_aside_discoveries == 1 {
+            "discovery"
+          } else {
+            "discoveries"
+          }
+          parts.push("\{set_aside_discoveries} \{word}")
+        }
+        notes.push("Set aside in this scope: \{parts.join(", ")}.")
       }
       if shared_has_records {
         notes.push(

@@ -69,6 +69,7 @@ The library stops at the first damaged line. The check uses the decoder of the l
 | Equal line two times | 11, 12, 12, 13 | Remove the second line. A marker would have no free position |
 | Two different records with one position | Two lines with 12 | The user selects the one that stays |
 | Possibly newer | A higher format number, or an unknown name in a valid record | Update. The user can say that it is damaged |
+| Good record with a wrong line | The line is not between its neighbors, has the technical identifier of a different record, or does not agree with its group | Correct the line. The record stays |
 | Unfinished write | No line ending, or an unfinished last group | None. KEEP-1 removes it, and the check lists the copy |
 
 An unknown name can also be a damaged letter. The system cannot know this, so it selects the safe reading. The user can disagree for one record, and the preview then says what an update could do.

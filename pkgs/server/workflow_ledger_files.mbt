@@ -122,11 +122,14 @@ async fn LedgerFileSystem::save_copy(
 ) -> Unit raise @jsonl_core.JsonlFsError {
   self.files.mkdir_all(@jsonl_core.FsPath(self.copies.to_string()))
   let name = last_segment(path.as_string())
-  let at = (self.now)().to_int64()
+  let saved_at = (self.now)()
   for number = 1; ; number = number + 1 {
-    let copy = @jsonl_core.FsPath(
-      self.copies.child("unfinished-\{at}-\{number}-\{name}").to_string(),
+    let copy_name = @workflow_ledger.unfinished_copy_name(
+      name,
+      saved_at~,
+      number~,
     )
+    let copy = @jsonl_core.FsPath(self.copies.child(copy_name).to_string())
     if self.files.file_size(copy) is None {
       self.files.write_atomic(copy, part, sync=Full)
       return
@@ -266,4 +269,78 @@ extend PrivateOsFileSystem with @jsonl_core.JsonlFileSystem::{
   list_files,
   with_lock,
   with_in_process_gate,
+}
+
+///|
+/// The bytes of the private ledger files of a project, and the names in the
+/// folder of the copies.
+pub(all) struct LedgerFiles {
+  folder : @workflow_ledger.LedgerFolder
+  copies : ReadOnlyArray[String]
+}
+
+///|
+/// The files of a project that has no ledger.
+pub fn LedgerFiles::empty(project : @app.ProjectId) -> LedgerFiles {
+  {
+    folder: { project, description: None, receipts: None, streams: [], },
+    copies: [],
+  }
+}
+
+///|
+/// Reads a file. `None` when it does not exist.
+async fn read_ledger_file(
+  path : @core.FolderPath,
+) -> Bytes? raise WorkflowLedgerStoreError {
+  let name = last_segment(path.to_string())
+  Some(@fs.read_file(path.to_string()).binary()) catch {
+    @os_error.OSError(_) as err if err.is_ENOENT() || err.is_ENOTDIR() => None
+    err => raise LedgerIoError(operation="read(\{name})", reason=reason_of(err))
+  }
+}
+
+///|
+/// The names in a folder, in their order. A folder that does not exist has no
+/// names.
+async fn ledger_folder_names(
+  dir : @core.FolderPath,
+) -> Array[String] raise WorkflowLedgerStoreError {
+  let name = last_segment(dir.to_string())
+  let names = @fs.readdir(dir.to_string()) catch {
+    @os_error.OSError(_) as err if err.is_ENOENT() => return []
+    err =>
+      raise LedgerIoError(operation="readdir(\{name})", reason=reason_of(err))
+  }
+  names.sort()
+  names
+}
+
+///|
+/// Reads all private ledger files of the project folder `dir`. It changes no
+/// file.
+async fn read_ledger_files(
+  project : @app.ProjectId,
+  dir : @core.FolderPath,
+) -> LedgerFiles raise WorkflowLedgerStoreError {
+  let streams_dir = dir.child("streams")
+  let streams : Array[@workflow_ledger.StreamFile] = []
+  for name in ledger_folder_names(streams_dir) {
+    // The library reads only these files.
+    if name.has_suffix(".jsonl") &&
+      read_ledger_file(streams_dir.child(name)) is Some(bytes) {
+      streams.push({ name, bytes, })
+    }
+  }
+  {
+    folder: {
+      project,
+      description: read_ledger_file(
+        dir.child(@workflow_ledger.description_file),
+      ),
+      receipts: read_ledger_file(dir.child(@workflow_ledger.receipts_file)),
+      streams: ReadOnlyArray::from_array(streams),
+    },
+    copies: ReadOnlyArray::from_array(ledger_folder_names(dir.child("repairs"))),
+  }
 }

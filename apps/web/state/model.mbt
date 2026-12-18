@@ -722,6 +722,8 @@ pub struct Model {
   products_mode : ProductsMode
   /// The Roadmaps and Milestones views of Delivery.
   roadmap : RoadmapState
+  /// Private workflow ledger health checks and the repair screen.
+  ledger_repair : LedgerRepairState
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
   products_selection : ProductsSelection
   /// Active Today role perspective on Home (default `Engineer`).
@@ -1015,6 +1017,7 @@ pub fn Model::Model(
     feedback_return: None,
     products_mode: Catalog,
     roadmap: RoadmapState::initial(),
+    ledger_repair: LedgerRepairState::initial(),
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
     repository: None,
@@ -1536,6 +1539,7 @@ fn Model::clear_in_flight_loads(self : Model) -> Model {
     rule_plans: self.rule_plans.clear_in_flight(),
     agents: self.agents.on_transport_dropped(),
     roadmap: self.roadmap.on_connection_lost(),
+    ledger_repair: self.ledger_repair.on_connection_lost(),
     decision: self.decision.clear_in_flight(),
   }
 }
@@ -2347,6 +2351,10 @@ pub(all) enum Msg {
   ProductsModeTabMoved(ProductsMode)
   /// A message from Roadmaps or Milestones in Delivery.
   Roadmap(RoadmapMsg)
+  /// A message from private workflow ledger checks or the repair screen.
+  LedgerRepair(LedgerRepairMsg)
+  /// Live push update from the server after an automatic check, repair, or undo.
+  LedgerCheckChanged(@app.WireLedgerCheck)
   /// User selected Landscape Graph, a product/suite, or a standalone component in `Products`.
   ProductsSelectionChosen(ProductsSelection)
   /// User switched between `Overview` and `Graph` inside the `Products` detail canvas.
@@ -2817,6 +2825,17 @@ pub(all) enum ServerCall {
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
+  CheckLedgerRecords(Int32, @app.ProjectId)
+  PreviewLedgerRepair(Int32, @app.PreviewLedgerRepairRequest)
+  ConfirmLedgerRepair(Int32, @app.ConfirmLedgerRepairRequest)
+  UndoLedgerRepair(Int32, @app.UndoLedgerRepairRequest)
+  PrepareRepairRecordsPrompt(
+    Int32,
+    @app.ProjectId,
+    @app.WorkspaceRef?,
+    @app.PrepareRepairRecordsPromptRequest,
+  )
+  ApplyRepairSuggestion(Int32, @app.ApplyRepairSuggestionRequest)
   /// Reads connected personal work sources for a workspace, guarded by a per-project sequence.
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   /// Reads routed review requests and notices for a workspace, guarded by a per-project sequence.
@@ -6018,8 +6037,15 @@ pub fn step(
   }
   let (next, studio) = next.resume_setup_studio()
   let (next, demand) = next.sync_workspace_reads(model, msg, place_changed)
+  let next = if next.ledger_repair.screen is Some(_) &&
+    !next.delivery_planning() {
+    { ..next, ledger_repair: { ..next.ledger_repair, screen: None, }, }
+  } else {
+    next
+  }
   let (next, planning) = next.sync_delivery_plans(model, msg)
-  let effects = [..effects, ..studio, ..demand, ..planning]
+  let (next, ledger_checks) = next.sync_ledger_checks(model, msg)
+  let effects = [..effects, ..studio, ..demand, ..planning, ..ledger_checks]
   let (next, run_effects) = next.sync_runs(before=model, msg)
   let next = next.reconcile_today_selection(msg)
   let (next, review_focus) = next.reconcile_home_review(msg)
@@ -9042,6 +9068,8 @@ fn step_alone(
       }
     ProductsAction(action) => step_products_msg(model, action)
     Roadmap(action) => step_roadmap(model, action)
+    LedgerRepair(action) => step_ledger_repair(model, action)
+    LedgerCheckChanged(check) => model.handle_ledger_check_changed(check)
     ProductPreviewReplied(ws_id, seq, preview) =>
       step_product_preview_replied(model, ws_id, seq, preview)
     ProductPreviewFailed(ws_id, seq, reason) =>
@@ -10438,7 +10466,7 @@ fn step_alone(
             [],
           )
         }
-        AuthorDocument | ResolveFindings | LinkWork => {
+        AuthorDocument | ResolveFindings | LinkWork | RepairRecords => {
           let next_target : @app.AgentActionTargetDto? = if keep_target {
             model.agents.composer.target
           } else {

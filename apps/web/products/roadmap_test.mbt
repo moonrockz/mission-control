@@ -45,7 +45,12 @@ fn roadmap_milestone(
 ///|
 fn roadmap_report(
   milestones : ReadOnlyArray[@app.PlanningMilestone],
-  ledger~ : @app.PlanningLedger = Read(missing=[], shared_has_records=false),
+  ledger~ : @app.PlanningLedger = Read(
+    missing=[],
+    shared_has_records=false,
+    set_aside_records=0,
+    set_aside_discoveries=0,
+  ),
 ) -> @app.PlanningReport {
   {
     workspace: {

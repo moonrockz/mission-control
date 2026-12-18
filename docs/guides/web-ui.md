@@ -50,6 +50,7 @@ its details directly below the row. On a narrow screen, focus moves to the detai
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
 | See the milestones and link the work that moves them | [Roadmaps and milestones](planning.md) |
+| Repair a damaged private ledger record | [Repair damaged ledger records](damaged-records.md) |
 | Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |

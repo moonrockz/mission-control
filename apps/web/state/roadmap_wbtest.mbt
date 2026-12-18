@@ -67,7 +67,12 @@ fn plan_report(
     workspace,
     scope,
     today: "2026-12-16",
-    ledger: Read(missing=[], shared_has_records=false),
+    ledger: Read(
+      missing=[],
+      shared_has_records=false,
+      set_aside_records=0,
+      set_aside_discoveries=0,
+    ),
     roadmaps: [
       {
         document: plan_document("Billing 2027", "/2027.md"),

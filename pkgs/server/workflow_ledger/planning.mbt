@@ -12,6 +12,10 @@ pub struct PlanningFacts {
   /// True when the private scope is selected and empty, and the shared journal
   /// has records.
   shared_has_records : Bool
+  /// Number of damaged records replaced by a set-aside marker in this scope.
+  set_aside_records : Int32
+  /// Number of discoveries set aside as one unit in this scope.
+  set_aside_discoveries : Int32
 }
 
 ///|
@@ -35,6 +39,8 @@ pub fn ReportSourceBundle::planning_facts(
         state: folded.links_state,
         missing: folded.missing_sources,
         shared_has_records: false,
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
       })
     PrivateSources(project~, links~, published_history~, ..) => {
       let shared_has_records = links.is_empty() &&
@@ -53,6 +59,8 @@ pub fn ReportSourceBundle::planning_facts(
         state: folded.links_state,
         missing: folded.missing_sources,
         shared_has_records,
+        set_aside_records: folded.set_aside_records,
+        set_aside_discoveries: folded.set_aside_discoveries,
       })
     }
   }

@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_repair_undo/0.1.json",
+  "title": "workflow.ledger_repair_undo record, version 0.1",
+  "description": "Result of undoing a confirmed private workflow ledger repair, emitted by ledger repair undo. The object under the key \"workflow.ledger_repair_undo\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "repair_id",
+    "producer",
+    "undone_at",
+    "check_after"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "repair_id": {
+      "description": "Identifier of the repair that was undone.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "producer": {
+      "description": "Person or actor who undid the repair.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "undone_at": {
+      "description": "Timestamp of the undo in Unix milliseconds.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "check_after": {
+      "description": "Ledger check after restoring the saved copies.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

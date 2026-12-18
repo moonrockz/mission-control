@@ -272,6 +272,8 @@ pub(all) enum LedgerCommand {
   Observe
   Correct
   Links
+  Check
+  Repair(LedgerRepairCommand)
   Publish(LedgerPublishCommand)
   Report(LedgerReportCommand)
   Archive(LedgerArchiveCommand)
@@ -290,6 +292,16 @@ pub(all) enum LedgerPublishCommand {
 pub fn LedgerPublishCommand::equal(Self, Self) -> Bool
 pub fn LedgerPublishCommand::not_equal(Self, Self) -> Bool
 pub fn LedgerPublishCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerRepairCommand {
+  Preview
+  Confirm
+  Undo
+}
+pub fn LedgerRepairCommand::equal(Self, Self) -> Bool
+pub fn LedgerRepairCommand::not_equal(Self, Self) -> Bool
+pub fn LedgerRepairCommand::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LedgerReportCommand {
@@ -322,6 +334,7 @@ pub(all) enum Noun {
   Intent
   Work
   Ledger
+  LedgerRepair
   LedgerPublish
   LedgerReport
   LedgerArchive

@@ -491,6 +491,22 @@ impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_retention_st
 }
 
 ///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_files(
+  self,
+  project_id,
+) {
+  self.inner.read_files(project_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_files_under_lock(
+  self,
+  project_id,
+) {
+  self.inner.read_files_under_lock(project_id)
+}
+
+///|
 impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn save_retained_archive_snapshot(
   self,
   project_id,
@@ -544,6 +560,44 @@ impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn discard_uncommitt
   archive_id,
 ) {
   self.inner.discard_uncommitted_retained_snapshot(project_id, archive_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn confirm_repair(
+  self,
+  project_id,
+  spec,
+) {
+  self.inner.confirm_repair(project_id, spec)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn undo_repair(
+  self,
+  project_id,
+  repair_id,
+  producer,
+  undone_at,
+) {
+  self.inner.undo_repair(project_id, repair_id, producer, undone_at)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_repair_history(
+  self,
+  project_id,
+) {
+  self.inner.read_repair_history(project_id)
+}
+
+///|
+impl WorkflowLedgerStore for FailFirstReceiptSaveStore with fn read_repair_before_copy(
+  self,
+  project_id,
+  repair_id,
+  copy_name,
+) {
+  self.inner.read_repair_before_copy(project_id, repair_id, copy_name)
 }
 
 ///|

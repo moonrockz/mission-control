@@ -44,6 +44,7 @@ pub(all) suberror WorkflowLedgerWireError {
   InvalidStreamDigest(text~ : String, reason~ : String)
   InvalidArchiveId(text~ : String, reason~ : String)
   InvalidRetentionHoldId(text~ : String, reason~ : String)
+  InvalidRepairId(text~ : String, reason~ : String)
   EmptySelection(field~ : String)
 }
 
@@ -119,6 +120,8 @@ pub fn WorkflowLedgerWireError::message(
       "the archive id \"\{text}\" is invalid: \{reason}"
     InvalidRetentionHoldId(text~, reason~) =>
       "the retention hold id \"\{text}\" is invalid: \{reason}"
+    InvalidRepairId(text~, reason~) =>
+      "the repair id \"\{text}\" is invalid: \{reason}"
     EmptySelection(field~) => "\{field} must not be empty"
   }
 }
@@ -1878,6 +1881,56 @@ pub extend ShowLedgerDiscoveryRequest with ToJson::{to_json}
 
 ///|
 pub extend LedgerDiscoveryReply with ToJson::{to_json}
+
+///|
+/// Stable identifier of one ledger repair (`1..64` ASCII `[A-Za-z0-9_-]`,
+/// starting with `[A-Za-z0-9]`).
+#derive(Eq, Hash, Debug)
+struct WireRepairId {
+  text : String
+}
+
+///|
+/// Parses a `WireRepairId`.
+pub fn WireRepairId::WireRepairId(
+  text : String,
+) -> WireRepairId raise WorkflowLedgerWireError {
+  if validate_compact_id(text, 64) is Some(reason) {
+    raise InvalidRepairId(text~, reason~)
+  }
+  { text, }
+}
+
+///|
+pub fn WireRepairId::to_string(self : WireRepairId) -> String {
+  self.text
+}
+
+///|
+pub impl Show for WireRepairId with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub impl Compare for WireRepairId with fn compare(self, other) {
+  compare_code_points(self.text, other.text)
+}
+
+///|
+pub impl ToJson for WireRepairId with fn to_json(self) {
+  Json::string(self.text)
+}
+
+///|
+pub impl @json.FromJson for WireRepairId with fn from_json(json, path) {
+  let text : String = @json.from_json(json, path~)
+  WireRepairId::WireRepairId(text) catch {
+    err => raise path.error(err.message())
+  }
+}
+
+///|
+pub extend WireRepairId with ToJson::{to_json}
 
 ///|
 pub extend ListLedgerDiscoveriesReply with ToJson::{to_json}

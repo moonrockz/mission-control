@@ -60,6 +60,7 @@ fn plan_facts(
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   .planning_facts()
   .map_err(reason => (NotAvailable, reason))

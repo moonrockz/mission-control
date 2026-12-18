@@ -91,6 +91,7 @@ pub(all) enum LedgerRetentionEvent {
     verified_source~ : @app.WireRetainedSourceLocator,
     restored_at~ : @app.UnixMillis,
   )
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 ///|
@@ -138,6 +139,15 @@ pub fn StoredRetentionEvent::event(
 }
 
 ///|
+/// Schema version expected on the wire and in the JSON envelope for `event`.
+pub fn retention_event_schema_version(event : LedgerRetentionEvent) -> Int32 {
+  match event {
+    RecordSetAside(..) => workflow_ledger_marker_schema_version
+    _ => workflow_ledger_event_schema_version
+  }
+}
+
+///|
 /// Returns the recording timestamp of a `LedgerRetentionEvent`.
 pub fn retention_event_recorded_at(
   event : LedgerRetentionEvent,
@@ -149,12 +159,16 @@ pub fn retention_event_recorded_at(
     WorkArchived(summary~, ..) => summary.sealed_at
     LocalDetailCompacted(compacted_at~, ..) => compacted_at
     LocalDetailRestored(restored_at~, ..) => restored_at
+    RecordSetAside(marker~) => marker.recorded_at()
   }
 }
 
 ///|
 /// Encodes a `LedgerRetentionEvent` into canonical constructor-wrapper JSON.
 pub fn encode_retention_event(event : LedgerRetentionEvent) -> Json {
+  if event is RecordSetAside(marker~) {
+    return encode_set_aside_marker_json(marker)
+  }
   let inner = match event {
     CompletionRecorded(
       fact_id~,
@@ -259,11 +273,49 @@ pub fn encode_retention_event(event : LedgerRetentionEvent) -> Json {
           "restored_at": restored_at.to_json(),
         }),
       })
+    RecordSetAside(..) => abort("handled before payload encoding")
   }
   Json::object({
     "schema_version": @json.to_json(workflow_ledger_event_schema_version),
     "event": inner,
   })
+}
+
+///|
+/// Refuses an unknown name in the values that the contract decodes. Its
+/// decoders give one error for an unknown name and for a wrong value.
+fn check_retention_names(
+  fields : Map[String, Json],
+) -> Unit raise LedgerCodecError {
+  let sources : ReadOnlyArray[String] = ["GitJournal", "RetainedArchiveCopy"]
+  check_known_field(fields, "subject", "retention subject", [
+    "Discovery", "Effort",
+  ])
+  check_known_field(fields, "disposition", "disposition", [
+    "Delivered", "Withdrawn", "Deferred", "Cancelled", "Superseded",
+  ])
+  check_known_field(fields, "detail_class", "detail class", [
+    "SummaryOnly", "LocalAttemptDetail", "LocalDetailMirror",
+  ])
+  check_known_field(fields, "scope", "report scope", ["Private", "Published"])
+  check_known_field(fields, "stage", "retention stage", [
+    "Active", "Completed", "Archived", "LocallyCompacted",
+  ])
+  check_known_field(fields, "verified_source", "retained source", sources[:])
+  check_known_items(fields, "verified_sources", "retained source", sources[:])
+  check_known_items(fields, "retained_sources", "retained source", sources[:])
+  check_known_items(fields, "covered_prefixes", "stream progress", [
+    "LocalStream", "PublishedStream",
+  ])
+  if fields.get("outcomes") is Some(Array(outcomes)) {
+    for outcome in outcomes {
+      if outcome is Object({ "status": status, .. }) {
+        check_known_name(status, "goal outcome", [
+          "Unknown", "Achieved", "PartiallyAchieved", "NotAchieved",
+        ])
+      }
+    }
+  }
 }
 
 ///|
@@ -290,25 +342,31 @@ pub fn decode_retention_event(
         reason="missing schema_version in retention envelope",
       )
   }
-  guard schema_v == workflow_ledger_event_schema_version else {
+  if schema_v < 1 {
+    raise MalformedEnvelope(
+      reason="schema_version \{schema_v} is not a version",
+    )
+  }
+  if schema_v > workflow_ledger_marker_schema_version {
     raise UnsupportedSchemaVersion(
       found=schema_v,
-      supported=workflow_ledger_event_schema_version,
+      supported=workflow_ledger_marker_schema_version,
     )
   }
-  guard root.get("event") is Some(Object(ev_obj)) && ev_obj.length() == 1 else {
-    raise MalformedEnvelope(
-      reason="retention event must be a single-key constructor-wrapper object",
-    )
+  guard root.get("event") is Some(event_json) else {
+    raise MalformedEnvelope(reason="missing retention event")
   }
-  let mut ctor = ""
-  let mut payload : Json = Json::null()
-  for k, v in ev_obj {
-    ctor = k
-    payload = v
+  let (ctor, fields) = expect_known_wrapper(event_json, "retention event", [
+    "CompletionRecorded", "RetentionHoldPlaced", "RetentionHoldReleased", "WorkArchived",
+    "LocalDetailCompacted", "LocalDetailRestored", "RecordSetAside",
+  ])
+  check_event_schema_version(schema_v, ctor == "RecordSetAside")
+  if ctor == "RecordSetAside" {
+    return RecordSetAside(marker=decode_set_aside_marker_body(fields))
   }
-  guard payload is Object(fields) else {
-    raise MalformedEnvelope(reason="retention event payload must be an object")
+  check_retention_names(fields)
+  if fields.get("summary") is Some(Object(summary)) {
+    check_retention_names(summary)
   }
   let req_str = fn(key : String) -> String raise LedgerCodecError {
     match fields.get(key) {
@@ -556,8 +614,7 @@ pub fn decode_retention_event(
         restored_at~,
       )
     }
-    other =>
-      raise MalformedEnvelope(reason="unknown retention event '\{other}'")
+    other => raise unknown_name("retention event", other)
   }
 }
 
@@ -575,6 +632,8 @@ pub struct LedgerRetentionState {
     String,
     (@app.WireRetentionDetailClass, ReadOnlyArray[String], @app.UnixMillis),
   ]
+  priv set_aside_markers : ReadOnlyArray[PositionedSetAsideMarker]
+  priv subject_decision_seq : Map[String, Int64]
 }
 
 ///|
@@ -590,6 +649,8 @@ pub fn LedgerRetentionState::initial(
     archives: Map([]),
     archive_by_subject: Map([]),
     compacted_archives: Map([]),
+    set_aside_markers: [],
+    subject_decision_seq: Map([]),
   }
 }
 
@@ -627,6 +688,8 @@ pub fn LedgerRetentionState::apply_event(
   let archives = self.archives.copy()
   let archive_by_subject = self.archive_by_subject.copy()
   let compacted_archives = self.compacted_archives.copy()
+  let subject_decision_seq = self.subject_decision_seq.copy()
+  let mut set_aside_markers = self.set_aside_markers
   match event {
     CompletionRecorded(
       subject~,
@@ -637,6 +700,7 @@ pub fn LedgerRetentionState::apply_event(
       ..
     ) => {
       let sk = subject.key()
+      subject_decision_seq[sk] = sequence
       let stage : @app.WireRetentionStage = match
         archive_by_subject.get(scope_subject_key(Private, subject)) {
         Some(aid) =>
@@ -664,7 +728,8 @@ pub fn LedgerRetentionState::apply_event(
       rationale~,
       recorded_at~,
       ..
-    ) =>
+    ) => {
+      subject_decision_seq[subject.key()] = sequence
       holds[hold_id.to_string()] = {
         hold_id,
         subject,
@@ -673,7 +738,16 @@ pub fn LedgerRetentionState::apply_event(
         rationale: @app.WireRationale(rationale.as_str()),
         placed_at: recorded_at,
       }
-    RetentionHoldReleased(hold_id~, producer~, rationale~, recorded_at~, ..) => {
+    }
+    RetentionHoldReleased(
+      hold_id~,
+      subject~,
+      producer~,
+      rationale~,
+      recorded_at~,
+      ..
+    ) => {
+      ignore(subject)
       let hk = hold_id.to_string()
       if holds.get(hk) is Some(prev) {
         holds[hk] = {
@@ -706,6 +780,14 @@ pub fn LedgerRetentionState::apply_event(
       )
     LocalDetailRestored(archive_id~, ..) =>
       ignore(compacted_archives.remove(archive_id.to_string()))
+    RecordSetAside(marker~) => {
+      let markers = self.set_aside_markers.iter().collect()
+      let positioned = PositionedSetAsideMarker(sequence~, marker~) catch {
+        _ => abort("retention stream sequence is positive")
+      }
+      markers.push(positioned)
+      set_aside_markers = ReadOnlyArray::from_array(markers)
+    }
   }
   {
     project: self.project,
@@ -719,6 +801,8 @@ pub fn LedgerRetentionState::apply_event(
     archives,
     archive_by_subject,
     compacted_archives,
+    set_aside_markers,
+    subject_decision_seq,
   }
 }
 
@@ -728,6 +812,34 @@ pub fn LedgerRetentionState::last_sequence(
   self : LedgerRetentionState,
 ) -> Int64 {
   self.last_sequence
+}
+
+///|
+/// Returns all set-aside markers recorded in `g_retention`.
+pub fn LedgerRetentionState::set_aside_markers(
+  self : LedgerRetentionState,
+) -> ReadOnlyArray[PositionedSetAsideMarker] {
+  self.set_aside_markers
+}
+
+///|
+/// Returns the latest set-aside marker in `g_retention` that blocks local
+/// detail compaction for `subject` until a new completion disposition or
+/// retention hold is recorded after that marker (`RPR-3`, finding 5).
+pub fn LedgerRetentionState::marker_blocking_compaction(
+  self : LedgerRetentionState,
+  subject : @app.WireRetentionSubject,
+) -> PositionedSetAsideMarker? {
+  if self.set_aside_markers.is_empty() {
+    return None
+  }
+  let latest = self.set_aside_markers[self.set_aside_markers.length() - 1]
+  let last_decision = self.subject_decision_seq.get(subject.key()).unwrap_or(0L)
+  if last_decision < latest.sequence() {
+    Some(latest)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1197,7 +1309,7 @@ pub fn evaluate_retention_preview(
       if pair_ev.0 == disc_id {
         for sev in pair_ev.1 {
           if project_discovery_event_for_export(sev.event()) is Ok(payload) {
-            let fid = discovery_event_fact_id(sev.event())
+            let fid = payload.fact_id()
             let payload_bytes = encode_shareable_fact_bytes(payload)
             let eid_payload = export_event_id_for_payload(
               target_sid, fid, payload_bytes,
@@ -1222,7 +1334,7 @@ pub fn evaluate_retention_preview(
     let mut missing = 0
     for lev in folded.link_events {
       if project_link_event_for_export(lev.event()) is Ok(payload) {
-        let fid = link_event_fact_id(lev.event())
+        let fid = payload.fact_id()
         let payload_bytes = encode_shareable_fact_bytes(payload)
         let eid_payload = export_event_id_for_payload(
           target_sid, fid, payload_bytes,
@@ -1498,6 +1610,14 @@ pub fn evaluate_retention_preview(
       comp_blockers.push(
         NoRetainedSource(
           reason="No verified retained source exists outside the local eviction set for discovery '\{disc_id.as_str()}'; local detail stays intact.",
+        ),
+      )
+    }
+    if retention_state.marker_blocking_compaction(subject) is Some(marker) {
+      comp_blockers.push(
+        UnresolvedEvidence(
+          subject=subject.key(),
+          reason="Record \{marker.sequence()} of archived runs was set aside in repair '\{marker.marker().repair_id().as_str()}', so a retention hold may be missing. Record a new completion disposition or retention hold for '\{subject.key()}' before removing local data.",
         ),
       )
     }
@@ -1850,6 +1970,14 @@ pub fn evaluate_retention_preview(
       comp_blockers.push(
         NoRetainedSource(
           reason="No verified retained source exists outside the local eviction set for effort '\{eid.as_str()}'; local detail stays intact.",
+        ),
+      )
+    }
+    if retention_state.marker_blocking_compaction(subject) is Some(marker) {
+      comp_blockers.push(
+        UnresolvedEvidence(
+          subject=subject.key(),
+          reason="Record \{marker.sequence()} of archived runs was set aside in repair '\{marker.marker().repair_id().as_str()}', so a retention hold may be missing. Record a new completion disposition or retention hold for '\{subject.key()}' before removing local data.",
         ),
       )
     }

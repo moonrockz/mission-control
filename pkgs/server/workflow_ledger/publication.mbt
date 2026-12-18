@@ -785,27 +785,15 @@ pub fn decode_shareable_fact_bytes(
     None =>
       raise MalformedEnvelope(reason="missing exported fact schema_version")
   }
-  if schema_v != workflow_ledger_export_schema_version {
-    raise UnsupportedSchemaVersion(
-      found=schema_v,
-      supported=workflow_ledger_export_schema_version,
-    )
+  check_schema_version(schema_v, workflow_ledger_export_schema_version)
+  guard root.get("fact") is Some(fact_json) else {
+    raise MalformedEnvelope(reason="missing exported fact")
   }
-  guard root.get("fact") is Some(Object(fact_obj)) else {
-    raise MalformedEnvelope(reason="exported fact must be a constructor object")
-  }
-  let keys = fact_obj.keys().collect()
-  guard keys.length() == 1 else {
-    raise MalformedEnvelope(
-      reason="exported fact union object must have exactly one constructor key",
-    )
-  }
-  let ctor = keys[0]
-  guard fact_obj.get(ctor) is Some(Object(p)) else {
-    raise MalformedEnvelope(
-      reason="exported fact payload for '\{ctor}' must be a JSON object",
-    )
-  }
+  let (ctor, p) = expect_known_wrapper(fact_json, "exported fact", [
+    "DiscoveryPublished", "ReadyRevisionPublished", "DiscoveryDeferredPublished",
+    "DiscoveryWithdrawnPublished", "IntentHandoffPublished", "EffortPublished", "LinkAddedPublished",
+    "LinkRemovedPublished", "ObservationPublished", "FactCorrectedPublished",
+  ])
   match ctor {
     "DiscoveryPublished" => {
       let fact_id = req_str_ledger(p, "fact_id", s => FactId(s))
@@ -1071,30 +1059,31 @@ pub fn decode_shareable_fact_bytes(
       }
       FactCorrectedPublished(fact_id~, corrects_fact~, resolution~, provenance~)
     }
-    other =>
-      raise MalformedEnvelope(reason="unknown exported fact kind '\{other}'")
+    other => raise unknown_name("exported fact", other)
   }
 }
 
 ///|
-fn discovery_event_fact_id(event : WorkflowLedgerEvent) -> FactId {
+fn discovery_event_fact_id(event : WorkflowLedgerEvent) -> FactId? {
   match event {
     DiscoveryRecorded(fact_id~, ..)
     | RevisionRecorded(fact_id~, ..)
     | DiscoveryDeferred(fact_id~, ..)
     | DiscoveryWithdrawn(fact_id~, ..)
-    | IntentHandoffRecorded(fact_id~, ..) => fact_id
+    | IntentHandoffRecorded(fact_id~, ..) => Some(fact_id)
+    RecordSetAside(..) => None
   }
 }
 
 ///|
-fn link_event_fact_id(event : LedgerLinkEvent) -> FactId {
+fn link_event_fact_id(event : LedgerLinkEvent) -> FactId? {
   match event {
     EffortRegistered(fact_id~, ..)
     | LinkAdded(fact_id~, ..)
     | LinkRemoved(fact_id~, ..)
     | ObservationRecorded(fact_id~, ..)
-    | FactCorrected(fact_id~, ..) => fact_id
+    | FactCorrected(fact_id~, ..) => Some(fact_id)
+    RecordSetAside(..) => None
   }
 }
 
@@ -1298,6 +1287,10 @@ pub fn project_discovery_event_for_export(
         ),
       )
     }
+    RecordSetAside(..) =>
+      Err(
+        (PrivatePath, "Set-aside marker stays private and is never exported."),
+      )
   }
 }
 
@@ -1414,6 +1407,10 @@ pub fn project_link_event_for_export(
           ),
         )
       }
+    RecordSetAside(..) =>
+      Err(
+        (PrivatePath, "Set-aside marker stays private and is never exported."),
+      )
   }
 }
 
@@ -1858,7 +1855,9 @@ pub fn plan_publication(
     local_heads.push((local_stream, last_seq))
     let planned_facts : Array[PlannedExportFact] = []
     for stored in stored_events {
-      let fid = discovery_event_fact_id(stored.event())
+      guard discovery_event_fact_id(stored.event()) is Some(fid) else {
+        continue
+      }
       let (payload, payload_bytes) = match
         project_discovery_event_for_export(stored.event()) {
         Err((reason, detail)) => {
@@ -1968,7 +1967,7 @@ pub fn plan_publication(
   local_heads.push((project_links_stream_name, links_last_seq))
   let planned_link_facts : Array[PlannedExportFact] = []
   for stored in links {
-    let fid = link_event_fact_id(stored.event())
+    guard link_event_fact_id(stored.event()) is Some(fid) else { continue }
     let (payload, payload_bytes) = match
       project_link_event_for_export(stored.event()) {
       Err((reason, detail)) => {
@@ -2478,7 +2477,9 @@ pub fn build_local_export_mapping_index(
     let local_stream = discovery_stream_name(disc_id)
     let pub_sid = published_discovery_stream_id(disc_id)
     for stored in stored_events {
-      let fid = discovery_event_fact_id(stored.event())
+      guard discovery_event_fact_id(stored.event()) is Some(fid) else {
+        continue
+      }
       match project_discovery_event_for_export(stored.event()) {
         Ok(payload) => {
           let payload_bytes = encode_shareable_fact_bytes(payload)
@@ -2498,7 +2499,7 @@ pub fn build_local_export_mapping_index(
   }
   let links_pub_sid = published_links_stream_id()
   for stored in links {
-    let fid = link_event_fact_id(stored.event())
+    guard link_event_fact_id(stored.event()) is Some(fid) else { continue }
     match project_link_event_for_export(stored.event()) {
       Ok(payload) => {
         let payload_bytes = encode_shareable_fact_bytes(payload)
@@ -2938,12 +2939,7 @@ pub fn decode_export_receipts_json(
     None =>
       raise MalformedEnvelope(reason="missing export receipts schema_version")
   }
-  if schema_v != workflow_ledger_export_schema_version {
-    raise UnsupportedSchemaVersion(
-      found=schema_v,
-      supported=workflow_ledger_export_schema_version,
-    )
-  }
+  check_schema_version(schema_v, workflow_ledger_export_schema_version)
   guard root.get("receipts") is Some(Array(items)) else {
     raise MalformedEnvelope(reason="missing receipts array")
   }
