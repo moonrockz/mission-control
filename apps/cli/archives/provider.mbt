@@ -253,8 +253,29 @@ async fn ArchiveProvider::install_place(
     Some(files) => files
     None =>
       match build {
-        Some(fast) =>
-          self.files_of(self.source.release(Channel(fast.channel())))
+        Some(fast) => {
+          guard self.machine.app() is Some(platform) else {
+            raise @desktop.ProviderError::NoAppForMachine(self.machine.name())
+          }
+          let list = self.source.release(Channel(fast.channel()))
+          match list.platform_build(platform) {
+            Some(pb) if pb.build == fast => self.files_of(list)
+            Some(pb) =>
+              raise @desktop.ProviderError::FromSource(
+                NoRelease(
+                  Channel(fast.channel()),
+                  source="the channel list (expected \{fast.tag()}, found \{pb.build.tag()})",
+                ),
+              )
+            None =>
+              raise @desktop.ProviderError::FromSource(
+                NoRelease(
+                  Channel(fast.channel()),
+                  source="the channel list for \{platform.name()}",
+                ),
+              )
+          }
+        }
         None => self.files_of(self.source.release(Exact(release.version)))
       }
   }

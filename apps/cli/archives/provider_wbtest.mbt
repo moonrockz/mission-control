@@ -639,3 +639,45 @@ async test "FolderSource refuses a fast-track channel list when installing stabl
     assert_true(exact_err is Some(FromSource(BadRelease(WrongList(_), ..))))
   })
 }
+
+///|
+async test "install rejects a fast-track release without files when the channel advanced to another build" {
+  with_base(base => {
+    let dir = join(base, "channel-advanced")
+    @fs.mkdir(dir)
+    let sha42 = "2".repeat(40)
+    let sha43 = "3".repeat(40)
+    let sum = "a".repeat(64)
+    let plat = match machine.app() {
+      Some(p) => p.name()
+      None => return
+    }
+    let list_json =
+      $|{"format":1,"channel":"insiders","version":"0.19.0",
+      $|"latest":{"tag":"insiders-43","number":43,"version":"0.19.0","commit":"\{sha43}","status":"good","failed_checks":[],"not_checked":[]},
+      $|"platforms":{"\{plat}":{"tag":"insiders-43","number":43,"version":"0.19.0","commit":"\{sha43}","not_checked":[],
+      $|"app":{"file":"app.tar.gz","size":10,"sha256":"\{sum}"},
+      $|"engine":{"id":"cef-1","file":"eng.tar.gz","size":20,"sha256":"\{sum}"}}}}
+    write(join(dir, @desktop.release_list_file), list_json)
+    let source = FolderSource(@core.FolderPath(dir, platform))
+    let provider = provider_of(base, source)
+    let stale_release = @desktop.DesktopRelease::fast_track(
+      version("0.19.0"),
+      {
+        build: @contracts.FastBuildIdentity(Insiders, 42L, sha42),
+        not_checked: [],
+        newer_not_ready: None,
+        latest_failed: None,
+      },
+      files=None,
+    )
+    let err = failure_of(() => {
+      provider.install(instance("insiders"), stale_release, report=_ => ())
+      |> ignore
+    })
+    guard err is Some(FromSource(NoRelease(Channel(Insiders), source~))) else {
+      fail("expected mismatched channel build refusal")
+    }
+    assert_true(source.contains("expected insiders-42, found insiders-43"))
+  })
+}
