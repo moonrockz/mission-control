@@ -1,5 +1,5 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
-@prefix governance: <https://moonrockz.org/standards/governance#> .
+@prefix governance: <https://moonrockz.github.io/standards/governance#> .
 
 governance:capability a skos:Concept ;
     skos:definition "In the product catalog, an outcome that a person or system can achieve with a product. One or more components can provide it, and several products can share it."@en ;
