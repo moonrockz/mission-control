@@ -30,12 +30,13 @@ pub fn Document::fenced_body(self : Document) -> FencedBody {
       guard node is Block(view) && view.fence_info() is Some(info) else {
         return Continue
       }
-      guard md.source_range(view.location()) is Some(span) else {
-        return SkipChildren
-      }
-      // parse_markdown adds one LF before the original body.
-      let mut start = span.start_offset() - 1
-      let end = span.end_offset() - 1
+      // An unclosed block can end at column zero on the last blank line.
+      // Use the parser's inclusive offsets even when no text position exists.
+      // The extra LF in parse_markdown shifts both offsets by one.
+      let loc = view.location()
+      guard !loc.is_none() else { return SkipChildren }
+      let mut start = loc.first_ccode - 1
+      let end = loc.last_ccode
       guard cursor <= start && start <= end && end <= body.length() else {
         return SkipChildren
       }

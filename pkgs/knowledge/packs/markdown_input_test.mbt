@@ -18,6 +18,17 @@ test "Markdown segments preserve boundaries and source order" {
 }
 
 ///|
+test "unclosed fences ending on blank lines keep examples out of prose" {
+  for eol in ["\n", "\r\n"] {
+    let sample = fenced("🌒" + eol + "~~~sh" + eol + "![](foo)" + eol + eol)
+    @expect.expect_all(s => {
+      s.expect(sample.prose).to_equal("🌒\n\n")
+      s.expect(sample.fences.iter().collect()).to_equal(["sh"])
+    })
+  }
+}
+
+///|
 test "long nested fences, empty segments and unclosed blocks" {
   let long = fenced("```````md\n``````\n# hidden\n```````")
   let open = fenced("before\n~~~sh\n# hidden")

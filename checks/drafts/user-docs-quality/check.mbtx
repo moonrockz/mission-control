@@ -2277,6 +2277,26 @@ test "TargetPath preserves Windows UNC roots and five-backtick fences ignore inn
 }
 
 ///|
+test "HTML images separate prose and a mixed indent continues a list item" {
+  let paragraph = "word ".repeat(80)
+  let text = "---\ntitle: Reading\nsummary: Reading guide.\n---\n# Reading\n\n" +
+    paragraph +
+    "\n\n<img\n src=\"a.png\" alt=\"A\">\n\n" +
+    paragraph +
+    "\n\n- " +
+    "word ".repeat(59) +
+    "\n\t  x y z\n"
+  let rules = analyze_document(TargetPath("reading.md"), text).findings
+    .iter()
+    .map(f => f.rule)
+    .collect()
+  @expect.expect_all(s => {
+    s.expect(rules.contains(ProseRunModerate)).to_equal(false)
+    s.expect(rules.contains(LongListItem)).to_equal(true)
+  })
+}
+
+///|
 test "wrapped list items count continuations and crisp long checklists avoid dense-list-run" {
   // 25 short bullets (~10 words each = 250 words total, avg 10 <= 30) should NOT
   // trigger user-docs-dense-list-run or user-docs-long-list-item.

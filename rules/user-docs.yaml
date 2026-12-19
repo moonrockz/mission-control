@@ -40,12 +40,13 @@ rego-libraries:
       ").*$",
     ])
 
-    item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+    item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
     split_runs(segments) := runs if {
       cleaned := concat("\n<<<BREAK>>>\n", segments)
       no_comments := regex.replace(cleaned, "(?m)^ {0,3}<!--.*$", "")
-      no_struct := regex.replace(no_comments, breaker, "\n<<<BREAK>>>\n")
+      no_images := regex.replace(no_comments, "(?mis)^ {0,3}<img\\b[^>]*>", "\n<<<BREAK>>>\n")
+      no_struct := regex.replace(no_images, breaker, "\n<<<BREAK>>>\n")
       tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
       marked := regex.replace(tagged, item_re, "\n<<<BREAK>>>\n")
       runs := split(marked, "<<<BREAK>>>")
@@ -214,11 +215,12 @@ rules:
           ").*$",
         ])
 
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
           cleaned := concat("\n\n<<<FENCE>>>\n\n", input.document.markdown.prose_segments)
-          no_struct := regex.replace(cleaned, non_prose, "\n\n")
+          no_images := regex.replace(cleaned, "(?mis)^ {0,3}<img\\b[^>]*>", "\n\n")
+          no_struct := regex.replace(no_images, non_prose, "\n\n")
           tagged := regex.replace(no_struct, "(?m)^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+", "<<<ITEM>>> ")
           prose := regex.replace(tagged, item_re, "\n\n")
           paras := regex.split("\\n[ \\t]*\\n+", trim_space(prose))
@@ -305,7 +307,7 @@ rules:
         package check
         import data.lib.lists
 
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
           tagged := lists.tag_items(input.document.markdown.prose_segments)
@@ -332,7 +334,7 @@ rules:
         package check
         import data.lib.lists
 
-        item_body := "<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[^ \\t\\n][^\\n]*)*"
+        item_body := "<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
         block_re := concat("", ["(?m)^", item_body, "(?:\\n(?:[ \\t]*\\n)*", item_body, ")*"])
 
         deny contains res if {

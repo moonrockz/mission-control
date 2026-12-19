@@ -502,6 +502,33 @@ test "user-docs pack matches five-backtick closing fence length and ignores inne
 }
 
 ///|
+test "user-docs separates HTML images and counts mixed list indentation" {
+  let plan = load_user_docs_plan()
+  let paragraph = "word ".repeat(80)
+  let text = "---\ntype: Guide\ntitle: Reading\nsummary: Reading guide.\n---\n# Reading\n\n" +
+    paragraph +
+    "\n\n<img\n src=\"a.png\" alt=\"A\">\n\n" +
+    paragraph +
+    "\n\n- " +
+    "word ".repeat(59) +
+    "\n\t  x y z\n\n~~~sh\n![](foo)\n\n"
+  let kb = @okf.discover(
+    @okf.DocumentSet::of_texts([
+      ("index.md", "---\nokf_version: \"0.3\"\n---\n# Examples\n"),
+      ("guide.md", text),
+    ]),
+  )
+  let (report, cards, _) = score_bundle_docs(plan, kb)
+  let rules = report.findings().iter().map(f => f.rule.to_string()).collect()
+  @expect.expect_all(s => {
+    s.expect(cards.get("/guide.md").unwrap().rule_problems.length()).to_equal(0)
+    s.expect(rules.contains("user-docs-prose-run-moderate")).to_equal(false)
+    s.expect(rules.contains("user-docs-long-list-item")).to_equal(true)
+    s.expect(rules.contains("user-docs-image-missing-alt")).to_equal(false)
+  })
+}
+
+///|
 test "user-docs pack numbers unlabeled fences in source order and ignores examples" {
   let plan = load_user_docs_plan()
   let doc =
