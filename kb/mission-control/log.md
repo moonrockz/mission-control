@@ -1,6 +1,34 @@
 # Log
 
+## 2026-12-19
+
+* **Update**: Split [rule pack delivery](/plans/rule-pack-sources.md) into five milestones with acceptance checks. Cross-repository distribution follows in R2.
+
+* **Update**: Confirmed that [project bindings](/plans/rule-pack-sources.md) are mandatory for sharing a value even when both parameters have the same name.
+
+* **Update**: Agreed on [shared parameters in packs and projects](/plans/rule-pack-sources.md). The proposed bindings make the affected checks and source of each value visible.
+
+* **Update**: Agreed on [defaulted, missing and invalid parameters](/plans/rule-pack-sources.md). A configuration problem earns no pass and carries no document penalty.
+
+* **Update**: Agreed that [typed parameter definitions](/plans/rule-pack-sources.md) should drive validation, documentation and configuration forms. The paragraph example shows how to explain an effective value.
+
+* **Update**: Agreed that [rule overrides can supply parameters](/plans/rule-pack-sources.md). The proposal distinguishes changing a paragraph limit from changing its scoring weight.
+
+* **Update**: Agreed on [opt-in discovery of checks from Rego metadata](/plans/rule-pack-sources.md). The proposal reuses standalone export names and keeps explicit YAML checks available.
+
 ## 2026-12-18
+
+* **Update**: Agreed that [library file selection](/plans/rule-pack-sources.md) accepts a single string or a list under `files`. Bare strings remain inline Rego.
+
+* **Update**: Added [glob selection for Rego libraries](/plans/rule-pack-sources.md) to the design. The proposed syntax uses patterns for both direct and recursive folder selection.
+
+* **Update**: Agreed that [several files can supply one Rego library](/plans/rule-pack-sources.md). A change to any member invalidates all consumers of that package.
+
+* **Update**: Agreed that [Rego library names](/plans/rule-pack-sources.md) can have several segments. Moving a file preserves the package name and its imports.
+
+* **Update**: Agreed on [imports between libraries in one pack](/plans/rule-pack-sources.md). The design covers shared dependencies, cycle diagnostics and limits. The current loader still rejects these imports.
+
+* **Update**: Agreed on [inline Rego, direct files and named modules](/plans/rule-pack-sources.md). Several checks may use one file with independent scores and budgets. File loading remains proposed.
 
 * **Creation**: Added [Delivery across products](/plans/delivery-perspective.md) for readiness, change planning and scoring.
 
