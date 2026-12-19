@@ -257,7 +257,7 @@
       "x-since": "0.1.0"
     },
     "work": {
-      "description": "The distinct work that contributes: {\"Counted\": {...}}, or {\"Unknown\": reason} when the ledger cannot give it. An unknown number is not zero.",
+      "description": "The distinct work that contributes to the milestone from the ledger and from its counted counterparts: {\"Counted\": {...}}, or {\"Unknown\": reason} when the ledger cannot give it. An unknown number is not zero.",
       "oneOf": [
         {
           "type": "object",
@@ -310,17 +310,17 @@
                   }
                 },
                 "work_items": {
-                  "description": "The number of work items.",
+                  "description": "The number of distinct work items, including counted counterpart items.",
                   "type": "integer",
                   "minimum": 0
                 },
                 "pull_requests": {
-                  "description": "The number of pull requests.",
+                  "description": "The number of distinct pull requests, including counted counterpart pull requests.",
                   "type": "integer",
                   "minimum": 0
                 },
                 "merged_pull_requests": {
-                  "description": "The number of the pull requests that are merged.",
+                  "description": "The number of the pull requests that are merged, according to the ledger or a counted counterpart.",
                   "type": "integer",
                   "minimum": 0
                 }
@@ -342,6 +342,129 @@
         }
       ],
       "x-since": "0.1.0"
+    },
+    "counterparts": {
+      "description": "The equivalents of this milestone on outside platforms, such as GitHub milestones. Absent when the milestone has no mapping.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "address",
+          "reading"
+        ],
+        "properties": {
+          "address": {
+            "description": "The address as the document has it.",
+            "type": "string"
+          },
+          "platform": {
+            "description": "The word of the platform for its concept, such as GitHub milestone. Absent for an unknown platform.",
+            "type": "string"
+          },
+          "reading": {
+            "description": "What the server knows about this counterpart: {\"Read\": {...}}, {\"NotRead\": reason}, \"NotReadYet\", or \"NoReader\".",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NotReadYet",
+                  "NoReader"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "NotRead"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "NotRead": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "Read"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "Read": {
+                    "type": "object",
+                    "required": [
+                      "title",
+                      "address",
+                      "state",
+                      "totals",
+                      "read_at"
+                    ],
+                    "properties": {
+                      "title": {
+                        "description": "The title on the platform.",
+                        "type": "string"
+                      },
+                      "address": {
+                        "description": "The current address on the platform.",
+                        "type": "string"
+                      },
+                      "state": {
+                        "description": "The state on the platform. It never decides the state of the milestone.",
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "closed"
+                        ]
+                      },
+                      "totals": {
+                        "description": "The totals that the platform reports for this counterpart.",
+                        "type": "object",
+                        "required": [
+                          "work_items",
+                          "closed_work_items",
+                          "pull_requests",
+                          "merged_pull_requests"
+                        ],
+                        "properties": {
+                          "work_items": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "closed_work_items": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pull_requests": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "merged_pull_requests": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      },
+                      "read_at": {
+                        "description": "The time of the latest read that worked, in milliseconds since 1970 UTC.",
+                        "type": "string"
+                      },
+                      "uncounted": {
+                        "description": "Why the milestone counts none of its items, when the counterpart has too many.",
+                        "type": "string"
+                      },
+                      "problem": {
+                        "description": "Why a later read failed while earlier facts are kept.",
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "x-since": "0.1.1"
     }
   }
 }

@@ -258,6 +258,7 @@ fn coverage_table() -> Array[Entry] {
     Check([Step("validate")]),
   )
   add(ci, "lint", "Find out which slices must run", Setup)
+  add(ci, "lint", "Validate the knowledge base", Check([Step("validate:kb")]))
   add(
     ci,
     "lint",
@@ -353,6 +354,14 @@ fn coverage_table() -> Array[Entry] {
   add(smoke, smoke_job, "Install the pinned MoonBit toolchain", Setup)
   add(smoke, smoke_job, "Update the registry", Setup)
   add(smoke, smoke_job, "Install mise on Windows", Setup)
+  add(
+    smoke,
+    smoke_job,
+    "Identify Scala dependencies",
+    NotRun(
+      "Only GitHub Actions needs a cache key. Local Scala tasks use the existing Coursier cache.",
+    ),
+  )
   add(smoke, smoke_job, "Keep the store of Coursier between runs", Setup)
   add(
     smoke,
@@ -401,13 +410,13 @@ fn coverage_table() -> Array[Entry] {
       "Test the installation of the desktop app with the native build", "Test the installation of the desktop app with the wasm build",
       "Test the file system stores of moonrockz/mission-control-knowledge", "Test the file system stores of moonrockz/mission-control-knowledge with the wasm build",
       "Test standards installation and dictionary reads on the host file system",
-      "Test native assistance isolation with the offline provider",
-      "Test workspace comment files, path spelling and links", "Test the Git union merge of workspace comments",
-      "Test the conversion of a notes log of v0.9.0", "Test the conversion of a notes log of v0.9.0 with Git merges",
-      "Test rule plan fixture reads, policy file reads and gate evaluation", "Time the list of runs on a repository with 60 branches",
-      "Test the extension host with the real engine", "Test the extensions of a workspace in the server",
-      "Test the structure providers of a workspace in the server", "Test the extension classifiers of a workspace in the server",
-      "Test product authoring, bootstrap, and archive lifecycle in the server", "Test local gitignored product recycle bin storage in the server",
+      "Test native assistance isolation with the offline provider", "Test workspace comment files, path spelling and links",
+      "Test the Git union merge of workspace comments", "Test the conversion of a notes log of v0.9.0",
+      "Test the conversion of a notes log of v0.9.0 with Git merges", "Test rule plan fixture reads, policy file reads and gate evaluation",
+      "Time the list of runs on a repository with 60 branches", "Test the extension host with the real engine",
+      "Test the extensions of a workspace in the server", "Test the structure providers of a workspace in the server",
+      "Test the extension classifiers of a workspace in the server", "Test product authoring, bootstrap, and archive lifecycle in the server",
+      "Test local gitignored product recycle bin storage in the server",
     ] {
     add(smoke, smoke_job, step, NotRun(moon_test_reason))
   }

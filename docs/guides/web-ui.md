@@ -50,6 +50,7 @@ its details directly below the row. On a narrow screen, focus moves to the detai
 | Install Mission Control skills and factory tooling in a repository | [Set up from Home](home.md#set-up-from-home) or [resume setup in a terminal](project-commands.md#resume-setup) |
 | Explore a capability or edit a product | [Products and capabilities](products.md) |
 | See the milestones and link the work that moves them | [Roadmaps and milestones](planning.md) |
+| Repair a damaged private ledger record | [Repair damaged ledger records](damaged-records.md) |
 | Report a problem and check a delivered change | [Feedback and trials](improvement-workbench.md) |
 | Check a stage, a gate or a score | [Workflows and scoring](workflows-and-scoring.md) |
 | Read a design or leave a comment | [Read and review documents](review-documents.md) |
@@ -69,9 +70,9 @@ unless you're typing or using a dialog.
 | `1` | **Home** | Switch between **Today**, **My reviews** and **Setup**. The badge counts pending requests in your scope. |
 | `2` | **Intents** | Select a project and open its **Plan** board. |
 | `3` | **Agents** | Find a session in the current workspace or start a conversation. |
-| `4` | **Delivery** | Select a run and switch between **Build** and **Review**. |
+| `4` | **Delivery** | Browse **Roadmaps** and **Milestones**, or open a run in **Build** or **Review**. |
 | `5` | **Knowledge** | Open **Data Dictionary**, **Knowledge Base** or **Rules**. |
-| `6` | **Linked Data** | Browse the Product catalog, the capabilities and the roadmap. |
+| `6` | **Linked Data** | Browse the Product catalog and capabilities. |
 | `7` | **Processes** | Open [Automation](automation.md), **Workflow** or **Improvements**. Demos start on **Workflow**. |
 | `8` | **People** | [Find people, teams, roles and product owners](people.md) across projects. |
 
@@ -82,8 +83,9 @@ Use **My profile and identities** to [link GitHub](home.md#connect-your-own-acco
 to change your Home view. [**Sign out**](#sign-out) is at the end of the menu.
 Home also has **Stop Mission Control** above Account.
 
-**Delivery** remembers your last view. Focus the switch in the top bar
-and press Left or Right to move between **Build** and **Review**.
+**Delivery** opens **Roadmaps** across the suite. Use the project filter to narrow the list.
+With a Delivery tab in focus, press Left or Right to move between tabs.
+**Show in Delivery** on Home takes you directly to the selected run.
 Open [Delivery checks](review-documents.md#delivery-checks) in **Review**
 to see what blocks a change.
 
@@ -350,6 +352,10 @@ evaluate flags, enable attestation-backed rollouts, or trigger a **Kill
 Switch** without rebuilding:
 
 ![Settings with a target channel, a minimum version and an option to require a verified attestation](/assets/screenshots/settings-feature-flags.png)
+
+The **Build** section at the bottom of the Settings navigation rail shows the
+running version and channel, and for [insiders and dev builds](insiders.md)
+also lists the build tag, sequence number, and commit.
 
 ## Next steps
 

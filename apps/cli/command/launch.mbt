@@ -613,6 +613,7 @@ fn failure_text(failure : LaunchFailure) -> String {
     PortInUse(port) => "another program uses port \{port.to_int()}"
     NotStarted(reason~, ..) => "the server did not start. \{reason}"
     Refused(text)
+    | UnsupportedCommand(text)
     | OwnedByOtherInstance(message=text, ..)
     | NotReachable(text)
     | NoRuntime(text) => text

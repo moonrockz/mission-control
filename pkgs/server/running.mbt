@@ -4,6 +4,8 @@
 pub(all) suberror ServerCallError {
   /// The server does not do the command, such as `/code/nope does not exist`.
   Refused(String)
+  /// The server is an earlier version that does not know this command.
+  UnsupportedCommand(String)
   /// The agent session is actively owned by another live server instance.
   OwnedByOtherInstance(instance_id~ : String, message~ : String)
   /// The server did not answer, it stops now, or only a newer version can use it. The
@@ -176,6 +178,16 @@ pub async fn RunningServer::call_json(
   name : String,
   request : Json,
 ) -> Json raise ServerCallError {
+  if name == @app.create_github_milestone.name() {
+    return self
+      .send(
+        Post,
+        "/api/planning/create-github",
+        call_limit,
+        body=@utf8.encode(request.stringify()),
+      )
+      .command_result(name)
+  }
   if name == @app.setup_assist.name() || name == @app.issue_plan.name() {
     // Keep work descriptions out of the URL. Allow time for bounded probes,
     // the 40 second turn and process cleanup.
@@ -218,6 +230,17 @@ fn ControlAnswer::command_result(
     !reason.is_empty() {
     raise Refused(
       "This server does not support this work command. Upgrade and restart the Mission Control server.",
+    )
+  }
+  if self.status == 404 &&
+    (
+      name == @app.refresh_counterparts.name() ||
+      name == @app.list_counterpart_choices.name() ||
+      name == @app.preview_milestone_mapping.name() ||
+      name == @app.save_milestone_mapping.name()
+    ) {
+    raise UnsupportedCommand(
+      "This server cannot read counterparts. Upgrade and restart the Mission Control server.",
     )
   }
   self.success()

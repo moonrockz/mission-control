@@ -67,6 +67,11 @@ pub extern "js" fn instance_mark() -> String =
   #| () => (typeof document !== "undefined" ? (document.documentElement.dataset.instance ?? "") : "")
 
 ///|
+/// The `content` attribute of `<meta name="mc-build">`, or empty string.
+pub extern "js" fn build_mark() -> String =
+  #| () => (typeof document !== "undefined" ? (document.querySelector('meta[name="mc-build"]')?.getAttribute("content") ?? "") : "")
+
+///|
 /// Returns true on macOS or Apple platforms that use Command-based shortcuts.
 pub extern "js" fn is_mac() -> Bool =
   #| () => (typeof navigator !== "undefined" ? /^(Mac|iP)/.test(navigator.platform) : false)

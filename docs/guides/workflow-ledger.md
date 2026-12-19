@@ -340,7 +340,7 @@ Key safety guarantees enforced on every call:
 - **Branch scope guard (`PermissionScopeMismatch`):** Passing `--branch` that does not match the configured `[workflow_ledger].branch` is refused with zero writes.
 - **Interrupted acknowledgement recovery:** If a network drop interrupts local receipt acknowledgement after the commit reaches `origin/workflow-ledger`, running `mission-control ledger publish sync` reconciles by deterministic `export_id` and records one unique `Published` receipt with zero duplicate commits.
 - **Conflicting decisions across clones:** When two isolated clones record incompatible decisions on the same discovery stream (for example, one advances while another withdraws), the conflicting batch is rejected from the shared branch (`Conflict`) while remaining locally recoverable in the pending queue and private store.
-- **Read commands never publish:** `ledger show`, `ledger list`, `ledger links`, `ledger publish preview`, and `ledger publish status` never write to Git refs, remote branches, or external issues.
+- **Read commands never publish:** `ledger show`, `ledger list`, `ledger links`, `ledger check`, `ledger publish preview`, and `ledger publish status` never write to Git refs, remote branches, or external issues.
 
 Use `--format jsonl` to read versioned `workflow.ledger_publication_preview` and `workflow.ledger_publication_status` records (`v 0.1.0`); see the [preview schema](../../apps/cli/schemas/workflow.ledger_publication_preview/0.1.json) and [status schema](../../apps/cli/schemas/workflow.ledger_publication_status/0.1.json).
 
@@ -352,6 +352,98 @@ Because your private outside-Git workflow ledger store remains the local source 
 2. **Disable opt-in publication:** set `enabled = false` under `[workflow_ledger]` in `mission-control.toml` (or remove the `[workflow_ledger]` section). Immediately afterward, `ledger show`, `ledger list`, and `ledger links` continue working locally (`LocalOnly`), while `ledger publish preview|confirm|sync` refuse with `JournalNotConfigured` and perform zero Git writes.
 3. **Preserve history for audit:** leave the existing `workflow-ledger` branch (and any remote copy on `origin`) intact rather than force-pushing or rewriting it. Other clones retain their private outside-Git stores and can resume reading locally without data loss.
 4. **If retiring an experimental journal branch entirely:** only after every collaborator has disabled `[workflow_ledger]`, archive or tag the branch tip (`git tag archive/workflow-ledger origin/workflow-ledger`) before deleting the remote branch so historical receipts remain verifiable.
+
+## Check the private records
+
+An editor, a full disk or a synchronization tool can damage a file of the
+ledger. Mission Control then stops and names the first damaged record. To see
+all of them, run the check:
+
+```shell
+mission-control ledger check
+```
+
+In this example, half of the line of record 12 is gone:
+
+```text
+The private ledger of search has 1 problem. 39 records are readable.
+
+Links, record 12: damaged
+  Where: line 12 of g_links--64a0e6cccd0f6004.jsonl
+  Cause: the line stops in the middle of the record
+  Text: {"v":1,"global_position":12,"stream_id":"g_links","stream_version":12
+  Choices: restore the record, if the project published it
+           set the record aside, so that the other records stay readable
+```
+
+The check reads all private ledger files of the project and changes none of
+them.
+
+| The check says | What it means |
+| --- | --- |
+| damaged, missing | The record is not readable, or no line has its position. |
+| there two times, in a wrong place | The record is good. Only its line is wrong. |
+| two different records with one position | Two lines say that they are the same record. |
+| possibly from a newer version of Mission Control | Update Mission Control first. The record is probably good. |
+| unfinished write | A process stopped while it wrote. The record was never saved. The next read removes this part and keeps a copy. |
+
+> [!CAUTION]
+> Do not delete a damaged line by hand. The records after it would have wrong
+> positions, and Mission Control could not read them.
+
+### Use the check in a script
+
+The exit code is 0 when all records are good. It is 1 when a record is damaged
+or possibly newer. Use `--format jsonl` to read one versioned
+`workflow.ledger_check` record; see the
+[check schema](../../apps/cli/schemas/workflow.ledger_check/0.1.json). The check
+also lists previous repairs with their identifier, time, producer, and saved
+copy folder.
+
+### Repair damaged private records
+
+For the full web UI walkthrough, automatic repair rules, read-only agent assistance, and worked terminal example (including stopping an earlier server first), see [Repair damaged ledger records](damaged-records.md).
+
+Preview the repair plan first. The preview changes no file, shows the planned
+choices, projected post-repair links, outcomes, and discoveries, and prints the
+exact confirmation command with its SHA-256 digest:
+
+```shell
+mission-control ledger repair preview --producer pm:alex
+```
+
+Override the choice for one finding with `--choice TARGET=ACTION` (for example
+`--choice g_links--64a0e6cccd0f6004.jsonl:12=set-aside`,
+`--choice g_links--64a0e6cccd0f6004.jsonl@12=restore`,
+`--choice g_links--64a0e6cccd0f6004.jsonl:12=keep:13`, or
+`--choice manifest.json=rebuild`). Then run the confirmation command printed by
+the preview with the same choices and `--digest`:
+
+```shell
+mission-control ledger repair confirm --digest sha256:... --producer pm:alex
+```
+
+Before changing any file, Mission Control acquires the project and store locks,
+recomputes the digest against the current files and local shared records, saves
+immutable before-copies and `plan.json` under `repairs/<repair_id>/`, replaces
+each file atomically (`publication_receipts.json` last), and verifies the new
+bytes on disk. If any file or shared record changed since the preview, `confirm`
+changes nothing, reports that the preview is old, and exits with 1.
+
+To restore the original bytes after a repair (as long as no new record was
+written to the affected files), find the repair identifier in `ledger check` and
+run:
+
+```shell
+mission-control ledger repair undo <repair_id> --producer pm:alex
+```
+
+Use `--format jsonl` on `ledger repair preview`, `confirm`, and `undo` to read
+versioned `workflow.ledger_repair_preview`, `workflow.ledger_repair_confirm`,
+and `workflow.ledger_repair_undo` records; see the
+[preview schema](../../apps/cli/schemas/workflow.ledger_repair_preview/0.1.json),
+[confirm schema](../../apps/cli/schemas/workflow.ledger_repair_confirm/0.1.json),
+and [undo schema](../../apps/cli/schemas/workflow.ledger_repair_undo/0.1.json).
 
 ## Build local reports and inspect history
 
@@ -545,6 +637,7 @@ The workflow ledger domain core, property laws, portable report folds, verified 
 
 ## Next steps
 
+- [Repair damaged ledger records](damaged-records.md) walks through checking damaged private files, repairing in the web UI or terminal, undoing a repair, and asking a read-only agent what was lost.
 - [Consolidated out-of-band state store](state-store.md) covers `__mission-control__`, namespace quotas, epoch rollover, and branch rulesets.
 - [Intent synchronization](intent-sync.md) explains how `mission-control intent` adopts, materializes, and reconciles Ready product intent with OpenSpec and Superpowers.
 - [Workflow packs](workflow-packs.md) covers configuring `product-lifecycle-v1` and `refine -> deliver` exit gates.

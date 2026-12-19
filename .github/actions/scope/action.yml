@@ -13,6 +13,9 @@ inputs:
     default: ''
 
 outputs:
+  knowledge-required:
+    description: Validate the knowledge base when a Markdown document changes.
+    value: ${{ steps.changes.outputs.knowledge-required }}
   browser-required:
     description: Only a verified independent diff may omit the browser job from a selected Linux run.
     value: ${{ steps.changes.outputs.browser-required }}

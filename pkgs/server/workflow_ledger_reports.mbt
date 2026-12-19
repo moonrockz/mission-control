@@ -25,8 +25,10 @@ fn report_index_error_to_wire_code(
 ///|
 priv struct ReadOnlyPublishedJournalInput {
   journal_configured : Bool
+  branch : @workflow_ledger.JournalBranchName?
   published_commit_id : @app.WireGitCommitId?
   published_history : @journal.History?
+  pending_batches : ReadOnlyArray[@journal.Batch]
   pending_conflicts : ReadOnlyArray[@journal.Conflict]
   missing_reason : String?
 }
@@ -44,8 +46,10 @@ async fn App::read_report_published_journal(
     Err(reason) =>
       return {
         journal_configured: false,
+        branch: None,
         published_commit_id: None,
         published_history: None,
+        pending_batches: [],
         pending_conflicts: [],
         missing_reason: Some(reason),
       }
@@ -54,8 +58,10 @@ async fn App::read_report_published_journal(
   if !cfg.problems.is_empty() {
     return {
       journal_configured: false,
+      branch: None,
       published_commit_id: None,
       published_history: None,
+      pending_batches: [],
       pending_conflicts: [],
       missing_reason: Some(
         "Invalid [workflow_ledger] configuration: \{cfg.problems[0]}",
@@ -65,8 +71,10 @@ async fn App::read_report_published_journal(
   guard cfg.is_configured() && cfg.branch is Some(wire_branch) else {
     return {
       journal_configured: false,
+      branch: None,
       published_commit_id: None,
       published_history: None,
+      pending_batches: [],
       pending_conflicts: [],
       missing_reason: None,
     }
@@ -76,8 +84,10 @@ async fn App::read_report_published_journal(
     Err(reason) =>
       return {
         journal_configured: true,
+        branch: None,
         published_commit_id: None,
         published_history: None,
+        pending_batches: [],
         pending_conflicts: [],
         missing_reason: Some(reason),
       }
@@ -87,8 +97,10 @@ async fn App::read_report_published_journal(
     err =>
       return {
         journal_configured: true,
+        branch: None,
         published_commit_id: None,
         published_history: None,
+        pending_batches: [],
         pending_conflicts: [],
         missing_reason: Some(err.message()),
       }
@@ -103,38 +115,42 @@ async fn App::read_report_published_journal(
     Err(err) =>
       return {
         journal_configured: true,
+        branch: Some(branch),
         published_commit_id: None,
         published_history: None,
+        pending_batches: [],
         pending_conflicts: [],
         missing_reason: Some(err.message()),
       }
   }
-  let pend_opt : ReadOnlyArray[@journal.Batch]? = Some(
-    journal.pending(repo_dir=ws.root, branch~),
+  let pending_batches : ReadOnlyArray[@journal.Batch] = journal.pending(
+    repo_dir=ws.root,
+    branch~,
   ) catch {
-    _ => None
-  }
-  let conflicts : ReadOnlyArray[@journal.Conflict] = match pend_opt {
-    Some(pend) if !pend.is_empty() => {
-      let planned : @journal.Plan? = Some(
-        rev.history.plan(
-          pend[:],
-          replay=@workflow_ledger.evaluate_publication_replay,
-        ),
-      ) catch {
-        _ => None
-      }
-      match planned {
-        Some(p) => p.conflicts
-        None => []
-      }
-    }
     _ => []
+  }
+  let conflicts : ReadOnlyArray[@journal.Conflict] = if !pending_batches.is_empty() {
+    let planned : @journal.Plan? = Some(
+      rev.history.plan(
+        pending_batches[:],
+        replay=@workflow_ledger.evaluate_publication_replay,
+      ),
+    ) catch {
+      _ => None
+    }
+    match planned {
+      Some(p) => p.conflicts
+      None => []
+    }
+  } else {
+    []
   }
   {
     journal_configured: true,
+    branch: Some(branch),
     published_commit_id: parse_wire_commit_id_opt(rev.commit_id),
     published_history: Some(rev.history),
+    pending_batches,
     pending_conflicts: conflicts,
     missing_reason: None,
   }
@@ -216,7 +232,40 @@ async fn App::load_report_sources(
       }
       match loaded {
         Err(err) => Err(Unread(err))
-        Ok((discoveries, links)) =>
+        Ok((discoveries, links)) => {
+          let retention_events : Result[
+            ReadOnlyArray[@workflow_ledger.StoredRetentionEvent],
+            WorkflowLedgerStoreError,
+          ] = Ok(self.workflow_ledger.store.val.read_retention_stream(project)) catch {
+            err => Err(err)
+          }
+          let retention_markers : Int32 = match retention_events {
+            Ok(evs) => {
+              let mut count : Int32 = 0
+              for ev in evs {
+                if ev.event() is RecordSetAside(..) {
+                  count += 1
+                }
+              }
+              count
+            }
+            Err(_) => {
+              self.workflow_ledger.notify_read_failure(project)
+              0
+            }
+          }
+          let repair_history : ReadOnlyArray[
+            (
+              @workflow_ledger.RepairArchiveRecord,
+              @workflow_ledger.RepairUndoState,
+            ),
+          ] = self.workflow_ledger.store.val.read_repair_history(project) catch {
+            _ => []
+          }
+          let repair_state = @workflow_ledger.summarize_repair_history(
+            repair_history[:],
+            retention_set_aside_records=retention_markers,
+          )
           Ok(
             @workflow_ledger.ReportSourceBundle::PrivateSources(
               project~,
@@ -225,8 +274,10 @@ async fn App::load_report_sources(
               published_commit_id=pub_in.published_commit_id,
               published_history=pub_in.published_history,
               pending_conflicts=pub_in.pending_conflicts,
+              repair_state~,
             ),
           )
+        }
       }
     }
   }

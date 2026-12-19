@@ -131,3 +131,118 @@ test "law: the order of published links and removals does not change the work of
     @expect.expect(found).to_equal(expected)
   })
 }
+
+///|
+test "law: the order of outside items does not change the counts of a milestone" {
+  @expect.for_all((seeds : Seeds) => {
+    let dice = Dice(seeds.a)
+    let project = try! @app.ProjectId("urn:mc:proj:search-11223344")
+    let beta : @workflow_ledger.LedgerEntityRef = Milestone(
+      project~,
+      milestone_id=gen_milestone_id(dice),
+    )
+    let provenance = gen_provenance(dice)
+    let forge = try! @workflow_ledger.ForgeHost("github.com")
+    let repo = try! @workflow_ledger.RepositorySlug("acme/billing")
+    let mut state = @workflow_ledger.LedgerLinkState::initial(project)
+    let mut seq = 1L
+    // Add efforts (possibly a circle) and a ledger link from an issue to a PR.
+    let effort_a : @workflow_ledger.LedgerEntityRef = Effort(
+      project~,
+      effort_id=try! @workflow_ledger.EffortId("eff-a"),
+      kind=Campaign,
+    )
+    let effort_b : @workflow_ledger.LedgerEntityRef = Effort(
+      project~,
+      effort_id=try! @workflow_ledger.EffortId("eff-b"),
+      kind=Epic,
+    )
+    let issue_w1 : @workflow_ledger.LedgerEntityRef = WorkItem(
+      project~,
+      work_item_id=try! @workflow_ledger.WorkItemKey("work-w1-i0"),
+    )
+    let issue_w2 : @workflow_ledger.LedgerEntityRef = WorkItem(
+      project~,
+      work_item_id=try! @workflow_ledger.WorkItemKey("work-w2-i0"),
+    )
+    let pr_extra : @workflow_ledger.LedgerEntityRef = PullRequest(
+      project~,
+      forge~,
+      repository=repo,
+      number=try! @workflow_ledger.PullRequestNumber(99),
+    )
+    let links : Array[
+      (@workflow_ledger.LedgerEntityRef, @workflow_ledger.LedgerEntityRef),
+    ] = [
+      (effort_a, beta),
+      (effort_b, effort_a),
+      (effort_a, effort_b),
+      (pr_extra, issue_w2),
+    ]
+    for i, pair in links {
+      state = state.apply_event(
+        seq,
+        LinkAdded(
+          fact_id=try! @workflow_ledger.FactId("fl-\{i}"),
+          link_id=try! @workflow_ledger.LinkId("ll-\{i}"),
+          from_ref=pair.0,
+          to_ref=pair.1,
+          relation=ContributesTo,
+          provenance~,
+        ),
+      )
+      seq += 1L
+    }
+    // Build a list of outside work items with duplicates, aliases, and merged flags.
+    let outside : Array[@workflow_ledger.OutsideWork] = []
+    let count = dice.roll(7) + 1
+    for i in 0..<count {
+      if dice.roll(2) == 0 {
+        if dice.roll(3) == 0 {
+          outside.push(
+            @workflow_ledger.OutsideWork(issue_w1, others=[issue_w2]),
+          )
+        } else {
+          let w : @workflow_ledger.LedgerEntityRef = WorkItem(
+            project~,
+            work_item_id=try! @workflow_ledger.WorkItemKey("work-i-\{i % 3}"),
+          )
+          outside.push(@workflow_ledger.OutsideWork(w))
+        }
+      } else {
+        let pr : @workflow_ledger.LedgerEntityRef = PullRequest(
+          project~,
+          forge~,
+          repository=repo,
+          number=try! @workflow_ledger.PullRequestNumber(dice.roll(4) + 1),
+        )
+        outside.push(@workflow_ledger.OutsideWork(pr, merged=dice.roll(2) == 0))
+      }
+    }
+    let shuffled = outside.copy()
+    for i = shuffled.length() - 1; i > 0; i = i - 1 {
+      shuffled.swap(i, dice.roll(i + 1))
+    }
+    let a = state.contributing_work_with([
+        (beta, ReadOnlyArray::from_array(outside)),
+      ])[0]
+    let b = state.contributing_work_with([
+        (beta, ReadOnlyArray::from_array(shuffled)),
+      ])[0]
+    @expect.expect(
+      (
+        a.efforts.length(),
+        a.work_items.length(),
+        a.pull_requests.length(),
+        a.merged_pull_requests.length(),
+      ),
+    ).to_equal(
+      (
+        b.efforts.length(),
+        b.work_items.length(),
+        b.pull_requests.length(),
+        b.merged_pull_requests.length(),
+      ),
+    )
+  })
+}

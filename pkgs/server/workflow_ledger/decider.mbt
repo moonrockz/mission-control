@@ -55,6 +55,7 @@ pub(all) enum WorkflowLedgerEvent {
     rationale~ : Rationale,
     recorded_at~ : @app.UnixMillis,
   )
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 ///|
@@ -178,6 +179,13 @@ pub(all) enum WorkflowLedgerRejection {
   HandoffAlreadyRecorded(revision~ : RevisionNumber)
   RevisionLimitReached(current~ : RevisionNumber)
   DiscoveryKeyMismatch(expected~ : DiscoveryId, actual~ : DiscoveryId)
+  /// A set-aside marker stands after the last readable decision, so a
+  /// withdrawal, deferral, or handoff may be missing (`RPR-3`, finding 5).
+  MissingRecordAfterRepair(
+    marker_position~ : Int64,
+    repair_id~ : RepairId,
+    needed~ : String,
+  )
 }
 
 ///|
@@ -222,6 +230,8 @@ pub fn WorkflowLedgerRejection::message(
       "Revision \{current} reached the maximum supported revision number."
     DiscoveryKeyMismatch(expected~, actual~) =>
       "Discovery key mismatch: command targeted stream '\{expected}', not '\{actual}'."
+    MissingRecordAfterRepair(marker_position~, repair_id~, needed~) =>
+      "Record \{marker_position} was set aside in repair '\{repair_id.as_str()}', so an earlier withdrawal, deferral, or handoff may be missing. \{needed}"
   }
 }
 
@@ -485,6 +495,8 @@ pub struct RecordedDiscovery {
   priv revisions : ReadOnlyArray[RevisionRecord]
   priv handoffs : ReadOnlyArray[IntentHandoffRecord]
   priv decisions : ReadOnlyArray[LedgerDecisionRecord]
+  priv set_aside_markers : ReadOnlyArray[PositionedSetAsideMarker]
+  priv last_revision_sequence : Int64
   priv created_at : @app.UnixMillis
   priv updated_at : @app.UnixMillis
   priv last_sequence : Int64
@@ -546,6 +558,27 @@ pub fn RecordedDiscovery::decisions(
   self : RecordedDiscovery,
 ) -> ReadOnlyArray[LedgerDecisionRecord] {
   self.decisions
+}
+
+///|
+pub fn RecordedDiscovery::set_aside_markers(
+  self : RecordedDiscovery,
+) -> ReadOnlyArray[PositionedSetAsideMarker] {
+  self.set_aside_markers
+}
+
+///|
+/// Set-aside markers recorded after the latest readable revision (`RPR-3`,
+/// finding 5).
+pub fn RecordedDiscovery::markers_after_last_revision(
+  self : RecordedDiscovery,
+) -> ReadOnlyArray[PositionedSetAsideMarker] {
+  ReadOnlyArray::from_array(
+    self.set_aside_markers
+    .iter()
+    .filter(m => m.sequence() > self.last_revision_sequence)
+    .collect(),
+  )
 }
 
 ///|
@@ -724,6 +757,16 @@ pub fn WorkflowLedgerState::decisions(
 }
 
 ///|
+pub fn WorkflowLedgerState::set_aside_markers(
+  self : WorkflowLedgerState,
+) -> ReadOnlyArray[PositionedSetAsideMarker] {
+  match self {
+    Empty => []
+    Recorded(rec) => rec.set_aside_markers
+  }
+}
+
+///|
 pub fn WorkflowLedgerState::created_at(
   self : WorkflowLedgerState,
 ) -> @app.UnixMillis? {
@@ -819,6 +862,8 @@ pub fn WorkflowLedgerState::apply(
             recorded_at,
           },
         ],
+        set_aside_markers: [],
+        last_revision_sequence: 0L,
         created_at: recorded_at,
         updated_at: recorded_at,
         last_sequence: seq,
@@ -867,6 +912,7 @@ pub fn WorkflowLedgerState::apply(
         ..rec,
         revisions: ReadOnlyArray::from_array(revisions),
         decisions: ReadOnlyArray::from_array(decisions),
+        last_revision_sequence: seq,
         updated_at: recorded_at,
         last_sequence: seq,
       })
@@ -977,6 +1023,18 @@ pub fn WorkflowLedgerState::apply(
         handoffs: ReadOnlyArray::from_array(handoffs),
         decisions: ReadOnlyArray::from_array(decisions),
         updated_at: recorded_at,
+        last_sequence: seq,
+      })
+    }
+    (Recorded(rec), RecordSetAside(marker~)) => {
+      let markers = rec.set_aside_markers.iter().collect()
+      let positioned = PositionedSetAsideMarker(sequence=seq, marker~) catch {
+        _ => abort("stored ledger event sequence is positive")
+      }
+      markers.push(positioned)
+      Recorded({
+        ..rec,
+        set_aside_markers: ReadOnlyArray::from_array(markers),
         last_sequence: seq,
       })
     }
@@ -1093,10 +1151,20 @@ pub fn decide(
       if !(rec.lifecycle is Active) {
         return Err(DiscoveryNotActive(lifecycle=rec.lifecycle))
       }
+      // RPR-3 (finding 5): skip one additional revision number for each
+      // set-aside marker recorded after the last readable revision so the new
+      // revision number can never collide with a lost revision.
+      let skipped = rec.markers_after_last_revision().length()
       let (next_rev, supersedes) = match rec.current_revision() {
-        None => (RevisionNumber::first(), None)
+        None => {
+          let next = RevisionNumber(1 + skipped) catch {
+            _ =>
+              return Err(RevisionLimitReached(current=RevisionNumber::first()))
+          }
+          (next, None)
+        }
         Some(prev) => {
-          let next = prev.revision.next() catch {
+          let next = RevisionNumber(prev.revision.to_int() + 1 + skipped) catch {
             _ => return Err(RevisionLimitReached(current=prev.revision))
           }
           (next, Some(prev.revision))
@@ -1155,6 +1223,17 @@ pub fn decide(
     ) => {
       if !(rec.lifecycle is Active) {
         return Err(DiscoveryNotActive(lifecycle=rec.lifecycle))
+      }
+      let trailing_markers = rec.markers_after_last_revision()
+      if !trailing_markers.is_empty() {
+        let last_m = trailing_markers[trailing_markers.length() - 1]
+        return Err(
+          MissingRecordAfterRepair(
+            marker_position=last_m.sequence(),
+            repair_id=last_m.marker().repair_id(),
+            needed="Record a new revision of this discovery before handing it off.",
+          ),
+        )
       }
       guard rec.find_revision(revision) is Some(target_rev) else {
         return Err(RevisionNotFound(requested=revision))

@@ -3,6 +3,7 @@ package "moonrockz/mission-control-web/state"
 
 import {
   "moonbitlang/core/debug",
+  "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
@@ -97,6 +98,8 @@ pub fn config_scope_for_subject(@app.WireFindingSubject) -> @app.ConfigFileScope
 
 pub fn count_text(Int32, String) -> String
 
+pub fn damaged_finding_count(@app.WireLedgerCheck) -> Int32
+
 pub let decision_title_id : String
 
 pub fn declared_type_in_report(@app.ProductsReport, String, String) -> @app.DeclaredType?
@@ -114,6 +117,12 @@ pub let default_navigation_width : Int32
 pub let default_secondary_width : Int32
 
 pub let default_sidebar_width : Int32
+
+pub let default_ui_repair_reason : String
+
+pub fn delivery_milestone_row_id(@app.WorkspaceRef, String, String) -> String
+
+pub let delivery_milestone_title_id : String
 
 pub fn diagnostic_severity_label(@app.DiagnosticSeverity) -> String
 
@@ -189,6 +198,28 @@ pub fn kb_documents() -> ReadOnlyArray[KbDocument]
 
 pub fn lane_trigger_id(@app.WireStageId) -> String
 
+pub let ledger_repair_agent_id : String
+
+pub let ledger_repair_auto_undo_btn_id : String
+
+pub let ledger_repair_back_id : String
+
+pub let ledger_repair_cancel_id : String
+
+pub let ledger_repair_confirm_id : String
+
+pub let ledger_repair_open_btn_id : String
+
+pub fn ledger_repair_open_btn_id_for(@app.ProjectId, multiple~ : Bool) -> String
+
+pub let ledger_repair_roadmap_agent_id : String
+
+pub let ledger_repair_title_id : String
+
+pub let ledger_repair_undo_btn_id : String
+
+pub let ledger_repair_why_id : String
+
 pub fn live_eval_for(@app.WorkspaceSdlc?, String) -> @app.WireItemEvaluation?
 
 pub fn live_item_trigger_id(Perspective, PlanView, String) -> String
@@ -237,6 +268,8 @@ pub let navigation_pane_width_key : String
 
 pub fn navigation_splitter_key(key~ : String, shift~ : Bool, NavigationPaneWidth) -> Msg?
 
+pub fn newer_finding_count(@app.WireLedgerCheck) -> Int32
+
 pub fn next_problem(ReadOnlyArray[ProblemGroup], ProblemKey?) -> ProblemKey?
 
 pub let parked_folder_key : String
@@ -246,6 +279,8 @@ pub fn parked_folder_label(Int32) -> String
 pub fn parked_place_text(@app.ParkedRun) -> String
 
 pub fn parked_reason_text(@app.ParkedReason) -> String
+
+pub fn parse_repair_reason(String) -> Result[@app.WireRationale, RepairReasonError]
 
 pub fn parse_route(String) -> Route
 
@@ -260,6 +295,8 @@ pub fn plan_date_text(String) -> String
 pub fn policy_groups(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyGroup]
 
 pub fn policy_options(@app.WorkspaceRulePlan) -> ReadOnlyArray[PolicyChoice]
+
+pub fn preview_repaired_item_count(@app.WireLedgerRepairPreview) -> Int32
 
 pub fn previous_problem(ReadOnlyArray[ProblemGroup], ProblemKey?) -> ProblemKey?
 
@@ -326,6 +363,8 @@ pub let recent_limit : Int32
 pub fn reconnect_digit_id(Int32) -> String
 
 pub let reconnect_raw_input_id : String
+
+pub fn repair_confirm_cli_command(String, @app.WireLedgerRepairPreview, String, choices? : ReadOnlyArray[@app.WireRepairSelection]) -> String
 
 pub fn resolve_slot_role(ReadOnlyArray[DockPanelRole], DockPanelRole?) -> DockPanelRole?
 
@@ -458,6 +497,8 @@ pub fn subset_requires_placement_confirmation(ReadOnlyArray[@app.ProductFormFiel
 pub fn target_scope_for_policy(@app.WorkspaceRulePlan, @app.WirePolicy, @app.WireRuleScope) -> @app.WireRuleScope
 
 pub fn thread_place(@text.DocumentText?, @app.WireCommentThread, preview? : @app.PreviewTarget) -> @ui.ThreadPlace
+
+pub let today_repair_btn_id : String
 
 pub let today_title_id : String
 
@@ -777,6 +818,7 @@ pub(all) enum ActionItem {
   ArchiveRun(@app.Project, @app.Run)
   ReplanRun(@app.Project, @app.Run)
   TriggerDecision(@app.Project, @app.Run, @app.TriggerEntry)
+  RepairLedger(@app.Project, @app.WireLedgerCheck)
 }
 pub fn ActionItem::equal(Self, Self) -> Bool
 pub fn ActionItem::key(Self) -> TodayKey
@@ -818,6 +860,7 @@ pub(all) enum AgentAuthoringAction {
   AuthorDataDictionary
   AuthorRegoRule
   LinkWork
+  RepairRecords
 }
 pub fn AgentAuthoringAction::all() -> ReadOnlyArray[Self]
 pub fn AgentAuthoringAction::display_name(Self) -> String
@@ -1040,6 +1083,16 @@ pub(all) enum AssociationPage {
   ReviewLinks(@app.AssociationReview)
   SavedLinks
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttachedFilter {
+  WorkItems
+  OpenItems
+  Pulls
+}
+pub fn AttachedFilter::equal(Self, Self) -> Bool
+pub fn AttachedFilter::not_equal(Self, Self) -> Bool
+pub fn AttachedFilter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub enum AttachmentMode {
@@ -1651,6 +1704,21 @@ pub(all) enum DecisionSubject {
 pub fn DecisionSubject::equal(Self, Self) -> Bool
 pub fn DecisionSubject::not_equal(Self, Self) -> Bool
 pub fn DecisionSubject::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeliveryTab {
+  RoadmapsTab
+  MilestonesTab
+  BuildTab
+  ReviewTab
+}
+pub fn DeliveryTab::all() -> ReadOnlyArray[Self]
+pub fn DeliveryTab::equal(Self, Self) -> Bool
+pub fn DeliveryTab::id(Self) -> String
+pub fn DeliveryTab::label(Self) -> String
+pub fn DeliveryTab::move_tab(Self, String) -> Self?
+pub fn DeliveryTab::not_equal(Self, Self) -> Bool
+pub fn DeliveryTab::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DeliveryView {
@@ -2923,6 +2991,65 @@ pub fn LandingSection::not_equal(Self, Self) -> Bool
 pub fn LandingSection::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerCheckLoad {
+  Loading
+  Ready(@app.WireLedgerCheck)
+  Failed(String)
+}
+pub fn LedgerCheckLoad::equal(Self, Self) -> Bool
+pub fn LedgerCheckLoad::not_equal(Self, Self) -> Bool
+pub fn LedgerCheckLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerRepairMsg {
+  OpenFromRoadmap(@app.ProjectId)
+  OpenFromToday(@app.ProjectId)
+  CloseScreen
+  OptionChosen(@app.WireRepairTarget, @app.WireRepairDecision)
+  ReasonTyped(String)
+  ReasonCommitted(String)
+  ToggleActiveLinks
+  ConfirmRequested
+  UndoManualRequested
+  UndoAutoRequested(@app.ProjectId, @app.WireRepairId)
+  AskAgentRequested(@app.ProjectId)
+  AgentPromptLoaded(Int32, @app.ProjectId, @app.WorkspaceRef?, Result[@app.PrepareRepairRecordsPromptReply, String])
+  SuggestionApplyRequested(RepairSuggestionKey, @app.ProjectId)
+  SuggestionApplied(Int32, Result[@app.ApplyRepairSuggestionReply, String])
+  CheckLoaded(Int32, @app.ProjectId, Result[@app.LedgerCheckReply, String])
+  PreviewLoaded(Int32, Result[@app.LedgerRepairPreviewReply, String])
+  ConfirmReplied(Int32, Result[@app.LedgerRepairConfirmReply, String])
+  UndoReplied(Int32, Result[@app.LedgerRepairUndoReply, String])
+}
+pub fn LedgerRepairMsg::equal(Self, Self) -> Bool
+pub fn LedgerRepairMsg::not_equal(Self, Self) -> Bool
+pub fn LedgerRepairMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LedgerRepairState {
+  checks : ReadOnlyArray[(@app.ProjectId, LedgerCheckLoad)]
+  check_generations : ReadOnlyArray[(@app.ProjectId, Int32)]
+  discrepancy_retries : ReadOnlyArray[(@app.ProjectId, Int32)]
+  screen : RepairScreenState?
+  banner : RepairBanner?
+  undoing : PendingLedgerUndo?
+  auto_undo_problem : (@app.ProjectId, String)?
+  prompt_request : (Int32, @app.ProjectId)?
+  prompt_problem : String?
+  suggestions : ReadOnlyArray[(RepairSuggestionKey, RepairSuggestionStatus)]
+  applying_suggestion : (Int32, RepairSuggestionKey, @app.ProjectId)?
+  next_request : Int32
+}
+pub fn LedgerRepairState::check_of(Self, @app.ProjectId) -> @app.WireLedgerCheck?
+pub fn LedgerRepairState::equal(Self, Self) -> Bool
+pub fn LedgerRepairState::initial() -> Self
+pub fn LedgerRepairState::is_applying_suggestion(Self) -> Bool
+pub fn LedgerRepairState::load_of(Self, @app.ProjectId) -> LedgerCheckLoad?
+pub fn LedgerRepairState::not_equal(Self, Self) -> Bool
+pub fn LedgerRepairState::suggestion_status(Self, RepairSuggestionKey) -> RepairSuggestionStatus
+pub fn LedgerRepairState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub enum LinkChangeOrigin {
   FromForm
   FromUndo
@@ -2983,6 +3110,51 @@ pub(all) enum MainCanvasSurface {
 pub fn MainCanvasSurface::equal(Self, Self) -> Bool
 pub fn MainCanvasSurface::not_equal(Self, Self) -> Bool
 pub fn MainCanvasSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct MappingDraft {
+  workspace : @app.WorkspaceRef
+  document : String
+  choices_request : Int32
+  choices : @app.CounterpartChoices?
+  current : ReadOnlyArray[String]
+  selected : ReadOnlyArray[String]
+  address : String
+  phase : MappingPhase
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MappingMsg {
+  Edit(@app.WorkspaceRef, String)
+  StartCreation
+  EditCreation(String, @app.GitHubMilestoneFields)
+  ReviewCreation
+  ConfirmCreation
+  BackToMapping
+  CreationReply(Int32, Result[@app.GitHubMilestoneReply, String])
+  Toggle(String)
+  Address(String)
+  Cancel
+  Preview
+  Save
+  Offered(Int32, Result[@app.CounterpartChoices, String])
+  Previewed(Int32, Result[@app.MilestoneMapping, String])
+  Saved(Int32, Result[@app.MilestoneMappingSaved, String])
+  Refreshed(Int32, @app.WorkspaceRef, Result[@app.CounterpartsRefreshed, String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MappingPhase {
+  Editing
+  Checking(Int32, @app.MilestoneMappingRequest)
+  Checked(@app.MilestoneMappingRequest, @app.MilestoneMapping, changed~ : Bool)
+  Saving(Int32)
+  LoadingFields(Int32)
+  NewMilestone(String, @app.GitHubMilestoneFields, String?)
+  Creating(Int32, @app.CreateGitHubMilestone, String?)
+  Reviewed(@app.GitHubMilestoneReview)
+  CreationFailed(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Measure {
@@ -3076,6 +3248,7 @@ pub struct Model {
   connection : ConnectionState
   surface : @app.Surface
   instance : @app.InstanceName
+  build : @mission-control-contracts.BuildIdentity
   origin : String
   default_icon_url : String?
   info : @app.AppInfo?
@@ -3183,6 +3356,7 @@ pub struct Model {
   feedback_return : FeedbackReturn?
   products_mode : ProductsMode
   roadmap : RoadmapState
+  ledger_repair : LedgerRepairState
   products_selection : ProductsSelection
   setup : Setup
   repository : RepositoryDraft?
@@ -3252,7 +3426,7 @@ pub struct Model {
   governance : GovernanceState
   // private fields
 }
-pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_presentation? : SidebarPresentation, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, contrast? : @theme.Contrast, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
+pub fn Model::Model(surface~ : @app.Surface, instance~ : @app.InstanceName, build? : @mission-control-contracts.BuildIdentity, origin? : String, default_icon_url? : String?, primary_sidebar~ : PrimarySidebar, sidebar_presentation? : SidebarPresentation, sidebar_width? : SidebarWidth, navigation_pane? : NavigationPane, navigation_pane_width? : NavigationPaneWidth, secondary_sidebar? : SecondarySidebar, secondary_panel? : SecondaryPanel, secondary_sidebar_width? : SecondarySidebarWidth, companion_panel? : CompanionPanel, inspector_width? : InspectorWidth, project_header? : ProjectHeader, window~ : WindowSize, color_scheme? : @theme.ColorScheme, appearance? : @theme.Appearance, contrast? : @theme.Contrast, word_wrap? : @ui.WordWrap, section_reading_time? : @ui.SectionReadingTime, voice_narration? : @ui.VoiceNarration, speech_rate? : @ui.SpeechRate, voice_choice? : @ui.VoiceChoice, browser_lang? : @ui.LanguageTag, brand? : BrandConfig, client_nonce? : String, chosen_profile? : @app.ProfileId?, utc_offset? : UtcOffset, parked_folder? : ParkedFolder, bottom_panel? : BottomPanelPrefs) -> Self
 pub fn Model::active_agent_workspace_id(Self) -> String?
 pub fn Model::active_comments_load(Self) -> CommentsLoad
 pub fn Model::active_contextual_enlist_target(Self) -> (AgentAuthoringAction, @app.AgentActionTargetDto?, String?)
@@ -3300,6 +3474,11 @@ pub fn Model::decision_document(Self) -> @app.WirePacketDocument?
 pub fn Model::decision_epoch(Self, @app.WorkspaceId) -> Int32
 pub fn Model::decision_load(Self, @app.WorkspaceId) -> DecisionLoad?
 pub fn Model::decision_subject(Self, @app.WorkspaceDecisionReport) -> DecisionSubject
+pub fn Model::delivery_loading(Self) -> Bool
+pub fn Model::delivery_planning(Self) -> Bool
+pub fn Model::delivery_problems(Self) -> ReadOnlyArray[String]
+pub fn Model::delivery_reports(Self) -> ReadOnlyArray[@app.PlanningReport]
+pub fn Model::delivery_tab(Self) -> DeliveryTab
 pub fn Model::demo_project(Self) -> @app.Project?
 pub fn Model::diagram_zoom(Self, String) -> @diagrams.DiagramZoom
 pub fn Model::dictionary_load(Self, @app.WorkspaceId) -> DictionaryLoad
@@ -3392,6 +3571,7 @@ pub fn Model::setup_project_id(Self) -> @app.ProjectId?
 pub fn Model::setup_project_locked(Self) -> Bool
 pub fn Model::shortcut_msg(Self, Shortcut) -> Msg?
 pub fn Model::show_intrinsic_concepts(Self) -> Bool
+pub fn Model::showing_repair_screen(Self) -> Bool
 pub fn Model::shown_project_header(Self) -> ProjectHeader
 pub fn Model::shows_perspective(Self) -> Bool
 pub fn Model::shows_source(Self) -> Bool
@@ -3630,6 +3810,8 @@ pub(all) enum Msg {
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   ProductsModeTabMoved(ProductsMode)
   Roadmap(RoadmapMsg)
+  LedgerRepair(LedgerRepairMsg)
+  LedgerCheckChanged(@app.WireLedgerCheck)
   ProductsSelectionChosen(ProductsSelection)
   ProductDetailTabChosen(ProductDetailTab)
   ProductsRefreshRequested
@@ -3938,6 +4120,7 @@ pub fn NavHistory::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub struct NavTarget {
   route : Route
+  planning : PlanningLocation?
   strip : StripItem
   perspective : Perspective
   plan_view : PlanView
@@ -3945,7 +4128,7 @@ pub struct NavTarget {
   review_doc : ReviewDocId
   knowledge_view : KnowledgeView
 }
-pub fn NavTarget::NavTarget(route~ : Route, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, process_view? : ProcessView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
+pub fn NavTarget::NavTarget(route~ : Route, planning? : PlanningLocation?, strip? : StripItem, perspective~ : Perspective, plan_view~ : PlanView, process_view? : ProcessView, review_doc~ : ReviewDocId, knowledge_view? : KnowledgeView) -> Self
 pub fn NavTarget::equal(Self, Self) -> Bool
 pub fn NavTarget::not_equal(Self, Self) -> Bool
 pub fn NavTarget::project(Self) -> @app.ProjectId?
@@ -4041,6 +4224,17 @@ pub fn PendingConfigProblem::not_equal(Self, Self) -> Bool
 pub fn PendingConfigProblem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct PendingLedgerUndo {
+  call : Int32
+  project : @app.ProjectId
+  repair_id : @app.WireRepairId
+  is_auto : Bool
+}
+pub fn PendingLedgerUndo::equal(Self, Self) -> Bool
+pub fn PendingLedgerUndo::not_equal(Self, Self) -> Bool
+pub fn PendingLedgerUndo::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PendingReviewSubmit {
   op_id : Int32
   target : ReviewRef
@@ -4120,7 +4314,22 @@ pub fn PlanningLoad::not_equal(Self, Self) -> Bool
 pub fn PlanningLoad::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub struct PlanningLocation {
+  project : @app.ProjectId?
+  workspace : @app.WorkspaceRef?
+  roadmap : String?
+  milestone : String?
+  milestones_tab : Bool
+}
+pub fn PlanningLocation::equal(Self, Self) -> Bool
+pub fn PlanningLocation::not_equal(Self, Self) -> Bool
+pub fn PlanningLocation::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct PlanningRead {
+  refresh : @app.CounterpartRefresh?
+  refreshing : Bool
+  problem : String?
   workspace : @app.WorkspaceId
   scope : @app.WireReportScope
   request : Int32
@@ -4750,6 +4959,90 @@ pub fn RecentEvent::not_equal(Self, Self) -> Bool
 pub fn RecentEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RepairBanner {
+  ManualRepaired(project~ : @app.ProjectId, confirmed~ : @app.WireLedgerRepairConfirmed, undone~ : Bool, problem~ : String?)
+  AutoUndone(project~ : @app.ProjectId)
+}
+pub fn RepairBanner::equal(Self, Self) -> Bool
+pub fn RepairBanner::not_equal(Self, Self) -> Bool
+pub fn RepairBanner::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairConfirmPhase {
+  Idle
+  Confirming(Int32)
+}
+pub fn RepairConfirmPhase::equal(Self, Self) -> Bool
+pub fn RepairConfirmPhase::not_equal(Self, Self) -> Bool
+pub fn RepairConfirmPhase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairOrigin {
+  FromRoadmap
+  FromToday
+}
+pub fn RepairOrigin::equal(Self, Self) -> Bool
+pub fn RepairOrigin::not_equal(Self, Self) -> Bool
+pub fn RepairOrigin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairPreviewLoad {
+  PreviewLoading
+  PreviewReady(@app.WireLedgerRepairPreview)
+  PreviewFailed(String)
+}
+pub fn RepairPreviewLoad::equal(Self, Self) -> Bool
+pub fn RepairPreviewLoad::not_equal(Self, Self) -> Bool
+pub fn RepairPreviewLoad::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairReasonError {
+  TooLong
+}
+pub fn RepairReasonError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct RepairScreenState {
+  project : @app.ProjectId
+  origin : RepairOrigin
+  preview : RepairPreviewLoad
+  preview_request : Int32
+  preview_refreshing : Bool
+  preview_stale : Bool
+  choices : ReadOnlyArray[@app.WireRepairSelection]
+  reason : String
+  show_links : Bool
+  refused_notice : String?
+  confirm_phase : RepairConfirmPhase
+}
+pub fn RepairScreenState::equal(Self, Self) -> Bool
+pub fn RepairScreenState::is_confirming(Self) -> Bool
+pub fn RepairScreenState::not_equal(Self, Self) -> Bool
+pub fn RepairScreenState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairSuggestionKey {
+  session_id : String
+  turn_id : String
+  index : Int32
+}
+pub fn RepairSuggestionKey::control_id(Self) -> String
+pub fn RepairSuggestionKey::equal(Self, Self) -> Bool
+pub fn RepairSuggestionKey::not_equal(Self, Self) -> Bool
+pub fn RepairSuggestionKey::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairSuggestionStatus {
+  Offered
+  Saving
+  Added(String)
+  Failed(String)
+}
+pub fn RepairSuggestionStatus::equal(Self, Self) -> Bool
+pub fn RepairSuggestionStatus::not_equal(Self, Self) -> Bool
+pub fn RepairSuggestionStatus::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct RepositoryDraft {
   target : @app.RepositoryTarget
   options : @app.RepositoryOptions
@@ -4959,6 +5252,13 @@ pub(all) enum RoadmapContent {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RoadmapMsg {
+  Mapping(MappingMsg)
+  DeliveryTabChosen(DeliveryTab)
+  ProjectChosen(@app.ProjectId?)
+  ShowMilestone(@app.WorkspaceRef, String, roadmap~ : String?)
+  ShowOnRoadmap(@app.WorkspaceRef, String, String)
+  ShowDocument(@app.WorkspaceRef, @app.PlanningDocument)
+  FilterWork(AttachedFilter)
   RoadmapOpened(String)
   MilestoneOpened(String, roadmap~ : String?)
   RoadmapReturned
@@ -4994,6 +5294,14 @@ pub fn RoadmapMsg::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RoadmapState {
+  mapping : MappingDraft?
+  github_receipts : ReadOnlyArray[(@app.WorkspaceRef, String, Result[String, String])]
+  mapped : (@app.WorkspaceRef, String, String)?
+  planning : Bool
+  milestones_tab : Bool
+  project : @app.ProjectId?
+  selected_workspace : @app.WorkspaceRef?
+  work_filter : AttachedFilter
   reads : ReadOnlyArray[PlanningRead]
   scope : @app.WireReportScope
   roadmap : String?
@@ -5453,9 +5761,20 @@ pub(all) enum ServerCall {
   ReadWorkspaceKnowledge(@app.WorkspaceRef)
   ReadWorkspaceProducts(@app.WorkspaceRef)
   ReadPlanning(Int32, @app.ListPlanningRequest)
+  RefreshMapped(Int32, @app.RefreshCounterpartsRequest)
+  MappingChoices(Int32, @app.ListCounterpartChoicesRequest)
+  PreviewMapping(Int32, @app.MilestoneMappingRequest)
+  SaveMapping(Int32, @app.SaveMilestoneMappingRequest)
+  CreateGitHubMilestone(Int32, @app.CreateGitHubMilestone)
   ReadMilestoneWork(Int32, @app.ReadMilestoneWorkRequest)
   ChangeMilestoneWork(Int32, @app.ChangeMilestoneWorkRequest)
   RecordMilestoneResult(Int32, @app.RecordMilestoneResultRequest)
+  CheckLedgerRecords(Int32, @app.ProjectId)
+  PreviewLedgerRepair(Int32, @app.PreviewLedgerRepairRequest)
+  ConfirmLedgerRepair(Int32, @app.ConfirmLedgerRepairRequest)
+  UndoLedgerRepair(Int32, @app.UndoLedgerRepairRequest)
+  PrepareRepairRecordsPrompt(Int32, @app.ProjectId, @app.WorkspaceRef?, @app.PrepareRepairRecordsPromptRequest)
+  ApplyRepairSuggestion(Int32, @app.ApplyRepairSuggestionRequest)
   ReadWorkspaceWork(@app.WorkspaceRef, Int32)
   ReadWorkspaceReviews(@app.WorkspaceRef, Int32)
   ReadWorkspaceDecision(@app.WorkspaceRef, Int32)
@@ -6125,6 +6444,7 @@ pub(all) enum TodayKey {
   Pull(@app.ProjectId, @app.PullRequestNumber)
   Run(@app.ProjectId, RunKey)
   Decision(@app.ProjectId, @app.LiveRunId, @app.ActionItemId)
+  LedgerRepair(@app.ProjectId)
 }
 pub fn TodayKey::equal(Self, Self) -> Bool
 pub fn TodayKey::not_equal(Self, Self) -> Bool

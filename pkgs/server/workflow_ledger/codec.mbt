@@ -14,6 +14,9 @@ pub let workflow_ledger_event_schema_version : Int32 = 1
 pub(all) suberror LedgerCodecError {
   UnsupportedSchemaVersion(found~ : Int32, supported~ : Int32)
   MalformedEnvelope(reason~ : String)
+  /// The record has a name that this version does not know, such as a new kind
+  /// of event. A newer version possibly wrote it. `what` says what has the name.
+  UnknownName(what~ : String, name~ : String)
 }
 
 ///|
@@ -23,6 +26,8 @@ pub fn LedgerCodecError::message(self : LedgerCodecError) -> String {
       "Unsupported workflow ledger event schema_version \{found} (supported: \{supported})"
     MalformedEnvelope(reason~) =>
       "Malformed workflow ledger event envelope: \{reason}"
+    UnknownName(what~, name~) =>
+      "Unknown \{what} '\{name}'. A newer version of Mission Control possibly wrote it"
   }
 }
 
@@ -39,10 +44,7 @@ fn parse_status_label(text : String) -> RevisionStatus raise LedgerCodecError {
   match text {
     "Draft" => Draft
     "Ready" => Ready
-    other =>
-      raise MalformedEnvelope(
-        reason="unknown revision status '\{other}' (expected Draft or Ready)",
-      )
+    other => raise unknown_name("revision status", other)
   }
 }
 
@@ -126,9 +128,21 @@ fn req_unix_millis(
 }
 
 ///|
+/// Schema version expected on the wire and in the JSON envelope for `event`.
+pub fn event_schema_version(event : WorkflowLedgerEvent) -> Int32 {
+  match event {
+    RecordSetAside(..) => workflow_ledger_marker_schema_version
+    _ => workflow_ledger_event_schema_version
+  }
+}
+
+///|
 /// Encodes a `WorkflowLedgerEvent` as a versioned JSON envelope using
 /// constructor-wrapper encoding.
 pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
+  if event is RecordSetAside(marker~) {
+    return encode_set_aside_marker_json(marker)
+  }
   let payload : Json = match event {
     DiscoveryRecorded(
       fact_id~,
@@ -235,6 +249,7 @@ pub fn encode_event_json(event : WorkflowLedgerEvent) -> Json {
           "recorded_at": @json.to_json(recorded_at),
         }),
       })
+    RecordSetAside(..) => abort("handled before payload encoding")
   }
   Json::object({
     "schema_version": @json.to_json(workflow_ledger_event_schema_version),
@@ -251,31 +266,25 @@ pub fn decode_event_json(
     raise MalformedEnvelope(reason="envelope must be a JSON object")
   }
   let schema_version = req_int32(root, "schema_version")
-  if schema_version != workflow_ledger_event_schema_version {
+  if schema_version < 1 {
+    raise MalformedEnvelope(
+      reason="schema_version \{schema_version} is not a version",
+    )
+  }
+  if schema_version > workflow_ledger_marker_schema_version {
     raise UnsupportedSchemaVersion(
       found=schema_version,
-      supported=workflow_ledger_event_schema_version,
+      supported=workflow_ledger_marker_schema_version,
     )
   }
-  guard root.get("event") is Some(Object(wrapper)) else {
+  guard root.get("event") is Some(event_json) else {
     raise MalformedEnvelope(reason="missing 'event' wrapper object")
   }
-  if wrapper.length() != 1 {
-    raise MalformedEnvelope(
-      reason="event wrapper must have exactly one constructor key",
-    )
-  }
-  let mut ctor_name = ""
-  let mut body_json : Json = Json::null()
-  for k, v in wrapper {
-    ctor_name = k
-    body_json = v
-  }
-  guard body_json is Object(body) else {
-    raise MalformedEnvelope(
-      reason="event payload for '\{ctor_name}' must be an object",
-    )
-  }
+  let (ctor_name, body) = expect_known_wrapper(event_json, "event", [
+    "DiscoveryRecorded", "RevisionRecorded", "DiscoveryDeferred", "DiscoveryWithdrawn",
+    "IntentHandoffRecorded", "RecordSetAside",
+  ])
+  check_event_schema_version(schema_version, ctor_name == "RecordSetAside")
   match ctor_name {
     "DiscoveryRecorded" => {
       let fact_raw = req_str(body, "fact_id")
@@ -485,7 +494,9 @@ pub fn decode_event_json(
         recorded_at~,
       )
     }
-    other => raise MalformedEnvelope(reason="unknown event variant '\{other}'")
+    "RecordSetAside" =>
+      RecordSetAside(marker=decode_set_aside_marker_body(body))
+    other => raise unknown_name("event", other)
   }
 }
 
@@ -498,6 +509,7 @@ pub fn event_type_name(event : WorkflowLedgerEvent) -> String {
     DiscoveryDeferred(..) => "workflow_ledger.discovery_deferred.v1"
     DiscoveryWithdrawn(..) => "workflow_ledger.discovery_withdrawn.v1"
     IntentHandoffRecorded(..) => "workflow_ledger.intent_handoff_recorded.v1"
+    RecordSetAside(..) => record_set_aside_event_type_name
   }
 }
 
@@ -518,6 +530,7 @@ pub fn rejection_to_wire_code(
     GateNotSatisfied(..) => GateNotSatisfied
     MissingGateEvidence(..) => MissingGateEvidence
     HandoffAlreadyRecorded(..) => HandoffAlreadyRecorded
+    MissingRecordAfterRepair(..) => GateNotSatisfied
     RevisionLimitReached(..) | DiscoveryKeyMismatch(..) => InvalidInput
   }
 }

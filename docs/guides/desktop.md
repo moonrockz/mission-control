@@ -44,6 +44,10 @@ mission-control desktop install --version 0.6.0    # get this version, also an o
 `upgrade` is another name of `update`. An update has about 3 MB when the browser engine
 is the same. The app and the command can have different versions.
 
+To install or update an early build side-by-side without changing your stable
+app, use `--channel insiders` or `--channel dev` (see
+[Insiders builds](insiders.md)).
+
 ## Sign out of the window
 
 Open **Account**, choose **Sign out** and confirm. Only this window signs out. Your

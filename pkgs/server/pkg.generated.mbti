@@ -32,6 +32,8 @@ pub async fn[T] answer(@moonrockz/mission-control-server/core.Inquiry[T], &Machi
 
 pub fn build_attestation_journal_batches(@state_store.AttestationPublishPreview, @moonrockz/eventing-git/core.History, branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String], pending? : ReadOnlyArray[@moonrockz/eventing-git/core.Batch]) -> ReadOnlyArray[@moonrockz/eventing-git/core.Batch] raise AttestationStoreError
 
+pub async fn check_instance_server_for_repair(@moonrockz/mission-control-server/core.FolderPath, current_version? : @mission-control-contracts.Version, instance_option? : String) -> Result[Unit, String]
+
 pub fn check_merged_sync_quota(history~ : @moonrockz/eventing-git/core.History, additions~ : ReadOnlyArray[@moonrockz/eventing-git/core.Batch], branch? : String, archive_count? : Int32, archive_bytes? : Int32, largest_archive_bytes? : Int32, archive_ids? : ReadOnlyArray[String], non_governance_max_bytes? : Int32) -> Result[@state_store.StateStoreUsage, String]
 
 pub fn check_openssh_version_output(String) -> (Int32, Int32) raise SshAttestationError
@@ -140,7 +142,7 @@ pub async fn run_hello_handshake(&WorkerSession, String) -> Unit raise WorkerTra
 
 pub async fn scan_trigger_files(TriggerBinding, TriggerSourcePorts, @moonrockz/mission-control-server/core.FolderPath, max_entries? : Int32) -> @trigger_sources.Snapshot raise ScanError
 
-pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], github_store? : GitHubStore, issue_source? : &@moonrockz/mission-control-server/core.IssueSource, action_source? : &@moonrockz/mission-control-server/core.ActionSource, discussion_source? : &@moonrockz/mission-control-server/core.DiscussionSource, project_item_source? : &@moonrockz/mission-control-server/core.ProjectItemSource, trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy, authority_verifier? : &ActorAuthorityVerifier) -> Unit raise ServeError
+pub async fn[X] serve(ServeOptions, async (RunningServer) -> Unit noraise, reads~ : @async.TaskGroup[X], github_store? : GitHubStore, issue_source? : &@moonrockz/mission-control-server/core.IssueSource, action_source? : &@moonrockz/mission-control-server/core.ActionSource, discussion_source? : &@moonrockz/mission-control-server/core.DiscussionSource, project_item_source? : &@moonrockz/mission-control-server/core.ProjectItemSource, counterpart_sources? : @moonrockz/mission-control-server/core.CounterpartSources, trigger_sources? : TriggerSourcePorts, trigger_host? : TriggerHost, trigger_session? : &TriggerSession, extensions? : ServerExtensions, worker_starter? : Starter, mcp_starter? : Starter, worker_pool_size? : @workers.PoolSize, worker_policy? : @moonrockz/mission-control-server/core.AnalysisPoolPolicy, authority_verifier? : &ActorAuthorityVerifier) -> Unit raise ServeError
 
 pub fn ssh_public_key_sha256_digest(String) -> @state_store.Sha256Digest raise SshAttestationError
 
@@ -153,6 +155,8 @@ pub async fn verify_assist_storage_and_scratch_on_machine(&Machine, String, @moo
 pub async fn verify_private_path_on_machine(&Machine, @moonrockz/mission-control-server/core.FolderPath, ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath]) -> Result[@moonrockz/mission-control-server/core.FolderPath, @moonrockz/mission-control-server/core.PrivatePathSafetyError] noraise
 
 pub fn verify_product_preview_precondition(@app.ProductPreviewPrecondition, @app.WorkspaceBindingStamp, @moonrockz/mission-control-server/core.LoadedWorkspaceProducts, Map[(@okf.BundleLabel, String), String], mode? : @app.ProductSaveMode?, allow_occupied_create? : Bool) -> Result[Unit, String]
+
+pub fn verify_running_server_supports_repair(@mission-control-contracts.Version, current_version? : @mission-control-contracts.Version, instance_option? : String) -> Result[Unit, String]
 
 pub async fn wait_for(@moonrockz/mission-control-server/core.InstanceFolder, since~ : @app.UnixMillis) -> RunningServer raise StartError
 
@@ -281,6 +285,7 @@ pub fn ServeError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror ServerCallError {
   Refused(String)
+  UnsupportedCommand(String)
   OwnedByOtherInstance(instance_id~ : String, message~ : String)
   NotReachable(String)
   BadReply(String)
@@ -391,6 +396,8 @@ pub(all) suberror WorkflowLedgerStoreError {
   LedgerUnsupportedEventSchemaVersion(stream~ : String, sequence~ : Int64, found~ : Int32, supported~ : Int32)
   LedgerVersionConflict(discovery_id~ : @workflow_ledger.DiscoveryId, expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
   LedgerLinksVersionConflict(expected~ : @eventing.ExpectedVersion, actual~ : Int64?)
+  LedgerUnknownName(stream~ : String, sequence~ : Int64, what~ : String, name~ : String)
+  LedgerNewerLine(file~ : String, line~ : Int32, reason~ : String)
   LedgerCorruptEvent(stream~ : String, sequence~ : Int64, reason~ : String)
   LedgerCorruptFile(file~ : String, reason~ : String)
   LedgerIoError(operation~ : String, reason~ : String)
@@ -669,6 +676,38 @@ pub struct JsonlWorkflowLedgerStore {
 }
 pub fn JsonlWorkflowLedgerStore::JsonlWorkflowLedgerStore(ledger_dir~ : @moonrockz/mission-control-server/core.FolderPath, workspace_roots? : () -> ReadOnlyArray[@moonrockz/mission-control-server/core.FolderPath], now~ : () -> @app.UnixMillis) -> Self
 pub impl WorkflowLedgerStore for JsonlWorkflowLedgerStore
+
+pub(all) struct LedgerFiles {
+  folder : @workflow_ledger.LedgerFolder
+  copies : ReadOnlyArray[String]
+}
+pub fn LedgerFiles::empty(@app.ProjectId) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerRepairConfirmOutcome {
+  Repaired(record~ : @workflow_ledger.RepairArchiveRecord, plan~ : @workflow_ledger.LedgerRepairPlan)
+  DigestMismatch(fresh_plan~ : @workflow_ledger.LedgerRepairPlan)
+  Blocked(reasons~ : ReadOnlyArray[String], fresh_plan~ : @workflow_ledger.LedgerRepairPlan)
+  NothingToRepair(fresh_plan~ : @workflow_ledger.LedgerRepairPlan)
+  RolledBack(reason~ : String)
+}
+
+pub(all) struct LedgerRepairConfirmSpec {
+  shared : @workflow_ledger.SharedRecordsStatus
+  choices : ReadOnlyArray[@workflow_ledger.RepairSelection]
+  expected_digest : @workflow_ledger.PreviewDigest
+  repair_id : @workflow_ledger.RepairId
+  producer : @workflow_ledger.ProducerRef
+  recorded_at : @app.UnixMillis
+  default_reason : @workflow_ledger.Rationale
+  mode : @workflow_ledger.RepairPlanMode
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerRepairUndoOutcome {
+  Undone(record~ : @workflow_ledger.RepairUndoRecord)
+  Refused(reason~ : String)
+}
 
 pub struct LiveRunService {
   // private fields
@@ -1259,5 +1298,11 @@ pub(open) trait WorkflowLedgerStore {
   async fn read_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> Bytes? raise WorkflowLedgerStoreError
   async fn remove_local_attempt_detail(Self, @app.ProjectId, @app.WireArchiveId) -> String? raise WorkflowLedgerStoreError
   async fn discard_uncommitted_retained_snapshot(Self, @app.ProjectId, @app.WireArchiveId) -> Unit raise WorkflowLedgerStoreError
+  async fn read_files(Self, @app.ProjectId) -> LedgerFiles raise WorkflowLedgerStoreError
+  async fn read_files_under_lock(Self, @app.ProjectId) -> LedgerFiles raise WorkflowLedgerStoreError
+  async fn confirm_repair(Self, @app.ProjectId, LedgerRepairConfirmSpec) -> LedgerRepairConfirmOutcome raise WorkflowLedgerStoreError
+  async fn undo_repair(Self, @app.ProjectId, @workflow_ledger.RepairId, @workflow_ledger.ProducerRef, @app.UnixMillis) -> LedgerRepairUndoOutcome raise WorkflowLedgerStoreError
+  async fn read_repair_history(Self, @app.ProjectId) -> ReadOnlyArray[(@workflow_ledger.RepairArchiveRecord, @workflow_ledger.RepairUndoState)] raise WorkflowLedgerStoreError
+  async fn read_repair_before_copy(Self, @app.ProjectId, @workflow_ledger.RepairId, String) -> Bytes? raise WorkflowLedgerStoreError
   async fn close(Self) -> Unit
 }

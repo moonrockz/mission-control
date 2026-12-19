@@ -124,7 +124,11 @@ fn configure_planning_link_steps(
   ) => {
     world.step(env => {
       let workspace = env.main_workspace()
-      guard env.server.call(@app.list_planning, { workspace, scope: Private, })
+      guard env.server.call(@app.list_planning, {
+          attached: false,
+          workspace,
+          scope: Private,
+        })
         is Available({ ledger: Unread(fault~, reason~), .. }) else {
         fail("the records are not unread")
       }
@@ -252,5 +256,99 @@ async fn LedgerEnv::undo_change(self : LedgerEnv) -> Unit {
     remove: change.added,
     new_campaign: None,
     rationale: @app.WireRationale("Undo"),
+  })
+}
+
+///|
+fn extract_fingerprint(lines : Array[String]) -> String raise {
+  for line in lines {
+    if line.strip_prefix("Fingerprint: ") is Some(fp) {
+      return fp.trim().to_owned()
+    }
+  }
+  fail("no Fingerprint line in output: \{lines.join("\n")}")
+}
+
+///|
+async test "planning map, unmap and counterparts work end to end against a real server" {
+  with_ledger_env(env => {
+    env.setup_project_without_git()
+    env.write_file(
+      "kb/index.md", "---\nokf_version: \"0.3\"\ntitle: Plans\n---\n* [Beta](beta.md) - The beta.\n",
+    )
+    let original = "---\ntype: Milestone\ntitle: Beta\nid: beta\nowner: Platform team\ndescription: The beta.\n# Keep this comment\n---\n\n## Conditions\n\n- One customer uses it.\n"
+    env.write_file("kb/beta.md", original)
+    let file_path = env.project_root.child("kb").child("beta.md").to_string()
+    let addr = "https://tracker.example/versions/7"
+    fn exit_code() -> Int32 {
+      match env.last_outcome {
+        Some(outcome) => outcome.exit.to_int()
+        None => -1
+      }
+    }
+
+    // 1. Preview only: writes nothing and gives fingerprint + complete command.
+    env.run_cli("planning map beta \{addr}")
+    assert_eq(exit_code(), 0)
+    let preview_lines = env.stdout_lines()
+    let fp = extract_fingerprint(preview_lines)
+    let preview_text = preview_lines.join("\n")
+    assert_true(preview_text.contains("kb/beta.md"))
+    assert_true(preview_text.contains("--expected-fingerprint \{fp}"))
+    assert_eq(@fs.read_file(file_path).text(), original)
+
+    // 2. Confirm with fingerprint: writes maps_to and keeps each other byte.
+    env.run_cli("planning map beta \{addr} --expected-fingerprint \{fp}")
+    assert_eq(exit_code(), 0)
+    let after_map = @fs.read_file(file_path).text()
+    assert_true(after_map.contains("maps_to: [\"\{addr}\"]"))
+    assert_true(after_map.contains("# Keep this comment"))
+    assert_eq(
+      after_map.replace(old="maps_to: [\"\{addr}\"]\n", new=""),
+      original,
+    )
+
+    // 3. Mapping the same address again says nothing to change and exits 0.
+    env.run_cli("planning map beta \{addr}")
+    assert_eq(exit_code(), 0)
+    assert_true(env.stdout_lines().join("\n").contains("Nothing to change"))
+
+    // 4. Document changed after preview: old fingerprint refuses to write and prints new preview.
+    env.run_cli("planning unmap beta \{addr}")
+    assert_eq(exit_code(), 0)
+    let unmap_fp = extract_fingerprint(env.stdout_lines())
+    let edited = after_map.replace(
+      old="One customer uses it.",
+      new="Two customers use it.",
+    )
+    env.write_file("kb/beta.md", edited)
+    env.run_cli(
+      "planning unmap beta \{addr} --expected-fingerprint \{unmap_fp}",
+    )
+    assert_eq(exit_code(), 1)
+    assert_eq(@fs.read_file(file_path).text(), edited)
+    let fresh_fp = extract_fingerprint(env.stdout_lines())
+    assert_not_eq(fresh_fp, unmap_fp)
+
+    // 5. Remove the last address with the fresh fingerprint: removes maps_to field.
+    env.run_cli(
+      "planning unmap beta \{addr} --expected-fingerprint \{fresh_fp}",
+    )
+    assert_eq(exit_code(), 0)
+    let after_unmap = @fs.read_file(file_path).text()
+    assert_false(after_unmap.contains("maps_to"))
+    assert_true(after_unmap.contains("Two customers use it."))
+
+    // 6. Unknown milestone names existing milestones and exits with 2.
+    env.run_cli("planning map nope \{addr}")
+    assert_eq(exit_code(), 2)
+    assert_true(env.stderr_lines().join("\n").contains("beta"))
+
+    // 7. planning counterparts with no GitHub remote names --from.
+    env.run_cli("planning counterparts")
+    assert_eq(exit_code(), 0)
+    let cp_text = env.stdout_lines().join("\n")
+    assert_true(cp_text.contains("no remote `origin` on GitHub"))
+    assert_true(cp_text.contains("--from"))
   })
 }

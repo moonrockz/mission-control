@@ -51,6 +51,9 @@ pub(all) enum AgentAuthoringAction {
   AuthorRegoRule
   /// Finds the work of one milestone. Only the `Roadmap` view starts it.
   LinkWork
+  /// Investigates damaged or set-aside private ledger records. Only the repair
+  /// flows start it, and it is always ReadOnly.
+  RepairRecords
 }
 
 ///|
@@ -82,6 +85,7 @@ pub fn AgentAuthoringAction::wire_id(self : AgentAuthoringAction) -> String {
     AuthorDataDictionary => "author-data-dictionary"
     AuthorRegoRule => "author-rego-rule"
     LinkWork => "link-work"
+    RepairRecords => "repair-records"
   }
 }
 
@@ -95,6 +99,7 @@ pub fn AgentAuthoringAction::of_wire_id(raw : String) -> AgentAuthoringAction? {
     "author-data-dictionary" => Some(AuthorDataDictionary)
     "author-rego-rule" => Some(AuthorRegoRule)
     "link-work" => Some(LinkWork)
+    "repair-records" => Some(RepairRecords)
     _ => None
   }
 }
@@ -111,6 +116,7 @@ pub fn AgentAuthoringAction::display_name(
     AuthorDataDictionary => "Author Data Dictionary"
     AuthorRegoRule => "Author Rego Rule"
     LinkWork => "Link work"
+    RepairRecords => "Repair records"
   }
 }
 
@@ -757,8 +763,9 @@ pub fn AgentsState::select_mutation_policy(
   self : AgentsState,
   policy : @app.AgentMutationPolicyDto,
 ) -> AgentsState {
-  // The server starts this action only with the policy `ReadOnly`.
-  let policy : @app.AgentMutationPolicyDto = if self.composer.action is LinkWork {
+  // The server starts these actions only with the policy `ReadOnly`.
+  let policy : @app.AgentMutationPolicyDto = if self.composer.action
+    is (LinkWork | RepairRecords) {
     ReadOnly
   } else {
     policy
@@ -1392,7 +1399,8 @@ pub fn AgentsState::open_composer(
   return_focus_id~ : String?,
 ) -> AgentsState {
   let allowed = self.effective_policies_for(self.composer.provider_id)
-  let next_policy : @app.AgentMutationPolicyDto = if !(action is LinkWork) &&
+  let next_policy : @app.AgentMutationPolicyDto = if !(action
+    is (LinkWork | RepairRecords)) &&
     allowed.contains(self.composer.mutation_policy) {
     self.composer.mutation_policy
   } else {
@@ -2103,7 +2111,15 @@ pub fn AgentComposerDraft::target_validation_error(
         None
       } else {
         Some(
-          "Open a milestone in Products, Roadmap and select Find work with an agent, or switch the action to General.",
+          "Open a milestone in Delivery, Milestones and select Find work with an agent, or switch the action to General.",
+        )
+      }
+    RepairRecords =>
+      if target_compatible_with_action(RepairRecords, self.target) {
+        None
+      } else {
+        Some(
+          "Open Repair records from Today or Delivery, Roadmaps and select Find what was lost with an agent, or switch the action to General.",
         )
       }
   }
@@ -2239,6 +2255,8 @@ fn target_compatible_with_action(
     (AuthorRegoRule, Some(RulePackTarget(..))) => true
     (LinkWork, Some(ResourceTarget(resource_id~, ..))) =>
       resource_id.has_prefix("milestone:")
+    (RepairRecords, Some(ResourceTarget(resource_id~, ..))) =>
+      resource_id.has_prefix("ledger-repair:")
     _ => false
   }
 }
@@ -2246,7 +2264,14 @@ fn target_compatible_with_action(
 ///|
 /// Returns the active workspace ID string for agent RPCs, if a workspace is open.
 pub fn Model::active_agent_workspace_id(self : Model) -> String? {
-  self.active_workspace_value().map(ws => ws.id.to_string())
+  match self.agents.composer {
+    {
+      action: RepairRecords,
+      target: Some(ResourceTarget(workspace_id~, ..)),
+      ..
+    } if self.agents.open && !workspace_id.is_empty() => Some(workspace_id)
+    _ => self.active_workspace_value().map(ws => ws.id.to_string())
+  }
 }
 
 ///|
@@ -2431,12 +2456,17 @@ fn Model::open_agent_composer(
   return_focus_id~ : String?,
 ) -> (Model, Array[Effect]) {
   let was_open = self.agents.open
+  let composer_ws : String? = match (action, target) {
+    (RepairRecords, Some(ResourceTarget(workspace_id~, ..))) if !workspace_id.is_empty() =>
+      Some(workspace_id)
+    _ => self.active_agent_workspace_id()
+  }
   let next_agents = self.agents.open_composer(
     action~,
     target~,
     target_label~,
     prompt~,
-    workspace_id=self.active_agent_workspace_id(),
+    workspace_id=composer_ws,
     rule_target_choice~,
     rule_target_input~,
     return_focus_id~,
@@ -2729,7 +2759,7 @@ fn Model::submit_agent_start(self : Model) -> (Model, Array[Effect]) {
             )
           }
       }
-    AuthorDocument | ResolveFindings | LinkWork =>
+    AuthorDocument | ResolveFindings | LinkWork | RepairRecords =>
       match draft.target {
         Some(t) if target_compatible_with_action(draft.action, Some(t)) =>
           Some(t)
@@ -3121,12 +3151,24 @@ fn Model::sync_agent_workspace(
     }
     let saved = a.pending.iter().find_first(pair => Some(pair.0) == ws)
     let cache = a.archive_cache.iter().find_first(pair => Some(pair.0) == ws)
+    let keep_repair_composer = a.composer.action is RepairRecords &&
+      a.composer.workspace_id == ws
     a = {
       ..AgentsState::initial(client_nonce=a.client_nonce),
       next_client_request_seq: a.next_client_request_seq,
       next_read_generation: a.next_read_generation,
       generation: a.generation + 1,
       open: a.open,
+      view: if keep_repair_composer {
+        a.view
+      } else {
+        SessionListView
+      },
+      composer: if keep_repair_composer {
+        a.composer
+      } else {
+        AgentComposerDraft::initial()
+      },
       return_focus_id: a.return_focus_id,
       pending: ReadOnlyArray::from_array(pending),
       archive_cache: a.archive_cache,

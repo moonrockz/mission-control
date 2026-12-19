@@ -7,6 +7,7 @@ test "the record of an installed app has its version and its engine" {
       [@desktop.EnginePath("libcef.dll"), @desktop.EnginePath("locales/de.pak")],
       size=300UL,
     ),
+    build: None,
   }
   json_inspect(record, content={
     "format": 1,
@@ -18,6 +19,23 @@ test "the record of an installed app has its version and its engine" {
     },
   })
   assert_eq(@desktop.AppRecord::parse(record.to_json().stringify()), record)
+}
+
+///|
+test "the record of a fast-track app keeps channel, number and commit while reading old stable records" {
+  let commit = "d0053184" + "a".repeat(32)
+  let fast = @contracts.FastBuildIdentity(Insiders, 42L, commit)
+  let record : @desktop.AppRecord = {
+    version: @contracts.Version::Version("0.19.0"),
+    engine: @desktop.InstalledEngine(@desktop.EngineId("cef-1"), [], size=0UL),
+    build: Some(fast),
+  }
+  assert_eq(@desktop.AppRecord::parse(record.to_json().stringify()), record)
+  // An earlier stable record without `build` still parses cleanly.
+  let stable = @desktop.AppRecord::parse(
+    "{\"format\":1,\"version\":\"0.18.0\",\"engine\":{\"id\":\"cef-1\",\"paths\":[],\"size\":0}}",
+  )
+  assert_eq(stable.build, None)
 }
 
 ///|

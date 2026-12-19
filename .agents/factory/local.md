@@ -163,7 +163,7 @@ mise run ci:local -- --level wave   # --level wave|check|full; --fail-fast; --re
 ```
 
 Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
-- **`pre-commit`:** `moon fmt --check` and `moon check --deny-warn`
+- `pre-commit` runs `mise run format:staged` for staged `.mbt`, `.mbtx` and `.mbt.md` files. This local hook rule also applies to spikes. Run the type check separately when required. The push hook and CI run it through lint.
 - **`pre-push`:** `mise run lint` and `mise run validate` (use the hook for this evidence)
 
 ## Security and harness isolation (Mission Control)
@@ -177,7 +177,8 @@ Git hooks (`lefthook.yml`, install once with `mise run hooks:install`):
 - Keep OS-agnostic unit, law, and acceptance tests on Linux (`mise run test` / `mise run check`). Add a test to `.github/actions/smoke-tests/action.yml` **only** when its behavior depends on the operating system (processes, paths/symlinks, native C/Clang/Extism compilation, desktop packaging, archive installation, or guest-kit toolchains).
 - Never bypass or weaken `checks/baseline/ci-runner-budget/` (`mise run validate:factory`). Do not add a `pull_request` trigger to release workflows, do not add an ungated macOS or Windows job to `.github/workflows/ci.yml`, do not split `.github/workflows/smoke-tests.yml` into multiple jobs per OS, and do not schedule more than one `macos-latest` runner concurrently in any workflow without `needs` ordering.
 - **Minimal `ci:*` PR labels:** Default PR CI runs Linux-only (`0` macOS, `0` Windows). When a PR touches OS-specific behavior (process launching, paths/symlinks, C files, `apps/desktop-host/`, `kits/`, `scripts/dist.mbtx`, or `.github/workflows/`), run local cross-platform checks and apply only the minimal matching PR label (`ci:windows`, `ci:macos`, `ci:binaries`, or `ci:full`) rather than skipping cross-platform checks or defaulting to `ci:full`. After changing labels on an open PR, select **Re-run all jobs** so `scripts/ci-scope.mbtx` reads live labels and reuses passed slice caches.
-- **CI merge gate:** `ci-ok` is the required merge gate. Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
+- **CI merge gate:** `ci-ok` is the required merge gate for CI checks, alongside `UI screenshots` (`.github/workflows/ui-screenshots.yml`) for PR screenshot evidence. Push a tick in `openspec/changes/<name>/tasks.md` only after the code checks pass, because a new push cancels an in-flight CI run.
+- **UI screenshots in pull requests (`UI screenshots`):** Pull requests touching `apps/web/`, `apps/desktop-host/`, `apps/site/`, or `site/` (excluding Markdown, tests, `*/moon.mod`, `apps/desktop-host/proton.project.json`, and documentation-only `site/assets/screenshots/*`) — or carrying the `ui-change` label for UI changes outside those paths — must embed at least one HTTPS image with descriptive alt text under `## Screenshots` (or `## Screens`) in the PR description. Capture the current build with fictional sample data (check the entire image for names, addresses, access links, and secrets), show Before and After at the same size when a control moves or a layout changes, and refresh images after visual revisions. Updating a guide alone leaves PR readers without that context. Editing the PR description or toggling labels re-runs the check automatically. Reviewers verify that embedded images load, match the current UI, and cover each visible change. See [Show UI changes in pull requests](https://github.com/moonrockz/moonbase/blob/main/kb/standards/ui-screenshots.md).
 
 ## Mission Control review additions
 

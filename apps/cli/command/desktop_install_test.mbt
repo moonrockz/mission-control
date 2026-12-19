@@ -3,7 +3,11 @@
 priv struct FakeProvider {
   /// The installed apps: the instance, and the version or no version.
   apps : Map[String, String?]
+  /// Fast-track build identities recorded per instance.
+  builds : Map[String, @contracts.FastBuildIdentity]
   releases : Array[String]
+  /// Available fast-track release per channel.
+  channel_releases : Map[@contracts.FastTrackChannel, @desktop.DesktopRelease]
   /// What each action that changes or reads something gives instead.
   refusal : @desktop.ProviderError?
   calls : Array[String]
@@ -13,10 +17,13 @@ priv struct FakeProvider {
 ///|
 fn provider(
   apps~ : Map[String, String?] = Map([]),
+  builds~ : Map[String, @contracts.FastBuildIdentity] = Map([]),
   releases~ : Array[String] = ["0.6.0", "0.7.0"],
+  channel_releases~ : Map[@contracts.FastTrackChannel, @desktop.DesktopRelease] = Map([],
+  ),
   refusal? : @desktop.ProviderError,
 ) -> FakeProvider {
-  { apps, releases, refusal, calls: [], sources: [], }
+  { apps, builds, releases, channel_releases, refusal, calls: [], sources: [], }
 }
 
 ///|
@@ -37,6 +44,7 @@ fn FakeProvider::app(
   .map(version => {
     instance,
     version: version.map(version_of),
+    build: self.builds.get(name),
     program: @core.FolderPath("/apps/\{name}", Linux) catch {
       _ => panic()
     },
@@ -53,16 +61,28 @@ impl @desktop.DesktopProvider for FakeProvider with fn available(self, choice) {
   if self.refusal is Some(FromSource(_) | NoAppForMachine(_) as error) {
     raise error
   }
-  let version = match choice {
-    Newest => self.releases.last()
-    Exact(version) =>
-      self.releases.iter().find_first(text => text == version.to_string())
-  }
   self.calls.push("available")
-  guard version is Some(version) else {
-    raise FromSource(NoRelease(choice, source="The test"))
+  match choice {
+    Channel(ch) => {
+      guard self.channel_releases.get(ch) is Some(rel) else {
+        raise FromSource(NoRelease(choice, source="The test"))
+      }
+      rel
+    }
+    Newest => {
+      guard self.releases.last() is Some(version) else {
+        raise FromSource(NoRelease(choice, source="The test"))
+      }
+      @desktop.DesktopRelease::stable(version_of(version))
+    }
+    Exact(version) => {
+      guard self.releases.iter().find_first(text => text == version.to_string())
+        is Some(ver) else {
+        raise FromSource(NoRelease(choice, source="The test"))
+      }
+      @desktop.DesktopRelease::stable(version_of(ver))
+    }
   }
-  { version: version_of(version), files: None, }
 }
 
 ///|
@@ -77,7 +97,11 @@ impl @desktop.DesktopProvider for FakeProvider with fn install(
   }
   let name = instance.to_string()
   let version = release.version.to_string()
-  self.calls.push("install \{name} \{version}")
+  let label = match release.build() {
+    Some(fast) => fast.tag()
+    None => version
+  }
+  self.calls.push("install \{name} \{label}")
   let archive = @desktop.ArchiveFile(
     @desktop.FileName("app.tar.gz"),
     3_100_000.0,
@@ -103,6 +127,10 @@ impl @desktop.DesktopProvider for FakeProvider with fn install(
   report(Incomplete("The entry in the menu is not complete."))
   report(Installed(release.version))
   self.apps[name] = Some(version)
+  match release.build() {
+    Some(fast) => self.builds[name] = fast
+    None => self.builds.remove(name)
+  }
   guard self.app(instance) is Some(app) else { panic() }
   app
 }
@@ -401,4 +429,153 @@ async test "an archive has one line that changes in a terminal" {
       item.1,
     )
   }
+}
+
+///|
+async test "desktop install and update support fast-track channels, missing platforms, rollback, and conflict rejection" {
+  let sha41 = "1".repeat(40)
+  let sha42 = "2".repeat(40)
+  let sha43 = "3".repeat(40)
+  let b41 = @contracts.FastBuildIdentity(Insiders, 41L, sha41)
+  let b42 = @contracts.FastBuildIdentity(Insiders, 42L, sha42)
+  let b43 = @contracts.FastBuildIdentity(Insiders, 43L, sha43)
+  let rel42 = @desktop.DesktopRelease::fast_track(version_of("0.19.0"), {
+    build: b42,
+    not_checked: ["Smoke tests (macOS)", "macOS arm64"],
+    newer_not_ready: None,
+    latest_failed: None,
+  })
+  // 1. Insiders next to stable: stable app stays untouched, insiders installed into instance `insiders`.
+  let p = provider(
+    apps={ "stable": Some("0.19.0") },
+    channel_releases=Map([(Insiders, rel42)]),
+  )
+  let (out, err, code) = p.run(["install", "--channel", "insiders"])
+  assert_eq(code, 0)
+  assert_true(
+    out[0].contains(
+      "Installed Mission Control insiders-42 (0.19.0) for the instance insiders.",
+    ),
+  )
+  assert_true(err.iter().any(l => l.contains("Build: insiders-42")))
+  assert_true(err.iter().any(l => l.contains("shared workspace files")))
+  assert_true(
+    err
+    .iter()
+    .any(l => l.contains("Not checked: Smoke tests (macOS), macOS arm64")),
+  )
+  assert_eq(p.apps.get("stable"), Some(Some("0.19.0")))
+  assert_eq(p.builds.get("insiders"), Some(b42))
+
+  // 2. Reject conflicting stable instance and conflicting `--channel stable` on insiders instance.
+  let (_, err_conflict, code_conflict) = p.run([
+    "install", "--channel", "insiders", "--instance", "stable",
+  ])
+  assert_eq(code_conflict, 1)
+  assert_true(err_conflict[0].contains("cannot use the stable instance"))
+  let (_, err_stable_mismatch, code_stable_mismatch) = p.run([
+    "update", "--channel", "stable", "--instance", "insiders",
+  ])
+  assert_eq(code_stable_mismatch, 1)
+  assert_true(
+    err_stable_mismatch[0].contains(
+      "The instance insiders has channel insiders, not stable.",
+    ),
+  )
+
+  // 3. Newer build of the same version (insiders-42 -> insiders-43, both 0.19.0).
+  p.channel_releases[Insiders] = @desktop.DesktopRelease::fast_track(
+    version_of("0.19.0"),
+    { build: b43, not_checked: [], newer_not_ready: None, latest_failed: None, },
+  )
+  let (out_up, _, code_up) = p.run(["update", "--instance", "insiders"])
+  assert_eq(code_up, 0)
+  assert_true(
+    out_up[0].contains(
+      "Updated Mission Control from insiders-42 to insiders-43",
+    ),
+  )
+  assert_eq(p.builds.get("insiders"), Some(b43))
+
+  // 4. Rollback to a lower good build after late failure (insiders-43 fails -> rollback to insiders-41).
+  p.channel_releases[Insiders] = @desktop.DesktopRelease::fast_track(
+    version_of("0.19.0"),
+    {
+      build: b41,
+      not_checked: [],
+      newer_not_ready: None,
+      latest_failed: Some((b43, ["Smoke tests (Windows)"])),
+    },
+  )
+  let (out_rb, err_rb, code_rb) = p.run(["update", "--channel", "insiders"])
+  assert_eq(code_rb, 0)
+  assert_true(
+    out_rb[0].contains(
+      "Rolled back Mission Control from insiders-43 to insiders-41",
+    ),
+  )
+  assert_true(
+    err_rb
+    .iter()
+    .any(l => l.contains("insiders-43 failed checks (Smoke tests (Windows))")),
+  )
+  assert_eq(p.builds.get("insiders"), Some(b41))
+
+  // 5. Platform that is not ready: insiders-42 lacks platform, installs insiders-41 and explains why.
+  let p_mac = provider(
+    channel_releases=Map([
+      (
+        Insiders,
+        @desktop.DesktopRelease::fast_track(version_of("0.19.0"), {
+          build: b41,
+          not_checked: [],
+          newer_not_ready: Some(b42),
+          latest_failed: None,
+        }),
+      ),
+    ]),
+  )
+  let (out_mac, err_mac, code_mac) = p_mac.run([
+    "install", "--channel", "insiders",
+  ])
+  assert_eq(code_mac, 0)
+  assert_true(out_mac[0].contains("Installed Mission Control insiders-41"))
+  assert_true(
+    err_mac
+    .iter()
+    .any(l => l.contains("insiders-42 is not ready for this platform")),
+  )
+
+  // 6. Channel without a build (dev) says so and changes nothing.
+  let p_dev = provider()
+  let (_, err_dev, code_dev) = p_dev.run(["install", "--channel", "dev"])
+  assert_eq(code_dev, 1)
+  assert_true(err_dev[0].contains("The channel dev has no build"))
+  assert_eq(p_dev.apps.length(), 0)
+
+  // 7. Update with no option for stable app looks only at stable releases,
+  // and explicit `--channel stable` targets the `stable` instance.
+  let p_stable = provider(
+    apps={ "stable": Some("0.6.0") },
+    releases=["0.6.0", "0.7.0"],
+    channel_releases=Map([(Insiders, rel42)]),
+  )
+  let (out_st, _, code_st) = p_stable.run(["update", "--instance", "stable"])
+  assert_eq(code_st, 0)
+  assert_true(out_st[0].contains("Updated Mission Control from 0.6.0 to 0.7.0"))
+  assert_eq(p_stable.builds.get("stable"), None)
+  let p_stable_fresh = provider(
+    releases=["0.7.0"],
+    channel_releases=Map([(Insiders, rel42)]),
+  )
+  let (out_st2, _, code_st2) = p_stable_fresh.run([
+    "install", "--channel", "stable",
+  ])
+  assert_eq(code_st2, 0)
+  assert_true(
+    out_st2[0].contains(
+      "Installed Mission Control 0.7.0 for the instance stable.",
+    ),
+  )
+  assert_eq(p_stable_fresh.apps.get("stable"), Some(Some("0.7.0")))
 }

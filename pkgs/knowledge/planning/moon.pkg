@@ -3,6 +3,7 @@ import {
   "moonrockz/mission-control-knowledge/product",
   "moonrockz/mission-control-knowledge/types",
   "moonrockz/okf",
+  "moonrockz/okf/edit",
   "moonbitlang/core/debug",
 }
 

@@ -1374,6 +1374,8 @@ pub extend MainCanvasSurface with @debug.Debug::{to_repr}
 #derive(Eq, Debug)
 pub struct NavTarget {
   route : Route
+  /// The selected plan and its return position inside Delivery.
+  planning : PlanningLocation?
   /// The selected item of the left strip.
   strip : StripItem
   perspective : Perspective
@@ -1394,6 +1396,7 @@ pub extend NavTarget with @debug.Debug::{to_repr}
 /// target selects the strip item of its perspective.
 pub fn NavTarget::NavTarget(
   route~ : Route,
+  planning~ : PlanningLocation? = None,
   strip? : StripItem,
   perspective~ : Perspective,
   plan_view~ : PlanView,
@@ -1407,6 +1410,7 @@ pub fn NavTarget::NavTarget(
   }
   {
     route,
+    planning,
     strip,
     perspective,
     plan_view,

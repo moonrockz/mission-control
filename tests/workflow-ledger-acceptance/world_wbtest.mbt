@@ -59,6 +59,8 @@ impl @command.Launcher for RealServerLauncher with fn call(
 ) {
   self.server.call_json(name, request) catch {
     @server.ServerCallError::Refused(msg) => raise @command.Refused(msg)
+    @server.ServerCallError::UnsupportedCommand(msg) =>
+      raise @command.UnsupportedCommand(msg)
     err => raise @command.NotReachable(@debug.to_string(err))
   }
 }
@@ -168,9 +170,13 @@ priv struct LedgerEnv {
   mut initial_main_sha : String
   mut initial_issues_content : String
   mut saved_preview_digest : String
+  mut saved_repair_id : String
+  mut saved_repair_confirm_cmd : String
   mut saved_archive_id : String
   mut saved_summary_digest : String
   mut saved_decision_fact_id : String
+  /// The file with the links after a scenario changed it.
+  mut private_links : String
   mut last_outcome : @command.Outcome?
   mut last_work : @app.MilestoneWork?
   mut last_change : (
@@ -225,9 +231,12 @@ async fn with_ledger_env(run : async (LedgerEnv) -> Unit) -> Unit {
       initial_main_sha: "",
       initial_issues_content: "",
       saved_preview_digest: "",
+      saved_repair_id: "",
+      saved_repair_confirm_cmd: "",
       saved_archive_id: "",
       saved_summary_digest: "",
       saved_decision_fact_id: "",
+      private_links: "",
       last_outcome: None,
       last_work: None,
       last_change: None,
@@ -469,6 +478,7 @@ async fn LedgerEnv::with_second_clone(
       instance,
       server,
       project_id: Some(added.project.id),
+      private_links: "",
       last_outcome: None,
       last_work: None,
       last_change: None,
@@ -861,7 +871,7 @@ fn LedgerEnv::expect_lines(self : LedgerEnv, expected : String) -> Unit raise {
 /// Changes a stored link of the private ledger to a record that no version can
 /// read.
 async fn LedgerEnv::damage_private_links(self : LedgerEnv) -> Unit {
-  self.rewrite_private_links("\"LinkAdded\"", "\"LinkLost\"")
+  self.rewrite_private_links("\"link_id\"", "\"lost_id\"")
 }
 
 ///|
@@ -899,7 +909,11 @@ async fn LedgerEnv::rewrite_private_links(
 /// Checks that the JSONL records of the last command are the reply of the server.
 async fn LedgerEnv::expect_planning_records(self : LedgerEnv) -> Unit {
   let workspace = self.main_workspace()
-  guard self.server.call(@app.list_planning, { workspace, scope: Private, })
+  guard self.server.call(@app.list_planning, {
+      attached: false,
+      workspace,
+      scope: Private,
+    })
     is Available(report) else {
     fail("no planning data")
   }

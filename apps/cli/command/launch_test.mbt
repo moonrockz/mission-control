@@ -25,6 +25,7 @@ priv struct FakeLauncher {
   agent_apply_reply : @app.ApplyAgentProposalReply
   work_result : Result[Json, @command.LaunchFailure]?
   decision_report : @app.WorkspaceDecisionReport?
+  planning_handler : ((String, Json) -> Result[Json, @command.LaunchFailure]?)?
 }
 
 ///|
@@ -160,6 +161,24 @@ impl @command.Launcher for FakeLauncher with fn call(self, _, name, request) {
         Some(Ok(reply)) => reply
         Some(Err(error)) => raise error
         None => raise Refused("Unexpected work call.")
+      }
+    (
+      "list_planning"
+      | "refresh_counterparts"
+      | "list_counterpart_choices"
+      | "preview_milestone_mapping"
+      | "save_milestone_mapping"
+      | "create_github_milestone",
+      _,
+    ) =>
+      match self.planning_handler {
+        Some(handler) =>
+          match handler(name, request) {
+            Some(Ok(reply)) => reply
+            Some(Err(error)) => raise error
+            None => raise Refused("Unexpected planning call \{name}.")
+          }
+        None => raise Refused("Unexpected planning call \{name}.")
       }
     ("list_projects", _) => ToJson::to_json(self.projects)
     ("add_project", { "path": String(path), .. }) => {
@@ -667,6 +686,7 @@ fn launcher(
   ),
   work_result? : Result[Json, @command.LaunchFailure],
   decision_report? : @app.WorkspaceDecisionReport,
+  planning_handler? : (String, Json) -> Result[Json, @command.LaunchFailure]?,
 ) -> FakeLauncher {
   {
     calls: [],
@@ -690,6 +710,7 @@ fn launcher(
     agent_apply_reply,
     work_result,
     decision_report,
+    planning_handler,
   }
 }
 

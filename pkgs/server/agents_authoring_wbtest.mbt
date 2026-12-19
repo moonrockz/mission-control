@@ -130,11 +130,11 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
       },
     }
     place.serve(place.options(), (running, _) => {
-      // Action registry returns all 7 built-in actions with ReadOnly defaults.
+      // Action registry returns all 8 built-in actions with ReadOnly defaults.
       let actions = running.call(@app.list_agent_actions, {
         workspace_id: Some(ws_dir),
       })
-      assert_eq(actions.length(), 7)
+      assert_eq(actions.length(), 8)
       assert_true(actions.iter().any(a => a.id == "general"))
       assert_true(actions.iter().any(a => a.id == "author-document"))
       assert_true(actions.iter().any(a => a.id == "author-data-dictionary"))
@@ -142,6 +142,7 @@ async test "list_agent_actions lists all built-in recipes and pre-turn rejects e
       assert_true(actions.iter().any(a => a.id == "resolve-findings"))
       assert_true(actions.iter().any(a => a.id == "assist-form"))
       assert_true(actions.iter().any(a => a.id == "link-work"))
+      assert_true(actions.iter().any(a => a.id == "repair-records"))
       for a in actions {
         assert_eq(a.default_mutation_policy, ReadOnly)
       }

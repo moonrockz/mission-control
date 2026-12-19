@@ -41,11 +41,15 @@ fn turn_card(
 ) -> @html.Html {
   let is_link_work = model.agents.record_of(session_id) is Some(record) &&
     record.summary.action_id == link_work_action
+  let is_repair_records = model.agents.record_of(session_id) is Some(record) &&
+    record.summary.action_id == repair_records_action
   let assistant_text = if !turn.answer.is_empty() {
     turn.answer
   } else if is_link_work {
     // The block with the suggestions shows as cards when the answer is complete.
     @app.split_link_answer(turn.streamed_text).0
+  } else if is_repair_records {
+    @app.split_repair_answer(turn.streamed_text).0
   } else {
     turn.streamed_text
   }
@@ -252,6 +256,8 @@ fn turn_card(
         )
       } else if is_link_work {
         link_suggestions_view(model, session_id, turn, emit)
+      } else if is_repair_records {
+        repair_suggestions_view(model, session_id, turn, emit)
       } else {
         verification_and_proposal_card(session_id, turn, model, emit)
       },
@@ -427,6 +433,8 @@ fn transcript_view(
     ),
     if summary.action_id == link_work_action {
       link_work_context()
+    } else if summary.action_id == repair_records_action {
+      repair_records_session_context()
     } else {
       @html.nothing
     },

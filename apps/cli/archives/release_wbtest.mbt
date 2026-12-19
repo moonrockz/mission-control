@@ -99,7 +99,7 @@ priv struct Built {
 
 ///|
 fn Built::release(self : Built) -> @desktop.DesktopRelease {
-  { version: self.version, files: Some(self.files), }
+  @desktop.DesktopRelease::stable(self.version, files=Some(self.files))
 }
 
 ///|
@@ -207,6 +207,7 @@ async fn install(
   assert_eq(installed, {
     instance: instance(name),
     version: Some(built.version),
+    build: None,
     program: place_in(base, name).program(),
   })
   steps

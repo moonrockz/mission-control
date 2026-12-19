@@ -17,7 +17,7 @@ const stripItem = (page, name) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true });
 
 // Shows a perspective. Plan is the view of the strip item `Intents`, Knowledge is the view of
-// `Knowledge`, and Build and Review are the two views of `Delivery`.
+// `Knowledge`, and Delivery opens Roadmaps before the run perspectives.
 const showPerspective = async (page, name) => {
   if (name === "Build" || name === "Review") {
     await stripItem(page, "Delivery").click();
@@ -492,6 +492,7 @@ test("Review reader shows reading time, toggles section times, narrates sections
   // Return to Review reader, start Listen again, then disable Voice Narration in Settings
   // and verify disable itself triggers a fresh cancellation and hides read controls.
   await page.keyboard.press("4");
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
   await page.getByRole("button", { name: "Read document aloud" }).click();
   await expect(page.locator('section[data-speech-section="0"]')).toHaveAttribute("aria-current", "true");
   await page.getByRole("button", { name: "Open Settings" }).click();
@@ -1060,6 +1061,14 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   for (const name of ["Work in flight", "Action items", "Recent"]) {
     await expect(page.getByRole("region", { name })).toBeVisible();
   }
+  await page.keyboard.press("4");
+  const roadmaps = page.getByRole("tab", { name: "Roadmaps" });
+  await expect(roadmaps).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("combobox", { name: "Delivery scope" })).toHaveValue("");
+  await roadmaps.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(roadmaps).toBeFocused();
   await page.keyboard.press("3");
   await expect(page.getByRole("main")).toContainText("Select a project and workspace");
   await page.keyboard.press("7");
@@ -1088,7 +1097,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   // Delivery lists the runs of the open project. The run of a peer workspace opens it.
   await page.evaluate(hash => (location.hash = hash), `#/projects/${machine.projectId("home-demo")}`);
   await title(page, "home-demo");
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
   const run = sidebar.getByRole("button", { name: /feat\/demo/ });
   await expect(run).toContainText("Branch");
   await run.click();
@@ -1501,14 +1510,14 @@ test("a user flows across Plan, Build, Review, Back/Forward, and Settings withou
   await page.getByRole("button", { name: "Navigate Forward" }).click();
   await expect(stripItem(page, "Intents")).toHaveAttribute("aria-current", "page");
 
-  // Home has the address #/home, and Delivery opens its last view again.
+  // Home has the address #/home, and Delivery starts with Roadmaps.
   await page.keyboard.press("1");
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/home$/);
   await expect(page.getByRole("tablist", { name: "Delivery view" })).toHaveCount(0);
   await page.keyboard.press("4");
   await expect(stripItem(page, "Delivery")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("tab", { name: "Switch to Build" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Roadmaps" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Navigate Back" }).click();
   await expect(stripItem(page, "Home")).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/#\/home$/);
@@ -1610,7 +1619,7 @@ test("live Git worktree workspaces expand in sidebar, switch via URN hash, and r
 
   // Top-bar workspace switcher shows the live grade badge without overlapping the Delivery switch.
   await page.setViewportSize({ width: 1000, height: 800 });
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
   const switcher = page.getByRole("button", { name: /Switch project or workspace/ });
   const tabs = page.getByRole("tablist", { name: "Delivery view" });
   await expect(switcher.locator(".mc-grade")).toBeVisible();
@@ -1684,7 +1693,7 @@ test("the top-bar switcher of a long project and branch shrinks and keeps apart 
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${machine.projectId(name)}`);
   await title(page, name);
-  await stripItem(page, "Delivery").click();
+  await showPerspective(page, "Build");
 
   const bar = page.locator(".mc-shell-bar");
   const switcher = bar.getByRole("button", { name: /Switch project or workspace/ });
@@ -2174,6 +2183,7 @@ test("Live OpenSpec workspace projects real changes and reading packets into Pla
 
   // Build renders the live OpenSpec delivery pipeline.
   await page.keyboard.press("4");
+  await page.getByRole("tab", { name: "Switch to Build" }).click();
   await expect(page.getByText("Live OpenSpec delivery pipeline")).toBeVisible();
   await expect(page.getByText("openspec/changes/add-live-audit")).toBeVisible();
 
@@ -4997,7 +5007,7 @@ test("a discovered run offers its existing checkout without silently adding it",
   const id = machine.projectId("payments");
   await open(page,machine.run("web","--no-open"),"#/projects/"+id);
   await title(page,"payments");
-  await stripItem(page,"Delivery").click();
+  await showPerspective(page, "Build");
   const sidebar = page.getByRole("complementary",{name:"Primary sidebar"});
   await sidebar.getByRole("button",{name:"Discover repository activity"}).click();
   await sidebar.getByRole("button",{name:/feat\/billing/}).click();
@@ -5609,8 +5619,9 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(detail.getByRole("button", { name: "View capability" })).toBeVisible();
   await expect(main.getByRole("tab", { name: "Engineer", exact: true })).toHaveCount(0);
   // The selected action owns its detail, even when another action follows.
+  const detailFor = row => row.locator("..").getByRole("region", { name: "Focused work" });
   const expectInlineDetail = async () => {
-    await expect(workBtn.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+    await expect(detailFor(workBtn)).toHaveCount(1);
     // Take all three measurements in the same frame while focus scrolls into view.
     const positions = await workBtn.evaluate(button => {
       const panel = button.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect();
@@ -5692,19 +5703,226 @@ test("Today perspectives, connected work, Products Capabilities, policy card, Ba
   await expect(page.getByRole("button", { name: "Find…" })).toBeVisible();
   await title(page, "Are our implementations consistent with our architecture?");
   await workBtn.press("Enter");
+  // NW-42 is already expanded. Wait for its post-render focus before sending Enter to NW-54.
+  await expect(detailFor(workBtn)).toBeFocused();
   await expectInlineDetail();
   await other.press("Enter");
-  await expect(detail).toBeFocused();
-  await expect(detail).toBeInViewport({ ratio: 0.8 });
-  await expect(other.locator("..").getByRole("region", { name: "Focused work" })).toHaveCount(1);
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(detailFor(other)).toHaveCount(1);
+  await expect(detailFor(other)).toBeFocused();
+  await expect(detailFor(other)).toBeInViewport({ ratio: 0.8 });
   expect(await other.evaluate(row => row.parentElement.querySelector('[aria-label="Focused work"]').getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1)).toBe(true);
   expect(await main.locator(".mc-today").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(2);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
 });
 
+// The choices reply can move the controls after the editor first takes focus.
+async function openMappingEditor(main) {
+  await main.locator("#mc-map-edit").press("Enter");
+  await expect(main.getByLabel("Add by address")).toBeFocused();
+  await expect(main.getByText("Reading available milestones…", { exact: true })).toHaveCount(0);
+}
+
+test("Delivery refreshes mapped work and keeps earlier facts after a failed read", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind");
+  const kb = path.join(repo, "kb");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.3"\ntitle: Northwind\n---\n');
+  fs.writeFileSync(path.join(kb, "2027.md"), [
+    "---", "type: Roadmap", "title: Billing 2027", "owner: Product team", "milestones:",
+    "  - milestone: /invoice.md", "    confidence: high",
+    "  - milestone: /statements.md", "    confidence: medium", "---", "",
+  ].join("\n"));
+  for (const [id, title, target] of [["invoice", "Invoice corrections", "2027-03"], ["statements", "Accessible statements", "2027-06"]]) {
+    fs.writeFileSync(path.join(kb, id + ".md"), [
+      "---", "type: Milestone", "title: " + title, "id: " + id, "owner: Billing team", "target: " + target,
+      "description: Let customers check corrections.",
+      ...(id === "invoice" ? ["maps_to: https://github.com/acme/billing/milestone/7"] : []),
+      "---", "", "## Conditions", "", "- Customers can review each change to their bill.", "",
+    ].join("\n"));
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add the billing roadmap");
+  const bin = machine.folder("milestone-tools");
+  const home = machine.folder("milestone-home");
+  const tools = isolateProviderHome(machine, home);
+  const exe = path.join(bin, process.platform === "win32" ? "gh.exe" : "gh");
+  const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    path.join(__dirname, "fixtures", "milestone.js"), "--outfile", exe],
+    { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 30000 });
+  if (build.status !== 0) throw new Error("Cannot build offline GitHub fixture. " + build.stderr);
+  machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  const answer = mode => fs.writeFileSync(path.join(bin, "answer"), mode);
+  answer("initial");
+  machine.run("project", "add", repo);
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  await stripItem(page, "Delivery").click();
+  const main = page.getByRole("main");
+  const step = main.locator(".mc-plan-step").first();
+  await expect(step.locator("summary")).toContainText("1 of 2 items closed");
+  await expect(step.locator("summary")).toContainText("1 pull request, all merged");
+  await expect(step.locator("summary")).not.toContainText("Reached");
+  await step.locator("summary").press("Enter");
+  await expect(step).toContainText("Edit the address");
+  await step.getByRole("button", { name: /View/ }).press("Enter");
+  await title(page, "Invoice corrections");
+  const rows = main.locator(".mc-attached-row");
+  await expect(rows).toHaveCount(2);
+  await main.getByRole("button", { name: "Open 1", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await main.getByRole("button", { name: "Pull requests 1", exact: true }).click();
+  await expect(rows).toContainText("Add a correction form");
+  await main.getByRole("button", { name: "Work items 2", exact: true }).click();
+  answer("updated");
+  await page.locator("#mc-roadmap-refresh").click();
+  await expect(main).toContainText("Edit the postal code");
+  answer("offline");
+  await page.locator("#mc-roadmap-refresh").click();
+  await expect(main).toContainText("GitHub did not answer");
+  await expect(main).toContainText("Edit the postal code");
+  await expect(rows).toHaveCount(2);
+
+  // The server uses only this fixture. A real account must never reach confirmation.
+  answer("initial");
+  const file = path.join(kb, "invoice.md");
+  const original = fs.readFileSync(file, "utf8");
+  const receipt = path.join(bin, "created.json");
+  await openMappingEditor(main);
+  await main.getByRole("button", { name: "Create a GitHub milestone" }).press("Enter");
+  await expect(main.locator("#mc-create-repo")).toBeFocused();
+  await main.locator("#mc-create-repo").fill("acme/billing");
+  const review = main.getByRole("button", { name: "Review", exact: true });
+  await expect(review).toBeEnabled();
+  await expect(main.locator("#mc-create-title")).toHaveValue("Invoice corrections");
+  await expect(main.getByLabel("Description (optional)")).toHaveValue("Let customers check corrections.");
+  await expect(main.locator("#mc-create-due")).toHaveValue("2027-03");
+  const dayHint = main.getByText("Choose a day in this month or clear the date.", { exact: true });
+  await expect(dayHint).toBeVisible();
+  await main.locator("#mc-create-due").fill("2027-03-10");
+  await expect(dayHint).toHaveCount(0);
+  await review.press("Enter");
+  await expect(main).toContainText("Create an open milestone in acme/billing as billing-fixture.");
+  expect(fs.existsSync(receipt)).toBe(false);
+  await main.getByRole("button", { name: "Create on GitHub" }).press("Enter");
+  const url = "https://github.com/acme/billing/milestone/8";
+  await expect(main.getByLabel("Add by address")).toHaveValue(url);
+  expect(JSON.parse(fs.readFileSync(receipt, "utf8"))).toEqual({
+    title: "Invoice corrections", description: "Let customers check corrections.",
+    due_on: "2027-03-10T00:00:00Z", state: "open",
+  });
+  expect(fs.readFileSync(file, "utf8")).toBe(original);
+  await main.getByRole("button", { name: "Preview changes" }).press("Enter");
+  await main.getByRole("button", { name: "Save mapping" }).press("Enter");
+  await expect(main.locator("#mc-map-edit")).toBeVisible();
+  expect(fs.readFileSync(file, "utf8")).toContain(url);
+
+  answer("cli");
+  const args = ["planning", "create-github", "statements", "--repo", "acme/billing", "--due", "2027-06-05"];
+  const preview = machine.runIn(repo, ...args);
+  expect(preview.stderr).toBe("");
+  expect(preview.stdout).toContain("as billing-fixture");
+  expect(preview.stdout).toContain("Accessible statements");
+  const token = preview.stdout.match(/--confirm=\S+/)[0];
+  const cliReceipt = path.join(bin, "cli-created.json");
+  expect(fs.existsSync(cliReceipt)).toBe(false);
+  const confirmation = machine.runIn(repo, ...args, token);
+  expect(confirmation.stdout).toContain("planning map statements https://github.com/acme/billing/milestone/9");
+  expect(JSON.parse(fs.readFileSync(cliReceipt, "utf8"))).toEqual({
+    title: "Accessible statements", description: "Let customers check corrections.",
+    due_on: "2027-06-05T00:00:00Z", state: "open",
+  });
+  expect(fs.readFileSync(path.join(kb, "statements.md"), "utf8")).not.toContain("maps_to");
+});
+
+test("Delivery opens a shared milestone from either roadmap and lists independent milestones", async ({ page, machine }) => {
+  const repo = machine.gitRepo("billing");
+  const kb = path.join(repo, "kb");
+  fs.mkdirSync(kb, { recursive: true });
+  fs.writeFileSync(path.join(kb, "index.md"), '---\nokf_version: "0.3"\ntitle: Billing\n---\n');
+  for (const [name, title] of [["invoice", "Invoice corrections"], ["statements", "Accessible statements"]]) {
+    fs.writeFileSync(path.join(kb, name + ".md"), [
+      "---", "type: Milestone", "title: " + title, "id: " + name, "owner: Billing team",
+      "---", "", "## Conditions", "", "- Customers can use it.", "",
+    ].join("\n"));
+  }
+  for (const [name, confidence] of [["Billing", "high"], ["Support", "medium"]]) {
+    fs.writeFileSync(path.join(kb, name + ".md"), [
+      "---", "type: Roadmap", "title: " + name, "owner: Billing team", "milestones:",
+      "  - milestone: /invoice.md", "    confidence: " + confidence, "---", "",
+    ].join("\n"));
+  }
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add roadmaps");
+  machine.run("project", "add", repo);
+  await open(page, machine.run("web", "--no-open"), "#/home");
+  await stripItem(page, "Delivery").click();
+  const main = page.getByRole("main");
+  const road = name => main.locator(".mc-plan-group").filter({ has: page.locator("summary strong", { hasText: new RegExp("^" + name + "$") }) });
+  const invoice = name => road(name).locator(".mc-plan-step summary");
+  await expect(road("Billing")).toBeVisible();
+  await expect(road("Support")).toBeVisible();
+  if (!await invoice("Support").isVisible()) await road("Support").locator(":scope > summary").press("Enter");
+  await expect(invoice("Support")).toContainText("medium confidence");
+  await invoice("Support").press("Enter");
+  await road("Support").getByRole("button", { name: "View milestone" }).press("Enter");
+  await expect(page.locator("#mc-delivery-milestone-title")).toBeFocused();
+  await expect(main.locator(".mc-plan-picks button")).toHaveCount(2);
+  // An unrecognized platform needs no network calls. The document is changed
+  // only by Save, and both roadmaps refer to this one mapping.
+  const file = path.join(kb, "invoice.md");
+  const original = fs.readFileSync(file, "utf8");
+  const address = "https://tracker.example/versions/12";
+  const edit = main.locator("#mc-map-edit");
+  const input = main.getByLabel("Add by address");
+  const create = main.getByRole("button", { name: "Create a GitHub milestone" });
+  const preview = main.getByRole("button", { name: "Preview changes" });
+  const save = main.getByRole("button", { name: "Save mapping" });
+  const diff = main.locator('[role="status"] pre');
+  await expect(edit).toHaveText("Map this milestone");
+  await expect(main).not.toContainText("GitHub");
+  for (const commit of [false, true]) {
+    await openMappingEditor(main);
+    await expect(create).toBeVisible();
+    await input.fill(address);
+    // The address removes the creation option and can replace the Preview button.
+    await expect(create).toHaveCount(0);
+    await expect(save).toHaveCount(0);
+    await preview.press("Enter");
+    await expect(diff).toContainText("+ maps_to:");
+    await expect(diff).toContainText(address);
+    expect(fs.readFileSync(file, "utf8")).toBe(original);
+    if (commit) {
+      await save.press("Enter");
+    } else {
+      await main.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+      await expect(edit).toBeFocused();
+      expect(fs.readFileSync(file, "utf8")).toBe(original);
+    }
+  }
+  await expect(main.getByRole("link", { name: address })).toBeVisible();
+  await expect(main).toContainText("cannot count work from this platform");
+  expect(fs.readFileSync(file, "utf8")).toContain(address);
+  await openMappingEditor(main);
+  await main.getByRole("checkbox", { name: /Current mapping/ }).uncheck();
+  await preview.press("Enter");
+  await expect(diff).toContainText("- maps_to:");
+  await save.press("Enter");
+  await expect(edit).toHaveText("Map this milestone");
+  expect(fs.readFileSync(file, "utf8")).toBe(original);
+  await main.getByRole("button", { name: "Billing", exact: true }).press("Enter");
+  await expect(invoice("Billing")).toBeFocused();
+  await expect(invoice("Billing")).toContainText("high confidence");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#mc-delivery-milestones").click();
+  await main.getByLabel("Choose a milestone").selectOption({ label: "Accessible statements" });
+  await title(page, "Accessible statements");
+  await expect(main).toContainText("On no roadmap");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+});
+
 test("the Roadmap view links work, takes suggestions of an agent and records a result", async ({ page, machine }) => {
-  test.skip(process.platform === "win32", "POSIX fake CLI script used for browser agent E2E");
   const repo = machine.gitRepo("northwind");
   const writeRel = (rel, content) => {
     const full = path.join(repo, rel);
@@ -5744,48 +5962,34 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   machine.git(repo, "add", ".");
   machine.git(repo, "commit", "-m", "add the plan");
 
-  const binDir = path.join(machine.root, "fake-bin");
-  fs.mkdirSync(binDir, { recursive: true });
-  const replyFile = path.join(machine.root, "claude-reply.json");
-  fs.writeFileSync(path.join(binDir, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(binDir, "claude"), [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then echo "claude 2.1.339-browser"; exit 0; fi',
-    'if [ "$1" = "--help" ]; then',
-    '  echo "Usage: claude --restricted --strict-mcp-config --disable-slash-commands --tools --output-format --include-partial-messages --worktree --permission-mode --effort"',
-    "  exit 0",
-    "fi",
-    'echo \'{"type":"system","subtype":"init","session_id":"ext-roadmap-1","cwd":"\'$(pwd)\'"}\'',
-    `cat "${replyFile}"`,
-    "",
-  ].join("\n"), { mode: 0o755 });
+  const replyFile = compileProvider(machine, "roadmap-agent.js") + ".reply";
   const suggestions = [
     { work: "effort:Campaign:CAMPAIGN", reason: "It removes the call.", sources: ["the campaign"] },
     { work: "effort:Campaign:invented", reason: "It is not in the list.", sources: [] },
   ];
-  isolateProviderHome(machine, machine.folder("roadmap-home"));
-  machine.setEnv("PATH", `${binDir}${path.delimiter}${machine.env.PATH || "/usr/bin:/bin"}`);
-
   machine.run("project", "add", repo);
   const link = machine.run("web", "--no-open");
   await open(page, link, `#/projects/${machine.projectId("northwind")}`);
   await title(page, "northwind");
   await openPalette(page);
-  await palette(page).fill("Products: Roadmap");
+  await palette(page).fill("Delivery: Roadmaps");
   await page.keyboard.press("Enter");
   const main = page.getByRole("main");
   const at = id => page.locator(`[id="${id}"]`);
 
   // 1. The plan is in the order of the document. The status has a word, and each milestone without
   // work has the way to link some.
-  await title(page, "Billing 2027");
+  const billing = main.locator(".mc-plan-group > summary").filter({ hasText: "Billing 2027" });
+  await expect(billing).toBeVisible();
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Traceable risk decisions");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(0)).toContainText("Overdue");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("Self-serve onboarding");
   await expect(main.locator(".mc-rm-track .mc-rm-row").nth(1)).toContainText("No work linked");
 
   // 2. A new campaign becomes the work of the first milestone, with the keyboard only.
-  await at("mc-rm-open-kb:/plans/risk.md").press("Enter");
+  const steps = main.locator(".mc-rm-track .mc-plan-step");
+  await steps.nth(0).locator("summary").press("Enter");
+  await steps.nth(0).getByRole("button", { name: "View milestone" }).press("Enter");
   await title(page, "Traceable risk decisions");
   await at("mc-rm-link").press("Enter");
   await expect(at("mc-rm-work-search")).toBeFocused();
@@ -5833,8 +6037,10 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   // 6. The agent of the second milestone suggests work. The server drops the work that the agent
   // invented, and only the person makes the link.
   await at("mc-rm-back").press("Enter");
-  await expect(at("mc-rm-open-kb:/plans/risk.md")).toBeFocused();
-  await at("mc-rm-open-kb:/plans/onboarding.md").press("Enter");
+  await expect(steps.nth(0).locator("summary")).toBeFocused();
+  await expect(steps.nth(0).locator(".mc-rm-dot svg")).toBeVisible();
+  await steps.nth(1).locator("summary").press("Enter");
+  await steps.nth(1).getByRole("button", { name: "View milestone" }).press("Enter");
   await title(page, "Self-serve onboarding");
   await at("mc-rm-link").press("Enter");
   await expect(main.locator(".mc-rm-pick")).toContainText("Decision log");
@@ -5897,8 +6103,234 @@ test("the Roadmap view links work, takes suggestions of an agent and records a r
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(2);
   await at("mc-rm-back").click();
-  await title(page, "Billing 2027");
+  await expect(billing).toBeVisible();
+  await expect(steps.nth(1).locator("summary")).toBeFocused();
   expect(await overflow()).toBeLessThanOrEqual(2);
+});
+
+test("Roadmap shows an automatic repair note with Undo after a lossless AUTO-1 restore", async ({ page, machine }) => {
+  const remote = machine.bareGitRepo("northwind-auto-origin");
+  const repo = machine.gitRepo("northwind-auto");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("mission-control.toml", [
+    "[workflow_ledger]",
+    "enabled = true",
+    'branch = "workflow-ledger"',
+    "",
+  ].join("\n"));
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "---",
+    "",
+  ].join("\n"));
+  writeRel("kb/plans/risk.md", [
+    "---",
+    "type: Milestone",
+    "title: Traceable risk decisions",
+    "id: traceable-risk",
+    "owner: Risk team",
+    "target: 2029-01",
+    "---",
+    "",
+    "## Conditions",
+    "",
+    "- Each decision has a reason.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add plan and ledger config");
+  machine.git(repo, "remote", "add", "origin", remote);
+  machine.git(repo, "push", "-u", "origin", "main");
+
+  machine.run("project", "add", repo);
+  const linkAdd = machine.runIn(
+    repo,
+    "ledger", "link", "l-pub-1",
+    "--from", "work:bead-1",
+    "--to", "milestone:traceable-risk",
+    "--relation", "contributes-to",
+    "--producer", "pm:alex",
+    "--rationale", "Published work",
+  );
+  expect(linkAdd.status).toBe(0);
+  const pubPreview = machine.runIn(repo, "ledger", "publish", "preview", "--format", "jsonl");
+  expect(pubPreview.status).toBe(0);
+  const digest = JSON.parse(pubPreview.stdout.split("\n").find(Boolean))["workflow.ledger_publication_preview"].selection_digest;
+  expect(typeof digest).toBe("string");
+  const pubConfirm = machine.runIn(repo, "ledger", "publish", "confirm", "--digest", digest);
+  expect(pubConfirm.status).toBe(0);
+  machine.run("stop");
+
+  const streams = [];
+  const findStreams = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) findStreams(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  findStreams(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const good = fs.readFileSync(streams[0], "utf8");
+  const firstLine = good.split("\n").find(Boolean);
+  fs.writeFileSync(streams[0], `${firstLine.slice(0, 40)}\n`);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link, `#/projects/${machine.projectId("northwind-auto")}`);
+  await openPalette(page);
+  await palette(page).fill("Delivery: Roadmaps");
+  await page.keyboard.press("Enter");
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  await expect(main).toContainText("Mission Control restored 1 damaged record from the shared records. Nothing was lost.");
+  await expect(at("mc-rm-auto-undo")).toBeVisible();
+  await expect(main).toContainText("1 work item");
+
+  await at("mc-rm-auto-undo").click();
+  await expect(main).toContainText("The automatic repair was undone. Each file has the bytes from before.");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeVisible();
+});
+
+test("Repair records screen opens from Today and Roadmap, repairs with suggested choices, handles a changed file, undoes, fits a narrow window, and works with keyboard only", async ({ page, machine }) => {
+  const repo = machine.gitRepo("northwind-repair");
+  const writeRel = (rel, content) => {
+    const full = path.join(repo, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  writeRel("kb/index.md", '---\nokf_version: "0.3"\ntitle: Northwind\n---\n\n# Northwind\n');
+  writeRel("kb/plans/2027.md", [
+    "---",
+    "type: Roadmap",
+    "title: Billing 2027",
+    "owner: Product team",
+    "milestones:",
+    "  - milestone: /plans/risk.md",
+    "    confidence: high",
+    "---",
+    "",
+  ].join("\n"));
+  writeRel("kb/plans/risk.md", [
+    "---",
+    "type: Milestone",
+    "title: Traceable risk decisions",
+    "id: traceable-risk",
+    "owner: Risk team",
+    "target: 2029-01",
+    "---",
+    "",
+    "## Conditions",
+    "",
+    "- Each decision has a reason.",
+    "",
+  ].join("\n"));
+  machine.git(repo, "add", ".");
+  machine.git(repo, "commit", "-m", "add plan");
+
+  machine.run("project", "add", repo);
+  for (const n of [1, 2]) {
+    const res = machine.runIn(
+      repo,
+      "ledger", "link", `l-${n}`,
+      "--from", `work:bead-${n}`,
+      "--to", "milestone:traceable-risk",
+      "--relation", "contributes-to",
+      "--producer", "pm:alex",
+      "--rationale", `Work item ${n}`,
+    );
+    expect(res.status).toBe(0);
+  }
+  machine.run("stop");
+
+  const streams = [];
+  const findStreams = folder => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) findStreams(full);
+      else if (/^g_links.*\.jsonl$/.test(entry.name)) streams.push(full);
+    }
+  };
+  findStreams(path.join(machine.instance, "workflow-ledger"));
+  expect(streams).toHaveLength(1);
+  const goodLines = fs.readFileSync(streams[0], "utf8").split("\n").filter(Boolean);
+  expect(goodLines).toHaveLength(2);
+  const damaged1 = `${goodLines[0]}\n${goodLines[1].slice(0, 48)}\n`;
+  fs.writeFileSync(streams[0], damaged1);
+
+  const link = machine.run("web", "--no-open");
+  await open(page, link);
+  const main = page.getByRole("main");
+  const at = id => page.locator(`[id="${id}"]`);
+
+  // 1. Entry from Today: one action item opens the repair screen and Back returns to Today.
+  await expect(main).toContainText("1 damaged record needs your decision");
+  await at("mc-today-repair-ledger").click();
+  await expect(at("mc-rl-title")).toBeFocused();
+  await expect(main).toContainText("Links, record 2");
+  await at("mc-rl-back").click();
+  await expect(main).toContainText("1 damaged record needs your decision");
+
+  // 2. Entry from Roadmap using keyboard only.
+  await open(page, link, `#/projects/${machine.projectId("northwind-repair")}`);
+  await title(page, "northwind-repair");
+  await openPalette(page);
+  await palette(page).fill("Delivery: Roadmaps");
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeVisible();
+  await at("mc-rm-repair-open").focus();
+  await page.keyboard.press("Enter");
+  await expect(at("mc-rl-title")).toBeFocused();
+  await expect(main).toContainText("1 of 2 private records is damaged");
+  await expect(main).toContainText("Links, record 2");
+  await expect(main).toContainText("Set it aside");
+  await expect(main).toContainText("After the repair");
+  await expect(main).toContainText("1 link is active.");
+  await expect(main).toContainText("Earlier versions of Mission Control");
+  await expect(main).toContainText("Use the terminal");
+  await main.locator("summary", { hasText: "Use the terminal" }).click();
+  await expect(main).toContainText("mission-control ledger repair confirm");
+
+  // 3. Narrow window check: no horizontal overflow and controls stay within viewport.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(2);
+  await expectNotCut(at("mc-rl-confirm"), "confirm button on narrow window", { vertical: false });
+  await expectNotCut(at("mc-rl-cancel"), "cancel button on narrow window", { vertical: false });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 4. Changed file after preview -> refused with role="alert", fresh preview loaded, choices kept.
+  fs.writeFileSync(streams[0], `${goodLines[0]}\n${goodLines[1].slice(0, 44)}\n`);
+  await at("mc-rl-confirm").focus();
+  await page.keyboard.press("Enter");
+  await expect(main.getByRole("alert")).toContainText("Nothing was repaired.");
+  await expect(at("mc-rl-confirm")).toBeFocused();
+
+  // 5. Confirm with suggested choices (keyboard only) -> repaired plan and Undo focused.
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("1 record repaired.");
+  await expect(main).toContainText("You can undo this until somebody adds a record.");
+  await expect(at("mc-rm-repair-undo")).toBeFocused();
+  await expect(main).toContainText("1 work item");
+
+  // 6. Undo (keyboard only) -> original bytes restored and Repair records button focused.
+  await page.keyboard.press("Enter");
+  await expect(main).toContainText("The repair was undone. Each file has the bytes from before.");
+  await expect(main).toContainText("The work and the results are unknown.");
+  await expect(at("mc-rm-repair-open")).toBeFocused();
 });
 
 test("Today shows GitHub outage and read-only Jira fixture items without falling back when gh is unavailable", async ({ page, machine }) => {
@@ -6525,6 +6957,7 @@ test("Delivery checks has complete results without a [dry] section", async ({ pa
 
   // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
+  await page.getByRole("tab", { name: "Switch to Review" }).click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
   await page.getByRole("tab", { name: "Switch to Review" }).click();
   const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
@@ -6579,7 +7012,7 @@ function conflictingProviderHome(machine) {
 // Compile a native offline double for the same process contract on every OS.
 // The test never gives the server credentials or settings from the developer.
 const setupExecutable = root => path.join(root, "assist-bin", process.platform === "win32" ? "claude.exe" : "claude");
-function setupProvider(machine) {
+function compileProvider(machine, fixture) {
   const bin = path.join(machine.root, "assist-bin");
   const home = path.join(machine.root, "assist-home");
   const exe = setupExecutable(machine.root);
@@ -6587,12 +7020,17 @@ function setupProvider(machine) {
   fs.mkdirSync(home);
   const tools = isolateProviderHome(machine, home);
   const build = spawnSync("bun", ["build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
-    path.join(__dirname, "fixtures", "assist-provider.js"), "--outfile", exe],
+    path.join(__dirname, "fixtures", fixture), "--outfile", exe],
     { cwd: home, env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
       windowsHide: true, encoding: "utf8", timeout: 30000 });
   if (build.status !== 0) throw new Error("Cannot build offline provider. " + build.stderr);
-  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
   machine.setEnv("PATH", [bin, ...tools].join(path.delimiter));
+  return exe;
+}
+
+function setupProvider(machine) {
+  const exe = compileProvider(machine, "assist-provider.js");
+  machine.setEnv("ANTHROPIC_API_KEY", "synthetic-for-offline-test");
   return exe + ".stdin";
 }
 
@@ -8466,4 +8904,32 @@ test("Issue planning in the web client cancels, retries and edits an isolated re
   await expect(field("What changes")).toHaveValue("Keep the time");
   expect(fs.readFileSync(exe + ".stdin", "utf8")).not.toMatch(/Keep the time|I_PRIVATE_42|github\.com/);
   expect(fs.existsSync(path.join(repo, "openspec", "changes", "calendar-reminders"))).toBe(false);
+});
+
+test("Settings shows build identity for both a stable and an insiders build", async ({ page, machine }) => {
+  await open(page, machine.link(), "#/home");
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const buildCard = page.getByRole("group", { name: "Build identity" });
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("stable");
+  await expect(buildCard).not.toContainText("Commit");
+
+  const commit = "d00531840aa725dc6a84b3b60e3e72f0c7f32944";
+  await page.route("**/*", async route => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      /<meta name="mc-build" content="[^"]*">/,
+      `<meta name="mc-build" content="0.19.0 insiders-42 ${commit}">`,
+    );
+    await route.fulfill({ response, body: html });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  await expect(buildCard).toBeVisible();
+  await expect(buildCard).toContainText("0.19.0");
+  await expect(buildCard).toContainText("insiders");
+  await expect(buildCard).toContainText("insiders-42");
+  await expect(buildCard).toContainText("42");
+  await expect(buildCard).toContainText(commit);
 });

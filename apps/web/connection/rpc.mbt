@@ -451,6 +451,67 @@ pub fn start_server_call(
         error => received(Err(failure_text(error))),
       )
     }
+    RefreshMapped(call, request) =>
+      client.invoke_with_callbacks(
+        @app.refresh_counterparts,
+        request,
+        v => {
+          send(
+            @state.Roadmap(Mapping(Refreshed(call, request.workspace, Ok(v)))),
+          )
+        },
+        error => {
+          send(
+            @state.Roadmap(
+              Mapping(
+                Refreshed(call, request.workspace, Err(failure_text(error))),
+              ),
+            ),
+          )
+        },
+      )
+    MappingChoices(call, request) =>
+      client.invoke_with_callbacks(
+        @app.list_counterpart_choices,
+        request,
+        v => send(@state.Roadmap(Mapping(Offered(call, Ok(v))))),
+        error => {
+          send(@state.Roadmap(Mapping(Offered(call, Err(failure_text(error))))))
+        },
+      )
+    PreviewMapping(call, request) =>
+      client.invoke_with_callbacks(
+        @app.preview_milestone_mapping,
+        request,
+        v => send(@state.Roadmap(Mapping(Previewed(call, Ok(v))))),
+        error => {
+          send(
+            @state.Roadmap(Mapping(Previewed(call, Err(failure_text(error))))),
+          )
+        },
+      )
+    CreateGitHubMilestone(call, request) =>
+      client.invoke_with_callbacks(
+        @app.create_github_milestone,
+        request,
+        v => send(@state.Roadmap(Mapping(CreationReply(call, Ok(v))))),
+        error => {
+          send(
+            @state.Roadmap(
+              Mapping(CreationReply(call, Err(failure_text(error)))),
+            ),
+          )
+        },
+      )
+    SaveMapping(call, request) =>
+      client.invoke_with_callbacks(
+        @app.save_milestone_mapping,
+        request,
+        v => send(@state.Roadmap(Mapping(Saved(call, Ok(v))))),
+        error => {
+          send(@state.Roadmap(Mapping(Saved(call, Err(failure_text(error))))))
+        },
+      )
     ReadMilestoneWork(call, request) =>
       client.invoke_with_callbacks(
         @app.read_milestone_work,
@@ -476,6 +537,87 @@ pub fn start_server_call(
         reply => send(@state.Roadmap(ResultRecorded(call, Ok(reply)))),
         error => {
           send(@state.Roadmap(ResultRecorded(call, Err(failure_text(error)))))
+        },
+      )
+    CheckLedgerRecords(gen, project) =>
+      client.invoke_with_callbacks(
+        @app.check_ledger_records,
+        project,
+        reply => send(@state.LedgerRepair(CheckLoaded(gen, project, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(
+              CheckLoaded(gen, project, Err(failure_text(error))),
+            ),
+          )
+        },
+      )
+    PreviewLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.preview_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(PreviewLoaded(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(PreviewLoaded(call, Err(failure_text(error)))),
+          )
+        },
+      )
+    ConfirmLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.confirm_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(ConfirmReplied(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(ConfirmReplied(call, Err(failure_text(error)))),
+          )
+        },
+      )
+    UndoLedgerRepair(call, request) =>
+      client.invoke_with_callbacks(
+        @app.undo_ledger_repair,
+        request,
+        reply => send(@state.LedgerRepair(UndoReplied(call, Ok(reply)))),
+        error => {
+          send(@state.LedgerRepair(UndoReplied(call, Err(failure_text(error)))))
+        },
+      )
+    PrepareRepairRecordsPrompt(call, project, workspace, request) =>
+      client.invoke_with_callbacks(
+        @app.prepare_repair_records_prompt,
+        request,
+        reply => {
+          send(
+            @state.LedgerRepair(
+              AgentPromptLoaded(call, project, workspace, Ok(reply)),
+            ),
+          )
+        },
+        error => {
+          send(
+            @state.LedgerRepair(
+              AgentPromptLoaded(
+                call,
+                project,
+                workspace,
+                Err(failure_text(error)),
+              ),
+            ),
+          )
+        },
+      )
+    ApplyRepairSuggestion(call, request) =>
+      client.invoke_with_callbacks(
+        @app.apply_repair_suggestion,
+        request,
+        reply => send(@state.LedgerRepair(SuggestionApplied(call, Ok(reply)))),
+        error => {
+          send(
+            @state.LedgerRepair(
+              SuggestionApplied(call, Err(failure_text(error))),
+            ),
+          )
         },
       )
     ReadWorkspaceWork(ws_ref, seq) =>
@@ -1332,6 +1474,12 @@ pub fn server_subscriptions(
     @proton_rabbita.subscribe(
       @app.agent_session_event,
       ev => emit(@state.AgentSessionEventReceived(ev)),
+      failed,
+      client~,
+    ),
+    @proton_rabbita.subscribe(
+      @app.ledger_check_changed,
+      check => emit(@state.LedgerCheckChanged(check)),
       failed,
       client~,
     ),

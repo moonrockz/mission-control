@@ -352,6 +352,7 @@ async test "sqlite report index: incremental refresh, interrupted rollback, clea
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let t1 = idx_test_ts(10_000L)
   let snap_cold = idx.load_or_refresh(bundle_v1, verified_at=t1)
@@ -367,6 +368,7 @@ async test "sqlite report index: incremental refresh, interrupted rollback, clea
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   idx_impl.set_before_commit_hook(
     Some(() => {
@@ -563,6 +565,7 @@ async test "sqlite report index refuses paths inside a Git repository and portab
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let bad_idx : &WorkflowLedgerReportIndex = SqliteWorkflowLedgerReportIndex(
       ledger_dir=repo.child(".ledger-inside-git"),
@@ -660,6 +663,7 @@ async test "sqlite report index local cold, cached, incremental, and rebuild equ
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let t0 = @async.now()
   let cold = idx.load_or_refresh(bundle_50, verified_at=idx_test_ts(50_000L))
@@ -697,6 +701,7 @@ async test "sqlite report index local cold, cached, incremental, and rebuild equ
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let t3 = @async.now()
   let inc = idx.load_or_refresh(bundle_51, verified_at=idx_test_ts(51_000L))
@@ -798,6 +803,7 @@ async test "sqlite report index: schema auto-rebuild, None-to-Some(empty) invali
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   let snap_colliding = idx.load_or_refresh(colliding_bundle, verified_at=t1)
 
@@ -894,4 +900,189 @@ async test "report RPCs refuse unregistered project without creating SQLite inde
       s.expect(ledger_exists).to_be_false()
     })
   })
+}
+
+///|
+async test "report read before a repair refreshes cleanly after in-place marker, set-aside discovery, and restore (finding 4)" {
+  let platform = machine_platform()
+  let root = @core.FolderPath(
+    @fs.realpath(@fs.tmpdir(prefix="mc-wl-index-repair-")),
+    platform,
+  )
+  defer @async.protect_from_cancel(() => remove_tree(root))
+  let ledger_dir = root.child("outside-ledger")
+  let proj = @app.ProjectId("urn:mc:proj:repair-11223344")
+  let d1 = @workflow_ledger.DiscoveryId("search")
+  let d2 = @workflow_ledger.DiscoveryId("billing")
+  let t1 = idx_test_ts(1000L)
+  let t2 = idx_test_ts(2000L)
+  let t3 = idx_test_ts(3000L)
+  let t4 = idx_test_ts(4000L)
+  let t5 = idx_test_ts(5000L)
+
+  let idx_impl = SqliteWorkflowLedgerReportIndex(ledger_dir~)
+  let idx : &WorkflowLedgerReportIndex = idx_impl as &WorkflowLedgerReportIndex
+
+  let d1_e1 = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=t1,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("f-d1-1"),
+      project=proj,
+      discovery_id=d1,
+      title=@workflow_ledger.DiscoveryTitle("Search"),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      source_ref=@workflow_ledger.SourceRef("kb/search.md"),
+      rationale=@workflow_ledger.Rationale("Initial"),
+      recorded_at=t1,
+    ),
+  )
+  let d1_e2_rev = @workflow_ledger.StoredLedgerEvent(
+    sequence=2L,
+    recorded_at=t1,
+    event=RevisionRecorded(
+      fact_id=@workflow_ledger.FactId("f-d1-2"),
+      revision=@workflow_ledger.RevisionNumber(1),
+      supersedes=None,
+      intent_uri=None,
+      source_ref=@workflow_ledger.SourceRef("kb/search.md"),
+      source_digest=@workflow_ledger.SourceDigest("fnv1a64:0123456789abcdef:10"),
+      status=Ready,
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      rationale=@workflow_ledger.Rationale("Ready before repair"),
+      recorded_at=t1,
+    ),
+  )
+  let d2_e1 = @workflow_ledger.StoredLedgerEvent(
+    sequence=1L,
+    recorded_at=t1,
+    event=DiscoveryRecorded(
+      fact_id=@workflow_ledger.FactId("f-d2-1"),
+      project=proj,
+      discovery_id=d2,
+      title=@workflow_ledger.DiscoveryTitle("Billing"),
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      source_ref=@workflow_ledger.SourceRef("kb/billing.md"),
+      rationale=@workflow_ledger.Rationale("Initial"),
+      recorded_at=t1,
+    ),
+  )
+
+  // 1. Read before any repair: caches d1 (with ready backlog item) and d2.
+  let before_bundle = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[(d1, [d1_e1, d1_e2_rev]), (d2, [d2_e1])],
+    links=[],
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
+  )
+  let snap_before = idx.load_or_refresh(before_bundle, verified_at=t1)
+  assert_eq(snap_before.handoffs.ready_backlog.length(), 1)
+  assert_eq(snap_before.handoffs.freshness.set_aside_records, 0)
+  assert_eq(snap_before.handoffs.freshness.set_aside_discoveries, 0)
+
+  // 2. In-place set-aside marker at sequence 2 (same last_sequence = 2L): must refresh, not return cached backlog!
+  let marker = @workflow_ledger.SetAsideMarker(
+    repair_id=@workflow_ledger.RepairId("rep-1"),
+    producer=@workflow_ledger.ProducerRef("user:alex"),
+    reason=@workflow_ledger.Rationale("Damaged revision record"),
+    recorded_at=t2,
+  )
+  let d1_e2_marker = @workflow_ledger.StoredLedgerEvent(
+    sequence=2L,
+    recorded_at=t2,
+    event=RecordSetAside(marker~),
+  )
+  let after_marker = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[(d1, [d1_e1, d1_e2_marker]), (d2, [d2_e1])],
+    links=[],
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState(
+      last_revision=Some(Repaired(@workflow_ledger.RepairId("rep-1"))),
+    ),
+  )
+  let snap_marker = idx.load_or_refresh(after_marker, verified_at=t2)
+  assert_false(snap_marker.reused_cache)
+  assert_eq(snap_marker.handoffs.freshness.coverage, Complete)
+  assert_eq(snap_marker.handoffs.ready_backlog.length(), 0)
+  assert_eq(snap_marker.handoffs.freshness.set_aside_records, 1)
+  assert_eq(snap_marker.history.freshness.set_aside_records, 1)
+
+  // 3. In-place restore at sequence 2 (same last_sequence = 2L, zero markers): must refresh to restored revision!
+  let d1_e2_restored = @workflow_ledger.StoredLedgerEvent(
+    sequence=2L,
+    recorded_at=t3,
+    event=RevisionRecorded(
+      fact_id=@workflow_ledger.FactId("f-d1-2-restored"),
+      revision=@workflow_ledger.RevisionNumber(1),
+      supersedes=None,
+      intent_uri=None,
+      source_ref=@workflow_ledger.SourceRef("kb/search-restored.md"),
+      source_digest=@workflow_ledger.SourceDigest("fnv1a64:fedcba9876543210:12"),
+      status=Ready,
+      producer=@workflow_ledger.ProducerRef("pm:alex"),
+      rationale=@workflow_ledger.Rationale("Restored from shared journal"),
+      recorded_at=t3,
+    ),
+  )
+  let after_restore = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[(d1, [d1_e1, d1_e2_restored]), (d2, [d2_e1])],
+    links=[],
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState(
+      last_revision=Some(Repaired(@workflow_ledger.RepairId("rep-2"))),
+    ),
+  )
+  let snap_restore = idx.load_or_refresh(after_restore, verified_at=t3)
+  assert_false(snap_restore.reused_cache)
+  assert_eq(snap_restore.handoffs.freshness.coverage, Complete)
+  assert_eq(snap_restore.handoffs.ready_backlog.length(), 1)
+  assert_eq(
+    snap_restore.handoffs.ready_backlog[0].source_ref.to_string(),
+    "kb/search-restored.md",
+  )
+  assert_eq(snap_restore.handoffs.freshness.set_aside_records, 0)
+
+  // 4. Discovery d1 set aside as one unit (stream disappears): refreshes cleanly, NOT Stale!
+  let after_disc_aside = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[(d2, [d2_e1])],
+    links=[],
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState(
+      set_aside_discoveries=1,
+      last_revision=Some(Repaired(@workflow_ledger.RepairId("rep-3"))),
+    ),
+  )
+  let snap_disc_aside = idx.load_or_refresh(after_disc_aside, verified_at=t4)
+  assert_false(snap_disc_aside.reused_cache)
+  assert_eq(snap_disc_aside.handoffs.freshness.coverage, Complete)
+  assert_eq(snap_disc_aside.handoffs.freshness.set_aside_discoveries, 1)
+  assert_eq(snap_disc_aside.history.discoveries.length(), 1)
+
+  // 5. Unexpected local disappearance WITHOUT a repair revision still marks Stale.
+  let unexpected_drop = @workflow_ledger.ReportSourceBundle::PrivateSources(
+    project=proj,
+    discoveries=[],
+    links=[],
+    published_commit_id=None,
+    published_history=None,
+    pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState(
+      set_aside_discoveries=1,
+      last_revision=Some(Repaired(@workflow_ledger.RepairId("rep-3"))),
+    ),
+  )
+  let snap_stale = idx.load_or_refresh(unexpected_drop, verified_at=t5)
+  assert_true(snap_stale.handoffs.freshness.coverage is Stale(..))
 }

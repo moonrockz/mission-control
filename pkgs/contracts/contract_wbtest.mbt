@@ -663,14 +663,34 @@ test "product is a noun with eight verbs" {
 }
 
 ///|
-test "planning is a noun with one verb" {
+test "planning is a noun with five verbs" {
+  let verbs : Array[Command] = [
+    Planning(List),
+    Planning(Map),
+    Planning(Unmap),
+    Planning(Counterparts),
+    Planning(CreateGitHub),
+  ]
+  assert_eq(Noun::Planning.commands(), verbs)
   let (command, rest) = Command::parse(["planning", "list", "billing"])
   assert_eq(command, Planning(List))
   assert_eq(rest.iter().collect(), ["billing"])
-  assert_eq(Noun::Planning.commands(), [command])
   assert_eq(command.noun(), Some(Noun::Planning))
   inspect(command.path_text(), content="planning list")
   inspect(command.proton_id(), content="mission-control.planning.list")
+  let (map_cmd, map_rest) = Command::parse([
+    "planning", "map", "beta", "https://github.com/acme/billing/milestone/7",
+  ])
+  assert_eq(map_cmd, Planning(Map))
+  assert_eq(map_rest.iter().collect(), [
+    "beta", "https://github.com/acme/billing/milestone/7",
+  ])
+  let (unmap_cmd, _) = Command::parse([
+    "planning", "unmap", "beta", "https://github.com/acme/billing/milestone/7",
+  ])
+  assert_eq(unmap_cmd, Planning(Unmap))
+  let (cp_cmd, _) = Command::parse(["planning", "counterparts"])
+  assert_eq(cp_cmd, Planning(Counterparts))
   assert_eq(refusal("planning"), Some(MissingVerb(Planning)))
   assert_eq(refusal("planning nope"), Some(UnknownCommand("planning nope")))
 }

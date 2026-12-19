@@ -87,7 +87,12 @@ async test "the provider says which app is there" {
     let program = place_in(base, "desk-test").program()
     assert_eq(
       provider.installed(name),
-      Some({ instance: name, version: Some(version("1.0.0")), program, }),
+      Some({
+        instance: name,
+        version: Some(version("1.0.0")),
+        build: None,
+        program,
+      }),
     )
     assert_eq(provider.installed(instance("dev")), None)
     let record = place_in(base, "desk-test").record_file().to_string()
@@ -95,13 +100,13 @@ async test "the provider says which app is there" {
       write(record, text)
       assert_eq(
         provider.installed(name),
-        Some({ instance: name, version: None, program, }),
+        Some({ instance: name, version: None, build: None, program, }),
       )
     }
     @fs.remove(record)
     assert_eq(
       provider.installed(name),
-      Some({ instance: name, version: None, program, }),
+      Some({ instance: name, version: None, build: None, program, }),
     )
     assert_eq(provider.available(Newest), built.release())
   })
@@ -126,10 +131,7 @@ async test "a machine without an app gets no release" {
 async test "a release without its archives gets them from the source" {
   with_base(base => {
     let built = build(base, "1.0.0")
-    let release : @desktop.DesktopRelease = {
-      version: built.version,
-      files: None,
-    }
+    let release = @desktop.DesktopRelease::stable(built.version)
     let provider = provider_of(base, built.source())
     provider.install(instance("desk-test"), release, report=_ => ()) |> ignore
     assert_eq(installed_version(base, "desk-test"), "1.0.0")
@@ -215,12 +217,12 @@ impl @desktop.ReleaseSource for Hooked with fn release(self, choice) {
 ///|
 impl @desktop.ReleaseSource for Hooked with fn fetch(
   self,
-  version,
+  folder,
   archive,
   write~,
 ) {
   (self.before)()
-  self.source.fetch(version, archive, write~)
+  self.source.fetch(folder, archive, write~)
 }
 
 ///|
@@ -344,6 +346,7 @@ async test "a command finds the old app after an exchange that did not end" {
       Some({
         instance: name,
         version: Some(built.version),
+        build: None,
         program: site.place.program(),
       }),
     )
@@ -612,5 +615,69 @@ async test "the log says that an engine is not complete" {
     assert_eq(warnings, [
       "[WRN] The engine cef-1 is not complete, so a new one replaces it",
     ])
+  })
+}
+
+///|
+async test "FolderSource refuses a fast-track channel list when installing stable" {
+  with_base(base => {
+    let dir = join(base, "channel-release")
+    @fs.mkdir(dir)
+    let sha = "2".repeat(40)
+    let list_json =
+      $|{"format":1,"channel":"insiders","version":"0.19.0",
+      $|"latest":{"tag":"insiders-42","number":42,"version":"0.19.0","commit":"\{sha}","status":"good","failed_checks":[],"not_checked":[]},
+      $|"platforms":{}}
+    write(join(dir, @desktop.release_list_file), list_json)
+    let source = FolderSource(@core.FolderPath(dir, platform))
+    let provider = provider_of(base, source)
+    let newest_err = failure_of(() => provider.available(Newest) |> ignore)
+    assert_true(newest_err is Some(FromSource(BadRelease(WrongList(_), ..))))
+    let exact_err = failure_of(() => {
+      provider.available(Exact(version("0.19.0"))) |> ignore
+    })
+    assert_true(exact_err is Some(FromSource(BadRelease(WrongList(_), ..))))
+  })
+}
+
+///|
+async test "install rejects a fast-track release without files when the channel advanced to another build" {
+  with_base(base => {
+    let dir = join(base, "channel-advanced")
+    @fs.mkdir(dir)
+    let sha42 = "2".repeat(40)
+    let sha43 = "3".repeat(40)
+    let sum = "a".repeat(64)
+    let plat = match machine.app() {
+      Some(p) => p.name()
+      None => return
+    }
+    let list_json =
+      $|{"format":1,"channel":"insiders","version":"0.19.0",
+      $|"latest":{"tag":"insiders-43","number":43,"version":"0.19.0","commit":"\{sha43}","status":"good","failed_checks":[],"not_checked":[]},
+      $|"platforms":{"\{plat}":{"tag":"insiders-43","number":43,"version":"0.19.0","commit":"\{sha43}","not_checked":[],
+      $|"app":{"file":"app.tar.gz","size":10,"sha256":"\{sum}"},
+      $|"engine":{"id":"cef-1","file":"eng.tar.gz","size":20,"sha256":"\{sum}"}}}}
+    write(join(dir, @desktop.release_list_file), list_json)
+    let source = FolderSource(@core.FolderPath(dir, platform))
+    let provider = provider_of(base, source)
+    let stale_release = @desktop.DesktopRelease::fast_track(
+      version("0.19.0"),
+      {
+        build: @contracts.FastBuildIdentity(Insiders, 42L, sha42),
+        not_checked: [],
+        newer_not_ready: None,
+        latest_failed: None,
+      },
+      files=None,
+    )
+    let err = failure_of(() => {
+      provider.install(instance("insiders"), stale_release, report=_ => ())
+      |> ignore
+    })
+    guard err is Some(FromSource(NoRelease(Channel(Insiders), source~))) else {
+      fail("expected mismatched channel build refusal")
+    }
+    assert_true(source.contains("expected insiders-42, found insiders-43"))
   })
 }

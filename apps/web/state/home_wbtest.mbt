@@ -218,6 +218,8 @@ test "scenario Hidden Home: no call after Delivery is selected" {
   view.answer_runs(id(2), report([]), at=minute(1L))
   view.send(ActionChosen(SelectStripItem(Delivery)))
   assert_false(view.model.home_visible())
+  assert_eq(view.waiting(), ["app:list_workspaces", "app:list_workspaces"])
+  view.app.calls.clear()
   // 60 seconds pass. The timer of Home does not exist, and a late tick asks
   // nothing.
   view.send(HomeRefreshDue)
@@ -434,6 +436,7 @@ test "scenario Pull request to review, of a branch that is not fetched, and Stuc
       ArchiveRun(_, run) => "archive \{run.name}"
       TriggerDecision(_, _, row) => "decision " + row.rule.text
       ReplanRun(_, run) => "replan \{run.name}"
+      RepairLedger(project, _) => "repair \{project.name}"
     }
   })
   assert_eq(items, [
@@ -549,7 +552,7 @@ fn delivery_view() -> TestView raise {
 ///|
 test "Delivery asks for the runs of the open project when it opens, with no timer" {
   let view = delivery_view()
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   assert_eq(view.waiting(), [
     "app:evaluate_workspace_sdlc", "app:list_tracked_runs",
   ])
@@ -564,7 +567,7 @@ test "Delivery asks for the runs of the open project when it opens, with no time
 ///|
 test "scenario Run with a workspace: the workspace opens and Delivery stays" {
   let view = delivery_view()
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   view.answer_runs(
     id(1),
     report([branch_run("feat/shell-home", OnPlan), branch_run("spike/x", Idle)]),
@@ -585,7 +588,7 @@ test "scenario Run with a workspace: the workspace opens and Delivery stays" {
 ///|
 test "scenario Run without a workspace: the run is marked, and the workspace stays" {
   let view = delivery_view()
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   view.answer_runs(
     id(1),
     report([branch_run("feat/shell-home", OnPlan), branch_run("spike/x", Idle)]),
@@ -717,7 +720,7 @@ fn marked_branches(model : Model) -> Array[String] {
 ///|
 test "two runs of one change: the selected run is the only marked run" {
   let view = delivery_view()
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   view.answer_runs(id(1), two_runs_of_one_change(), at=minute(1L))
   view.send(RunSelected(BranchRun(line("demo/shell-home"))))
   assert_eq(view.model.active_workspace_id(), Some(ws_id(1)))
@@ -886,7 +889,7 @@ test "no registrations skip activity, discovery is one-shot and a late reply is 
 ///|
 test "Delivery discards activity after a peer leaves the registration set" {
   let view = delivery_view()
-  view.send(ActionChosen(SelectStripItem(Delivery)))
+  view.send(ActionChosen(SetPerspective(Build)))
   let epoch = view.model.run_epoch
   let main = sample_workspace(1, "research", "/code/research", branch="main")
   view.app.calls.clear()

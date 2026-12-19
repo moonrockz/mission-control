@@ -1,0 +1,256 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/moonrockz/mission-control/apps/cli/schemas/workflow.ledger_check/0.1.json",
+  "title": "workflow.ledger_check record, version 0.1",
+  "description": "The result of a check of all private workflow ledger files of a project, emitted by ledger check. The object under the key \"workflow.ledger_check\" of a JSONL line with v 0.1.x. Readers ignore fields that they do not know.",
+  "type": "object",
+  "required": [
+    "project",
+    "records",
+    "findings",
+    "copies"
+  ],
+  "properties": {
+    "project": {
+      "description": "The deterministic URN identifier of the project.",
+      "type": "string",
+      "x-since": "0.1.0"
+    },
+    "records": {
+      "description": "Number of records that this version can read.",
+      "type": "integer",
+      "minimum": 0,
+      "x-since": "0.1.0"
+    },
+    "fault": {
+      "description": "What the ledger is as a whole. Absent when all records are good. Damage comes before a newer version.",
+      "type": "string",
+      "enum": [
+        "Damaged",
+        "NewerVersion"
+      ],
+      "x-since": "0.1.0"
+    },
+    "findings": {
+      "description": "Each problem, in the order of the files and their lines.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "object",
+        "required": [
+          "problem",
+          "file",
+          "reason",
+          "choices"
+        ],
+        "properties": {
+          "problem": {
+            "description": "What is wrong.",
+            "type": "string",
+            "enum": [
+              "DamagedRecord",
+              "MissingRecords",
+              "RepeatedLine",
+              "TwoRecords",
+              "MisplacedRecord",
+              "IncompleteGroup",
+              "RepeatedIdentifier",
+              "PossiblyNewer",
+              "UnfinishedWrite",
+              "MissingLineEnding",
+              "DamagedReceipts",
+              "NewerReceipts",
+              "DamagedDescription",
+              "NewerDescription",
+              "MissingDescription"
+            ]
+          },
+          "fault": {
+            "description": "Absent when the next read corrects the problem and loses no record.",
+            "type": "string",
+            "enum": [
+              "Damaged",
+              "NewerVersion"
+            ]
+          },
+          "file": {
+            "description": "The name of the file, without its folder.",
+            "type": "string"
+          },
+          "stream": {
+            "description": "The records of the file. Absent for a file that has no records, or when no line says it.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Links",
+                  "ArchivedRuns"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "Discovery"
+                ],
+                "properties": {
+                  "Discovery": {
+                    "type": "object",
+                    "required": [
+                      "discovery_id"
+                    ],
+                    "properties": {
+                      "discovery_id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "line": {
+            "description": "The number of the line in the file. The first line is 1.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "positions": {
+            "description": "The first and the last position that the problem is about.",
+            "type": "object",
+            "required": [
+              "first",
+              "last"
+            ],
+            "properties": {
+              "first": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "last": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              }
+            }
+          },
+          "reason": {
+            "description": "The cause, for a person.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The part of the line that is still readable.",
+            "type": "string"
+          },
+          "choices": {
+            "description": "What can correct the problem. The order goes from the smallest loss to the largest one. Empty when the next read corrects it.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Restore",
+                "CorrectLine",
+                "RemoveLine",
+                "Rebuild",
+                "KeepOne",
+                "SetAside",
+                "SetDiscoveryAside",
+                "Update"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "copies": {
+      "description": "Copies of the parts that Mission Control removed from the files. The newest copy is the first one.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "object",
+        "required": [
+          "UnfinishedWrite"
+        ],
+        "properties": {
+          "UnfinishedWrite": {
+            "type": "object",
+            "required": [
+              "copy",
+              "file",
+              "saved_at"
+            ],
+            "properties": {
+              "copy": {
+                "description": "The name of the copy.",
+                "type": "string"
+              },
+              "file": {
+                "description": "The name of the ledger file.",
+                "type": "string"
+              },
+              "saved_at": {
+                "description": "The time of the copy in milliseconds.",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "repairs": {
+      "description": "Previous confirmed repairs and their copy folders, newest first.",
+      "type": "array",
+      "x-since": "0.1.0",
+      "items": {
+        "type": "object",
+        "required": [
+          "repair_id",
+          "producer",
+          "recorded_at",
+          "automatic",
+          "records_restored",
+          "records_set_aside",
+          "set_aside_discoveries",
+          "copy_folder"
+        ],
+        "properties": {
+          "repair_id": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "records_restored": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "records_set_aside": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "set_aside_discoveries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "copy_folder": {
+            "type": "string"
+          },
+          "undone_at": {
+            "type": "string"
+          },
+          "undone_by": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "last_auto_repair": {
+      "description": "Automatic zero-loss repair applied during the current server run, when still active.",
+      "type": "object",
+      "x-since": "0.1.0"
+    }
+  }
+}

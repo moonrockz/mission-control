@@ -391,3 +391,79 @@ test "law (P1-4): one version transitions Preview -> Stable dynamically without 
   )
   @expect.expect(after_proj.ignored_warnings.length()).to_equal(0)
 }
+
+///|
+test "fast-track channels (Insiders and Dev) are never eligible for promotion to Stable" {
+  let v = @contracts.Version::Version("0.19.0")
+  let sha = @state_store.GitCommitId("a".repeat(40))
+  let digest = @state_store.Sha256Digest("sha256:" + "b".repeat(64))
+  let pub_att_id = @state_store.AttestationId("att-fast-pub")
+  let promo_att_id = @state_store.AttestationId("att-fast-promo")
+  for
+    fast_ch in (
+      [@contracts.Channel::Insiders, @contracts.Channel::Dev] :
+      Array[@contracts.Channel]) {
+    let pub_att = @state_store.Attestation::with_signature(
+      @state_store.AttestationBody(
+        id=pub_att_id,
+        actor=@state_store.ActorIdentity("github:damian"),
+        authority_role=RepoAdmin,
+        target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+        scope=ChannelPublish(channel=fast_ch),
+        disposition=Approved,
+        policy_context=Pre1_0,
+        rationale=@state_store.AttestationRationale("Publish fast-track"),
+        evidence_refs=[],
+        issued_at_ms=1000L,
+        expires_at_ms=None,
+      ),
+      valid_ssh_sig(),
+    )
+    let promo_att = @state_store.Attestation::with_signature(
+      @state_store.AttestationBody(
+        id=promo_att_id,
+        actor=@state_store.ActorIdentity("github:damian"),
+        authority_role=RepoAdmin,
+        target=Release(version=v, commit_sha=sha, artifact_digest=digest),
+        scope=ChannelPromotion(from=fast_ch, to=@contracts.Channel::Stable),
+        disposition=Approved,
+        policy_context=Pre1_0,
+        rationale=@state_store.AttestationRationale("Attempt promotion"),
+        evidence_refs=[],
+        issued_at_ms=1100L,
+        expires_at_ms=None,
+      ),
+      valid_ssh_sig(),
+    )
+    let events : ReadOnlyArray[@state_store.ReleaseLedgerEvent] = [
+      ChannelReleasePublished(
+        version=v,
+        channel=fast_ch,
+        commit_sha=sha,
+        artifact_digest=digest,
+        attestation_id=pub_att_id,
+        mooncakes_published=false,
+        published_at_ms=1000L,
+      ),
+    ]
+    let proj = @state_store.fold_release_ledger(
+      events,
+      [pub_att, promo_att],
+      now_ms=1200L,
+      verify_proof=_ => None,
+      evidence_timestamp_ms=att => Some(att.body().issued_at_ms()),
+    )
+    let elig = @state_store.evaluate_promotion_eligibility(
+      proj,
+      [pub_att, promo_att],
+      version=v,
+      to_channel=Stable,
+      attestation_id=promo_att_id,
+      now_ms=1200L,
+      verify_proof=_ => None,
+    )
+    @expect.expect(elig).to_equal(
+      Err(InvalidPromotionTarget(from=fast_ch, to=Stable)),
+    )
+  }
+}

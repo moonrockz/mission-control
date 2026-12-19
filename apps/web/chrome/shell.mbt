@@ -42,23 +42,12 @@ fn shell_top_bar(
         primary_sidebar_button(Shown, emit, mac~),
       )
   }
-  // Only Delivery has a switch: between `Build` and `Review` (design UI-3).
-  let tabs = model.strip.switch_tabs()
-  let perspectives = if model.shows_perspective() && !tabs.is_empty() {
-    @html.div(
-      class="mc-persp-switch",
-      attrs=@html.Attrs::build()
-        .role("tablist")
-        .aria_label("\{model.strip.label()} view"),
-      tabs
-      .iter()
-      .map(perspective => perspective_button(perspective, tabs, model, emit))
-      .to_array(),
-    )
+  let perspectives = if model.strip is Delivery && !model.delivery_planning() {
+    delivery_tabs(model, emit)
   } else {
     @html.nothing
   }
-  let find_btn = if model.strip is Home {
+  let find_btn = if model.strip is Home || model.delivery_planning() {
     @html.div(class="mc-home-find", palette_button(emit(PaletteOpened), mac~))
   } else {
     match model.primary_sidebar {
@@ -139,6 +128,7 @@ fn shell_top_bar(
   }
   let crumb = match (model.strip, model.open_project()) {
     (Home, _) => @html.nothing
+    (Delivery, _) if model.delivery_planning() => @html.nothing
     (_, Some(project)) => {
       let live_grade_chip : @html.Html = if model.has_perspectives() {
         match model.active_live_sdlc() {
@@ -224,7 +214,7 @@ fn shell_top_bar(
         },
       ),
       @html.div(class="mc-shell-bar-left", [
-        if model.strip is Home {
+        if model.strip is Home || model.delivery_planning() {
           brand_header_button(model, on_click=emit(OpenSettingsTab(Appearance)))
         } else {
           sidebar_toggle
@@ -508,45 +498,6 @@ fn project_header(
         Map(details),
       ),
     ],
-  )
-}
-
-///|
-fn perspective_button(
-  perspective : Perspective,
-  tabs : ReadOnlyArray[Perspective],
-  model : Model,
-  emit : @cmd.Emit[Msg],
-) -> @html.Html {
-  let action = Action::SetPerspective(perspective)
-  let active = model.perspective == perspective
-  @html.button(
-    id=perspective.tab_id(),
-    class=if active { "mc-persp-btn active" } else { "mc-persp-btn" },
-    attrs=action_attrs(action, model)
-      .role("tab")
-      .aria_selected(active.to_string())
-      .aria_controls(perspective_panel_id)
-      .tabindex(if active { 0 } else { -1 })
-      .aria_label(action.title())
-      .on_keydown(event => {
-        guard !event.is_composing() &&
-          !event.ctrl_key() &&
-          !event.alt_key() &&
-          !event.meta_key() &&
-          !event.shift_key() else {
-          @cmd.none
-        }
-        match perspective.move_tab(event.key(), tabs) {
-          Some(next) => {
-            event.prevent_default()
-            emit(PerspectiveTabMoved(next))
-          }
-          None => @cmd.none
-        }
-      }),
-    on_click=emit(ActionChosen(action)),
-    @html.span(perspective.label()),
   )
 }
 

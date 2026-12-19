@@ -42,6 +42,7 @@ async fn WorkflowLedgerService::load_retention_state(
   self : WorkflowLedgerService,
   project : @app.ProjectId,
 ) -> @workflow_ledger.LedgerRetentionState raise WorkflowLedgerStoreError {
+  errdefer self.notify_read_failure(project)
   let events = self.store.val.read_retention_stream(project)
   @workflow_ledger.LedgerRetentionState::fold(project, events[:]) catch {
     err =>
@@ -639,11 +640,11 @@ async fn App::record_ledger_completion(
               return
             }
           }
-          let evs = self.workflow_ledger.store.val.read_stream(
+          let disc_state = self.workflow_ledger.load_state(
             request.project,
             dom_did,
           )
-          if evs.is_empty() {
+          if disc_state is Empty {
             reply_ref.val = Refused(
               code=DiscoveryNotFound,
               reason="Discovery '\{discovery_id.to_string()}' not found in project '\{request.project.to_string()}'.",
@@ -1553,7 +1554,10 @@ async fn App::show_ledger_archive_detail(
             let raw = self.workflow_ledger.store.val.read_links_stream(
               request.project,
             ) catch {
-              err => return Refused(code=StorageFailure, reason=err.message())
+              err => {
+                self.workflow_ledger.notify_read_failure(request.project)
+                return Refused(code=StorageFailure, reason=err.message())
+              }
             }
             let mut st = @workflow_ledger.LedgerLinkState::initial(
               request.project,

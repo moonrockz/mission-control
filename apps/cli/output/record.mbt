@@ -1201,9 +1201,9 @@ pub(all) struct ProductPolicyBaselineRecord {
 
 ///|
 /// One item of `planning list`, with the workspace that has it and the scope of
-/// the ledger that the command used (`planning.roadmap`, `planning.milestone`
-/// and `planning.workstream` JSONL records, version `0.1.0`). The fields of the
-/// item are the fields of the server reply.
+/// the ledger that the command used (`planning.roadmap` and
+/// `planning.workstream` version `0.1.0`; `planning.milestone` version `0.1.1`).
+/// The fields of the item are the fields of the server reply.
 #derive(Eq, Debug)
 pub(all) struct PlanningRecord[T] {
   workspace : @app.WorkspaceRef
@@ -1274,6 +1274,10 @@ pub(all) enum Record {
   WorkActions(ActionsRecord)
   WorkflowLedgerDiscovery(WorkflowLedgerDiscoveryRecord)
   WorkflowLedgerLinks(WorkflowLedgerLinksRecord)
+  WorkflowLedgerCheck(@app.WireLedgerCheck)
+  WorkflowLedgerRepairPreview(@app.WireLedgerRepairPreview)
+  WorkflowLedgerRepairConfirm(@app.WireLedgerRepairConfirmed)
+  WorkflowLedgerRepairUndo(@app.WireLedgerRepairUndone)
   WorkflowLedgerPublicationPreview(WorkflowLedgerPublicationPreviewRecord)
   WorkflowLedgerPublicationStatus(WorkflowLedgerPublicationStatusRecord)
   WorkflowLedgerReportHandoffs(@app.WireHandoffReportView)
@@ -1646,6 +1650,10 @@ pub(all) enum RecordType {
   WorkProjectType
   WorkflowLedgerDiscoveryType
   WorkflowLedgerLinksType
+  WorkflowLedgerCheckType
+  WorkflowLedgerRepairPreviewType
+  WorkflowLedgerRepairConfirmType
+  WorkflowLedgerRepairUndoType
   WorkflowLedgerPublicationPreviewType
   WorkflowLedgerPublicationStatusType
   WorkflowLedgerReportHandoffsType
@@ -1734,6 +1742,10 @@ pub let record_types : ReadOnlyArray[RecordType] = [
   WorkProjectType,
   WorkflowLedgerDiscoveryType,
   WorkflowLedgerLinksType,
+  WorkflowLedgerCheckType,
+  WorkflowLedgerRepairPreviewType,
+  WorkflowLedgerRepairConfirmType,
+  WorkflowLedgerRepairUndoType,
   WorkflowLedgerPublicationPreviewType,
   WorkflowLedgerPublicationStatusType,
   WorkflowLedgerReportHandoffsType,
@@ -1825,6 +1837,10 @@ pub fn RecordType::key(self : RecordType) -> String {
     WorkProjectType => "work.project"
     WorkflowLedgerDiscoveryType => "workflow.ledger_discovery"
     WorkflowLedgerLinksType => "workflow.ledger_links"
+    WorkflowLedgerCheckType => "workflow.ledger_check"
+    WorkflowLedgerRepairPreviewType => "workflow.ledger_repair_preview"
+    WorkflowLedgerRepairConfirmType => "workflow.ledger_repair_confirm"
+    WorkflowLedgerRepairUndoType => "workflow.ledger_repair_undo"
     WorkflowLedgerPublicationPreviewType =>
       "workflow.ledger_publication_preview"
     WorkflowLedgerPublicationStatusType => "workflow.ledger_publication_status"
@@ -1888,7 +1904,6 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | ProductMutationType
     | ProductTrashType
     | PlanningRoadmapType
-    | PlanningMilestoneType
     | PlanningWorkstreamType
     | WorkflowPackType
     | WorkflowEffectiveType
@@ -1914,6 +1929,10 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | WorkProjectType
     | WorkflowLedgerDiscoveryType
     | WorkflowLedgerLinksType
+    | WorkflowLedgerCheckType
+    | WorkflowLedgerRepairPreviewType
+    | WorkflowLedgerRepairConfirmType
+    | WorkflowLedgerRepairUndoType
     | WorkflowLedgerPublicationPreviewType
     | WorkflowLedgerPublicationStatusType
     | WorkflowLedgerReportHandoffsType
@@ -1938,6 +1957,11 @@ pub fn RecordType::version(self : RecordType) -> RecordVersion {
     | FlagEvaluationType
     | FlagPublishType
     | ErrorType => RecordVersion::initial()
+    // Optional `counterparts` array added for mapped platform milestones.
+    PlanningMilestoneType =>
+      RecordVersion::RecordVersion("0.1.1") catch {
+        _ => panic()
+      }
     // Wrapper union encoding for FolderState and Position is a breaking change.
     ProjectType | WorkspaceType =>
       RecordVersion::RecordVersion("0.2.0") catch {
@@ -2023,6 +2047,10 @@ pub fn Record::record_type(self : Record) -> RecordType {
     WorkProject(_) => WorkProjectType
     WorkflowLedgerDiscovery(_) => WorkflowLedgerDiscoveryType
     WorkflowLedgerLinks(_) => WorkflowLedgerLinksType
+    WorkflowLedgerCheck(_) => WorkflowLedgerCheckType
+    WorkflowLedgerRepairPreview(_) => WorkflowLedgerRepairPreviewType
+    WorkflowLedgerRepairConfirm(_) => WorkflowLedgerRepairConfirmType
+    WorkflowLedgerRepairUndo(_) => WorkflowLedgerRepairUndoType
     WorkflowLedgerPublicationPreview(_) => WorkflowLedgerPublicationPreviewType
     WorkflowLedgerPublicationStatus(_) => WorkflowLedgerPublicationStatusType
     WorkflowLedgerReportHandoffs(_) => WorkflowLedgerReportHandoffsType

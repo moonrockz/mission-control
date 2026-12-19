@@ -1,14 +1,14 @@
 # Git hooks for moonrockz/mission-control. Install them with `mise run hooks:install`.
-# Every check is a mise task, so the hooks run the same commands as CI.
 
 pre-commit:
   commands:
     format-check:
-      run: moon fmt --check
-    lint-check:
-      run: moon check --deny-warn
+      glob:
+        - "*.{mbt,mbtx,mbt.md}"
+        - "**/*.{mbt,mbtx,mbt.md}"
+      run: mise run format:staged
 
-# The pre-push hook runs fast static checks: lint and validate.
+# Keep workspace formatting, type checks and validation at push time.
 # Run `mise run ci:local` (wave/check/full) or targeted `moon test` for test suites.
 pre-push:
   commands:

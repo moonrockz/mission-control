@@ -26,6 +26,7 @@ fn RealServerLauncher::info(self : RealServerLauncher) -> @command.ServerInfo {
 fn map_server_err(err : @server.ServerCallError) -> @command.LaunchFailure {
   match err {
     Refused(msg) => Refused(msg)
+    UnsupportedCommand(msg) => UnsupportedCommand(msg)
     OwnedByOtherInstance(instance_id~, message~) =>
       OwnedByOtherInstance(instance_id~, message~)
     NotReachable(msg) => NotReachable(msg)

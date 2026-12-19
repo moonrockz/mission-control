@@ -401,6 +401,8 @@ pub impl @json.FromJson for MilestoneStatus with fn from_json(json, path) {
 /// One active milestone.
 #derive(Eq, Debug)
 pub(all) struct PlanningMilestone {
+  /// Individual items when requested by Delivery.
+  attached : ReadOnlyArray[AttachedWork]
   document : PlanningDocument
   /// The identifier that the ledger uses. Absent when the document has no valid
   /// one.
@@ -414,7 +416,11 @@ pub(all) struct PlanningMilestone {
   roadmaps : ReadOnlyArray[String]
   status : MilestoneStatus
   outcome : PlanningOutcome?
+  /// The distinct work of the ledger and of the counterparts.
   work : PlanningWork
+  /// The equivalents on outside platforms, in the order of the document. Most
+  /// milestones have none.
+  counterparts : ReadOnlyArray[PlanningCounterpart]
 }
 
 ///|
@@ -439,6 +445,12 @@ pub impl ToJson for PlanningMilestone with fn to_json(self) {
   if self.outcome is Some(outcome) {
     fields["outcome"] = outcome.to_json()
   }
+  if !self.attached.is_empty() {
+    fields["attached"] = ToJson::to_json(self.attached)
+  }
+  if !self.counterparts.is_empty() {
+    fields["counterparts"] = ToJson::to_json(self.counterparts)
+  }
   Json::object(fields)
 }
 
@@ -447,6 +459,10 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
   let conditions : Array[String] = required_field(json, path, "conditions")
   let products : Array[PlanningLink] = required_field(json, path, "products")
   let roadmaps : Array[String] = required_field(json, path, "roadmaps")
+  let attached : Array[AttachedWork]? = optional_field(json, path, "attached")
+  let counterparts : Array[PlanningCounterpart]? = optional_field(
+    json, path, "counterparts",
+  )
   {
     document: required_field(json, path, "document"),
     id: optional_field(json, path, "id"),
@@ -458,6 +474,8 @@ pub impl @json.FromJson for PlanningMilestone with fn from_json(json, path) {
     status: required_field(json, path, "status"),
     outcome: optional_field(json, path, "outcome"),
     work: required_field(json, path, "work"),
+    attached: ReadOnlyArray::from_array(attached.unwrap_or([])),
+    counterparts: ReadOnlyArray::from_array(counterparts.unwrap_or([])),
   }
 }
 
@@ -564,8 +582,15 @@ pub impl @json.FromJson for LedgerFault with fn from_json(json, path) {
 pub(all) enum PlanningLedger {
   /// The records of the scope. `missing` has the records that the server cannot
   /// read. `shared_has_records` is true when the private scope is selected and
-  /// empty, and the shared journal has records.
-  Read(missing~ : ReadOnlyArray[String], shared_has_records~ : Bool)
+  /// empty, and the shared journal has records. `set_aside_records` and
+  /// `set_aside_discoveries` count the damaged records and discoveries that a
+  /// person set aside.
+  Read(
+    missing~ : ReadOnlyArray[String],
+    shared_has_records~ : Bool,
+    set_aside_records~ : Int32,
+    set_aside_discoveries~ : Int32,
+  )
   /// The server cannot read the scope. The reason is a text for a person.
   Unread(fault~ : LedgerFault, reason~ : String)
 }
@@ -573,12 +598,19 @@ pub(all) enum PlanningLedger {
 ///|
 pub impl ToJson for PlanningLedger with fn to_json(self) {
   match self {
-    Read(missing~, shared_has_records~) =>
+    Read(
+      missing~,
+      shared_has_records~,
+      set_aside_records~,
+      set_aside_discoveries~,
+    ) =>
       union_variant(
         "Read",
         Json::object({
           "missing": ToJson::to_json(missing),
           "shared_has_records": Json::boolean(shared_has_records),
+          "set_aside_records": @json.to_json(set_aside_records),
+          "set_aside_discoveries": @json.to_json(set_aside_discoveries),
         }),
       )
     Unread(fault~, reason~) =>
@@ -599,9 +631,27 @@ pub impl @json.FromJson for PlanningLedger with fn from_json(json, path) {
   match name {
     "Read" => {
       let missing : Array[String] = required_field(payload, at, "missing")
+      let set_aside_records : Int32 = optional_field(
+        payload, at, "set_aside_records",
+      ).unwrap_or(0)
+      guard set_aside_records >= 0 else {
+        raise at
+          .add_key("set_aside_records")
+          .error("set_aside_records must not be negative")
+      }
+      let set_aside_discoveries : Int32 = optional_field(
+        payload, at, "set_aside_discoveries",
+      ).unwrap_or(0)
+      guard set_aside_discoveries >= 0 else {
+        raise at
+          .add_key("set_aside_discoveries")
+          .error("set_aside_discoveries must not be negative")
+      }
       Read(
         missing=ReadOnlyArray::from_array(missing),
         shared_has_records=required_field(payload, at, "shared_has_records"),
+        set_aside_records~,
+        set_aside_discoveries~,
       )
     }
     "Unread" =>
@@ -617,6 +667,8 @@ pub impl @json.FromJson for PlanningLedger with fn from_json(json, path) {
 /// Request for `list_planning`.
 #derive(Eq, Debug)
 pub(all) struct ListPlanningRequest {
+  /// Include the individual contributors for the Delivery views.
+  attached : Bool
   workspace : WorkspaceRef
   /// The scope of the ledger that gives the work and the results.
   scope : WireReportScope
@@ -624,15 +676,20 @@ pub(all) struct ListPlanningRequest {
 
 ///|
 pub impl ToJson for ListPlanningRequest with fn to_json(self) {
-  Json::object({
-    "workspace": self.workspace.to_json(),
-    "scope": self.scope.to_json(),
-  })
+  let fields = Map([
+    ("workspace", self.workspace.to_json()),
+    ("scope", self.scope.to_json()),
+  ])
+  if self.attached {
+    fields["attached"] = Json::boolean(true)
+  }
+  Json::object(fields)
 }
 
 ///|
 pub impl @json.FromJson for ListPlanningRequest with fn from_json(json, path) {
   {
+    attached: optional_field(json, path, "attached").unwrap_or(false),
     workspace: required_field(json, path, "workspace"),
     scope: optional_field(json, path, "scope").unwrap_or(Private),
   }

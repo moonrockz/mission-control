@@ -59,6 +59,7 @@ fn arc_priv_bundle(
     published_commit_id=None,
     published_history=None,
     pending_conflicts~,
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
 }
 

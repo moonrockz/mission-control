@@ -116,6 +116,7 @@ pub async fn[X] serve(
   action_source~ : &@core.ActionSource = @core.GhCliSource::{ },
   discussion_source~ : &@core.DiscussionSource = @core.GhCliSource::{ },
   project_item_source~ : &@core.ProjectItemSource = @core.GhCliSource::{ },
+  counterpart_sources~ : @core.CounterpartSources = @core.CounterpartSources::standard(),
   trigger_sources~ : TriggerSourcePorts = TriggerSourcePorts(),
   trigger_host? : TriggerHost,
   trigger_session? : &TriggerSession,
@@ -136,6 +137,7 @@ pub async fn[X] serve(
       action_source~,
       discussion_source~,
       project_item_source~,
+      counterparts=counterpart_sources,
     ),
     states: FolderStates(reads),
     machine: RealMachine::RealMachine(reads) as &Machine,
@@ -457,6 +459,7 @@ async fn open_server(
           }
         } catch {
           Refused(reason)
+          | UnsupportedCommand(reason)
           | OwnedByOtherInstance(message=reason, ..)
           | NotReachable(reason)
           | BadReply(reason) =>
@@ -501,6 +504,7 @@ async fn open_server(
         Some(Answers(srv)) =>
           srv.link(Browser, None) catch {
             Refused(reason)
+            | UnsupportedCommand(reason)
             | OwnedByOtherInstance(message=reason, ..)
             | NotReachable(reason)
             | BadReply(reason) =>

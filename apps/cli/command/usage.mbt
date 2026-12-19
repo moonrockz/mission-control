@@ -460,6 +460,52 @@ fn options_of(
           format,
         ],
       )
+    Planning(Map) =>
+      (
+        "MILESTONE ADDRESS... [--project PROJECT] [--expected-fingerprint TEXT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--expected-fingerprint TEXT", "Write the previewed change when the document fingerprint matches",
+          ),
+          instance,
+        ],
+      )
+    Planning(Unmap) =>
+      (
+        "MILESTONE ADDRESS... [--project PROJECT] [--expected-fingerprint TEXT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--expected-fingerprint TEXT", "Write the previewed change when the document fingerprint matches",
+          ),
+          instance,
+        ],
+      )
+    Planning(CreateGitHub) =>
+      (
+        "MILESTONE --repo OWNER/NAME [OPTIONS]",
+        [
+          ("--repo OWNER/NAME", "GitHub repository"),
+          ("--title TEXT", "Title to publish"),
+          ("--description TEXT", "Description to publish (empty to omit)"),
+          ("--due YYYY-MM-DD", "Due date (empty to omit)"),
+          ("--confirm REFERENCE", "Create the reviewed GitHub milestone once"),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+        ],
+      )
+    Planning(Counterparts) =>
+      (
+        "[PROJECT] [--from PLACE]",
+        [
+          (
+            "--from PLACE", "Platform place to read, such as <owner>/<name> for GitHub",
+          ),
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+        ],
+      )
     Workflow(List) => ("[PROJECT]", [instance, format])
     Workflow(Show) => ("NAME [PROJECT]", [instance, format])
     Workflow(Validate) => ("[PROJECT]", [instance, format])
@@ -794,6 +840,66 @@ fn options_of(
           format,
         ],
       )
+    Ledger(Check) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Preview)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--workspace WS", "Workspace whose local shared ledger branch to consult",
+          ),
+          (
+            "--choice TARGET=ACTION", "Per-record repair choice (e.g. g_links.jsonl:12=set-aside or g_links.jsonl:12=keep:13)",
+          ),
+          (
+            "--producer REF", "Person or actor recorded in markers (default: user)",
+          ),
+          ("--reason TEXT", "Default rationale recorded in set-aside markers"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Confirm)) =>
+      (
+        "[PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          (
+            "--digest SHA256", "Required confirmation digest from `ledger repair preview`",
+          ),
+          (
+            "--workspace WS", "Workspace whose local shared ledger branch to consult",
+          ),
+          (
+            "--choice TARGET=ACTION", "Same per-record choices passed to `ledger repair preview`",
+          ),
+          (
+            "--producer REF", "Person or actor recorded in repair plan and markers",
+          ),
+          ("--reason TEXT", "Default rationale recorded in set-aside markers"),
+          instance,
+          format,
+        ],
+      )
+    Ledger(Repair(Undo)) =>
+      (
+        "REPAIR_ID [PROJECT]",
+        [
+          ("--project PROJECT", "Target project (defaults to current folder)"),
+          ("--producer REF", "Person or actor recorded in the undo record"),
+          instance,
+          format,
+        ],
+      )
     Ledger(Publish(Preview)) =>
       (
         "[PROJECT] [--scope all|links] [--discovery ID]... [--fact ID]...",
@@ -1094,6 +1200,9 @@ fn options_of(
         "",
         [
           ("--instance NAME", "Install the app for this instance only"),
+          (
+            "--channel NAME", "Install from this channel (stable, insiders, dev)",
+          ),
           ("--version X.Y.Z", "Install this version, not the newest one"),
           (
             "--from FOLDER", "Use the files of a release in this folder, and no network",
@@ -1107,6 +1216,7 @@ fn options_of(
         "",
         [
           ("--instance NAME", "Update the app of this instance only"),
+          ("--channel NAME", "Update from this channel (stable, insiders, dev)"),
           verbose,
           format,
         ],

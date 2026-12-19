@@ -44,6 +44,7 @@ fn configure_ledger_steps(
   setup : @moonspec.Setup,
 ) -> Unit {
   configure_planning_link_steps(world, setup)
+  configure_ledger_check_steps(world, setup)
   setup.given("a registered project folder without Git", _ => {
     world.step(env => env.setup_project_without_git())
   })
@@ -1269,32 +1270,25 @@ impl @moonspec.World for WorkflowLedgerWorld with fn configure(self, setup) {
 
 ///|
 async test "workflow ledger acceptance scenarios" {
-  let options = @moonspec.RunOptions::RunOptions([
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/workflow_ledger.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/declared_effort_kinds.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/declared_types.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/planning.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/milestones.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/planning_list.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/planning_links.feature",
-    ),
-    @moonspec.FeatureSource::File(
-      "workflow-ledger-acceptance/features/first_plan.feature",
-    ),
+  run_ledger_scenarios([
+    "workflow_ledger", "declared_effort_kinds", "declared_types", "planning", "milestones",
+    "planning_list", "planning_links", "first_plan",
   ])
+}
+
+///|
+/// Runs the scenarios of the features with these names.
+async fn run_ledger_scenarios(features : ReadOnlyArray[String]) -> Unit {
+  let options = @moonspec.RunOptions::RunOptions(
+    features
+    .iter()
+    .map(name => {
+      @moonspec.FeatureSource::File(
+        "workflow-ledger-acceptance/features/\{name}.feature",
+      )
+    })
+    .collect(),
+  )
   let scenarios = []
   @moonspec.run_or_fail(
     () => { pass: Record(scenarios), scenario: None, next_step: 0, },

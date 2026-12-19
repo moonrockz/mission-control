@@ -1,4 +1,4 @@
-// The `Roadmap` view of Products (`add-planning-concepts`, design UI-1 and UI-2):
+// The planning views of Delivery (`add-planning-concepts`, design UI-1 and UI-2):
 // the milestones in order, the detail of one milestone, its links and its result.
 
 ///|
@@ -13,15 +13,6 @@ fn status_parts(
     Open => (Circle, "open", "mc-pill-muted")
     Unknown => (CircleHelp, "unknown", "mc-pill-muted")
   }
-}
-
-///|
-fn status_pill(status : @app.MilestoneStatus) -> @html.Html {
-  let (icon, _, class) = status_parts(status)
-  @html.span(class="mc-rm-status \{class}", [
-    @assets.decorative_icon(icon, size=Xs),
-    @html.span(@state.milestone_status_text(status)),
-  ])
 }
 
 ///|
@@ -110,25 +101,6 @@ fn problem_note(problem : String?) -> @html.Html {
       )
     None => @html.nothing
   }
-}
-
-///|
-fn page_head(
-  title : String,
-  sub : Array[@html.Html],
-  actions : Array[@html.Html],
-) -> @html.Html {
-  @html.div(class="mc-rm-head", [
-    @html.div([
-      @html.h1(id=@state.main_title_id, title),
-      if sub.is_empty() {
-        @html.nothing
-      } else {
-        @html.p(class="mc-rm-sub", sub)
-      },
-    ]),
-    @html.div(class="mc-rm-actions", actions),
-  ])
 }
 
 ///|
@@ -233,7 +205,7 @@ fn work_cell(work : @app.PlanningWork, none : @html.Html) -> @html.Html {
 }
 
 ///|
-/// One milestone of the list. `place` is its number on the open roadmap.
+/// Native disclosures keep the roadmap in place while the person checks work.
 fn milestone_row(
   model : @state.Model,
   report : @app.PlanningReport,
@@ -244,106 +216,101 @@ fn milestone_row(
 ) -> @html.Html {
   let (icon, key, _) = status_parts(milestone.status)
   let name = milestone.document.name
-  let can_link = model.connection is Connected &&
-    !model.roadmap.is_saving() &&
-    report.ledger is Read(..) &&
-    model.milestone_ref(milestone) is Some(_)
-  let node = match place {
-    None => @html.nothing
-    Some((number, _)) =>
-      @html.span(
-        class="mc-rm-dot",
-        if milestone.status is Reached {
-          @assets.decorative_icon(icon, size=Xs)
-        } else {
-          @html.text(number.to_string())
-        },
-      )
-  }
-  let confidence = match place {
-    Some((_, { confidence: Some(text), .. })) => @html.span(text)
-    _ => muted("–")
+  let road = roadmap.map(item => item.document.name)
+  let returning = model.roadmap.selected_workspace == Some(report.workspace) &&
+    model.roadmap.roadmap == road &&
+    model.roadmap.milestone == Some(name)
+  let id = @state.delivery_milestone_row_id(
+    report.workspace,
+    road.unwrap_or(""),
+    name,
+  )
+  let label = match milestone.work {
+    Counted(counts) if counts.work_items > 0 =>
+      "View " +
+      (if counts.work_items > 2 { "all " } else { "" }) +
+      @ui.count_text(counts.work_items, "work item", "work items")
+    _ => "View milestone"
   }
   @html.li(
-    class="mc-rm-row mc-rm-cols",
+    class="mc-rm-row mc-plan-step",
     attrs=@html.Attrs::build().data_set("status", key),
-    [
-      @html.span(
-        class="mc-rm-node",
-        attrs=@html.Attrs::build().aria_hidden("true"),
-        node,
-      ),
-      @html.div([
-        @html.button(
-          type_="button",
-          id=@state.roadmap_milestone_row_id(name),
-          class="mc-rm-name",
-          on_click=emit(
-            Roadmap(
-              MilestoneOpened(
-                name,
-                roadmap=roadmap.map(item => item.document.name),
-              ),
-            ),
-          ),
-          [
-            match place {
-              Some((number, _)) =>
-                @html.span(
-                  class="mc-sr-only",
-                  "\{number} of \{roadmap.map(item => item.entries.length()).unwrap_or(0)}: ",
-                )
-              None => @html.nothing
-            },
-            @html.span(milestone.document.title),
-          ],
-        ),
-        @html.div(class="mc-rm-line", [
-          status_pill(milestone.status),
-          match (milestone.status, milestone.outcome) {
-            (Reached, Some(outcome)) =>
+    @html.details(open=returning, [
+      @html.summary(id~, [
+        match place {
+          None => @html.nothing
+          Some((number, _)) =>
+            @html.span(
+              class="mc-rm-dot",
+              attrs=@html.Attrs::build()
+                .aria_hidden("true")
+                .data_set("status", key),
+              if milestone.status is Reached {
+                @assets.decorative_icon(icon, size=Sm)
+              } else {
+                @html.text(number.to_string())
+              },
+            )
+        },
+        @html.span([
+          match (roadmap, place) {
+            (Some(open), Some((number, _))) =>
               @html.span(
-                "\{@state.producer_text(outcome.producer)}, \{@state.utc_day_text(outcome.recorded_at)}",
+                class="mc-sr-only",
+                "\{number} of \{open.entries.length()}: ",
               )
             _ => @html.nothing
           },
-          declared_type_tag(milestone.document.declared_type),
-          match milestone.document.owner {
-            Some(owner) => @html.span(owner)
-            None => @html.nothing
-          },
-        ]),
-      ]),
-      @html.div([
-        @html.span(class="mc-rm-key", "Target: "),
-        match milestone.target {
-          Some(target) => @html.span(@state.plan_date_text(target))
-          None => muted("No target")
-        },
-      ]),
-      @html.div([@html.span(class="mc-rm-key", "Confidence: "), confidence]),
-      @html.div(class="mc-rm-work", [
-        @html.span(class="mc-rm-key", "Work: "),
-        work_cell(
-          milestone.work,
-          if can_link {
-            @html.span(class="mc-rm-row-action", [
-              @rui.button(
-                variant=Outline,
-                size=Sm,
-                attrs=@html.Attrs::build().aria_label(
-                  "Link work to \{milestone.document.title}",
-                ),
-                on_click=emit(Roadmap(LinksOpened(name))),
-                icon_text(Link, "Link work"),
-              ),
+          @html.strong(milestone.document.title),
+          if milestone.roadmaps.length() > 1 {
+            @html.span(class="mc-plan-shared", [
+              @assets.decorative_icon(Link, size=Sm),
+              @html.span(class="mc-sr-only", "On multiple roadmaps"),
             ])
           } else {
             @html.nothing
           },
+          @html.span(class="mc-plan-meta", [
+            match place {
+              Some((_, { confidence: Some(text), .. })) =>
+                @html.span("\{text} confidence")
+              _ => @html.nothing
+            },
+            work_summary(milestone),
+            declared_type_tag(milestone.document.declared_type),
+          ]),
+        ]),
+        @html.span(class="mc-plan-target", [
+          @html.span(
+            class=if milestone.status is Open {
+              "mc-sr-only"
+            } else {
+              "mc-plan-status"
+            },
+            @state.milestone_status_text(milestone.status),
+          ),
+          match milestone.target {
+            Some(target) => @html.span(@state.plan_date_text(target))
+            None => @html.span("No target")
+          },
+        ]),
+        @html.span(
+          class="mc-plan-chevron",
+          @assets.decorative_icon(ChevronRight, size=Sm),
         ),
       ]),
-    ],
+      @html.div(class="mc-plan-preview", [
+        work_preview(milestone),
+        @html.button(
+          type_="button",
+          class="mc-rm-link",
+          on_click=emit(
+            Roadmap(ShowMilestone(report.workspace, name, roadmap=road)),
+          ),
+          label,
+        ),
+      ]),
+    ]),
   )
 }
 
@@ -382,7 +349,7 @@ fn scope_text(scope : @app.WireReportScope) -> String {
 ///|
 fn scope_bar(
   model : @state.Model,
-  report : @app.PlanningReport,
+  report : @app.PlanningReport?,
   is_reading : Bool,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
@@ -415,8 +382,10 @@ fn scope_bar(
       attrs=@html.Attrs::build().role("status"),
       if is_reading {
         "Reading the records…"
+      } else if report is Some(plan) {
+        "as of \{@state.plan_date_text(plan.today)} (UTC)"
       } else {
-        "as of \{@state.plan_date_text(report.today)} (UTC)"
+        ""
       },
     ),
   ])
@@ -425,48 +394,103 @@ fn scope_bar(
 ///|
 /// What the person has to know about the records, above the plan.
 fn ledger_notes(
+  model : @state.Model,
   report : @app.PlanningReport,
   emit : @cmd.Emit[@state.Msg],
+  multiple~ : Bool = false,
 ) -> Array[@html.Html] {
-  let notes : Array[@html.Html] = []
+  let notes : Array[@html.Html] = ledger_repair_status_notes(
+    model, report, emit,
+  )
   let scope = match report.scope {
     Private => "private"
     Published => "shared"
   }
   match report.ledger {
     Unread(fault~, reason~) => {
-      let next = match fault {
+      let body : Array[@html.Html] = match fault {
+        NewerVersion if report.scope is Private =>
+          [
+            @html.p([
+              @html.strong(
+                "Update Mission Control to see the work and the results. ",
+              ),
+              with_code(reason),
+              @html.text(" No record is damaged."),
+            ]),
+            @html.p("The plan below comes from the documents and is complete."),
+            @html.details(class="mc-rm-more", [
+              @html.summary("The update did not help"),
+              @html.p([
+                @html.text("If you know that a record is damaged, "),
+                @html.code(
+                  "mission-control ledger repair preview --choice <file:line>=force-set-aside",
+                ),
+                @html.text(
+                  " (or force-restore when a shared copy exists) treats it like a damaged record.",
+                ),
+              ]),
+            ]),
+          ]
         Damaged =>
-          "Nobody can add links or results to them until they are repaired. The plan below comes from the documents and is complete."
-        NewerVersion | NotAvailable =>
-          "The plan below comes from the documents and is complete."
-      }
-      notes.push(
-        note(
-          Warning,
-          Warn,
           [
             @html.p([
               @html.strong("The work and the results are unknown. "),
               with_code(reason),
             ]),
-            @html.p(next),
-          ],
-          action=if report.scope is Published {
-            @rui.button(
-              variant=Outline,
-              size=Sm,
-              on_click=emit(Roadmap(ScopeChosen(Private))),
-              "Show private records",
-            )
+            @html.p(
+              "Nobody can add links or results to them until they are repaired. The plan below comes from the documents and is complete.",
+            ),
+          ]
+        NewerVersion | NotAvailable =>
+          [
+            @html.p([
+              @html.strong("The work and the results are unknown. "),
+              with_code(reason),
+            ]),
+            @html.p("The plan below comes from the documents and is complete."),
+          ]
+      }
+      let action : @html.Html = if report.scope is Published {
+        @rui.button(
+          variant=Outline,
+          size=Sm,
+          on_click=emit(Roadmap(ScopeChosen(Private))),
+          "Show private records",
+        )
+      } else if fault is Damaged {
+        button_when(
+          model.connection is Connected,
+          emit(LedgerRepair(OpenFromRoadmap(report.workspace.project))),
+          @html.text("Repair records"),
+          id=@state.ledger_repair_open_btn_id_for(
+            report.workspace.project,
+            multiple~,
+          ),
+        )
+      } else {
+        @html.nothing
+      }
+      notes.push(
+        note(
+          if fault is NewerVersion && report.scope is Private {
+            Info
           } else {
-            @html.nothing
+            Warning
           },
+          Warn,
+          body,
+          action~,
           is_status=true,
         ),
       )
     }
-    Read(missing~, shared_has_records~) => {
+    Read(
+      missing~,
+      shared_has_records~,
+      set_aside_records~,
+      set_aside_discoveries~,
+    ) => {
       if report.scope is Private && shared_has_records {
         notes.push(
           note(
@@ -483,6 +507,33 @@ fn ledger_notes(
               on_click=emit(Roadmap(ScopeChosen(Published))),
               "Show shared records",
             ),
+            is_status=true,
+          ),
+        )
+      }
+      if set_aside_records > 0 || set_aside_discoveries > 0 {
+        let parts : Array[String] = []
+        if set_aside_records > 0 {
+          let word = if set_aside_records == 1 { "record" } else { "records" }
+          parts.push("\{set_aside_records} \{word}")
+        }
+        if set_aside_discoveries > 0 {
+          let word = if set_aside_discoveries == 1 {
+            "discovery"
+          } else {
+            "discoveries"
+          }
+          parts.push("\{set_aside_discoveries} \{word}")
+        }
+        notes.push(
+          note(
+            Info,
+            Plain,
+            [
+              @html.p(
+                "Some damaged \{scope} items were set aside: \{parts.join(", ")}.",
+              ),
+            ],
             is_status=true,
           ),
         )
@@ -509,22 +560,8 @@ fn ledger_notes(
 }
 
 ///|
-fn column_heads() -> @html.Html {
-  @html.div(
-    class="mc-rm-cols mc-rm-colhead",
-    attrs=@html.Attrs::build().aria_hidden("true"),
-    [
-      @html.span(""),
-      @html.span("Milestone"),
-      @html.span("Target"),
-      @html.span("Confidence"),
-      @html.span("Work"),
-    ],
-  )
-}
-
-///|
 fn workstream_row(
+  workspace : @app.WorkspaceRef,
   stream : @app.PlanningWorkstream,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
@@ -540,12 +577,7 @@ fn workstream_row(
             attrs=@html.Attrs::build().aria_label(
               "\{stream.title}, open document",
             ),
-            on_click=emit(
-              ProductsOpenLinkedDocument(
-                Some(document.bundle_label),
-                document.document_path,
-              ),
-            ),
+            on_click=emit(Roadmap(ShowDocument(workspace, document))),
             stream.title,
           ),
           @html.div(class="mc-rm-line", [
@@ -572,112 +604,178 @@ fn workstream_row(
 }
 
 ///|
-/// The open roadmap with its milestones, the milestones on no roadmap, and the
-/// workstreams.
-fn roadmap_page(
+fn project_title(model : @state.Model, report : @app.PlanningReport) -> String {
+  model.projects
+  .unwrap_or([])
+  .iter()
+  .find_first(p => p.id == report.workspace.project)
+  .map(p => p.title.to_string())
+  .unwrap_or(report.workspace.project.to_string())
+}
+
+///|
+fn roadmap_group(
   model : @state.Model,
   report : @app.PlanningReport,
-  is_reading : Bool,
+  road : @app.PlanningRoadmap,
+  first : Bool,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
-  let roadmap = model.open_roadmap(report)
-  let actions = [products_mode_bar(model, emit)]
-  let sub : Array[@html.Html] = []
-  if roadmap is Some(open) {
-    if open.document.owner is Some(owner) {
-      sub.push(@html.span(owner))
-    }
-    if open.document.declared_type is Some(declared) {
-      sub.push(@html.span("\{declared.label}, a kind of roadmap"))
-    }
-    sub.push(@html.span(class="mc-rm-path", open.document.name))
-    actions.push(document_button(open.document, emit))
-  }
-  actions.push(refresh_button(emit))
-  let body : Array[@html.Html] = [
-    focus_return_banner(model, emit),
-    page_head(
-      match roadmap {
-        Some(open) => open.document.title
-        None => "Roadmap"
+  let selected = model.roadmap.selected_workspace == Some(report.workspace) &&
+    model.roadmap.roadmap == Some(road.document.name)
+  let rows : Array[@html.Html] = []
+  for index, entry in road.entries {
+    rows.push(
+      match report.milestone_of(entry.milestone) {
+        Some(milestone) =>
+          milestone_row(
+            model,
+            report,
+            milestone,
+            Some(road),
+            Some((index + 1, entry)),
+            emit,
+          )
+        None => missing_row(index + 1, entry.milestone)
       },
-      sub,
-      actions,
-    ),
-    scope_bar(model, report, is_reading, emit),
-  ]
-  body.append(ledger_notes(report, emit))
-  if roadmap is Some(open) {
-    let rows : Array[@html.Html] = []
-    for index, entry in open.entries {
-      rows.push(
-        match report.milestone_of(entry.milestone) {
-          Some(milestone) =>
-            milestone_row(
-              model,
-              report,
-              milestone,
-              Some(open),
-              Some((index + 1, entry)),
-              emit,
-            )
-          None => missing_row(index + 1, entry.milestone)
-        },
+    )
+  }
+  @html.details(class="mc-plan-group", open=first || selected, [
+    @html.summary([
+      @html.span(
+        class="mc-plan-chevron",
+        @assets.decorative_icon(ChevronRight, size=Sm),
+      ),
+      @html.strong(road.document.title),
+      muted(@ui.count_text(rows.length(), "milestone", "milestones")),
+    ]),
+    if rows.is_empty() {
+      @html.p(
+        class="mc-rm-empty",
+        "Add milestones to the list in the roadmap document.",
+      )
+    } else {
+      @html.ol(
+        class="mc-rm-list mc-rm-track",
+        attrs=@html.Attrs::build().aria_label("Milestones in order"),
+        rows,
+      )
+    },
+    @html.div(class="mc-plan-meta mc-plan-document", [
+      match road.document.owner {
+        Some(owner) => muted(owner)
+        None => @html.nothing
+      },
+      declared_type_tag(road.document.declared_type),
+      @html.button(
+        type_="button",
+        class="mc-rm-link",
+        on_click=emit(Roadmap(ShowDocument(report.workspace, road.document))),
+        "Open roadmap document",
+      ),
+    ]),
+  ])
+}
+
+///|
+fn roadmap_page(
+  model : @state.Model,
+  reports : ReadOnlyArray[@app.PlanningReport],
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  let body : Array[@html.Html] = []
+  let mut first = true
+  for report in reports {
+    let others = report.milestones.filter(item => item.roadmaps.is_empty())
+    if reports.length() > 1 &&
+      (
+        !report.roadmaps.is_empty() ||
+        !others.is_empty() ||
+        !report.workstreams.is_empty() ||
+        !report.problems.is_empty() ||
+        report.ledger is Unread(..)
+      ) {
+      body.push(@html.h2(class="mc-rm-h2", project_title(model, report)))
+    }
+    body.append(
+      ledger_notes(model, report, emit, multiple=reports.length() > 1),
+    )
+    let read = model.roadmap.reads
+      .iter()
+      .find_first(r => {
+        r.workspace == report.workspace.workspace && r.scope == report.scope
+      })
+    match read {
+      Some({ refreshing: true, .. }) =>
+        body.push(
+          @html.p(
+            attrs=@html.Attrs::build().role("status"),
+            project_title(model, report) + " — Refreshing mapped work…",
+          ),
+        )
+      Some({ problem: Some(reason), .. }) =>
+        body.push(
+          @html.p(
+            class="mc-rm-incomplete",
+            attrs=@html.Attrs::build().role("status"),
+            project_title(model, report) +
+            " — " +
+            reason +
+            " Refresh to try again.",
+          ),
+        )
+      _ => ()
+    }
+    for road in report.roadmaps {
+      body.push(roadmap_group(model, report, road, first, emit))
+      first = false
+    }
+    if !others.is_empty() {
+      body.push(
+        @html.details(
+          class="mc-plan-group",
+          open=report.roadmaps.is_empty() ||
+            (
+              model.roadmap.selected_workspace == Some(report.workspace) &&
+              model.roadmap.roadmap is None &&
+              model.roadmap.milestone is Some(_)
+            ),
+          [
+            @html.summary([
+              @html.span(
+                class="mc-plan-chevron",
+                @assets.decorative_icon(ChevronRight, size=Sm),
+              ),
+              @html.strong("On no roadmap"),
+              muted(@ui.count_text(others.length(), "milestone", "milestones")),
+            ]),
+            @html.ul(
+              class="mc-rm-list",
+              others
+              .map(item => milestone_row(model, report, item, None, None, emit))
+              .iter()
+              .collect(),
+            ),
+          ],
+        ),
       )
     }
-    body.push(
-      @html.section(
-        class="mc-surface-card",
-        attrs=@html.Attrs::build().aria_label("Milestones in order"),
-        if rows.is_empty() {
-          @html.p(
-            class="mc-rm-empty",
-            "This roadmap has no milestones yet. Add them to the list of milestones in the document.",
-          )
-        } else {
-          @html.fragment([
-            column_heads(),
-            @html.ol(class="mc-rm-list mc-rm-track", rows),
-          ])
-        },
-      ),
-    )
+    if !report.workstreams.is_empty() {
+      body.push(
+        @html.details(class="mc-rm-more", [
+          @html.summary("Workstreams"),
+          @html.ul(
+            class="mc-rm-list",
+            report.workstreams
+            .map(stream => workstream_row(report.workspace, stream, emit))
+            .iter()
+            .collect(),
+          ),
+        ]),
+      )
+    }
   }
-  let others = report.milestones.filter(item => item.roadmaps.is_empty())
-  if !others.is_empty() {
-    body.push(@html.h2(class="mc-rm-h2", "On no roadmap"))
-    body.push(
-      @html.section(class="mc-surface-card", [
-        if roadmap is None {
-          column_heads()
-        } else {
-          @html.nothing
-        },
-        @html.ul(
-          class="mc-rm-list",
-          others
-          .map(item => milestone_row(model, report, item, None, None, emit))
-          .iter()
-          .collect(),
-        ),
-      ]),
-    )
-  }
-  if !report.workstreams.is_empty() {
-    body.push(@html.h2(class="mc-rm-h2", "Workstreams"))
-    body.push(
-      @html.section(class="mc-surface-card", [
-        @html.ul(
-          class="mc-rm-list",
-          report.workstreams
-          .map(stream => workstream_row(stream, emit))
-          .iter()
-          .collect(),
-        ),
-      ]),
-    )
-  }
-  @html.div(class="mc-rm-page", body)
+  @html.fragment(body)
 }
 
 ///|
@@ -1274,7 +1372,11 @@ fn work_card(
           [
             saved,
             @html.p(
-              "No work is linked, so nobody can see who moves this milestone.",
+              if incomplete_work(milestone) {
+                "Work counts are incomplete."
+              } else {
+                "No work is linked."
+              },
             ),
             controls("Link work", Default),
             match (blocked, milestone.id) {
@@ -1299,9 +1401,20 @@ fn work_card(
           )
           [
             saved,
-            @html.p(line.join(" · ")),
+            if milestone.attached.is_empty() {
+              @html.p(line.join(" · "))
+            } else {
+              @html.fragment([
+                if counts.pull_requests > 0 {
+                  muted(pull_request_text(counts))
+                } else {
+                  @html.nothing
+                },
+                attached_list(model, milestone, emit),
+              ])
+            },
             if counts.efforts.is_empty() {
-              @html.p(class="mc-rm-muted", "Linked directly, through no effort")
+              @html.nothing
             } else {
               @html.ul(
                 class="mc-rm-efforts",
@@ -1354,99 +1467,191 @@ fn milestone_page(
   milestone : @app.PlanningMilestone,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
-  let roadmap = model.open_roadmap(report)
-  let place = roadmap.bind(open => @state.milestone_place(open, milestone))
-  let sub : Array[@html.Html] = [
-    match milestone.document.declared_type {
-      Some(declared) =>
-        @html.span(title=declared.iri, "\{declared.label}, a kind of milestone")
-      None => @html.span("Milestone")
-    },
-    match (roadmap, place) {
-      (Some(open), Some((number, _))) =>
-        @html.span("\{number} of \{open.entries.length()}")
-      _ =>
-        if milestone.roadmaps.is_empty() {
-          @html.span("On no roadmap")
-        } else {
-          @html.nothing
-        }
-    },
-    @html.span(class="mc-rm-path", milestone.document.name),
-  ]
   let facts : Array[@html.Html] = [
+    fact("Document", @html.span(class="mc-rm-path", milestone.document.name)),
     fact("Owner", @html.text(milestone.document.owner.unwrap_or("None"))),
-    fact(
-      "Target",
-      @html.text(
-        match milestone.target {
-          Some(target) => @state.plan_date_text(target)
-          None => "None"
-        },
-      ),
-    ),
   ]
-  if (roadmap, place) is (Some(open), Some((_, { confidence: Some(text), .. }))) {
-    facts.push(fact("Confidence in \{open.document.title}", @html.text(text)))
+  if milestone.workstream is Some(link) {
+    facts.push(fact("Workstream", plan_link(link, emit)))
   }
-  facts.push(
-    fact(
-      "Workstream",
-      match milestone.workstream {
-        Some(link) => plan_link(link, emit)
-        None => @html.text("None")
-      },
-    ),
-  )
   for product in milestone.products {
     facts.push(fact("Product", plan_link(product, emit)))
   }
-  @html.div(class="mc-rm-page", [
-    focus_return_banner(model, emit),
-    @html.div([
-      @rui.button(
-        id="mc-rm-back",
-        variant=Outline,
-        size=Sm,
-        on_click=emit(Roadmap(RoadmapReturned)),
-        icon_text(
-          ChevronLeft,
-          match roadmap {
-            Some(open) => open.document.title
-            None => "Roadmap"
+  let roads : Array[@html.Html] = []
+  for road in report.roadmaps {
+    if @state.milestone_place(road, milestone) is Some((position, entry)) {
+      let title = road.document.title
+      roads.push(
+        @html.button(
+          type_="button",
+          class="mc-rm-link",
+          on_click=emit(
+            Roadmap(
+              ShowOnRoadmap(
+                report.workspace,
+                road.document.name,
+                milestone.document.name,
+              ),
+            ),
+          ),
+          title,
+        ),
+      )
+      if entry.confidence is Some(confidence) {
+        facts.push(fact("Confidence in \{title}", @html.text(confidence)))
+      }
+      facts.push(
+        fact(
+          "Position in \{title}",
+          @html.text("\{position} of \{road.entries.length()}"),
+        ),
+      )
+    }
+  }
+  let roadmap = report.roadmaps
+    .iter()
+    .find_first(road => Some(road.document.name) == model.roadmap.roadmap)
+  @html.article(class="mc-plan-detail", [
+    match roadmap {
+      Some(road) =>
+        @html.button(
+          type_="button",
+          id="mc-rm-back",
+          class="mc-rm-link",
+          on_click=emit(Roadmap(RoadmapReturned)),
+          icon_text(ChevronLeft, road.document.title),
+        )
+      None => @html.nothing
+    },
+    @html.div(class="mc-rm-head", [
+      @html.h2(
+        id=@state.delivery_milestone_title_id,
+        attrs=@html.Attrs::build().tabindex(-1),
+        milestone.document.title,
+      ),
+      declared_type_tag(milestone.document.declared_type),
+      match milestone.target {
+        Some(target) => muted(@state.plan_date_text(target))
+        None => muted("No target")
+      },
+    ]),
+    if milestone.conditions.is_empty() {
+      @html.p(
+        class="mc-rm-muted",
+        "Add the conditions that show this milestone is reached under Conditions in its document.",
+      )
+    } else {
+      @html.ul(
+        class="mc-plan-conditions",
+        attrs=@html.Attrs::build().aria_label("Conditions"),
+        milestone.conditions.map(text => @html.li(text)).iter().collect(),
+      )
+    },
+    result_note(model, report, milestone, emit),
+    work_card(model, report, milestone, emit),
+    mapping_view(model, report, milestone, emit),
+    if roads.is_empty() {
+      muted("On no roadmap")
+    } else {
+      @html.div(class="mc-plan-meta", [muted("On"), ..roads])
+    },
+    @html.details(class="mc-rm-more", [
+      @html.summary("Milestone details"),
+      @html.dl(class="mc-rm-facts", facts),
+    ]),
+    @html.div([document_button(milestone.document, emit)]),
+  ])
+}
+
+///|
+fn milestones_page(
+  model : @state.Model,
+  reports : ReadOnlyArray[@app.PlanningReport],
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  let picks : Array[@html.Html] = []
+  let options : Array[@html.Html] = [
+    @html.option(value="", "Choose a milestone"),
+  ]
+  let choices : Map[String, @cmd.Cmd] = Map([])
+  let mut detail = @html.p(
+    class="mc-rm-muted",
+    "Select a milestone to see its work.",
+  )
+  for report in reports {
+    let project = project_title(model, report)
+    for milestone in report.milestones {
+      let name = milestone.document.name
+      let selected = model.roadmap.selected_workspace == Some(report.workspace) &&
+        model.roadmap.milestone == Some(name)
+      let key = choices.length().to_string()
+      let command = emit(
+        Roadmap(ShowMilestone(report.workspace, name, roadmap=None)),
+      )
+      choices[key] = command
+      let title = milestone.document.title
+      options.push(
+        @html.option(
+          value=key,
+          selected~,
+          if reports.length() > 1 {
+            "\{project} / \{title}"
+          } else {
+            title
           },
         ),
-      ),
-    ]),
-    page_head(milestone.document.title, sub, [
-      products_mode_bar(model, emit),
-      document_button(milestone.document, emit),
-      refresh_button(emit),
-    ]),
-    result_note(model, report, milestone, emit),
-    @html.div(class="mc-rm-two", [
-      @html.div(class="mc-rm-main", [
-        @html.section(class="mc-surface-card mc-rm-card", [
-          @html.h2("Conditions"),
-          if milestone.conditions.is_empty() {
-            @html.p(
-              class="mc-rm-muted",
-              "The document has no conditions, so nobody can check if the milestone is reached. Add them below the heading Conditions.",
-            )
-          } else {
-            @html.ul(
-              milestone.conditions.map(text => @html.li(text)).iter().collect(),
-            )
-          },
-        ]),
-        work_card(model, report, milestone, emit),
-      ]),
-      @html.aside(
-        class="mc-surface-card mc-rm-card",
-        attrs=@html.Attrs::build().aria_label("Facts"),
-        [@html.dl(class="mc-rm-facts", facts)],
-      ),
-    ]),
+      )
+      picks.push(
+        @html.button(
+          type_="button",
+          attrs=@html.Attrs::build().aria_pressed(selected.to_string()),
+          on_click=command,
+          [
+            @html.span(title),
+            @html.span(class="mc-plan-meta", [
+              if reports.length() > 1 {
+                muted(project)
+              } else {
+                @html.nothing
+              },
+              work_summary(milestone),
+            ]),
+          ],
+        ),
+      )
+      if selected {
+        detail = if model.active_workspace_ref() == Some(report.workspace) {
+          @html.fragment(
+            [
+              ..ledger_notes(model, report, emit),
+              milestone_page(model, report, milestone, emit),
+            ],
+          )
+        } else {
+          @html.p(
+            attrs=@html.Attrs::build().role("status"),
+            "Opening the milestone workspace…",
+          )
+        }
+      }
+    }
+  }
+  if picks.is_empty() {
+    return @html.p("No milestones in this selection.")
+  }
+  @html.div(class="mc-plan-split", [
+    @html.aside(
+      class="mc-plan-picks",
+      attrs=@html.Attrs::build().aria_label("Milestones"),
+      picks,
+    ),
+    @html.select(
+      class="mc-plan-select",
+      attrs=@html.Attrs::build().aria_label("Choose a milestone"),
+      on_change=@cmd.Emit(value => choices.get(value).unwrap_or(@cmd.none)),
+      options,
+    ),
+    @html.div(class="mc-plan-selection", detail),
   ])
 }
 
@@ -1485,19 +1690,8 @@ let first_milestone : String =
   #|- Support needs no manual step.
 
 ///|
-fn no_plan_page(
-  model : @state.Model,
-  report : @app.PlanningReport,
-  emit : @cmd.Emit[@state.Msg],
-) -> @html.Html {
-  let body : Array[@html.Html] = [
-    focus_return_banner(model, emit),
-    page_head("Roadmap", [], [
-      products_mode_bar(model, emit),
-      refresh_button(emit),
-    ]),
-  ]
-  body.append(ledger_notes(report, emit))
+fn no_plan_page(emit : @cmd.Emit[@state.Msg]) -> @html.Html {
+  let body : Array[@html.Html] = []
   body.push(
     @html.section(class="mc-surface-card mc-rm-card mc-rm-narrow", [
       @html.h2("This project has no plan yet"),
@@ -1522,48 +1716,55 @@ fn no_plan_page(
 }
 
 ///|
-/// The main area of the mode `Roadmap`.
-fn roadmap_view(
+/// The Roadmaps and Milestones views in Delivery across the selected projects.
+pub fn roadmap_view(
   model : @state.Model,
   emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
-  match model.roadmap_content() {
-    Waiting =>
-      @html.div(class="mc-rm-page", [
-        page_head("Roadmap", [], [products_mode_bar(model, emit)]),
+  if model.ledger_repair.screen is Some(screen) {
+    return repair_screen_view(model, screen, emit)
+  }
+  let reports = model.delivery_reports()
+  let loading = model.delivery_loading()
+  let problems = model.delivery_problems()
+  let body : Array[@html.Html] = [
+    focus_return_banner(model, emit),
+    @html.div(class="mc-rm-head", [
+      scope_bar(model, reports.get(0), loading, emit),
+      refresh_button(emit),
+    ]),
+  ]
+  for reason in problems {
+    body.push(note(Warning, Warn, [@html.p(with_code(reason))], is_status=true))
+  }
+  if reports.is_empty() {
+    if loading {
+      body.push(
         @html.p(
-          class="mc-rm-muted",
           attrs=@html.Attrs::build().role("status"),
           "Reading the plan…",
         ),
-      ])
-    NoPlanningData(reason) =>
-      @html.div(class="mc-rm-page", [
-        page_head("Roadmap", [], [
-          products_mode_bar(model, emit),
-          refresh_button(emit),
-        ]),
-        note(
-          Warning,
-          Warn,
-          [
-            @html.p([
-              @html.strong("The plan cannot be read. "),
-              with_code(reason),
-            ]),
-          ],
-          is_status=true,
-        ),
-      ])
-    PlanReady(report, is_reading~) =>
-      if model.open_milestone(report) is Some(milestone) {
-        milestone_page(model, report, milestone, emit)
-      } else if report.roadmaps.is_empty() &&
-        report.milestones.is_empty() &&
-        report.workstreams.is_empty() {
-        no_plan_page(model, report, emit)
-      } else {
-        roadmap_page(model, report, is_reading, emit)
-      }
+      )
+    } else if problems.is_empty() {
+      body.push(@html.p("Add a project to see its plan."))
+    }
+  } else if reports
+    .iter()
+    .all(report => {
+      report.roadmaps.is_empty() &&
+      report.milestones.is_empty() &&
+      report.workstreams.is_empty()
+    }) {
+    for report in reports {
+      body.append(
+        ledger_notes(model, report, emit, multiple=reports.length() > 1),
+      )
+    }
+    body.push(no_plan_page(emit))
+  } else if model.roadmap.milestones_tab {
+    body.push(milestones_page(model, reports, emit))
+  } else {
+    body.push(roadmap_page(model, reports, emit))
   }
+  @html.div(class="mc-rm-page", body)
 }

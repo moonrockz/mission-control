@@ -36,10 +36,14 @@ async fn App::list_planning(
       published_commit_id=None,
       published_history=None,
       pending_conflicts=[],
+      repair_state=@workflow_ledger.PrivateRepairState::none(),
     )
     .planning_facts()
     .map_err(reason => (NotAvailable, reason))
   } else {
+    if request.scope is Private {
+      self.maybe_schedule_first_open_ledger_check(project)
+    }
     match
       self.load_report_sources(project, Some(request.workspace), request.scope) {
       Ok(sources) =>
@@ -48,24 +52,58 @@ async fn App::list_planning(
       Err(Unread(err)) => Err(err.for_person())
     }
   }
+  let workspaces = if documents.milestones
+    .iter()
+    .any(item => !item.maps_to.is_empty()) {
+    self.workspaces_of(request.workspace)
+  } else {
+    []
+  }
+  let tracked : Map[String, @app.WorkView] = Map([])
+  if request.attached &&
+    request.scope is Private &&
+    !self.is_demo(project) &&
+    facts is Ok(_) &&
+    !documents.milestones.is_empty() {
+    if self.query_work(
+        { target: request.workspace, query: List, },
+        actions=true,
+      )
+      is Items(items) {
+      for item in items {
+        if item.id is Some(id) {
+          tracked[id.to_string()] = item
+        }
+      }
+    }
+  }
   Available(
     planning_report(
+      tracked~,
       request,
       documents,
       facts,
       today=iso_date_from_unix_millis((self.now)()),
+      counterparts=milestone => {
+        self.milestone_counterparts(project, workspaces, milestone)
+      },
     ),
   )
 }
 
 ///|
 /// The planning data from the documents and the facts. `today` is the current
-/// date as `YYYY-MM-DD`.
+/// date as `YYYY-MM-DD`. `counterparts` gives the latest known facts of the
+/// counterparts of a milestone.
 fn planning_report(
   request : @app.ListPlanningRequest,
   documents : @core.PlanningDocuments,
   facts : PlanningFactsResult,
   today~ : String,
+  tracked~ : Map[String, @app.WorkView] = Map([]),
+  counterparts~ : (@core.MilestoneRecord) -> MilestoneCounterparts = _ => {
+    MilestoneCounterparts::none()
+  },
 ) -> @app.PlanningReport {
   let project = request.workspace.project
   let roadmaps_of : Map[String, Array[String]] = Map([])
@@ -109,6 +147,8 @@ fn planning_report(
       facts,
       roadmaps=roadmaps_of.get(milestone.document.name).unwrap_or([]),
       today~,
+      tracked=if request.attached { Some(tracked) } else { None },
+      counterparts=counterparts(milestone),
     )
   })
   {
@@ -117,7 +157,12 @@ fn planning_report(
     today,
     ledger: match facts {
       Ok(facts) =>
-        Read(missing=facts.missing, shared_has_records=facts.shared_has_records)
+        Read(
+          missing=facts.missing,
+          shared_has_records=facts.shared_has_records,
+          set_aside_records=facts.set_aside_records,
+          set_aside_discoveries=facts.set_aside_discoveries,
+        )
       Err((fault, reason)) => Unread(fault~, reason~)
     },
     roadmaps: documents.roadmaps,
@@ -142,6 +187,8 @@ fn planning_milestone(
   facts : PlanningFactsResult,
   roadmaps~ : Array[String],
   today~ : String,
+  tracked~ : Map[String, @app.WorkView]?,
+  counterparts~ : MilestoneCounterparts,
 ) -> @app.PlanningMilestone {
   let others = documents.same_milestones(milestone)
   let entity : @workflow_ledger.LedgerEntityRef? = milestone.id.bind(id => {
@@ -159,6 +206,7 @@ fn planning_milestone(
   } else {
     Open
   }
+  let attached : Array[@app.AttachedWork] = []
   let (status, outcome, work) : (
     @app.MilestoneStatus,
     @app.PlanningOutcome?,
@@ -194,7 +242,19 @@ fn planning_milestone(
           open
         },
         outcome.map(planning_outcome),
-        Counted(work_counts(facts.state, documents, entity)),
+        Counted(
+          work_counts(
+            facts.state,
+            documents,
+            entity,
+            outside=counterparts.work,
+            on_work=work => {
+              if tracked is Some(known) {
+                collect_attachments(work, known, counterparts.details, attached)
+              }
+            },
+          ),
+        ),
       )
     }
   }
@@ -209,6 +269,8 @@ fn planning_milestone(
     status,
     outcome,
     work,
+    attached: ReadOnlyArray::from_array(attached),
+    counterparts: counterparts.shown,
   }
 }
 
@@ -261,8 +323,11 @@ fn work_counts(
   state : @workflow_ledger.LedgerLinkState,
   documents : @core.PlanningDocuments,
   entity : @workflow_ledger.LedgerEntityRef,
+  outside~ : ReadOnlyArray[@workflow_ledger.OutsideWork] = [],
+  on_work~ : (@workflow_ledger.ContributingWork) -> Unit = _ => (),
 ) -> @app.PlanningWorkCounts {
-  let work = state.contributing_work([entity])[0]
+  let work = state.contributing_work_with([(entity, outside)])[0]
+  on_work(work)
   let efforts : Array[@app.PlanningEffort] = []
   for effort in work.efforts {
     guard effort is Effort(effort_id~, kind~, ..) else { continue }

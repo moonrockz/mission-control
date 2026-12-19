@@ -200,6 +200,77 @@ fn TestApp::record_call(
           )
         },
       })
+    RefreshMapped(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("refresh_counterparts"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(Roadmap(Mapping(Refreshed(call, request.workspace, Ok(v)))))
+            },
+            why => {
+              send(
+                Roadmap(Mapping(Refreshed(call, request.workspace, Err(why)))),
+              )
+            },
+          )
+        },
+        failure: why => {
+          send(Roadmap(Mapping(Refreshed(call, request.workspace, Err(why)))))
+        },
+      })
+    MappingChoices(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("list_counterpart_choices"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(Offered(call, Ok(v))))),
+            why => send(Roadmap(Mapping(Offered(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(Offered(call, Err(why))))),
+      })
+    PreviewMapping(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("preview_milestone_mapping"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(Previewed(call, Ok(v))))),
+            why => send(Roadmap(Mapping(Previewed(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(Previewed(call, Err(why))))),
+      })
+    CreateGitHubMilestone(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("create_github_milestone"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(Roadmap(Mapping(CreationReply(call, Ok(v))))),
+            why => send(Roadmap(Mapping(CreationReply(call, Err(why))))),
+          )
+        },
+        failure: why => send(Roadmap(Mapping(CreationReply(call, Err(why))))),
+      })
+    SaveMapping(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("save_milestone_mapping"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(raw, v => send(Roadmap(Mapping(Saved(call, Ok(v))))), why => {
+            send(Roadmap(Mapping(Saved(call, Err(why)))))
+          })
+        },
+        failure: why => send(Roadmap(Mapping(Saved(call, Err(why))))),
+      })
     ReadMilestoneWork(call, request) =>
       self.calls.push({
         route: @app.wire_name("read_milestone_work"),
@@ -232,6 +303,86 @@ fn TestApp::record_call(
           })
         },
         failure: msg => send(Roadmap(ResultRecorded(call, Err(msg)))),
+      })
+    CheckLedgerRecords(_, _) => ()
+    PreviewLedgerRepair(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("preview_ledger_repair"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(LedgerRepair(PreviewLoaded(call, Ok(v)))),
+            msg => send(LedgerRepair(PreviewLoaded(call, Err(msg)))),
+          )
+        },
+        failure: msg => send(LedgerRepair(PreviewLoaded(call, Err(msg)))),
+      })
+    ConfirmLedgerRepair(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("confirm_ledger_repair"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(LedgerRepair(ConfirmReplied(call, Ok(v)))),
+            msg => send(LedgerRepair(ConfirmReplied(call, Err(msg)))),
+          )
+        },
+        failure: msg => send(LedgerRepair(ConfirmReplied(call, Err(msg)))),
+      })
+    UndoLedgerRepair(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("undo_ledger_repair"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(LedgerRepair(UndoReplied(call, Ok(v)))),
+            msg => send(LedgerRepair(UndoReplied(call, Err(msg)))),
+          )
+        },
+        failure: msg => send(LedgerRepair(UndoReplied(call, Err(msg)))),
+      })
+    PrepareRepairRecordsPrompt(call, project, workspace, request) =>
+      self.calls.push({
+        route: @app.wire_name("prepare_repair_records_prompt"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => {
+              send(
+                LedgerRepair(AgentPromptLoaded(call, project, workspace, Ok(v))),
+              )
+            },
+            msg => {
+              send(
+                LedgerRepair(
+                  AgentPromptLoaded(call, project, workspace, Err(msg)),
+                ),
+              )
+            },
+          )
+        },
+        failure: msg => {
+          send(
+            LedgerRepair(AgentPromptLoaded(call, project, workspace, Err(msg))),
+          )
+        },
+      })
+    ApplyRepairSuggestion(call, request) =>
+      self.calls.push({
+        route: @app.wire_name("apply_repair_suggestion"),
+        request: request.to_json().stringify(),
+        success: raw => {
+          decode_or_fail(
+            raw,
+            v => send(LedgerRepair(SuggestionApplied(call, Ok(v)))),
+            msg => send(LedgerRepair(SuggestionApplied(call, Err(msg)))),
+          )
+        },
+        failure: msg => send(LedgerRepair(SuggestionApplied(call, Err(msg)))),
       })
     ReadInfo =>
       self.calls.push({

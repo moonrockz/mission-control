@@ -177,6 +177,7 @@ pub fn overlay(
               ),
             ],
           ),
+          settings_build_identity(model.build),
         ],
       ),
       @html.div(
@@ -202,6 +203,48 @@ pub fn overlay(
           ),
         ]),
       ),
+    ],
+  )
+}
+
+///|
+/// Renders the running build's version, channel, and fast-track number/commit
+/// inside the Settings rail for problem reports.
+fn settings_build_identity(build : @contracts.BuildIdentity) -> @html.Html {
+  let row = (label : String, value : String) => {
+    @html.div(
+      style=[
+        "display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;font-size:0.75rem;line-height:1.25",
+      ],
+      [
+        @html.span(style=["color:var(--mc-fg-muted)"], label),
+        @html.span(
+          style=[
+            "font-family:var(--mc-mono);color:var(--mc-fg);overflow-wrap:anywhere;text-align:right",
+          ],
+          value,
+        ),
+      ],
+    )
+  }
+  let rows : Array[@html.Html] = [
+    row("Version", build.version().to_string()),
+    row("Channel", build.channel().name()),
+  ]
+  if build.fast() is Some(fast) {
+    rows.push(row("Build", fast.tag()))
+    rows.push(row("Number", fast.number().to_string()))
+    rows.push(row("Commit", fast.commit()))
+  }
+  @html.div(
+    id="mc-settings-build",
+    style=[
+      "margin-top:0.75rem;padding:0.625rem 0.75rem;border-top:1px solid var(--mc-border);display:flex;flex-direction:column;gap:0.25rem",
+    ],
+    attrs=@html.Attrs::build().role("group").aria_label("Build identity"),
+    [
+      @html.span(class="mc-kicker", style=["margin-bottom:0.125rem"], "Build"),
+      ..rows,
     ],
   )
 }

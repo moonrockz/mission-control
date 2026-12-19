@@ -101,7 +101,16 @@ read-only session with the action **Link work**. Each suggestion has the control
 **Link** and **Not this**. The session stays in **Sessions**, and Mission Control
 reads the list of work again for each reply.
 
+## Find what was lost in a damaged ledger
+
+**Find what was lost with an agent** on the [Repair records screen](damaged-records.md#find-what-was-lost-with-an-agent)
+starts a read-only session with the action `repair-records`. Damaged and set-aside
+record text appears in the editable prompt box so you can redact any private paths
+before sending. Validated effort, link, and withdrawal suggestions can be added
+once the repair is confirmed.
+
 ## Next steps
 
+- [Repair damaged ledger records](damaged-records.md) covers checking, repairing, and undoing private workflow ledger repairs.
 - [Review the rule definition](workspace-checks.md#three-panes) in the workspace.
 - [Request product field suggestions](products.md#assist-form-read-only-ai-suggestions) in Products Studio.

@@ -28,6 +28,12 @@ local:claude-code-preference a skos:Concept ;
     skos:definition "The Account default and optional Assistance override for Claude Code on one provider host. Each selects an existing connection, isolated API use or a Subscription handoff. It contains no credential and grants no consent to send a request."@en ;
     skos:prefLabel "Claude Code preference"@en .
 
+local:counterpart a skos:Concept ;
+    skos:definition "The equivalent of a milestone on an outside platform, such as a GitHub milestone, that the document of the milestone names in the field maps_to."@en ;
+    skos:prefLabel "Counterpart"@en ;
+    skos:related local:milestone ;
+    skos:scopeNote "A milestone can have none, one or more. The team maps the two records. Neither one changes the other, and a closed counterpart does not reach the milestone."@en .
+
 local:decision-replay a skos:Concept ;
     skos:definition "Deterministic re-evaluation of recorded canonical decision inputs and policy digests to verify that delivery verdicts and checks have not drifted."@en ;
     skos:prefLabel "Decision replay"@en .
@@ -65,6 +71,12 @@ local:following a skos:Concept ;
     skos:definition "A private choice by a person to see a tracked issue in Today for one workspace. It creates no assignment or Action item."@en ;
     skos:prefLabel "Following"@en .
 
+local:github-milestone a skos:Concept ;
+    skos:broader local:counterpart ;
+    skos:closeMatch local:milestone ;
+    skos:definition "A named group of issues and pull requests of one GitHub repository, with an optional due date, that is open or closed."@en ;
+    skos:prefLabel "GitHub milestone"@en .
+
 local:intent-handoff a skos:Concept ;
     skos:definition "A workflow ledger decision offering a Ready intent revision for delivery, bound to the exact source digest, effective workflow digest, and required gate evidence, without replacing the intent document or authorizing a live run."@en ;
     skos:prefLabel "Intent handoff"@en ;
@@ -79,7 +91,7 @@ local:milestone a skos:Concept ;
     skos:exactMatch mc:Milestone ;
     skos:prefLabel "Milestone"@en ;
     skos:related local:effort ;
-    skos:scopeNote "An effort is a group of work. A milestone is a target, so an effort can end without reaching it. A GitHub milestone is one source of a milestone, and its issues are links to work, not the milestone."@en .
+    skos:scopeNote "An effort is a group of work. A milestone is a target, so an effort can end without reaching it. A GitHub milestone can be a counterpart of a milestone. Its issues then count as work for the milestone, and they are not the milestone."@en .
 
 local:participation-rule a skos:Concept ;
     skos:definition "The rule (Designated, AnyMember, AllMembers, Quorum, or RoleCombination) determining which eligible distinct actors and principals satisfy a review request."@en ;

@@ -224,6 +224,9 @@ pub fn Model::shortcut_msg(self : Model, shortcut : Shortcut) -> Msg? {
           Some(AgentEditTarget(false))
         } else if self.agents.open {
           Some(AgentDrawerClosed)
+        } else if self.showing_repair_screen() &&
+          !(self.ledger_repair.screen is Some(s) && s.is_confirming()) {
+          Some(LedgerRepair(CloseScreen))
         } else if self.home_panel is Some(panel) && panel.shown(self) {
           Some(ActionChosen(panel.toggle(self)))
         } else if self.issues.plan is Some(plan) && !(plan.assist is Closed) {

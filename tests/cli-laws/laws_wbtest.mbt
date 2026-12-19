@@ -956,6 +956,73 @@ fn RecordCase::planning_work(self : RecordCase, i : Int32) -> @app.PlanningWork 
 }
 
 ///|
+fn RecordCase::planning_counterparts(
+  self : RecordCase,
+  offset : Int32,
+) -> ReadOnlyArray[@app.PlanningCounterpart] {
+  match self.pick(offset, 5) {
+    0 => []
+    1 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/7",
+          platform: Some("GitHub milestone"),
+          reading: Read({
+            title: self.text(offset + 1),
+            address: "https://github.com/acme/billing/milestone/7",
+            state: if self.pick(offset + 2, 2) == 0 {
+              Open
+            } else {
+              Closed
+            },
+            totals: {
+              work_items: self.pick(offset + 3, 20),
+              closed_work_items: self.pick(offset + 4, 10),
+              pull_requests: self.pick(offset + 5, 10),
+              merged_pull_requests: self.pick(offset + 6, 5),
+            },
+            read_at: self.time(offset + 7),
+            uncounted: if self.pick(offset + 8, 2) == 0 {
+              None
+            } else {
+              Some("More than 1000 items.")
+            },
+            problem: if self.pick(offset + 9, 2) == 0 {
+              None
+            } else {
+              Some("GitHub did not answer.")
+            },
+          }),
+        },
+      ]
+    2 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/9",
+          platform: Some("GitHub milestone"),
+          reading: NotRead("GitHub did not answer."),
+        },
+      ]
+    3 =>
+      [
+        {
+          address: "https://github.com/acme/billing/milestone/10",
+          platform: Some("GitHub milestone"),
+          reading: NotReadYet,
+        },
+      ]
+    _ =>
+      [
+        {
+          address: "https://tracker.example/versions/3",
+          platform: None,
+          reading: NoReader,
+        },
+      ]
+  }
+}
+
+///|
 /// The records of `planning list`, which `kind` chooses.
 fn RecordCase::planning_record(
   self : RecordCase,
@@ -1024,6 +1091,8 @@ fn RecordCase::planning_record(
             })
           },
           work: self.planning_work(26),
+          counterparts: self.planning_counterparts(28),
+          attached: [],
         },
       })
     _ =>
@@ -1701,7 +1770,7 @@ fn RecordCase::trigger_record(self : RecordCase) -> @output.Record {
 
 ///|
 fn RecordCase::record(self : RecordCase) -> @output.Record {
-  match self.pick(0, 81) {
+  match self.pick(0, 85) {
     0 =>
       Finding({
         severity: self.severity(1),
@@ -2608,6 +2677,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
           ),
         ],
         pending_conflicts: [],
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
         verified_at: ts,
       }
       WorkflowLedgerReportHandoffs({
@@ -2670,6 +2741,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         published_commit_id: None,
         stream_progress: [],
         pending_conflicts: [],
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
         verified_at: ts,
       }
       WorkflowLedgerReportProgress({
@@ -2754,6 +2827,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         published_commit_id: None,
         stream_progress: [],
         pending_conflicts: [],
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
         verified_at: ts,
       }
       WorkflowLedgerReportOutcomes({
@@ -2802,6 +2877,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         published_commit_id: None,
         stream_progress: [],
         pending_conflicts: [],
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
         verified_at: ts,
       }
       WorkflowLedgerReportHistory({
@@ -2843,6 +2920,8 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         published_commit_id: None,
         stream_progress: [],
         pending_conflicts: [],
+        set_aside_records: 0,
+        set_aside_discoveries: 0,
         verified_at: ts,
       }
       WorkflowLedgerReportIndex({
@@ -3304,6 +3383,195 @@ fn RecordCase::record(self : RecordCase) -> @output.Record {
         published_count: 0,
         pending_batches: 0,
         outcome: "PreviewReady",
+      })
+    }
+    80 => {
+      let position = @app.WireStreamPosition(self.pick(1, 40).to_int64()) catch {
+        _ => panic()
+      }
+      let problems = @app.LedgerProblem::all()
+      let problem = problems[self.pick(2, problems.length())]
+      let choices = @app.LedgerRepairChoice::all()
+      let finding : @app.WireLedgerFinding = {
+        problem,
+        fault: match self.pick(3, 3) {
+          0 => None
+          1 => Some(Damaged)
+          _ => Some(NewerVersion)
+        },
+        file: "g_links.jsonl",
+        stream: match self.pick(4, 4) {
+          0 => None
+          1 => Some(Links)
+          2 => Some(ArchivedRuns)
+          _ =>
+            Some(
+              Discovery(
+                discovery_id=@app.WireDiscoveryId("offline-search") catch {
+                  _ => panic()
+                },
+              ),
+            )
+        },
+        line: if self.pick(5, 2) == 0 {
+          None
+        } else {
+          Some(12)
+        },
+        positions: if self.pick(6, 2) == 0 {
+          None
+        } else {
+          Some({ first: position, last: position, })
+        },
+        reason: self.text(7),
+        text: if self.pick(8, 2) == 0 {
+          None
+        } else {
+          Some(self.text(9))
+        },
+        choices: [choices[self.pick(10, choices.length())]],
+      }
+      WorkflowLedgerCheck({
+        project: self.project_id(33),
+        records: self.pick(11, 500),
+        fault: finding.fault,
+        findings: if self.pick(12, 4) == 0 {
+          []
+        } else {
+          [finding]
+        },
+        copies: if self.pick(13, 2) == 0 {
+          []
+        } else {
+          [
+            UnfinishedWrite(
+              copy="unfinished-1700000000000-1-g_links.jsonl",
+              file="g_links.jsonl",
+              saved_at=self.time(14),
+            ),
+          ]
+        },
+        repairs: if self.pick(15, 2) == 0 {
+          []
+        } else {
+          [
+            {
+              repair_id: @app.WireRepairId("rep-1") catch {
+                _ => panic()
+              },
+              producer: @app.WireProducerRef("pm:alex") catch {
+                _ => panic()
+              },
+              recorded_at: self.time(16),
+              automatic: self.pick(17, 2) == 0,
+              records_restored: self.pick(18, 5),
+              records_set_aside: self.pick(19, 5),
+              set_aside_discoveries: 0,
+              copy_folder: "repairs/rep-1",
+              undone_at: None,
+              undone_by: None,
+            },
+          ]
+        },
+        last_auto_repair: None,
+      })
+    }
+    81 => {
+      let project = self.project_id(34)
+      let digest = @app.WirePreviewDigest(
+        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      ) catch {
+        _ => panic()
+      }
+      let empty_check : @app.WireLedgerCheck = {
+        project,
+        records: 4,
+        fault: None,
+        findings: [],
+        copies: [],
+        repairs: [],
+        last_auto_repair: None,
+      }
+      WorkflowLedgerRepairPreview({
+        project,
+        recorded_as: @app.WireProducerRef("pm:alex") catch {
+          _ => panic()
+        },
+        preview_digest: digest,
+        can_confirm: true,
+        check_before: empty_check,
+        check_after: empty_check,
+        items: [],
+        files_changed: ["streams/g_links.jsonl"],
+        result: {
+          active_links: [],
+          links_may_count_again: false,
+          outcomes: [],
+          discoveries: [],
+          set_aside_discoveries: [],
+          records_restored: 1,
+          records_set_aside: 0,
+          writes_markers: false,
+          warnings: [],
+        },
+        blockers: [],
+      })
+    }
+    82 => {
+      let project = self.project_id(35)
+      let digest = @app.WirePreviewDigest(
+        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      ) catch {
+        _ => panic()
+      }
+      let repair_id = @app.WireRepairId("rep-42") catch { _ => panic() }
+      let producer = @app.WireProducerRef("pm:alex") catch { _ => panic() }
+      let empty_check : @app.WireLedgerCheck = {
+        project,
+        records: 4,
+        fault: None,
+        findings: [],
+        copies: [],
+        repairs: [],
+        last_auto_repair: None,
+      }
+      WorkflowLedgerRepairConfirm({
+        project,
+        repair: {
+          repair_id,
+          producer,
+          recorded_at: self.time(20),
+          automatic: false,
+          records_restored: 1,
+          records_set_aside: 0,
+          set_aside_discoveries: 0,
+          copy_folder: "repairs/rep-42",
+          undone_at: None,
+          undone_by: None,
+        },
+        preview_digest: digest,
+        check_after: empty_check,
+      })
+    }
+    83 => {
+      let project = self.project_id(36)
+      let repair_id = @app.WireRepairId("rep-42") catch { _ => panic() }
+      let producer = @app.WireProducerRef("pm:alex") catch { _ => panic() }
+      let empty_check : @app.WireLedgerCheck = {
+        project,
+        records: 4,
+        fault: None,
+        findings: [],
+        copies: [],
+        repairs: [],
+        last_auto_repair: None,
+      }
+      WorkflowLedgerRepairUndo({
+        project,
+        repair_id,
+        producer,
+        undone_at: self.time(21),
+        check_after: empty_check,
       })
     }
     _ =>

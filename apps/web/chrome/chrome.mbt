@@ -99,6 +99,7 @@ pub fn screen(
   home_view~ : @html.Html = @html.nothing,
   agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html = @html.nothing,
+  planning_view~ : @html.Html = @html.nothing,
   settings_view~ : (SettingsTab) -> @html.Html,
   sessions~ : ((Msg) -> @cmd.Cmd) -> @html.Html = _ => @html.nothing,
   agents_drawer~ : @html.Html = @html.nothing,
@@ -165,6 +166,7 @@ pub fn screen(
                 [
                   match (model.strip, model.primary_sidebar) {
                     (Home, _) | (_, Hidden) => @html.nothing
+                    (Delivery, _) if model.delivery_planning() => @html.nothing
                     (_, Shown) =>
                       @html.fragment([
                         project_sidebar(
@@ -178,7 +180,7 @@ pub fn screen(
                         sidebar_splitter_view(model.sidebar_width, emit),
                       ])
                   },
-                  if model.strip is Home {
+                  if model.strip is Home || model.delivery_planning() {
                     @html.nothing
                   } else {
                     project_sidebar(
@@ -200,6 +202,7 @@ pub fn screen(
                     people_view~,
                     home_view~,
                     products_view~,
+                    planning_view~,
                     agents_view~,
                   ),
                 ],
@@ -1098,14 +1101,17 @@ fn main_area(
   home_view~ : @html.Html,
   agents_view~ : @html.Html = @html.nothing,
   products_view~ : @html.Html,
+  planning_view~ : @html.Html,
 ) -> @html.Html {
   // The top bar and the workbench use the same view of the open perspective.
   let view = match model.open_project() {
+    Some(_) if model.delivery_planning() =>
+      PerspectiveView::of_canvas(@html.nothing)
     Some(project) => perspective_view(project)
     None => PerspectiveView::of_canvas(@html.nothing)
   }
   @html.main_(class="mc-shell-main", [
-    if model.strip is Home {
+    if model.strip is Home || model.delivery_planning() {
       @html.nothing
     } else {
       @html.div(
@@ -1158,16 +1164,20 @@ fn main_area(
       (Closed, Some(text)) => notice(text, emit)
       _ => @html.nothing
     },
-    main_content(
-      model,
-      emit,
-      perspective_toggle~,
-      perspective_view=view,
-      people_view~,
-      home_view~,
-      products_view~,
-      agents_view~,
-    ),
+    if model.delivery_planning() && model.main_surface is PerspectiveSurface {
+      delivery_planning_view(model, emit, planning_view)
+    } else {
+      main_content(
+        model,
+        emit,
+        perspective_toggle~,
+        perspective_view=view,
+        people_view~,
+        home_view~,
+        products_view~,
+        agents_view~,
+      )
+    },
   ])
 }
 
@@ -1299,6 +1309,8 @@ fn main_content(
           "This project is not in the list", "Select a different project from the list.",
           @html.nothing,
         )
+      } else if model.strip is Delivery {
+        delivery_run_picker(model, emit)
       } else {
         message_view("Select a project", "", @html.nothing)
       }

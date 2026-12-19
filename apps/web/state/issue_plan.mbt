@@ -369,6 +369,7 @@ fn Model::show_issue(
     ..self,
     issues: { ..self.issues.retain_edits(plan), plan: Some(plan), },
     strip: StripItem::of_perspective(perspective),
+    roadmap: { ..self.roadmap, planning: false, },
     perspective,
     open_place: WorkspaceRoute(plan.target.project, plan.target.workspace),
     main_surface: PerspectiveSurface,

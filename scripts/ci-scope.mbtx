@@ -21,9 +21,9 @@ import {
 ///
 /// - `changes`: `requirements` when the run changes only requirement files, and `code` for each other run. It is
 ///   also `code` when the script cannot find what changed, because then the run must test everything selected.
-/// - `code`: a SHA-256 of program inputs, with the base entry substituted for proven guide prose.
-/// - `site`: the same tree including the exact guide content. Each key excludes requirements.
-/// - `cacheable`, `preparation` and `site-required` govern reuse and checks outside the slices.
+/// - `code`: a SHA-256 of program inputs, with base entries restored for proven guide prose and static site image assets.
+/// - `site`: the same tree including exact guide and site asset content. Each key excludes requirements.
+/// - `cacheable`, `preparation`, `knowledge-required` and `site-required` govern reuse and checks outside the slices.
 /// - `linux-selected`, `windows-selected`, `macos-selected`, `binaries-selected`: `true` or `false` for each slice.
 ///
 /// Default pull requests, pushes to `main`, and merge groups select only `linux`. Pull request labels (`ci:windows`,
@@ -360,21 +360,75 @@ struct CodeId {
 }
 
 ///|
+/// How a proven site-only file maps back to the base tree when hashing `CodeId`.
+#derive(Eq, Debug)
+enum TreeOverride {
+  /// Substitute (or reinsert, for a deletion) the exact base `git ls-tree` entry.
+  BaseEntry(String)
+  /// Omit a newly added site-only file from the program digest.
+  OmitAdded
+}
+
+///|
+fn bytes_lt(a : Bytes, b : Bytes) -> Bool {
+  let limit = if a.length() < b.length() { a.length() } else { b.length() }
+  for i in 0..<limit {
+    if a[i] != b[i] {
+      return a[i] < b[i]
+    }
+  }
+  a.length() < b.length()
+}
+
+///|
 /// Reads the output of `git ls-tree -r -z`. Each entry has the mode, the type and the object name of a file, then
-/// a tab and its path. The order of the entries is the order of the paths, so it needs no sort.
+/// a tab and its path. The order of the entries is the order of the paths; deleted base entries are merged in
+/// UTF-8 path order so the digest matches `git ls-tree` of the base tree.
 fn CodeId::of_tree(
   tree : String,
-  originals~ : Map[String, String],
+  originals~ : Map[String, TreeOverride],
 ) -> CodeId raise ScopeError {
-  let hash = @crypto.SHA256::new()
+  let entries : Array[(String, String)] = []
+  let seen : Set[String] = Set([])
   for entry in tree.split("\u{0}") {
     guard entry != "" else { continue }
     guard entry.split_once("\t") is Some((_, path)) else {
       raise GitError("`git ls-tree` gave an entry without a path: \{entry}")
     }
     guard FileKind::of(path) is Code else { continue }
-    let entry = originals.get(path.to_owned()).unwrap_or(entry.to_owned())
-    hash.update(@utf8.encode("\{entry}\u{0}"))
+    let key = path.to_owned()
+    match originals.get(key) {
+      Some(OmitAdded) => seen.insert(key)
+      Some(BaseEntry(base_entry)) => {
+        seen.insert(key)
+        entries.push((key, base_entry))
+      }
+      None => entries.push((key, entry.to_owned()))
+    }
+  }
+  let mut reinserted = false
+  for path, override_ in originals {
+    if !seen.contains(path) && override_ is BaseEntry(base_entry) {
+      entries.push((path, base_entry))
+      reinserted = true
+    }
+  }
+  if reinserted {
+    entries.sort_by((a, b) => {
+      let ab = @utf8.encode(a.0)
+      let bb = @utf8.encode(b.0)
+      if bytes_lt(ab, bb) {
+        -1
+      } else if bytes_lt(bb, ab) {
+        1
+      } else {
+        0
+      }
+    })
+  }
+  let hash = @crypto.SHA256::new()
+  for item in entries {
+    hash.update(@utf8.encode("\{item.1}\u{0}"))
   }
   let text = StringBuilder()
   for byte in hash.finalize() {
@@ -488,10 +542,31 @@ let guides : Array[String] = [
 ]
 
 ///|
+/// Static site image assets under `site/assets/screenshots/` and `site/assets/front-page/`.
+/// Only the docs site pipeline consumes these files; workspace builds, CLI/web bundles, and
+/// browser product suites do not read them.
+fn is_site_image_asset(path : StringView) -> Bool {
+  let in_folder = path.has_prefix("site/assets/screenshots/") ||
+    path.has_prefix("site/assets/front-page/")
+  guard in_folder else { return false }
+  path.has_suffix(".png") ||
+  path.has_suffix(".webp") ||
+  path.has_suffix(".jpg") ||
+  path.has_suffix(".jpeg")
+}
+
+///|
+fn is_knowledge_document(path : String) -> Bool {
+  path.has_prefix("kb/") && path.has_suffix(".md")
+}
+
+///|
 #derive(Eq, Debug)
 enum Coverage {
   Ordinary
+  Knowledge
   Guides
+  SiteAssets
   Preparation
 }
 
@@ -505,7 +580,7 @@ enum BrowserScope {
 
 ///|
 fn independent_of_browsers(path : String) -> Bool {
-  if FileKind::of(path) is Requirement {
+  if FileKind::of(path) is Requirement || is_site_image_asset(path) {
     return true
   }
   if path.has_suffix(".md") {
@@ -611,9 +686,11 @@ struct Comparison {
   browser : BrowserScope
   changes : Changes
   coverage : Coverage
-  // Substitute the base entry only for a verified prose edit. A mode change,
-  // move or new example still changes the program key.
-  originals : Map[String, String]
+  knowledge_required : Bool
+  // Restore the base tree entry (or omit an added file) only for a verified guide prose edit
+  // or static site image asset. A mode change, symlink, move or new example still changes the
+  // program key.
+  originals : Map[String, TreeOverride]
   cacheable : Bool
 }
 
@@ -622,6 +699,8 @@ fn ordinary(changes : Changes, cacheable~ : Bool = false) -> Comparison {
   {
     changes,
     coverage: Ordinary,
+    // Without a comparison we cannot rule out knowledge changes.
+    knowledge_required: true,
     browser: Required("unverified comparison"),
     originals: {},
     cacheable,
@@ -647,17 +726,75 @@ fn trusted(event : String, payload : Json, repo : String) -> Bool {
 }
 
 ///|
-async fn original_guide(dir : String, base : String, path : String) -> String? {
-  let original = git(dir, ["ls-tree", "-z", base, "--", path])
-  guard original.has_prefix("100644 blob ") &&
-    git(dir, ["ls-tree", "-z", "HEAD", "--", path]).has_prefix("100644 blob ") &&
+
+///|
+/// Parsed result of querying one literal path in a Git tree with `git ls-tree`.
+#derive(Eq, Debug)
+enum TreeSlot {
+  Absent
+  RegularBlob(String)
+  Other
+}
+
+///|
+fn TreeSlot::parse(raw : String, expected_path : String) -> TreeSlot {
+  if raw == "" {
+    return Absent
+  }
+  let parts : Array[StringView] = raw
+    .split("\u{0}")
+    .filter(item => item != "")
+    .collect()
+  guard parts.length() == 1 else { return Other }
+  let entry = parts[0]
+  guard entry.split_once("\t") is Some((meta, path)) &&
+    meta.has_prefix("100644 blob ") &&
+    path == expected_path[:] else {
+    return Other
+  }
+  RegularBlob(entry.to_owned())
+}
+
+///|
+async fn tree_slot(dir : String, rev : String, path : String) -> TreeSlot {
+  let raw = git(dir, [
+    "--literal-pathspecs", "ls-tree", "-z", "--full-tree", rev, "--", path,
+  ])
+  TreeSlot::parse(raw, path)
+}
+
+///|
+async fn original_guide(
+  dir : String,
+  base : String,
+  path : String,
+) -> TreeOverride? {
+  guard tree_slot(dir, base, path) is RegularBlob(original) &&
+    tree_slot(dir, "HEAD", path) is RegularBlob(_) &&
     prose_edit(
       git(dir, ["show", "\{base}:\{path}"]),
       git(dir, ["show", "HEAD:\{path}"]),
     ) else {
     return None
   }
-  Some(original.strip_suffix("\u{0}").unwrap().to_owned())
+  Some(BaseEntry(original))
+}
+
+///|
+/// Verifies that a changed file (addition, modification, or deletion)
+/// uses ordinary file blobs (`100644`) only. Any symlink, executable mode, directory
+/// replacement, or unexpected tree entry falls back to ordinary coverage.
+async fn regular_file_change(
+  dir : String,
+  base : String,
+  path : String,
+) -> TreeOverride? {
+  match (tree_slot(dir, base, path), tree_slot(dir, "HEAD", path)) {
+    (Absent, RegularBlob(_)) => Some(OmitAdded)
+    (RegularBlob(before), RegularBlob(_)) => Some(BaseEntry(before))
+    (RegularBlob(before), Absent) => Some(BaseEntry(before))
+    _ => None
+  }
 }
 
 ///|
@@ -696,20 +833,46 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   ])
   let paths = changed_paths(names)
   let changes = Changes::of_paths(paths)
+  let knowledge_required = paths.iter().any(is_knowledge_document)
   guard eligible && !paths.is_empty() && changes is Code(_) else {
-    return ordinary(changes)
+    return { ..ordinary(changes), knowledge_required, }
   }
-  let originals : Map[String, String] = Map([])
+  let originals : Map[String, TreeOverride] = Map([])
+  let mut has_guide = false
   for path in guides {
     if paths.contains(path) &&
       original_guide(dir, revision, path) is Some(entry) {
       originals[path] = entry
+      has_guide = true
     }
   }
-  let coverage = if paths
+  // mission-control.toml excludes generated Markdown from the stray document check.
+  let mut knowledge_only = knowledge_required
+  for path in paths {
+    if knowledge_only &&
+      FileKind::of(path) is Code &&
+      (
+        !is_knowledge_document(path) ||
+        path.has_prefix("kb/generated/") ||
+        regular_file_change(dir, revision, path) is None
+      ) {
+      knowledge_only = false
+    }
+    if is_site_image_asset(path) &&
+      regular_file_change(dir, revision, path) is Some(entry) {
+      originals[path] = entry
+    }
+  }
+  let coverage = if knowledge_only {
+    Knowledge
+  } else if paths
     .iter()
     .all(path => originals.contains(path) || FileKind::of(path) is Requirement) {
-    Guides
+    if has_guide {
+      Guides
+    } else {
+      SiteAssets
+    }
   } else if paths.contains("moon.mod") &&
     paths.contains("CHANGELOG.md") &&
     !paths.contains("scripts/versions.mbtx") &&
@@ -718,17 +881,34 @@ async fn compare_tree(dir : String, base : Base, eligible : Bool) -> Comparison 
   } else {
     Ordinary
   }
+  let mut browser = if knowledge_only {
+    BrowserScope::Independent
+  } else {
+    BrowserScope::of_paths(paths)
+  }
+  if browser is Independent {
+    for path in paths {
+      if is_site_image_asset(path) && !originals.contains(path) {
+        browser = Required(path)
+        break
+      }
+    }
+  }
   {
     changes,
     coverage,
+    knowledge_required,
     originals,
-    browser: BrowserScope::of_paths(paths),
+    browser,
     cacheable: true,
   }
 }
 
 ///|
-async fn code_of(dir : String, originals~ : Map[String, String] = {}) -> CodeId {
+async fn code_of(
+  dir : String,
+  originals~ : Map[String, TreeOverride] = {},
+) -> CodeId {
   CodeId::of_tree(
     git(dir, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]),
     originals~,
@@ -752,6 +932,7 @@ fn decisions(
   )
   standard +
   "browser-required=\{bool_text(force_browser || comparison.browser != Independent)}\n" +
+  "knowledge-required=\{bool_text(comparison.knowledge_required)}\n" +
   "site-required=\{bool_text(extra_site)}\n" +
   "preparation=\{bool_text(comparison.coverage == Preparation)}\n" +
   "cacheable=\{bool_text(comparison.cacheable)}\n"
@@ -927,8 +1108,12 @@ async fn main {
     println(
       match (changes, comparison.coverage) {
         (Requirements, _) => "Only requirement files changed."
+        (_, Knowledge) =>
+          "Knowledge base documents. Validate the knowledge base and check requested platforms."
         (_, Guides) =>
           "Independent prose. Check the site and requested platforms."
+        (_, SiteAssets) =>
+          "Independent site assets. Check the site and requested platforms."
         (_, Preparation) =>
           "Verified version edits. Check version reports, site and requested platforms."
         (Code(reason), Ordinary) =>
@@ -1532,7 +1717,8 @@ test "browser selection fails closed for shared inputs, harnesses and unknown pa
   let safe = [
     "docs/guides/home.md", "openspec/changes/sample/tasks.md", ".agents/skills/test-director/SKILL.md",
     "apps/tools/commands/main.mbt", "apps/site/driver/main.mbt", "tests/cli-laws/items_wbtest.mbt",
-    "tests/factory-acceptance/features/a.feature",
+    "tests/factory-acceptance/features/a.feature", "site/assets/screenshots/home.png",
+    "site/assets/front-page/home-dark.webp",
   ]
   @expect.expect(BrowserScope::of_paths(safe)).to_equal(Independent)
   @expect.expect(BrowserScope::of_paths([]) is Required(_)).to_be_true()
@@ -1541,6 +1727,7 @@ test "browser selection fails closed for shared inputs, harnesses and unknown pa
       "apps/web/home/view.mbt", "apps/cli/main.mbt", "apps/tools/moon.mod", "apps/tools-other/a.mbt",
       "pkgs/server/ui/bundle.mbt", "pkgs/server/core/handler.mbt", "pkgs/contracts/app/setup.mbt",
       "pkgs/okf/browser/store.mbt", "pkgs/rego/vm.mbt", "docs/assets/brand/icons/favicon-32.png",
+      "site/assets/landing.css", "site/assets/screenshots/evil.svg", "site/site.json",
       "tests/launch-acceptance/features/trigger_browser.feature", "tests/launch-program/main.mbt",
       "tests/launch-browser/launch.spec.cjs", "tests/okf-browser/opfs.spec.cjs",
       "tests/rego-wasm-sdk/cases/rule.rego", ".config/mise/config.toml", ".github/workflows/ci.yml",
@@ -1574,11 +1761,14 @@ async test "browser scope covers committed, staged, untracked and moved paths an
         "browser-required=true",
       ),
     )
-    assert_true(
-      decisions(compare_tree(dir, Missing("unknown"), true), code, labels).contains(
-        "browser-required=true",
-      ),
+    let unknown = decisions(
+      compare_tree(dir, Missing("unknown"), true),
+      code,
+      labels,
     )
+    assert_true(unknown.contains("browser-required=true"))
+    assert_true(unknown.contains("linux-selected=true"))
+    assert_true(unknown.contains("knowledge-required=true"))
     @expect.expect(local_browser_scope(dir, revision)).to_equal(Independent)
     for flag in ["skip-worktree", "assume-unchanged"] {
       ignore(git(dir, ["update-index", "--\{flag}", "apps/main.mbt"]))
@@ -1620,6 +1810,119 @@ async test "CI and release invoke the full browser task without local deferral" 
       }),
     )
   }
+}
+
+///|
+async test "knowledge documents keep strict validation and requested platforms without a Linux pass" {
+  with_repository(async fn(dir) {
+    let plan = "kb/mission-control/plans/next-results.md"
+    let old = "kb/mission-control/plans/old.md"
+    commit(dir, plan, "Next")
+    commit(dir, old, "Old")
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let before = code_of(dir)
+    commit(dir, plan, "Delivered")
+    let changed = compare_tree(dir, base, true)
+    @expect.expect(changed.coverage).to_equal(Knowledge)
+    assert_true(code_of(dir, originals=changed.originals) != before)
+    ignore(git(dir, ["rm", "--quiet", old]))
+    commit(dir, "kb/mission-control/plans/new.md", "New")
+    commit(dir, "openspec/changes/a/tasks.md", "- [x] 1.1 Do it")
+    let labels = SliceSelection::from_labels(["ci:windows"])
+    let out = decisions(compare_tree(dir, base, true), code_of(dir), labels)
+    for
+      flag in [
+        "knowledge-required=true", "linux-selected=false", "browser-required=false",
+        "site-required=false", "windows-selected=true", "macos-selected=false",
+      ] {
+      assert_true(out.contains(flag), msg=flag)
+    }
+    let untrusted = compare_tree(dir, base, false)
+    @expect.expect(untrusted.coverage).to_equal(Ordinary)
+    assert_true(untrusted.knowledge_required && !untrusted.cacheable)
+    commit(dir, "apps/main.mbt", "two")
+    let mixed = decisions(compare_tree(dir, base, true), code_of(dir), labels)
+    for
+      flag in [
+        "knowledge-required=true", "linux-selected=true", "browser-required=true",
+      ] {
+      assert_true(mixed.contains(flag), msg=flag)
+    }
+  })
+}
+
+///|
+async test "non-documents, unsafe modes and moves from code retain ordinary coverage" {
+  with_repository(async fn(dir) {
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let blob = git(dir, ["rev-parse", "HEAD:apps/main.mbt"]).trim().to_owned()
+    let path = "kb/plans/example.md"
+    for
+      (mode, file) in [
+        ("100644", "kb/config.json"),
+        ("100644", "kb/generated/ignored.md"),
+        ("100755", path),
+        ("120000", path),
+      ] {
+      ignore(
+        git(dir, [
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          "\{mode},\{blob},\{file}",
+        ]),
+      )
+      ignore(git(dir, ["commit", "--quiet", "-m", mode]))
+      let result = compare_tree(dir, base, true)
+      @expect.expect(result.coverage).to_equal(Ordinary)
+      @expect.expect(result.browser).to_equal(Required(file))
+      ignore(git(dir, ["reset", "--quiet", "--hard", "HEAD^"]))
+    }
+    ignore(git(dir, ["rm", "--quiet", "apps/main.mbt"]))
+    commit(dir, path, "one")
+    @expect.expect(compare_tree(dir, base, true).coverage).to_equal(Ordinary)
+  })
+}
+
+///|
+async test "the scope action routes knowledge validation through the required lint job" {
+  let action = @fs.read_file("../.github/actions/scope/action.yml").text()
+  guard @yaml.Yaml::load_from_string(action)
+    is [
+      Map(
+        {
+          "outputs": Map(
+            { "knowledge-required": Map({ "value": String(value), .. }), .. },
+          ),
+          ..
+        },
+      ),
+    ] else {
+    fail("Missing knowledge-required output")
+  }
+  assert_eq(value, "${{ steps.changes.outputs.knowledge-required }}")
+  guard jobs_of("ci.yml").get("lint")
+    is Some(Map({ "steps": Array(steps), .. })) else {
+    fail("Missing lint steps")
+  }
+  assert_true(
+    steps
+    .iter()
+    .any(step => {
+      step
+      is Map(
+        {
+          "run": String("mise run validate:kb"),
+          "if": String("steps.scope.outputs.knowledge-required == 'true'"),
+          ..
+        },
+      )
+    }),
+  )
 }
 
 ///|
@@ -1737,6 +2040,231 @@ async test "a guide addition, move or mode change needs ordinary coverage" {
     ignore(git(dir, ["mv", guide, guides[1]]))
     ignore(git(dir, ["commit", "--quiet", "-m", "move"]))
     @expect.expect(compare_tree(dir, base, true).coverage).to_equal(Ordinary)
+  })
+}
+
+///|
+async test "static site image assets run site checks only and keep the program digest" {
+  with_repository(async fn(dir) {
+    commit(dir, "site/assets/screenshots/a-b.png", "png-ab")
+    commit(dir, "site/assets/screenshots/a.png", "png-a")
+    commit(dir, "site/assets/screenshots/a/x.png", "png-dir")
+    commit(dir, "site/assets/screenshots/a_b.png", "png-underscore")
+    commit(dir, "site/assets/screenshots/é.png", "png-utf8")
+    commit(dir, "site/assets/screenshots/existing.png", "png-v1")
+    commit(dir, "site/assets/screenshots/account-device.png", "png-acct")
+    let guide = guides[0]
+    let header = "---\ntitle: Modules\n---\n"
+    commit(dir, guide, header + "One.\n")
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let original = code_of(dir)
+    // Addition of new screenshots (including glob-like filenames) selects SiteAssets only.
+    commit(dir, "site/assets/screenshots/added.png", "png-added")
+    commit(dir, "site/assets/screenshots/account[.-]*.png", "png-glob")
+    commit(dir, "site/assets/front-page/home-dark.webp", "webp-added")
+    let added = compare_tree(dir, base, true)
+    let added_code = code_of(dir, originals=added.originals)
+    let added_site = code_of(dir)
+    let added_out = decisions(added, added_code, SliceSelection::linux_only())
+    let added_untrusted = compare_tree(dir, base, false)
+    @expect.expect_all(s => {
+      s.expect(added.coverage, label="added coverage").to_equal(SiteAssets)
+      s.expect(added.browser, label="added browser").to_equal(Independent)
+      s
+      .expect(added_out.contains("linux-selected=false"), label="linux skipped")
+      .to_be_true()
+      s
+      .expect(added_out.contains("site-required=true"), label="site required")
+      .to_be_true()
+      s
+      .expect(
+        added_out.contains("browser-required=false"),
+        label="browser skipped",
+      )
+      .to_be_true()
+      s
+      .expect(added_code.text, label="code digest matches base")
+      .to_equal(original.text)
+      s
+      .expect(added_site.text != original.text, label="site digest changed")
+      .to_be_true()
+      s
+      .expect(added_untrusted.coverage, label="untrusted run falls back")
+      .to_equal(Ordinary)
+    })
+    // Modification, rename, and deletion (with sibling/non-ASCII paths) keep the base program digest.
+    commit(dir, "site/assets/screenshots/existing.png", "png-v2")
+    let modified = compare_tree(dir, base, true)
+    let modified_code = code_of(dir, originals=modified.originals)
+    @expect.expect_all(s => {
+      s
+      .expect(modified.coverage, label="modified coverage")
+      .to_equal(SiteAssets)
+      s
+      .expect(modified_code.text, label="modified code digest")
+      .to_equal(original.text)
+    })
+    ignore(
+      git(dir, [
+        "mv", "site/assets/screenshots/existing.png", "site/assets/screenshots/renamed.png",
+      ]),
+    )
+    ignore(git(dir, ["rm", "--quiet", "site/assets/screenshots/a.png"]))
+    ignore(git(dir, ["rm", "--quiet", "site/assets/screenshots/é.png"]))
+    ignore(
+      git(dir, ["commit", "--quiet", "-m", "rename and delete screenshots"]),
+    )
+    let deleted = compare_tree(dir, base, true)
+    let deleted_code = code_of(dir, originals=deleted.originals)
+    @expect.expect_all(s => {
+      s.expect(deleted.coverage, label="deleted coverage").to_equal(SiteAssets)
+      s
+      .expect(deleted_code.text, label="reinsertion sort order matches base")
+      .to_equal(original.text)
+    })
+    // Combining eligible guide prose + screenshot + requirement file stays site-only.
+    commit(dir, guide, header + "Two.\n")
+    commit(dir, "openspec/changes/a/tasks.md", "- [x] 1.1 Do it")
+    let combined = compare_tree(dir, base, true)
+    let combined_code = code_of(dir, originals=combined.originals)
+    @expect.expect_all(s => {
+      s.expect(combined.coverage, label="combined coverage").to_equal(Guides)
+      s
+      .expect(combined_code.text, label="combined code digest")
+      .to_equal(original.text)
+    })
+    // Mixed PR: a later screenshot addition keeps the code digest while invalidating the site digest.
+    commit(dir, "apps/main.mbt", "two")
+    let mixed = compare_tree(dir, base, true)
+    let mixed_code = code_of(dir, originals=mixed.originals)
+    let mixed_site = code_of(dir)
+    commit(dir, "site/assets/screenshots/later.png", "png-later")
+    let later = compare_tree(dir, base, true)
+    let later_code = code_of(dir, originals=later.originals)
+    let later_site = code_of(dir)
+    let later_out = decisions(later, mixed_code, SliceSelection::linux_only())
+    @expect.expect_all(s => {
+      s.expect(mixed.coverage, label="mixed coverage").to_equal(Ordinary)
+      s.expect(mixed_code != original, label="code changed").to_be_true()
+      s
+      .expect(later_code.text, label="later screenshot keeps code digest")
+      .to_equal(mixed_code.text)
+      s
+      .expect(
+        later_site.text != mixed_site.text,
+        label="later screenshot updates site digest",
+      )
+      .to_be_true()
+      s
+      .expect(
+        later_out.contains("site-required=true"),
+        label="mixed site required",
+      )
+      .to_be_true()
+    })
+  })
+}
+
+///|
+async test "unsafe site asset modes, symlinks, non-images and code moves fall back to ordinary coverage" {
+  with_repository(async fn(dir) {
+    commit(dir, "site/assets/screenshots/base.png", "png-v1")
+    commit(dir, "site/assets/screenshots/account-device.png", "png-acct")
+    let base = Commit(
+      CommitId(git(dir, ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    let blob = git(dir, ["rev-parse", "HEAD:site/assets/screenshots/base.png"])
+      .trim()
+      .to_owned()
+    // Executable mode on a screenshot falls back to Ordinary and requires browser checks.
+    on_branch(dir, "work", async fn() {
+      ignore(git(dir, ["reset", "--quiet", "--hard", "main"]))
+      ignore(
+        git(dir, [
+          "update-index", "--chmod=+x", "site/assets/screenshots/base.png",
+        ]),
+      )
+      ignore(git(dir, ["commit", "--quiet", "-m", "chmod"]))
+      let chmod = compare_tree(dir, base, true)
+      @expect.expect_all(s => {
+        s.expect(chmod.coverage, label="chmod coverage").to_equal(Ordinary)
+        s
+        .expect(chmod.browser, label="chmod browser")
+        .to_equal(Required("site/assets/screenshots/base.png"))
+      })
+    })
+    // Symlink (staged via cacheinfo for cross-platform safety) and glob-named symlink fall back.
+    for
+      link in [
+        "site/assets/screenshots/link.png", "site/assets/screenshots/account[.-]*.png",
+      ] {
+      on_branch(dir, "work", async fn() {
+        ignore(git(dir, ["reset", "--quiet", "--hard", "main"]))
+        ignore(
+          git(dir, [
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            "120000,\{blob},\{link}",
+          ]),
+        )
+        ignore(git(dir, ["commit", "--quiet", "-m", "symlink"]))
+        let symlinked = compare_tree(dir, base, true)
+        @expect.expect_all(s => {
+          s
+          .expect(symlinked.coverage, label="symlink coverage \{link}")
+          .to_equal(Ordinary)
+          s
+          .expect(symlinked.browser, label="symlink browser \{link}")
+          .to_equal(Required(link))
+        })
+      })
+    }
+    // Replacing a file with a directory of the same name falls back to Ordinary.
+    on_branch(dir, "work", async fn() {
+      ignore(git(dir, ["reset", "--quiet", "--hard", "main"]))
+      ignore(git(dir, ["rm", "--quiet", "site/assets/screenshots/base.png"]))
+      commit(dir, "site/assets/screenshots/base.png/nested.png", "nested")
+      let replaced = compare_tree(dir, base, true)
+      @expect.expect_all(s => {
+        s
+        .expect(replaced.coverage, label="file-to-dir coverage")
+        .to_equal(Ordinary)
+        s
+        .expect(replaced.browser, label="file-to-dir browser")
+        .to_equal(Required("site/assets/screenshots/base.png"))
+      })
+    })
+    // Non-image file in screenshots or site/assets outside screenshots/front-page falls back to Ordinary.
+    for
+      path in [
+        "site/assets/screenshots/notes.svg", "site/assets/landing.css", "docs/assets/brand/icons/favicon-32.png",
+      ] {
+      on_branch(dir, "work", async fn() {
+        ignore(git(dir, ["reset", "--quiet", "--hard", "main"]))
+        commit(dir, path, "content")
+        @expect.expect(compare_tree(dir, base, true).coverage, label=path).to_equal(
+          Ordinary,
+        )
+      })
+    }
+    // Moving a code file into site/assets/screenshots keeps the original code path and needs Ordinary.
+    on_branch(dir, "work", async fn() {
+      ignore(git(dir, ["reset", "--quiet", "--hard", "main"]))
+      ignore(
+        git(dir, ["mv", "apps/main.mbt", "site/assets/screenshots/moved.png"]),
+      )
+      ignore(git(dir, ["commit", "--quiet", "-m", "move"]))
+      let moved = compare_tree(dir, base, true)
+      @expect.expect_all(s => {
+        s.expect(moved.coverage, label="move coverage").to_equal(Ordinary)
+        s
+        .expect(moved.browser, label="move browser")
+        .to_equal(Required("apps/main.mbt"))
+      })
+    })
   })
 }
 

@@ -5,7 +5,6 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/eventing",
-  "moonrockz/eventing-git/core",
   "moonrockz/intent",
   "moonrockz/mission-control-contracts/app",
   "moonrockz/moon-lander-actors",
@@ -15,6 +14,8 @@ import {
 }
 
 // Values
+pub fn apply_planned_file_changes(LedgerFolder, ArrayView[PlannedFileAction]) -> LedgerFolder
+
 pub fn archive_storage_file_name(@app.WireArchiveId) -> String
 
 pub fn build_compaction_scope_report(project~ : @app.ProjectId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, detail_class~ : @app.WireRetentionDetailClass, local_detail_removed~ : ReadOnlyArray[String], retained_sources_verified~ : ReadOnlyArray[@app.WireRetainedSourceLocator], compacted_at~ : @app.UnixMillis) -> @app.WireCompactionScopeReport
@@ -29,6 +30,12 @@ pub fn build_outcomes_report(ReportSourceBundle, filter_release? : @app.WireRele
 
 pub fn build_progress_report(ReportSourceBundle, filter_effort? : EffortId?, index_backend? : @app.WireReportIndexBackend, verified_at~ : @app.UnixMillis, stale_reason? : String?) -> @app.WireProgressReportView raise @app.WorkflowLedgerWireError
 
+pub fn bytes_sha256_digest(Bytes) -> String
+
+pub fn check_ledger(LedgerFolder) -> LedgerCheck
+
+pub fn check_undo_eligibility(RepairArchiveRecord, Map[RepairFileSlot, Bytes?]) -> Result[ReadOnlyArray[UndoFileAction], UndoRefusalReason]
+
 pub fn collect_attempts_for_summary(@app.WireArchiveSummaryRecord, LedgerLinkState) -> ReadOnlyArray[@app.WireArchivedAttemptDetail] raise @app.WorkflowLedgerWireError
 
 pub fn collect_late_corrections_for_summary(@app.WireArchiveSummaryRecord, ArrayView[StoredLinkEvent]) -> ReadOnlyArray[@app.WireLateCorrectionOverlay] raise @app.WorkflowLedgerWireError
@@ -39,13 +46,13 @@ pub fn compute_archive_summary_digest_for_record(@app.WireArchiveSummaryRecord) 
 
 pub fn compute_bytes_sha256_digest(Bytes) -> @app.WirePreviewDigest raise @app.WorkflowLedgerWireError
 
-pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+pub fn compute_publication_state(journal_configured~ : Bool, published_history~ : @moonrockz/eventing-git/core.History, pending_batches~ : ArrayView[@moonrockz/eventing-git/core.Batch], conflicts~ : ArrayView[@moonrockz/eventing-git/core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
 
 pub fn compute_report_source_signature(ReportSourceBundle) -> ReportSourceSignature
 
-pub fn compute_stream_publication_state(stream_id~ : @eventing.StreamId, journal_configured~ : Bool, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
+pub fn compute_stream_publication_state(stream_id~ : @eventing.StreamId, journal_configured~ : Bool, published_history~ : @moonrockz/eventing-git/core.History, pending_batches~ : ArrayView[@moonrockz/eventing-git/core.Batch], conflicts~ : ArrayView[@moonrockz/eventing-git/core.Conflict], receipts~ : ArrayView[ExportReceiptRecord]) -> @app.WirePublicationState
 
-pub fn count_published_facts(@core.History) -> Int32
+pub fn count_published_facts(@moonrockz/eventing-git/core.History) -> Int32
 
 pub fn decide(WorkflowLedgerState, WorkflowLedgerCommand) -> Result[ReadOnlyArray[WorkflowLedgerEvent], WorkflowLedgerRejection]
 
@@ -63,11 +70,17 @@ pub fn decode_export_receipts_json(@json.Json) -> ReadOnlyArray[ExportReceiptRec
 
 pub fn decode_link_event_json(@json.Json) -> LedgerLinkEvent raise LedgerCodecError
 
+pub fn decode_repair_archive_json(@json.Json) -> RepairArchiveRecord raise LedgerCodecError
+
+pub fn decode_repair_undo_json(@json.Json) -> RepairUndoRecord raise LedgerCodecError
+
 pub fn decode_retention_event(@json.Json) -> LedgerRetentionEvent raise LedgerCodecError
 
 pub fn decode_shareable_fact_bytes(Bytes) -> ShareableFactPayload raise LedgerCodecError
 
-pub fn detect_prefix_lineage_mismatch(indexed_progress~ : ArrayView[@app.WireStreamSourceProgress], current_progress~ : ArrayView[@app.WireStreamSourceProgress], current_published_history~ : @core.History?) -> ReadOnlyArray[String]
+pub let description_file : String
+
+pub fn detect_prefix_lineage_mismatch(indexed_progress~ : ArrayView[@app.WireStreamSourceProgress], current_progress~ : ArrayView[@app.WireStreamSourceProgress], current_published_history~ : @moonrockz/eventing-git/core.History?, allow_local_repair? : Bool) -> ReadOnlyArray[String]
 
 pub fn discovery_decider() -> @eventing.Decider[WorkflowLedgerCommand, WorkflowLedgerState, WorkflowLedgerEvent, WorkflowLedgerRejection]
 
@@ -85,15 +98,27 @@ pub fn encode_export_receipts_json(ArrayView[ExportReceiptRecord]) -> @json.Json
 
 pub fn encode_link_event_json(LedgerLinkEvent) -> @json.Json
 
+pub fn encode_repair_archive_json(RepairArchiveRecord) -> @json.Json
+
+pub fn encode_repair_undo_json(RepairUndoRecord) -> @json.Json
+
 pub fn encode_retention_event(LedgerRetentionEvent) -> @json.Json
+
+pub fn encode_set_aside_line(stream_id~ : @eventing.StreamId, sequence~ : Int64, global_position~ : Int64, event_id~ : @eventing.EventId, marker~ : SetAsideMarker, batch? : @moonrockz/eventing-jsonl/core.BatchPosition) -> String raise WorkflowLedgerError
+
+pub fn encode_set_aside_marker_json(SetAsideMarker) -> @json.Json
+
+pub fn encode_set_aside_stored_event(stream_id~ : @eventing.StreamId, sequence~ : Int64, global_position~ : Int64, event_id~ : @eventing.EventId, marker~ : SetAsideMarker) -> @eventing.StoredEvent[@eventing.Payload] raise WorkflowLedgerError
 
 pub fn encode_shareable_fact_bytes(ShareableFactPayload) -> Bytes
 
 pub fn entity_to_wire(LedgerEntityRef) -> @app.WireLedgerEntityRef raise @app.WorkflowLedgerWireError
 
-pub fn evaluate_publication_replay(@core.Batch, ReadOnlyArray[@core.Entry]) -> @core.Decision
+pub fn evaluate_publication_replay(@moonrockz/eventing-git/core.Batch, ReadOnlyArray[@moonrockz/eventing-git/core.Entry]) -> @moonrockz/eventing-git/core.Decision
 
-pub fn evaluate_retention_preview(ReportSourceBundle, retention_state~ : LedgerRetentionState, policy~ : RetentionPolicyInput, scope~ : @app.WireReportScope, detail_class~ : @app.WireRetentionDetailClass, filter_subject? : @app.WireRetentionSubject?, pending_batches? : ArrayView[@core.Batch], published_branch? : @app.WireJournalBranchName?, retained_copies? : Map[String, @app.WireRetainedSourceLocator], tampered_archives? : Map[String, String], evaluated_at~ : @app.UnixMillis) -> @app.WireRetentionPreviewView raise @app.WorkflowLedgerWireError
+pub fn evaluate_retention_preview(ReportSourceBundle, retention_state~ : LedgerRetentionState, policy~ : RetentionPolicyInput, scope~ : @app.WireReportScope, detail_class~ : @app.WireRetentionDetailClass, filter_subject? : @app.WireRetentionSubject?, pending_batches? : ArrayView[@moonrockz/eventing-git/core.Batch], published_branch? : @app.WireJournalBranchName?, retained_copies? : Map[String, @app.WireRetainedSourceLocator], tampered_archives? : Map[String, String], evaluated_at~ : @app.UnixMillis) -> @app.WireRetentionPreviewView raise @app.WorkflowLedgerWireError
+
+pub fn event_schema_version(WorkflowLedgerEvent) -> Int32
 
 pub fn event_type_name(WorkflowLedgerEvent) -> String
 
@@ -121,7 +146,13 @@ pub fn is_published_discovery_stream(@eventing.StreamId) -> Bool
 
 pub fn is_published_links_stream(@eventing.StreamId) -> Bool
 
-pub fn journal_conflict_to_wire(@core.Conflict) -> @app.WirePublicationConflict raise @app.WorkflowLedgerWireError
+pub fn is_safe_single_segment_filename(String) -> Bool
+
+pub fn is_safe_stream_filename(String) -> Bool
+
+pub fn journal_conflict_to_wire(@moonrockz/eventing-git/core.Conflict) -> @app.WirePublicationConflict raise @app.WorkflowLedgerWireError
+
+pub fn link_event_schema_version(LedgerLinkEvent) -> Int32
 
 pub fn link_event_type_name(LedgerLinkEvent) -> String
 
@@ -139,7 +170,9 @@ pub fn materialize_report_index_bundle(ReportSourceBundle, index_backend~ : @app
 
 pub let max_revision_number : Int32
 
-pub fn plan_publication(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, branch~ : JournalBranchName, selection~ : PublicationSelection, discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent], published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch]) -> PublicationPlan raise @core.JournalError
+pub fn plan_ledger_repair(RepairPlanInput, precomputed_check? : LedgerCheck?, include_preview? : Bool, compute_check_after? : Bool) -> LedgerRepairPlan
+
+pub fn plan_publication(project~ : @app.ProjectId, workspace~ : @app.WorkspaceId, branch~ : JournalBranchName, selection~ : PublicationSelection, discoveries~ : ArrayView[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ArrayView[StoredLinkEvent], published_history~ : @moonrockz/eventing-git/core.History, pending_batches~ : ArrayView[@moonrockz/eventing-git/core.Batch]) -> PublicationPlan raise @moonrockz/eventing-git/core.JournalError
 
 pub fn project_discovery_event_for_export(WorkflowLedgerEvent) -> Result[ShareableFactPayload, (ExclusionReason, String)]
 
@@ -157,23 +190,53 @@ pub fn published_discovery_stream_id(DiscoveryId) -> @eventing.StreamId
 
 pub fn published_links_stream_id() -> @eventing.StreamId
 
+pub fn read_copy_name(String) -> @app.WireLedgerCopy?
+
+pub fn read_stored_ledger_event(@eventing.StoredEvent[@eventing.Payload]) -> StoredLedgerEvent raise LedgerCodecError
+
+pub fn read_stored_link_event(@eventing.StoredEvent[@eventing.Payload]) -> StoredLinkEvent raise LedgerCodecError
+
+pub fn read_stored_retention_event(@eventing.StoredEvent[@eventing.Payload]) -> StoredRetentionEvent raise LedgerCodecError
+
 pub fn receipt_record_for_planned_batch(PlannedExportBatch, branch~ : JournalBranchName, selection_digest~ : PreviewDigest, state~ : ExportReceiptState) -> ExportReceiptRecord
 
-pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History, pending_batches~ : ArrayView[@core.Batch], conflicts~ : ArrayView[@core.Conflict], local_fact_index? : Map[@eventing.EventId, ExportMappingEntry]) -> ReadOnlyArray[ExportReceiptRecord]
+pub let receipts_file : String
+
+pub fn reconcile_export_receipts(ArrayView[ExportReceiptRecord], branch~ : JournalBranchName, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @moonrockz/eventing-git/core.History, pending_batches~ : ArrayView[@moonrockz/eventing-git/core.Batch], conflicts~ : ArrayView[@moonrockz/eventing-git/core.Conflict], local_fact_index? : Map[@eventing.EventId, ExportMappingEntry]) -> ReadOnlyArray[ExportReceiptRecord]
+
+pub let record_set_aside_event_type_name : String
 
 pub fn rejection_to_wire_code(WorkflowLedgerRejection) -> @app.WireLedgerRefusalCode
 
+pub fn repair_archive_record_of_plan(LedgerRepairPlan) -> RepairArchiveRecord
+
+pub fn repair_archive_to_wire_summary(RepairArchiveRecord, RepairUndoState) -> @app.WireLedgerRepairSummary
+
+pub fn repair_before_copy_name(RepairFileSlot) -> String
+
+pub fn repair_revision_token_from_fingerprint(String) -> String?
+
+pub fn repair_selection_from_wire(@app.WireRepairSelection) -> RepairSelection raise RepairSelectionWireError
+
 pub fn retention_event_recorded_at(LedgerRetentionEvent) -> @app.UnixMillis
+
+pub fn retention_event_schema_version(LedgerRetentionEvent) -> Int32
 
 pub fn state_to_wire_detail(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoveryDetail? raise @app.WorkflowLedgerWireError
 
 pub fn state_to_wire_summary(WorkflowLedgerState, verified_at~ : @app.UnixMillis, journal_configured? : Bool, publication_state? : @app.WirePublicationState) -> @app.WireLedgerDiscoverySummary? raise @app.WorkflowLedgerWireError
+
+pub fn summarize_repair_history(ArrayView[(RepairArchiveRecord, RepairUndoState)], retention_set_aside_records? : Int32) -> PrivateRepairState
+
+pub fn unfinished_copy_name(String, saved_at~ : @app.UnixMillis, number~ : Int32) -> String
 
 pub fn upsert_export_receipts(ArrayView[ExportReceiptRecord], ArrayView[ExportReceiptRecord]) -> ReadOnlyArray[ExportReceiptRecord]
 
 pub fn verify_archive_summary_digest(@app.WireArchiveSummaryRecord) -> Result[Unit, String]
 
 pub fn verify_compaction_trial_rebuild(pre~ : MaterializedReportBundle, trial~ : MaterializedReportBundle, summary~ : @app.WireArchiveSummaryRecord) -> Result[Unit, (String, String)]
+
+pub fn was_automatic_repair_undone(ArrayView[(RepairArchiveRecord, RepairUndoState)], PreviewDigest, file_changes? : ArrayView[PlannedFileAction]) -> Bool
 
 pub fn wire_publication_selection(PublicationSelection) -> @app.WirePublicationSelection raise @app.WorkflowLedgerWireError
 
@@ -183,6 +246,10 @@ pub let workflow_ledger_event_schema_version : Int32
 
 pub let workflow_ledger_export_schema_version : Int32
 
+pub let workflow_ledger_marker_schema_version : Int32
+
+pub let workflow_ledger_repair_record_schema_version : Int32
+
 pub let workflow_ledger_report_schema_version : Int32
 
 // Errors
@@ -190,8 +257,16 @@ pub let workflow_ledger_report_schema_version : Int32
 pub(all) suberror LedgerCodecError {
   UnsupportedSchemaVersion(found~ : Int32, supported~ : Int32)
   MalformedEnvelope(reason~ : String)
+  UnknownName(what~ : String, name~ : String)
 }
 pub fn LedgerCodecError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RepairSelectionWireError {
+  InvalidTarget(reason~ : String)
+  InvalidDecision(reason~ : String)
+}
+pub fn RepairSelectionWireError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WorkflowLedgerError {
@@ -220,6 +295,7 @@ pub(all) suberror WorkflowLedgerError {
   InvalidJournalBranchName(input~ : String, rule~ : String)
   InvalidExportId(input~ : String, rule~ : String)
   InvalidPreviewDigest(input~ : String, rule~ : String)
+  InvalidRepairId(input~ : String, rule~ : String)
 }
 pub fn WorkflowLedgerError::message(Self) -> String
 
@@ -253,6 +329,7 @@ pub(all) struct ContributingWork {
   efforts : ReadOnlyArray[LedgerEntityRef]
   work_items : ReadOnlyArray[LedgerEntityRef]
   pull_requests : ReadOnlyArray[LedgerEntityRef]
+  pull_states : ReadOnlyArray[PullRequestObservedState?]
   merged_pull_requests : ReadOnlyArray[LedgerEntityRef]
 }
 
@@ -294,6 +371,17 @@ pub(all) enum DiscoveryLifecycle {
   Active
   Deferred(rationale~ : Rationale, producer~ : ProducerRef, deferred_at~ : @app.UnixMillis)
   Withdrawn(rationale~ : Rationale, producer~ : ProducerRef, withdrawn_at~ : @app.UnixMillis)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiscoveryRepairStatePreview {
+  discovery_id : DiscoveryId
+  title : DiscoveryTitle
+  lifecycle : DiscoveryLifecycle
+  revision_count : Int32
+  latest_revision : RevisionNumber?
+  handoff_count : Int32
+  set_aside_marker_count : Int32
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -391,7 +479,7 @@ pub struct ExportId {
 }
 pub fn ExportId::ExportId(String) -> Self raise WorkflowLedgerError
 pub fn ExportId::as_str(Self) -> String
-pub fn ExportId::to_batch_id(Self) -> @core.BatchId raise WorkflowLedgerError
+pub fn ExportId::to_batch_id(Self) -> @moonrockz/eventing-git/core.BatchId raise WorkflowLedgerError
 pub impl Show for ExportId
 
 #derive(Eq, @debug.Debug)
@@ -524,6 +612,21 @@ pub fn JournalBranchName::default_state_store_branch() -> Self
 pub impl Show for JournalBranchName
 
 #derive(Eq, @debug.Debug)
+pub struct LedgerCheck {
+  // private fields
+}
+pub fn LedgerCheck::fault(Self) -> @app.LedgerFault?
+pub fn LedgerCheck::findings(Self) -> ReadOnlyArray[LedgerFinding]
+pub fn LedgerCheck::records(Self) -> Int32
+pub fn LedgerCheck::to_wire(Self, @app.ProjectId, ArrayView[String], repairs? : ArrayView[(RepairArchiveRecord, RepairUndoState)], last_auto_repair? : @app.WireLedgerRepairSummary?) -> @app.WireLedgerCheck
+
+pub struct LedgerCheckStepper {
+  // private fields
+}
+pub fn LedgerCheckStepper::LedgerCheckStepper(LedgerFolder) -> Self
+pub fn LedgerCheckStepper::step(Self, Int32) -> LedgerCheck?
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerDecisionKind {
   DiscoveryRecorded
   RevisionRecorded
@@ -561,6 +664,34 @@ pub fn LedgerEntityRef::project(Self) -> @app.ProjectId
 pub fn LedgerEntityRef::work_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LedgerFinding {
+  DamagedRecord(place~ : RecordPlace, reason~ : String, text~ : String)
+  MissingRecords(file~ : String, stream~ : LedgerStream, first~ : Int64, last~ : Int64)
+  RepeatedLine(place~ : RecordPlace, first_line~ : Int32)
+  TwoRecords(place~ : RecordPlace, other~ : RecordPlace)
+  MisplacedRecord(place~ : RecordPlace)
+  IncompleteGroup(place~ : RecordPlace, found~ : Int32, size~ : Int32)
+  RepeatedIdentifier(place~ : RecordPlace, other~ : RecordPlace, identifier~ : TechnicalIdentifier)
+  PossiblyNewer(place~ : RecordPlace, reason~ : String, text~ : String)
+  UnfinishedWrite(place~ : RecordPlace)
+  MissingLineEnding(place~ : RecordPlace)
+  DamagedReceipts(reason~ : String)
+  NewerReceipts(found~ : Int32, supported~ : Int32)
+  DamagedDescription(reason~ : String)
+  NewerDescription(found~ : Int32, supported~ : Int32)
+  MissingDescription
+}
+pub fn LedgerFinding::fault(Self) -> @app.LedgerFault?
+pub fn LedgerFinding::to_wire(Self) -> @app.WireLedgerFinding
+
+pub(all) struct LedgerFolder {
+  project : @app.ProjectId
+  description : Bytes?
+  receipts : Bytes?
+  streams : ReadOnlyArray[StreamFile]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerLinkCommand {
   RegisterEffort(fact_id~ : FactId, project~ : @app.ProjectId, effort_id~ : EffortId, kind~ : EffortKind, title~ : DiscoveryTitle, provenance~ : ObservationProvenance)
   AddLink(fact_id~ : FactId, link_id~ : LinkId, from_ref~ : LedgerEntityRef, to_ref~ : LedgerEntityRef, relation~ : LinkRelation, provenance~ : ObservationProvenance)
@@ -578,6 +709,7 @@ pub(all) enum LedgerLinkEvent {
   LinkRemoved(fact_id~ : FactId, link_id~ : LinkId, provenance~ : ObservationProvenance)
   ObservationRecorded(fact_id~ : FactId, observation~ : LedgerObservationPayload, provenance~ : ObservationProvenance)
   FactCorrected(fact_id~ : FactId, corrects_fact~ : FactId, resolution~ : CorrectionResolution, provenance~ : ObservationProvenance)
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 #derive(Eq, @debug.Debug)
@@ -604,7 +736,9 @@ pub struct LedgerLinkState {
 pub fn LedgerLinkState::active_links(Self) -> ReadOnlyArray[LinkRecord]
 pub fn LedgerLinkState::apply_checked(Self, StoredLinkEvent) -> Self raise WorkflowLedgerError
 pub fn LedgerLinkState::apply_event(Self, Int64, LedgerLinkEvent) -> Self
+pub fn LedgerLinkState::check_evidence_against_markers(Self, ArrayView[EvidenceRef]) -> Result[Unit, String]
 pub fn LedgerLinkState::contributing_work(Self, ReadOnlyArray[LedgerEntityRef]) -> ReadOnlyArray[ContributingWork]
+pub fn LedgerLinkState::contributing_work_with(Self, ReadOnlyArray[(LedgerEntityRef, ReadOnlyArray[OutsideWork])]) -> ReadOnlyArray[ContributingWork]
 pub fn LedgerLinkState::corrections(Self) -> ReadOnlyArray[CorrectionRecord]
 pub fn LedgerLinkState::discrepancies(Self) -> ReadOnlyArray[ObservationDiscrepancy]
 pub fn LedgerLinkState::distinct_merged_prs_for_effort(Self, EffortId) -> ReadOnlyArray[LedgerEntityRef]
@@ -612,6 +746,7 @@ pub fn LedgerLinkState::distinct_pull_requests_for_effort(Self, EffortId) -> Rea
 pub fn LedgerLinkState::distinct_runs_for_effort(Self, EffortId) -> ReadOnlyArray[@app.LiveRunId]
 pub fn LedgerLinkState::distinct_work_items_for_effort(Self, EffortId) -> ReadOnlyArray[WorkItemKey]
 pub fn LedgerLinkState::efforts(Self) -> ReadOnlyArray[EffortRecord]
+pub fn LedgerLinkState::fact_sequence(Self, FactId) -> Int64?
 pub fn LedgerLinkState::find_effort(Self, EffortId) -> EffortRecord?
 pub fn LedgerLinkState::find_link(Self, LinkId) -> LinkRecord?
 pub fn LedgerLinkState::fold_checked(@app.ProjectId, ArrayView[StoredLinkEvent]) -> Self raise WorkflowLedgerError
@@ -631,6 +766,7 @@ pub fn LedgerLinkState::outcomes_for_run(Self, @app.LiveRunId) -> ReadOnlyArray[
 pub fn LedgerLinkState::project(Self) -> @app.ProjectId
 pub fn LedgerLinkState::references_disputed_fact(Self, EvidenceRef) -> FactId?
 pub fn LedgerLinkState::release_outcomes(Self) -> ReadOnlyArray[ReleaseOutcomeSummary]
+pub fn LedgerLinkState::set_aside_markers(Self) -> ReadOnlyArray[PositionedSetAsideMarker]
 pub fn LedgerLinkState::workstreams(Self) -> ReadOnlyArray[LedgerEntityRef]
 
 #derive(Eq, @debug.Debug)
@@ -643,6 +779,24 @@ pub(all) enum LedgerObservationPayload {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LedgerRepairPlan {
+  project : @app.ProjectId
+  repair_id : RepairId
+  producer : ProducerRef
+  recorded_at : @app.UnixMillis
+  mode : RepairPlanMode
+  preview_digest : PreviewDigest
+  check_before : LedgerCheck
+  check_after : LedgerCheck
+  items : ReadOnlyArray[PlannedRepairItem]
+  file_changes : ReadOnlyArray[PlannedFileAction]
+  result : RepairResultPreview
+  blockers : ReadOnlyArray[String]
+}
+pub fn LedgerRepairPlan::can_confirm(Self) -> Bool
+pub fn LedgerRepairPlan::to_wire(Self, recorded_as? : @app.WireProducerRef, copies? : ArrayView[String], repairs? : ArrayView[(RepairArchiveRecord, RepairUndoState)], last_auto_repair? : @app.WireLedgerRepairSummary?) -> @app.WireLedgerRepairPreview raise @app.WorkflowLedgerWireError
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LedgerRetentionEvent {
   CompletionRecorded(fact_id~ : FactId, subject~ : @app.WireRetentionSubject, disposition~ : @app.WireDisposition, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   RetentionHoldPlaced(fact_id~ : FactId, hold_id~ : @app.WireRetentionHoldId, subject~ : @app.WireRetentionSubject, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
@@ -650,6 +804,7 @@ pub(all) enum LedgerRetentionEvent {
   WorkArchived(fact_id~ : FactId, summary~ : @app.WireArchiveSummaryRecord)
   LocalDetailCompacted(fact_id~ : FactId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, detail_class~ : @app.WireRetentionDetailClass, removed_items~ : ReadOnlyArray[String], verified_sources~ : ReadOnlyArray[@app.WireRetainedSourceLocator], compacted_at~ : @app.UnixMillis)
   LocalDetailRestored(fact_id~ : FactId, archive_id~ : @app.WireArchiveId, subject~ : @app.WireRetentionSubject, restored_attempts_count~ : Int32, verified_source~ : @app.WireRetainedSourceLocator, restored_at~ : @app.UnixMillis)
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 #derive(Eq, @debug.Debug)
@@ -668,7 +823,17 @@ pub fn LedgerRetentionState::hold_by_id(Self, @app.WireRetentionHoldId) -> @app.
 pub fn LedgerRetentionState::initial(@app.ProjectId) -> Self
 pub fn LedgerRetentionState::is_locally_compacted(Self, @app.WireArchiveId) -> Bool
 pub fn LedgerRetentionState::last_sequence(Self) -> Int64
+pub fn LedgerRetentionState::marker_blocking_compaction(Self, @app.WireRetentionSubject) -> PositionedSetAsideMarker?
+pub fn LedgerRetentionState::set_aside_markers(Self) -> ReadOnlyArray[PositionedSetAsideMarker]
 pub fn LedgerRetentionState::stage_of(Self, @app.WireRetentionSubject, scope? : @app.WireReportScope) -> @app.WireRetentionStage
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LedgerStream {
+  Links
+  ArchivedRuns
+  Discovery(DiscoveryId)
+  Unknown
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct LinkId {
@@ -798,10 +963,20 @@ pub fn ObservationRecord::observation(Self) -> LedgerObservationPayload
 pub fn ObservationRecord::provenance(Self) -> ObservationProvenance
 
 #derive(Eq, @debug.Debug)
+pub struct OutsideWork {
+  first : LedgerEntityRef
+  // private fields
+}
+pub fn OutsideWork::OutsideWork(LedgerEntityRef, others? : ReadOnlyArray[LedgerEntityRef], merged? : Bool) -> Self
+pub fn OutsideWork::equal(Self, Self) -> Bool
+pub fn OutsideWork::not_equal(Self, Self) -> Bool
+pub fn OutsideWork::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct PlannedExportBatch {
   // private fields
 }
-pub fn PlannedExportBatch::batch(Self) -> @core.Batch
+pub fn PlannedExportBatch::batch(Self) -> @moonrockz/eventing-git/core.Batch
 pub fn PlannedExportBatch::export_id(Self) -> ExportId
 pub fn PlannedExportBatch::facts(Self) -> ReadOnlyArray[PlannedExportFact]
 pub fn PlannedExportBatch::payload_bytes(Self) -> Int32
@@ -818,11 +993,39 @@ pub fn PlannedExportFact::local_stream(Self) -> String
 pub fn PlannedExportFact::payload(Self) -> ShareableFactPayload
 pub fn PlannedExportFact::payload_bytes(Self) -> Bytes
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PlannedFileAction {
+  WriteFile(slot~ : RepairFileSlot, before_bytes~ : Bytes?, after_bytes~ : Bytes, before_digest~ : String?, after_digest~ : String)
+  RemoveFile(slot~ : RepairFileSlot, before_bytes~ : Bytes, before_digest~ : String, set_aside_discovery~ : DiscoveryId?)
+}
+pub fn PlannedFileAction::before_digest(Self) -> String?
+pub fn PlannedFileAction::slot(Self) -> RepairFileSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlannedRepairItem {
+  target : RepairTarget
+  finding : LedgerFinding
+  available_options : ReadOnlyArray[RepairOption]
+  selected : RepairDecision
+  needs_explicit_choice : Bool
+  notes : ReadOnlyArray[String]
+}
+
 pub struct PlanningFacts {
   state : LedgerLinkState
   missing : ReadOnlyArray[String]
   shared_has_records : Bool
+  set_aside_records : Int32
+  set_aside_discoveries : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub struct PositionedSetAsideMarker {
+  // private fields
+}
+pub fn PositionedSetAsideMarker::PositionedSetAsideMarker(sequence~ : Int64, marker~ : SetAsideMarker) -> Self raise WorkflowLedgerError
+pub fn PositionedSetAsideMarker::marker(Self) -> SetAsideMarker
+pub fn PositionedSetAsideMarker::sequence(Self) -> Int64
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PreviewDigest {
@@ -831,6 +1034,16 @@ pub struct PreviewDigest {
 pub fn PreviewDigest::PreviewDigest(String) -> Self raise WorkflowLedgerError
 pub fn PreviewDigest::as_str(Self) -> String
 pub impl Show for PreviewDigest
+
+#derive(Eq, @debug.Debug)
+pub struct PrivateRepairState {
+  // private fields
+}
+pub fn PrivateRepairState::PrivateRepairState(set_aside_discoveries? : Int32, retention_set_aside_records? : Int32, last_revision? : RepairRevision?) -> Self raise WorkflowLedgerError
+pub fn PrivateRepairState::last_revision(Self) -> RepairRevision?
+pub fn PrivateRepairState::none() -> Self
+pub fn PrivateRepairState::retention_set_aside_records(Self) -> Int32
+pub fn PrivateRepairState::set_aside_discoveries(Self) -> Int32
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct ProducerRef {
@@ -906,6 +1119,15 @@ pub fn Rationale::as_str(Self) -> String
 pub impl Show for Rationale
 
 #derive(Eq, @debug.Debug)
+pub struct RecordPlace {
+  // private fields
+}
+pub fn RecordPlace::file(Self) -> String
+pub fn RecordPlace::line(Self) -> Int32
+pub fn RecordPlace::position(Self) -> Int64?
+pub fn RecordPlace::stream(Self) -> LedgerStream
+
+#derive(Eq, @debug.Debug)
 pub struct RecordedDiscovery {
   // private fields
 }
@@ -917,10 +1139,12 @@ pub fn RecordedDiscovery::find_revision(Self, RevisionNumber) -> RevisionRecord?
 pub fn RecordedDiscovery::handoffs(Self) -> ReadOnlyArray[IntentHandoffRecord]
 pub fn RecordedDiscovery::last_sequence(Self) -> Int64
 pub fn RecordedDiscovery::lifecycle(Self) -> DiscoveryLifecycle
+pub fn RecordedDiscovery::markers_after_last_revision(Self) -> ReadOnlyArray[PositionedSetAsideMarker]
 pub fn RecordedDiscovery::producer(Self) -> ProducerRef
 pub fn RecordedDiscovery::project(Self) -> @app.ProjectId
 pub fn RecordedDiscovery::rationale(Self) -> Rationale
 pub fn RecordedDiscovery::revisions(Self) -> ReadOnlyArray[RevisionRecord]
+pub fn RecordedDiscovery::set_aside_markers(Self) -> ReadOnlyArray[PositionedSetAsideMarker]
 pub fn RecordedDiscovery::source_ref(Self) -> SourceRef
 pub fn RecordedDiscovery::title(Self) -> DiscoveryTitle
 pub fn RecordedDiscovery::updated_at(Self) -> @app.UnixMillis
@@ -963,9 +1187,139 @@ pub fn ReleaseTag::ReleaseTag(String) -> Self raise WorkflowLedgerError
 pub fn ReleaseTag::as_str(Self) -> String
 pub impl Show for ReleaseTag
 
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairArchiveRecord {
+  schema_version : Int32
+  repair_id : RepairId
+  project : @app.ProjectId
+  producer : ProducerRef
+  recorded_at : @app.UnixMillis
+  automatic : Bool
+  preview_digest : PreviewDigest
+  records_restored : Int32
+  records_set_aside : Int32
+  files : ReadOnlyArray[RepairFileRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairDecision {
+  Restore
+  SetAside(reason~ : Rationale)
+  SetDiscoveryAside(reason~ : Rationale)
+  KeepLine(line~ : Int32)
+  RemoveLine
+  CorrectLine
+  Rebuild
+  LeaveUnchanged
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairFileRecord {
+  slot : RepairFileSlot
+  before_copy : String?
+  before_digest : String?
+  after_digest : String?
+  set_aside_discovery : DiscoveryId?
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum RepairFileSlot {
+  DescriptionFile
+  ReceiptsFile
+  StreamFileSlot(name~ : String)
+}
+pub fn RepairFileSlot::file_name(Self) -> String
+pub fn RepairFileSlot::relative_path(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RepairId {
+  // private fields
+}
+pub fn RepairId::RepairId(String) -> Self raise WorkflowLedgerError
+pub fn RepairId::as_str(Self) -> String
+pub impl Show for RepairId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairOption {
+  RestoreOption(fact_id~ : FactId, missing_values~ : ReadOnlyArray[String], lossless~ : Bool)
+  SetAsideOption
+  SetDiscoveryAsideOption(good_records_lost~ : Int32)
+  KeepLineOption(line~ : Int32, summary~ : String)
+  RemoveLineOption
+  CorrectLineOption
+  RebuildOption
+  LeaveUnchangedOption
+}
+
+pub(all) struct RepairPlanInput {
+  folder : LedgerFolder
+  shared : SharedRecordsStatus
+  choices : ReadOnlyArray[RepairSelection]
+  repair_id : RepairId
+  producer : ProducerRef
+  recorded_at : @app.UnixMillis
+  default_reason : Rationale
+  mode : RepairPlanMode
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairPlanMode {
+  Interactive
+  Automatic
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairResultPreview {
+  active_links : ReadOnlyArray[LinkRecord]
+  links_may_count_again : Bool
+  outcomes : ReadOnlyArray[(LedgerEntityRef, RecordedOutcome)]
+  discoveries : ReadOnlyArray[DiscoveryRepairStatePreview]
+  set_aside_discoveries : ReadOnlyArray[(DiscoveryId, Int32)]
+  records_restored : Int32
+  records_set_aside : Int32
+  writes_markers : Bool
+  warnings : ReadOnlyArray[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairRevision {
+  Repaired(RepairId)
+  Undone(RepairId)
+}
+pub fn RepairRevision::token(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairSelection {
+  target : RepairTarget
+  decision : RepairDecision
+  treat_newer_as_damaged : Bool
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum RepairTarget {
+  StreamLine(file~ : String, line~ : Int32)
+  MissingPosition(file~ : String, position~ : Int64)
+  LedgerFile(file~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepairUndoRecord {
+  schema_version : Int32
+  repair_id : RepairId
+  producer : ProducerRef
+  undone_at : @app.UnixMillis
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepairUndoState {
+  NotUndone
+  Undone(RepairUndoRecord)
+  UndoneUnreadable
+}
+
 pub(all) enum ReportSourceBundle {
-  PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict])
-  PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @core.History?, pending_conflicts~ : ReadOnlyArray[@core.Conflict], missing_reason~ : String?)
+  PrivateSources(project~ : @app.ProjectId, discoveries~ : ReadOnlyArray[(DiscoveryId, ReadOnlyArray[StoredLedgerEvent])], links~ : ReadOnlyArray[StoredLinkEvent], published_commit_id~ : @app.WireGitCommitId?, published_history~ : @moonrockz/eventing-git/core.History?, pending_conflicts~ : ReadOnlyArray[@moonrockz/eventing-git/core.Conflict], repair_state~ : PrivateRepairState)
+  PublishedSources(project~ : @app.ProjectId, journal_configured~ : Bool, published_commit_id~ : @app.WireGitCommitId?, published_history~ : @moonrockz/eventing-git/core.History?, pending_conflicts~ : ReadOnlyArray[@moonrockz/eventing-git/core.Conflict], missing_reason~ : String?)
 }
 pub fn ReportSourceBundle::planning_facts(Self) -> Result[PlanningFacts, String]
 pub fn ReportSourceBundle::project(Self) -> @app.ProjectId
@@ -974,7 +1328,8 @@ pub fn ReportSourceBundle::scope(Self) -> @app.WireReportScope
 pub struct ReportSourceSignature {
   stream_progress : ReadOnlyArray[@app.WireStreamSourceProgress]
   published_commit_id : @app.WireGitCommitId?
-  published_history : @core.History?
+  published_history : @moonrockz/eventing-git/core.History?
+  repair_revision : RepairRevision?
   fingerprint : String
 }
 
@@ -1040,6 +1395,16 @@ pub(all) enum RunObservedOutcome {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct SetAsideMarker {
+  // private fields
+}
+pub fn SetAsideMarker::SetAsideMarker(repair_id~ : RepairId, producer~ : ProducerRef, reason~ : Rationale, recorded_at~ : @app.UnixMillis) -> Self
+pub fn SetAsideMarker::producer(Self) -> ProducerRef
+pub fn SetAsideMarker::reason(Self) -> Rationale
+pub fn SetAsideMarker::recorded_at(Self) -> @app.UnixMillis
+pub fn SetAsideMarker::repair_id(Self) -> RepairId
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ShareableFactPayload {
   DiscoveryPublished(fact_id~ : FactId, project~ : @app.ProjectId, discovery_id~ : DiscoveryId, title~ : DiscoveryTitle, producer~ : ProducerRef, source_ref~ : SourceRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   ReadyRevisionPublished(fact_id~ : FactId, revision~ : RevisionNumber, supersedes~ : RevisionNumber?, intent_uri~ : @intent.PortableIntentUri?, source_ref~ : SourceRef, source_digest~ : SourceDigest, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
@@ -1054,6 +1419,20 @@ pub(all) enum ShareableFactPayload {
 }
 pub fn ShareableFactPayload::fact_id(Self) -> FactId
 pub fn ShareableFactPayload::kind_name(Self) -> String
+
+pub(all) struct SharedRecordsSnapshot {
+  branch : JournalBranchName
+  published_commit_id : @app.WireGitCommitId?
+  published_history : @moonrockz/eventing-git/core.History
+  pending_batches : ReadOnlyArray[@moonrockz/eventing-git/core.Batch]
+  conflicts : ReadOnlyArray[@moonrockz/eventing-git/core.Conflict]
+}
+
+pub(all) enum SharedRecordsStatus {
+  NotConfigured
+  Unavailable(reason~ : String)
+  Available(SharedRecordsSnapshot)
+}
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct SourceAuthorityId {
@@ -1122,6 +1501,31 @@ pub fn StoredRetentionEvent::event(Self) -> LedgerRetentionEvent
 pub fn StoredRetentionEvent::recorded_at(Self) -> @app.UnixMillis
 pub fn StoredRetentionEvent::sequence(Self) -> Int64
 
+pub(all) struct StreamFile {
+  name : String
+  bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TechnicalIdentifier {
+  EventIdentifier
+  GlobalPosition
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UndoFileAction {
+  RestoreFromCopy(slot~ : RepairFileSlot, before_copy~ : String, before_digest~ : String)
+  RemoveCreatedFile(slot~ : RepairFileSlot)
+  AlreadyAtBeforeState(slot~ : RepairFileSlot)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UndoRefusalReason {
+  InconsistentPlanMetadata(repair_id~ : RepairId, file~ : String)
+  FileChangedAfterRepair(repair_id~ : RepairId, file~ : String)
+}
+pub fn UndoRefusalReason::message(Self) -> String
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct WorkItemKey {
   // private fields
@@ -1146,6 +1550,7 @@ pub(all) enum WorkflowLedgerEvent {
   DiscoveryDeferred(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   DiscoveryWithdrawn(fact_id~ : FactId, producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
   IntentHandoffRecorded(workspace~ : @app.WorkspaceRef?, fact_id~ : FactId, revision~ : RevisionNumber, intent_uri~ : @intent.PortableIntentUri, source_digest~ : SourceDigest, workflow~ : @app.WireWorkflowName, workflow_digest~ : @app.WorkflowDigest, gate~ : GateName, evidence_refs~ : ReadOnlyArray[EvidenceRef], producer~ : ProducerRef, rationale~ : Rationale, recorded_at~ : @app.UnixMillis)
+  RecordSetAside(marker~ : SetAsideMarker)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1163,6 +1568,7 @@ pub(all) enum WorkflowLedgerRejection {
   HandoffAlreadyRecorded(revision~ : RevisionNumber)
   RevisionLimitReached(current~ : RevisionNumber)
   DiscoveryKeyMismatch(expected~ : DiscoveryId, actual~ : DiscoveryId)
+  MissingRecordAfterRepair(marker_position~ : Int64, repair_id~ : RepairId, needed~ : String)
 }
 pub fn WorkflowLedgerRejection::message(Self) -> String
 
@@ -1190,6 +1596,7 @@ pub fn WorkflowLedgerState::project(Self) -> @app.ProjectId?
 pub fn WorkflowLedgerState::rationale(Self) -> Rationale?
 pub fn WorkflowLedgerState::recorded(Self) -> RecordedDiscovery?
 pub fn WorkflowLedgerState::revisions(Self) -> ReadOnlyArray[RevisionRecord]
+pub fn WorkflowLedgerState::set_aside_markers(Self) -> ReadOnlyArray[PositionedSetAsideMarker]
 pub fn WorkflowLedgerState::source_ref(Self) -> SourceRef?
 pub fn WorkflowLedgerState::title(Self) -> DiscoveryTitle?
 pub fn WorkflowLedgerState::updated_at(Self) -> @app.UnixMillis?

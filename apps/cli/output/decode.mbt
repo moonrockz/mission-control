@@ -2273,6 +2273,38 @@ fn decode_record(
           "a workflow ledger history report",
         ),
       )
+    WorkflowLedgerCheckType =>
+      WorkflowLedgerCheck(
+        f.decoded(
+          "workflow.ledger_check",
+          Json::object(fields),
+          "a workflow ledger check",
+        ),
+      )
+    WorkflowLedgerRepairPreviewType =>
+      WorkflowLedgerRepairPreview(
+        f.decoded(
+          "workflow.ledger_repair_preview",
+          Json::object(fields),
+          "a workflow ledger repair preview",
+        ),
+      )
+    WorkflowLedgerRepairConfirmType =>
+      WorkflowLedgerRepairConfirm(
+        f.decoded(
+          "workflow.ledger_repair_confirm",
+          Json::object(fields),
+          "a workflow ledger repair confirmation",
+        ),
+      )
+    WorkflowLedgerRepairUndoType =>
+      WorkflowLedgerRepairUndo(
+        f.decoded(
+          "workflow.ledger_repair_undo",
+          Json::object(fields),
+          "a workflow ledger repair undo",
+        ),
+      )
     WorkflowLedgerReportIndexType =>
       WorkflowLedgerReportIndex(
         f.decoded(

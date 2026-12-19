@@ -517,6 +517,7 @@ test "a written line reads back as the same line" {
 test "every record type is at its version" {
   for t in @output.record_types {
     let expected = match t {
+      PlanningMilestoneType => "0.1.1"
       ProjectType
       | WorkspaceType
       | DeliveryRunType

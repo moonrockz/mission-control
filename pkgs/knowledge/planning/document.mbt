@@ -226,6 +226,9 @@ pub(all) struct Milestone {
   workstream : String?
   /// The paths of the products, as the document has them.
   products : ReadOnlyArray[String]
+  /// The addresses of its equivalents on outside platforms. A milestone with
+  /// none is complete.
+  maps_to : ReadOnlyArray[MappedAddress]
 }
 
 ///|
@@ -245,6 +248,7 @@ pub fn Milestone::of_document(doc : @okf.Document) -> Milestone {
     conditions: conditions_of(doc),
     workstream: field_text(doc, "workstream"),
     products: field_texts(doc, "products"),
+    maps_to: mapped_addresses(doc),
   }
 }
 

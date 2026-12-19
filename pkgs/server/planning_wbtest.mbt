@@ -33,6 +33,7 @@ fn plan_milestone(
     conditions: [],
     workstream: None,
     products: [],
+    maps_to: [],
   }
 }
 
@@ -59,6 +60,7 @@ fn plan_facts(
     published_commit_id=None,
     published_history=None,
     pending_conflicts=[],
+    repair_state=@workflow_ledger.PrivateRepairState::none(),
   )
   .planning_facts()
   .map_err(reason => (NotAvailable, reason))
@@ -125,6 +127,7 @@ fn plan_shown(
 ) -> @app.PlanningMilestone raise {
   let report = planning_report(
     {
+      attached: true,
       workspace: {
         project: plan_project(),
         workspace: @app.WorkspaceId("urn:mc:ws:plans-11223344"),

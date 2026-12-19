@@ -12,12 +12,13 @@ milestones:
     confidence: medium
   - milestone: /plans/milestones-from-github.md
     confidence: medium
+  - milestone: /plans/create-github-milestone.md
   - milestone: /plans/shared-instance.md
     confidence: low
 ---
 
 # The next results of Mission Control
 
-An agent wrote this order on 2026-12-16 from the open changes and issues. The owner confirmed the order, the confidence and the conditions on the same day.
+The owner confirmed the initial order, confidence and conditions on 2026-12-16. No milestone has a target date.
 
-No milestone has a target date, because the owner has not given one.
+On 2026-12-18, the team merged the work to [read GitHub milestones](/plans/milestones-from-github.md) and [create a GitHub milestone from the plan](/plans/create-github-milestone.md). The product owner records each result after checking its conditions.

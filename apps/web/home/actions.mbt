@@ -119,6 +119,23 @@ fn action_text(model : Model, action : @state.ActionItem) -> ActionText {
           "The requirements or commits after delivery exceed the budget."
         },
       }
+    RepairLedger(project, check) => {
+      let n = @state.damaged_finding_count(check)
+      let title = if n == 1 {
+        "1 damaged record needs your decision"
+      } else {
+        "\{n} damaged records need your decision"
+      }
+      {
+        icon: Warning,
+        source: "Private records",
+        reference: project.name,
+        status: "Damaged",
+        title,
+        subtitle: "\{project.title}, private records",
+        summary: "The work and the results of \{project.title} are unknown until these damaged private records are repaired.",
+      }
+    }
   }
 }
 
@@ -576,6 +593,20 @@ fn focused_panel(
         ],
       )
     }
+    RepairLedger(project, _) =>
+      @html.button(
+        id=@state.today_repair_btn_id,
+        type_="button",
+        class="mc-today-primary",
+        attrs=@ui.enabled_attrs(model.connection is Connected).aria_label(
+          "Repair records · \{project.title}",
+        ),
+        on_click=emit(LedgerRepair(OpenFromToday(project.id))),
+        [
+          @html.text("Repair records"),
+          @assets.decorative_icon(ChevronRight, size=Lg),
+        ],
+      )
   }
   @html.section(
     id=@state.FocusTarget::TodayDetail.id(),

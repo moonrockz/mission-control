@@ -48,6 +48,10 @@ pub impl @knowledge.Profile for PlanningProfile with fn vocabulary(_) {
       description="Path links to products.",
     ),
     @okf.KeyDefinition(
+      @okf.FieldKey(maps_to_key),
+      description="Addresses of the equivalents of a milestone on outside platforms, such as a GitHub milestone. Optional.",
+    ),
+    @okf.KeyDefinition(
       @okf.FieldKey("milestones"),
       description="Ordered entries of a roadmap, each with a milestone path and an optional confidence.",
     ),
@@ -135,6 +139,7 @@ pub impl @knowledge.Profile for PlanningProfile with fn rule_sets(self) {
       rule("milestone-missing-owner", check_missing_owner),
       rule("milestone-missing-conditions", check_missing_conditions),
       rule("milestone-invalid-target", check_invalid_target),
+      rule("milestone-invalid-mapping", check_invalid_mapping),
       rule("planning-invalid-id", check_invalid_id),
       rule("planning-duplicate-id", check_duplicate_id),
       rule("planning-invalid-link", check_invalid_link),
@@ -292,6 +297,47 @@ fn check_invalid_target(
           doc,
           "target `\{written.unwrap_or("<not a text>")}` is not a day `YYYY-MM-DD` or a month `YYYY-MM`",
           line?=doc.metadata().line_of("target"),
+        ),
+      )
+    }
+  }
+  out
+}
+
+///|
+/// Checks the form of the addresses only. A platform that Mission Control
+/// cannot read is not a fault.
+fn check_invalid_mapping(
+  profile : PlanningProfile,
+  ctx : @knowledge.ValidationContext,
+) -> Array[@knowledge.Issue] {
+  let out : Array[@knowledge.Issue] = []
+  for entry in profile.active(ctx) {
+    let (bundle, doc, kind) = entry
+    guard kind is Milestone else { continue }
+    let entries = match doc.metadata().get(maps_to_key) {
+      None | Some(Null) => []
+      Some(Scalar(text)) if text.trim().is_empty() => []
+      Some(Seq(items)) => items.iter().collect()
+      Some(value) => [value]
+    }
+    for item in entries {
+      let written = match item {
+        Scalar(text) => {
+          if MappedAddress::parse(text) is Some(_) {
+            continue
+          }
+          text
+        }
+        _ => "<not a text>"
+      }
+      out.push(
+        @knowledge.Issue::at(
+          bundle,
+          doc,
+          "maps_to `\{written}` is not an `https` address with a host and a path",
+          line?=doc.metadata().line_of(maps_to_key),
+          hint="Copy the address from the browser, such as `https://github.com/acme/billing/milestone/7`.",
         ),
       )
     }
