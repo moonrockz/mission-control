@@ -6,7 +6,7 @@ async fn build(
   out : String,
   main_build~ : Bool = false,
 ) -> Array[@model.Problem] {
-  check_source_policy(root, config, main_build)
+  let releases = check_source_policy(root, config, main_build)
   let settings = @host.configuration(config)
   let warnings = @host.build(
     root,
@@ -15,7 +15,14 @@ async fn build(
     providers=@providers.registry(),
     main_build~,
   )
-  finish_api_links(out, @policy.BasePath(settings.base_path))
+  if releases is Some(source) {
+    write_releases(source, out, settings)
+  }
+  finish_site_links(
+    out,
+    @policy.BasePath(settings.base_path),
+    releases=releases is Some(_),
+  )
   let problems = @host.check(out, settings.base_path)
   guard problems.is_empty() else { raise @model.Invalid(problems) }
   warnings

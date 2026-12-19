@@ -8,6 +8,8 @@ import {
 // Values
 pub async fn run(@policy.Command) -> Unit
 
+pub fn with_releases_link(String, String, current? : Bool) -> String
+
 // Errors
 
 // Types and methods

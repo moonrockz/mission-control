@@ -4,7 +4,7 @@ async fn check_source_policy(
   root : String,
   configuration : String,
   main_build : Bool,
-) -> Unit {
+) -> String? {
   let config = @host.configuration(configuration)
   let visible = git(root, [
     "ls-files", "--cached", "--others", "--exclude-standard", "-z",
@@ -18,9 +18,12 @@ async fn check_source_policy(
     canonical_root + separator
   }
   let problems = []
+  let mut releases = None
   for path in visible.split("\u{0}") {
     let path = path.to_owned()
-    if !config.includes(path) || !@site.needs_text(path, config) {
+    let release_page = path == "site/pages/releases.html"
+    if !config.includes(path) ||
+      !(release_page || @site.needs_text(path, config)) {
       continue
     }
     let source = "\{root}/\{path}"
@@ -33,7 +36,17 @@ async fn check_source_policy(
         @model.problem(path, "source must be a regular file inside the project"),
       ])
     }
+    // A visible release template must not expose an ignored file through a link.
+    if release_page && real != prefix + path.replace_all(old="/", new=separator) {
+      raise @model.Invalid([
+        @model.problem(path, "the release page must not be a symbolic link"),
+      ])
+    }
     let front = @content.parse_front_matter(path, @fs.read_file(real).text())
+    if release_page {
+      // Telescope has no route for this page. Pass only the checked source to our renderer.
+      releases = Some(front.body)
+    }
     if main_build && front.flag("draft") {
       problems.push(
         @model.problem(path, "draft page is not allowed in a main build"),
@@ -52,4 +65,5 @@ async fn check_source_policy(
     }
   }
   guard problems.is_empty() else { raise @model.Invalid(problems) }
+  releases
 }

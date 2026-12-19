@@ -1,0 +1,69 @@
+<link rel="stylesheet" href="/assets/releases.css">
+<header class="release-intro">
+  <div>
+    <h1>Releases</h1>
+    <p>See the two newest releases in each channel. Open a release for notes and downloads.</p>
+  </div>
+  <a class="release-source" href="https://github.com/moonrockz/mission-control/releases">All releases on GitHub <span aria-hidden="true">↗</span></a>
+</header>
+<div class="release-channels">
+  <section id="stable" aria-labelledby="stable-title">
+    <header>
+      <svg viewBox="0 0 116 88" aria-hidden="true">
+        <circle cx="61" cy="44" r="28" fill="currentColor"/>
+        <path d="M39 44a24 24 0 0 0 41 17A28 28 0 0 1 42 24z" fill="white" opacity=".19"/>
+        <ellipse cx="61" cy="44" rx="53" ry="11" transform="rotate(-25 61 44)"/>
+        <path d="M17 69Q53 68 101 31" stroke="var(--wash)" stroke-width="3"/>
+        <path d="M24 13v12m-6-6h12m66 42v8m-4-4h8"/>
+      </svg>
+      <h2 id="stable-title">Stable</h2>
+      <p>For everyday work.</p>
+    </header>
+    <div class="release-latest"></div>
+  </section>
+  <section id="insiders" aria-labelledby="insiders-title">
+    <header>
+      <svg viewBox="0 0 116 88" aria-hidden="true">
+        <circle cx="58" cy="45" r="18" fill="currentColor"/>
+        <ellipse cx="58" cy="45" rx="53" ry="20" transform="rotate(-36 58 45)"/>
+        <ellipse cx="58" cy="45" rx="53" ry="20" transform="rotate(36 58 45)"/>
+        <circle cx="92" cy="18" r="6" fill="currentColor"/>
+        <path d="M28 40Q37 47 57 57M59 57q14-6 27-17" stroke="var(--wash)" stroke-width="2.5"/>
+        <path d="M58 5v10m-5-5h10"/>
+      </svg>
+      <h2 id="insiders-title">Insiders</h2>
+      <p>Try changes merged into main.</p>
+    </header>
+    <div class="release-latest"></div>
+  </section>
+  <section id="dev" aria-labelledby="dev-title">
+    <header>
+      <svg viewBox="0 0 116 88" aria-hidden="true">
+        <path d="M26 70 72 24M12 59l29-29m0 51 24-24" stroke-dasharray="8 5"/>
+        <path d="M25 68 57 20a22 22 0 1 1 30 30Z" fill="currentColor"/>
+        <circle cx="76" cy="32" r="14" stroke="var(--wash)" stroke-width="3"/>
+        <path d="M60 43 44 55" stroke="var(--wash)" stroke-width="3"/>
+        <path d="M94 60v12m-6-6h12M22 11v9m-4-5h8"/>
+      </svg>
+      <h2 id="dev-title">Dev</h2>
+      <p>Test work from a specific branch.</p>
+    </header>
+    <div class="release-latest"></div>
+  </section>
+</div>
+<p role="status" id="release-status"></p>
+<noscript>Open the GitHub releases list above to browse downloads without JavaScript.</noscript>
+<p class="release-note">Insiders and Dev builds can change shared workspace files. Check the release notes before installing.</p>
+<section class="release-history" aria-labelledby="timeline-title" hidden>
+  <header>
+    <h2 id="timeline-title">Release timeline</h2>
+    <div role="group" aria-label="Filter timeline by channel">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="stable" aria-pressed="false">Stable</button>
+      <button type="button" data-filter="insiders" aria-pressed="false">Insiders</button>
+      <button type="button" data-filter="dev" aria-pressed="false">Dev</button>
+    </div>
+  </header>
+  <div class="release-results" aria-live="polite"></div>
+</section>
+<script type="module" src="/assets/releases.js"></script>

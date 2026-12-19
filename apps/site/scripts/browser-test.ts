@@ -552,7 +552,70 @@ try {
   check((await plainPage.locator('.docs-article h1').count()) === 1, 'without JavaScript the content shows');
   await plainPage.locator('.site-links a', { hasText: 'Articles' }).click();
   check(new URL(plainPage.url()).pathname === `${base}articles/`, 'without JavaScript a main link navigates');
+  await plainPage.locator('.site-links a', { hasText: 'Releases' }).click();
+  check(new URL(plainPage.url()).pathname === base + 'releases/', 'Articles links to Releases without JavaScript');
+  check(await plainPage.locator('.release-source').isVisible(), 'GitHub fallback works without JavaScript');
   await plain.close();
+
+  // Keep CI independent of GitHub availability and of the current release numbers.
+  const catalog = await browser.newPage();
+  catalog.on('pageerror', (e) => errors.push(e.message));
+  const api = 'https://api.github.com/repos/moonrockz/mission-control/releases';
+  const fixture = (tag_name: string, body = '') => ({
+    tag_name, body, published_at: '2026-01-02T00:00:00Z', assets: [{ name: 'file.zip' }],
+  });
+  const failure = '<!-- fast-track-status: {"format":1,"channel":"insiders","number":"7","status":"failed","failed_checks":["macOS"]} -->';
+  await catalog.route(api + '?*', route => {
+    const first = new URL(route.request().url()).searchParams.get('page') === '1';
+    return route.fulfill({
+      headers: first ? { Link: '<' + api + '?page=2>; rel="next"', 'Access-Control-Expose-Headers': 'Link' } : {},
+      json: first ? [
+        fixture('v1.2.0'), fixture('insiders-7', failure), fixture('insiders'), fixture('tools-v2.0.0'),
+        { ...fixture('v1.3.0'), draft: true }, { ...fixture('v1.4.0'), prerelease: true },
+      ] : [fixture('insiders-6'), fixture('v1.1.0'), fixture('v1.0.0'), fixture('v0.9.0'),
+        { ...fixture('v1.2.1'), published_at: '2026-01-03T00:00:00Z' }, fixture('v1.2.0')],
+    });
+  });
+  await catalog.goto(site);
+  await catalog.locator('.site-links a', { hasText: 'Releases' }).click();
+  const history = catalog.locator('.release-history');
+  const filter = (name: string) => history.getByRole('button', { name, exact: true });
+  await history.waitFor();
+  check(await catalog.title() === 'Releases · Mission Control', 'Releases has a distinct title');
+  check(await catalog.locator('.site-links [aria-current=page]').innerText() === 'Releases', 'Releases marked current');
+  const summaryTags = (channel: string) => catalog.locator('#' + channel + ' .release-latest strong').allTextContents();
+  check((await summaryTags('stable')).join() === 'v1.2.1,v1.2.0', 'only the two newest distinct releases across pages');
+  check((await summaryTags('insiders')).join() === 'insiders-7,insiders-6', 'both Insiders builds appear in order');
+  check(await history.locator('strong').first().innerText() === 'v1.2.1', 'timeline sorts by publication date');
+  check(await history.locator('li').count() === 7, 'only distinct product builds from both pages appear');
+  check((await catalog.locator('#insiders').innerText()).includes('Checks failed'), 'report failed checks');
+  check((await catalog.locator('#dev').innerText()).includes('No releases yet'), 'empty channel');
+  await history.locator('summary').click();
+  check(await history.getByText('v0.9.0', { exact: true }).isVisible(), 'older release expands');
+  await filter('Insiders').click();
+  check(await filter('Insiders').getAttribute('aria-pressed') === 'true', 'active channel is announced');
+  check((await history.locator('strong').allTextContents()).join() === 'insiders-7,insiders-6', 'only Insiders appear');
+  check((await history.innerText()).includes('Check status unavailable'), 'legacy status stays unknown');
+  check((await summaryTags('stable')).join() === 'v1.2.1,v1.2.0', 'filtering preserves both channel releases');
+  await filter('Dev').click();
+  check((await history.innerText()).includes('No releases yet'), 'empty channel filter');
+  await filter('Stable').click();
+  check(await history.locator('li').count() === 5, 'Stable shows all five versions');
+  await catalog.setViewportSize({ width: 360, height: 780 });
+  await filter('All').press('Enter');
+  check(await history.locator('li').count() === 7, 'keyboard restores the complete history');
+  check(await catalog.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'releases fit a phone');
+  await catalog.route(api + '?*', route => route.fulfill({ json: [fixture('dev-1')] }));
+  await catalog.reload();
+  await history.waitFor();
+  check((await summaryTags('dev')).join() === 'dev-1', 'a single release appears once without a placeholder');
+  check((await summaryTags('stable')).length === 0, 'no releases from another channel fill a gap');
+  await catalog.route(api + '?*', route => route.fulfill({ status: 403 }));
+  await catalog.reload();
+  await catalog.getByText('Could not load releases.', { exact: false }).waitFor();
+  check(await catalog.locator('.release-source').isVisible(), 'GitHub fallback remains after a failed request');
+  check(await history.isHidden(), 'unavailable data hides timeline controls');
+  await catalog.close();
 
   // One API page: the item anchor, a source link, and a search that opens an API item.
   const apiPage = `${site}api/moonrockz/ears/`;

@@ -91,46 +91,57 @@ async test "source policy checks native canonical paths before rendering" {
   let root = fixture()
   defer @async.protect_from_cancel(() => remove_fixture(root))
   let config = effective_configuration(root, @policy.TreePrefix(""))
-  check_source_policy(root, config, true) catch {
+  ignore(check_source_policy(root, config, true)) catch {
     @model.Invalid(problems) => fail(problems.map(p => p.render()).join("\n"))
     error => raise error
   }
 }
 
 ///|
-async test "source policy rejects a canonical path outside the project" {
+async test "source policy rejects paths outside the project and release links to ignored files" {
   let root = fixture()
   defer @async.protect_from_cancel(() => remove_fixture(root))
   let outside = @fs.tmpdir(prefix="mc-source-outside")
   defer @fs.rmdir(outside, recursive=true)
   write(outside, "external.md", "# External")
-  @fs.symlink(target=outside + "/external.md", root + "/docs/external.md") catch {
-    // 1314 is ERROR_PRIVILEGE_NOT_HELD: a link to a file needs the privilege
-    // SeCreateSymbolicLinkPrivilege, also in Developer Mode.
-    @os_error.OSError(1314, ..) if @async.platform is Windows => {
-      println(
-        "skipped: Windows does not let this process make a symbolic link to a file",
-      )
-      return
+  write(root, ".git/info/exclude", "site/pages/local.html\n")
+  write(root, "site/pages/local.html", "<h1>Local only</h1>")
+  for
+    (path, target) in [
+      ("docs/external.md", outside + "/external.md"),
+      ("site/pages/releases.html", outside + "/external.md"),
+      ("site/pages/releases.html", root + "/site/pages/local.html"),
+    ] {
+    @fs.symlink(target~, root + "/" + path) catch {
+      // 1314 is ERROR_PRIVILEGE_NOT_HELD: a link to a file needs the privilege
+      // SeCreateSymbolicLinkPrivilege, also in Developer Mode.
+      @os_error.OSError(1314, ..) if @async.platform is Windows => {
+        println(
+          "skipped: Windows does not let this process make a symbolic link to a file",
+        )
+        return
+      }
+      error => raise error
     }
-    error => raise error
+    let config = effective_configuration(root, @policy.TreePrefix(""))
+    let problems = try {
+      ignore(check_source_policy(root, config, true))
+      []
+    } catch {
+      @model.Invalid(problems) => problems
+      error => fail("unexpected: \{error}")
+    }
+    assert_eq(problems.length(), 1)
+    assert_eq(problems[0].file, path)
+    @fs.remove(root + "/" + path)
   }
-  let config = effective_configuration(root, @policy.TreePrefix(""))
-  let problems = try {
-    check_source_policy(root, config, true)
-    []
-  } catch {
-    @model.Invalid(problems) => problems
-    error => fail("unexpected: \{error}")
-  }
-  assert_eq(problems.length(), 1)
-  assert_eq(problems[0].file, "docs/external.md")
 }
 
 ///|
 async test "the shared host preserves content and active deployment bases" {
   let root = fixture()
   defer @async.protect_from_cancel(() => remove_fixture(root))
+  write(root, "site/pages/releases.html", "<h1>Releases</h1>")
   for suffix in ["", "next/"] {
     let config = effective_configuration(root, @policy.TreePrefix(suffix))
     let out = "\{root}/out-\{suffix.replace_all(old="/", new="-")}"
@@ -140,7 +151,10 @@ async test "the shared host preserves content and active deployment bases" {
     }
     assert_eq(warnings, [])
     assert_eq(@host.check(out, "/fixture/" + suffix), [])
+    let releases = @fs.read_file(out + "/releases/index.html").text()
+    assert_true(releases.contains("<h1>Releases</h1>"))
     let html = @fs.read_file(out + "/docs/guide/index.html").text()
+    assert_true(html.contains("href=\"/fixture/\{suffix}releases/\""))
     assert_true(html.contains("id=\"install\""))
     assert_true(html.contains("Proposed — not implemented"))
     assert_true(html.contains("aside class=\"callout note\""))
