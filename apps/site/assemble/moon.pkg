@@ -2,6 +2,7 @@ import {
   "moonrockz/telescope/model",
   "moonrockz/telescope/content",
   "moonrockz/telescope/host",
+  "moonrockz/mission-control-site/runtime",
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/process",

@@ -36,7 +36,7 @@ async test "compatibility links require an actual generated API index" {
     out, "index.html", "<!doctype html><html><head><title>Home</title></head><body><a href=\"mission-control-route://api-index\">API</a></body></html>",
   )
   let problems = try {
-    finish_api_links(out, @policy.BasePath("/example/"))
+    finish_site_links(out, @policy.BasePath("/example/"))
     []
   } catch {
     @model.Invalid(problems) => problems
@@ -46,7 +46,7 @@ async test "compatibility links require an actual generated API index" {
   write(
     out, "api/index.html", "<!doctype html><html><head><title>API</title></head><body>API</body></html>",
   )
-  finish_api_links(out, @policy.BasePath("/example/"))
+  finish_site_links(out, @policy.BasePath("/example/"))
   assert_eq(@host.check(out, "/example/"), [])
   let html = @fs.read_file(out + "/index.html").text()
   assert_true(html.contains("href=\"/example/api/\""))

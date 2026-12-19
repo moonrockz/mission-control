@@ -430,3 +430,38 @@ async test "a release asset at the homepage destination stops assembly" {
   assert_true(rejected)
   assert_eq(@fs.read_file(dir + "/homepage/site.css").text(), "release")
 }
+
+///|
+async test "main supplies Releases and older docs link to it before a new stable release" {
+  let dir = test_dir("release-catalog")
+  write_tree(dir, "next/", ["", "releases/"])
+  write_tree(dir, "v/0.19/", ["", "docs/"])
+  write_text(dir + "/next/assets/releases.js", "/* recent */")
+  write_text(
+    dir + "/next/releases/index.html",
+    tree_page("/mc/next/", "").replace(
+      old="</body>",
+      new="<script src=\"/mc/next/assets/releases.js\"></script></body>",
+    ),
+  )
+  write_text(
+    dir + "/v/0.19/docs/index.html",
+    tree_page("/mc/v/0.19/", "").replace(
+      old="</body>",
+      new="<nav id=\"site-links\"><a>Articles</a></nav></body>",
+    ),
+  )
+  assemble_site(dir, {
+    base: "/mc/",
+    site_url: "https://e.org/mc/",
+    lines: [MinorLine("0.19")],
+  })
+  assert_eq(@host.check(dir, "/mc/"), [])
+  let html = @fs.read_file(dir + "/releases/index.html").text()
+  let docs = @fs.read_file(dir + "/docs/index.html").text()
+  @expect.expect_all(s => {
+    s.expect(html).to_contain("href=\"https://e.org/mc/releases/\"")
+    s.expect(html).to_contain("src=\"/mc/homepage/releases.js\"")
+    s.expect(docs).to_contain("href=\"/mc/releases/\"")
+  })
+}

@@ -27,18 +27,19 @@ fn resolve_api_index(
 }
 
 ///|
-/// Resolve the one consumer marker before the completed build is returned.
-async fn finish_api_links(
+/// Resolve the API marker and add the Releases menu item in one pass.
+async fn finish_site_links(
   out : String,
   base : @policy.BasePath,
   prefix~ : String = "",
+  releases~ : Bool = false,
 ) -> Unit {
   let directory = if prefix == "" { out } else { "\{out}/\{prefix}" }
   for name in @fs.readdir(directory) {
     let rel = if prefix == "" { name } else { "\{prefix}/\{name}" }
     let file = "\{out}/\{rel}"
     match @fs.kind(file, follow_symlink=false) {
-      Directory => finish_api_links(out, base, prefix=rel)
+      Directory => finish_site_links(out, base, prefix=rel, releases~)
       Regular if name.has_suffix(".html") => {
         let html = @fs.read_file(file).text()
         if html.contains(api_index_marker) {
@@ -51,7 +52,12 @@ async fn finish_api_links(
             ])
           }
         }
-        let result = resolve_api_index(rel, html, base)
+        let resolved = resolve_api_index(rel, html, base)
+        let result = if releases {
+          with_releases_link(resolved, base.text())
+        } else {
+          resolved
+        }
         if result != html {
           @fs.write_file(file, result, create_mode=CreateOrTruncate)
         }

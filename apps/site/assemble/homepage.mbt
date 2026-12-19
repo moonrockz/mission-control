@@ -1,7 +1,7 @@
 ///|
 /// The source is the rendered page before Telescope adds tree metadata.
 /// Only rebase URL attributes. The phone sources are relative to the page.
-fn root_page(source : String, plan : Plan) -> String {
+fn root_page(source : String, plan : Plan, route~ : String = "") -> String {
   let next = plan.base + "next/"
   let assets = plan.base + "homepage/"
   let mut html = @model.without_banner(source)
@@ -16,10 +16,13 @@ fn root_page(source : String, plan : Plan) -> String {
     // A second assembly can receive the previously labelled next tree.
     let url = @content.escape(plan.site_url)
     html = html
-      .replace(old="<link rel=\"canonical\" href=\"\{url}latest/\">", new="")
+      .replace(
+        old="<link rel=\"canonical\" href=\"\{url}latest/\{route}\">",
+        new="",
+      )
       .replace(
         old="</head>",
-        new="<link rel=\"canonical\" href=\"\{url}\"></head>",
+        new="<link rel=\"canonical\" href=\"\{url}\{route}\"></head>",
       )
   }
   html
@@ -40,9 +43,17 @@ async fn publish_homepage(input : String, dir : String, plan : Plan) -> Unit {
     next + "/assets",
     target,
     only=Some([
-      "brand", "fonts", "front-page", "landing.css", "site.css", "islands.js",
+      "brand", "fonts", "front-page", "landing.css", "releases.css", "releases.js",
+      "site.css", "islands.js",
     ]),
   )
+  let releases = next + "/releases/index.html"
+  if @fs.exists(releases) {
+    write_text(
+      dir + "/releases/index.html",
+      root_page(@fs.read_file(releases).text(), plan, route="releases/"),
+    )
+  }
   let html = root_page(@fs.read_file(next + "/index.html").text(), plan)
   write_text(dir + "/index.html", label_previews(dir, plan, html))
 }

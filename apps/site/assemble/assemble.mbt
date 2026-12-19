@@ -73,11 +73,12 @@ async fn assemble_site(dir : String, plan : Plan) -> Unit {
   let file = input + "/versions-input.json"
   write_text(file, manifest.stringify())
   @host.assemble(file, dir)
+  let releases = @fs.exists(dir + "/next/releases/index.html")
   for tree in ["", "next/", ..plan.lines.map(line => line.tree_path())] {
-    label_pages(dir, plan, tree)
+    label_pages(dir, plan, tree, releases~)
   }
   if !plan.lines.is_empty() {
-    label_pages(dir, plan, "latest/")
+    label_pages(dir, plan, "latest/", releases~)
     publish_homepage(input, dir, plan)
   }
 }
@@ -88,6 +89,7 @@ async fn label_pages(
   dir : String,
   plan : Plan,
   tree : String,
+  releases~ : Bool,
   prefix~ : String = "",
 ) -> Unit {
   let location = if tree == "" {
@@ -102,7 +104,7 @@ async fn label_pages(
     }
     let path = if prefix == "" { name } else { "\{prefix}/\{name}" }
     if @fs.kind("\{location}/\{path}") is Directory {
-      label_pages(dir, plan, tree, prefix=path)
+      label_pages(dir, plan, tree, releases~, prefix=path)
       continue
     }
     if !path.has_suffix(".html") {
@@ -149,6 +151,15 @@ async fn label_pages(
         old="<link rel=\"canonical\" href=\"\{plan.site_url}latest/\{route}\">",
         new="",
       )
+    }
+    // Older archives have no Releases page. Link to the page from main.
+    if releases {
+      let base = if tree != "" && plan.site_url != "" {
+        plan.site_url
+      } else {
+        plan.base
+      }
+      html = @runtime.with_releases_link(html, base)
     }
     if html != original {
       write_text(file, html)

@@ -80,3 +80,23 @@ mise run test:site
 
 The final test opens the root in Chromium. Check that a preview links to its
 development guide and that the version selector still opens each version.
+
+## Releases page
+
+The main menu links to `/releases/`. The build renders
+`site/pages/releases.html` in the Telescope shell. Assembly publishes that page
+and its assets from main alongside the homepage, even when the stable docs
+predate the page.
+
+When a reader opens the page, `site/assets/releases.js` reads the public GitHub
+releases list. Stable uses published `vX.Y.Z` releases. Insiders and Dev use
+numbered builds (`insiders-N` and `dev-N`). The rolling channel indexes and Tools
+CLI tags stay out of the history. Publishing under these conventions needs no
+page edit or site rebuild.
+
+The summaries show up to two releases per channel, newest first. The
+timeline below them shows the same data in reverse publication order. Filtering
+the timeline leaves the summaries in place and makes no additional requests.
+The history includes failed builds. The installer can select an earlier build.
+A build without a check report has unknown status. If JavaScript is disabled or
+GitHub limits requests, the page still links to the GitHub releases list.
