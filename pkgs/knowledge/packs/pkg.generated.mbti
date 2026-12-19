@@ -878,6 +878,7 @@ pub fn RefusedSource::to_rule_source(Self) -> RuleSource
 
 type RegoCheck
 pub fn RegoCheck::budget(Self) -> @vm.StepBudget
+pub fn RegoCheck::library_sources(Self) -> ReadOnlyArray[String]
 pub fn RegoCheck::rule_name(Self) -> String
 pub fn RegoCheck::source(Self) -> String
 pub impl Eq for RegoCheck

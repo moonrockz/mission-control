@@ -300,6 +300,9 @@ aliases (`x-components`, `x-availability`, `x-source`, `x-risk-policy`,
 
 ### Migrate trial dictionary terms
 
+If you use an earlier governance snapshot, [update the catalog and its mappings](domain-terms.md#upgrade-moonrockz-identifiers)
+before checking for ambiguous terms.
+
 1. Install the shared governance standards package for the first time with
    `mission-control-tools standards install --selection <standards-dir>` (or run
    `mission-control-tools standards install` with no flags to restore from an
@@ -308,7 +311,7 @@ aliases (`x-components`, `x-availability`, `x-source`, `x-risk-policy`,
    `mission-control dictionary show` without blocking `dictionary show`,
    `dictionary add`, or `dictionary format`.
 2. Add `skos:exactMatch` on equivalent local concepts pointing to their
-   `https://moonrockz.org/standards/governance#<slug>` IRIs, and add
+   `https://moonrockz.github.io/standards/governance#<slug>` IRIs, and add
    `owl:differentFrom` on intentionally distinct same-label terms (such as a
    local workflow role and a governance review role). Do not delete local
    concepts or change their IRIs.

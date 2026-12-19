@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "id": "moonrockz/governance@1.0.0",
+  "id": "moonrockz/governance@0.2.0",
   "requires": ["vocabulary-v1"],
   "dependencies": [],
   "exports": {

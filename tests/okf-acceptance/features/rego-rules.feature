@@ -53,6 +53,55 @@ Feature: Rego validation rules
     Then the findings of the rule "decision-needs-owner" are "/decisions/0002.md"
     And the rule "decision-needs-owner" reports "missing owner on /decisions/0002.md"
 
+  Scenario: Two checks apply the same field rule to different questions
+    Given the rule pack "rules/fields.yaml":
+      """
+      pack: fields
+      rego-libraries:
+        - |
+          package lib.fields
+          missing(fields, key) if { trim_space(object.get(fields, key, "")) == "" }
+      rules:
+        - name: owner-needed
+          select: { type: Decision }
+          rego: |
+            package check
+            import data.lib.fields
+            deny contains "Choose an owner" if { fields.missing(input.document.fields, "owner") }
+        - name: owner-named
+          select: { type: Decision }
+          rego:
+            rule: notice
+            module: |
+              package check
+              import data.lib.fields as f
+              notice contains "Owner named" if { not f.missing(input.document.fields, "owner") }
+      """
+    When the knowledge at "/docs" is validated with the rule packs
+    Then the findings of the rule "owner-needed" are "/decisions/0002.md"
+    And the findings of the rule "owner-named" are "/decisions/0001.md"
+
+  Scenario: A library call shares the check's evaluation budget
+    Given the rule pack "rules/limited.yaml":
+      """
+      pack: limited
+      rego-libraries:
+        - |
+          package lib.compute
+          total(n) := sum([x | some x in numbers.range(1, n)])
+      rules:
+        - name: limited-check
+          select: { type: Decision }
+          rego:
+            budget: 40
+            module: |
+              package check
+              import data.lib.compute
+              deny contains "unexpected" if { compute.total(500) > 0 }
+      """
+    When the knowledge at "/docs" is validated with the rule packs
+    Then the rule "limited-check" reports an "error" finding mentioning "budget"
+
   Scenario: Embedded YAML rego mapping form with custom rule and budget
     Given the rule pack "rules/decisions-mapping.yaml":
       """

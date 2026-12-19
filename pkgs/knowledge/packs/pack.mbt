@@ -175,6 +175,8 @@ pub fn Selector::matches_with_view(
 /// A validated, pre-compiled inline Rego v1 check embedded in a YAML rule pack.
 struct RegoCheck {
   source : String
+  libraries : ReadOnlyArray[String]
+  markdown : Bool
   rule_name : String
   rule_path : ReadOnlyArray[String]
   budget : @vm.StepBudget
@@ -184,6 +186,8 @@ struct RegoCheck {
 ///|
 pub impl Eq for RegoCheck with fn equal(self, other) {
   self.source == other.source &&
+  self.libraries == other.libraries &&
+  self.markdown == other.markdown &&
   self.rule_name == other.rule_name &&
   self.budget == other.budget
 }
@@ -192,14 +196,22 @@ pub impl Eq for RegoCheck with fn equal(self, other) {
 pub impl @debug.Debug for RegoCheck with fn to_repr(self) {
   @debug.Repr::ctor("RegoCheck", [
     (Some("rule_name"), @debug.Repr(self.rule_name)),
+    (Some("library_count"), @debug.Repr(self.libraries.length())),
+    (Some("markdown"), @debug.Repr(self.markdown)),
     (Some("budget"), @debug.Repr(self.budget)),
   ])
 }
 
 ///|
-/// Returns the Rego v1 source text of this embedded check.
+/// Returns the entry module of this embedded check. See `library_sources` for imports.
 pub fn RegoCheck::source(self : RegoCheck) -> String {
   self.source
+}
+
+///|
+/// Returns the imported library sources in first-import order, once per package.
+pub fn RegoCheck::library_sources(self : RegoCheck) -> ReadOnlyArray[String] {
+  self.libraries
 }
 
 ///|
@@ -219,8 +231,10 @@ fn compile_rego_check(
   pack_rule_name : String,
   line : Int32,
   source : String,
+  markdown : Bool,
   target_rule : String,
   budget : @vm.StepBudget,
+  libraries : PackLibraries?,
 ) -> RegoCheck raise PackError {
   let mod = @rego.parse_module(source) catch {
     err => raise problem_at(line, InvalidRego(pack_rule_name, "\{err}"))
@@ -231,7 +245,20 @@ fn compile_rego_check(
       InvalidRego(pack_rule_name, "package path must use static segments"),
     )
   }
-  let policy = @rego.compile([mod]) catch {
+  let (modules, sources) : (Array[@ast.Module], ReadOnlyArray[String]) = match
+    libraries {
+    None => ([mod], [])
+    Some(catalog) => {
+      if pkg_segs.get(0) == Some("lib") {
+        raise problem_at(
+          line,
+          InvalidRego(pack_rule_name, "package lib is reserved for libraries"),
+        )
+      }
+      catalog.link(mod, pack_rule_name, line)
+    }
+  }
+  let policy = @rego.compile(modules[:]) catch {
     err => raise problem_at(line, InvalidRego(pack_rule_name, "\{err}"))
   }
   let rule_path : Array[String] = pkg_segs
@@ -257,6 +284,8 @@ fn compile_rego_check(
   }
   {
     source,
+    libraries: sources,
+    markdown,
     rule_name: target_rule,
     rule_path: ReadOnlyArray::from_array(rule_path),
     budget,
@@ -781,6 +810,7 @@ fn check(
   name : String,
   entries : Array[(String, Int32, Node)],
   line : Int32,
+  libraries : PackLibraries?,
 ) -> Check raise PackError {
   let present = check_keys.filter(k => get(entries, k) is Some(_))
   if get(entries, "field") is Some(_) && get(entries, "one-of") is None {
@@ -861,12 +891,21 @@ fn check(
     }
     ["rego"] => {
       let node = require(entries, "rego", line)
-      let (source, target_rule, budget) : (String, String, @vm.StepBudget) = match
-        node {
-        Scalar(_) => (text(node, "rego"), "deny", @vm.StepBudget::default())
+      let (source, target_rule, budget, markdown) : (
+        String,
+        String,
+        @vm.StepBudget,
+        Bool,
+      ) = match node {
+        Scalar(_) =>
+          (text(node, "rego"), "deny", @vm.StepBudget::default(), false)
         Mapping(_) => {
           let spec = mapping(node, "rego")
-          only_keys(spec, ["module", "rule", "budget"])
+          only_keys(spec, ["module", "rule", "budget", "markdown"])
+          let markdown = match get(spec, "markdown") {
+            Some(n) => boolean(n, "markdown")
+            None => false
+          }
           let src = text(require(spec, "module", node.line()), "module")
           let r_name = match get(spec, "rule") {
             Some(rn) => text(rn, "rule")
@@ -881,7 +920,7 @@ fn check(
             }
             None => @vm.StepBudget::default()
           }
-          (src, r_name, b)
+          (src, r_name, b, markdown)
         }
         _ =>
           raise problem_at(
@@ -889,7 +928,17 @@ fn check(
             WrongShape("rego", "a Rego source string or a mapping"),
           )
       }
-      Rego(compile_rego_check(name, node.line(), source, target_rule, budget))
+      Rego(
+        compile_rego_check(
+          name,
+          node.line(),
+          source,
+          markdown,
+          target_rule,
+          budget,
+          libraries,
+        ),
+      )
     }
     ["extension"] => {
       let node = require(entries, "extension", line)
@@ -935,7 +984,10 @@ fn check_key_name(c : Check) -> String {
 }
 
 ///|
-fn pack_rule(node : Node) -> PackRule raise PackError {
+fn pack_rule(
+  node : Node,
+  libraries : PackLibraries?,
+) -> PackRule raise PackError {
   let line = node.line()
   let entries = mapping(node, "rules")
   only_keys(entries, rule_keys)
@@ -945,7 +997,7 @@ fn pack_rule(node : Node) -> PackRule raise PackError {
     Some(n) => selector(n, "select")
     None => { filters: [], part: None, }
   }
-  let rule_check = check(name_str, entries, line)
+  let rule_check = check(name_str, entries, line, libraries)
   // The checks `parts` and `extension` can read a part.
   if sel.part is Some(_) && !(rule_check is (Parts(..) | Extension(_))) {
     raise problem_at(
@@ -1087,14 +1139,15 @@ pub fn RulePack::RulePack(
     raise problem_at(root.line(), WrongShape("the pack", "a mapping"))
   }
   only_keys(entries, [
-    "pack", "description", "vocabulary", "classify", "rules", "tests",
+    "pack", "description", "vocabulary", "classify", "rules", "tests", "rego-libraries",
   ])
   let name = text(require(entries, "pack", root.line()), "pack")
+  let libraries = read_libraries(entries)
   let seen_names : Array[@knowledge.RuleName] = []
   let classifiers : Array[ClassifierRule] = []
   if get(entries, "classify") is Some(node) {
     for item in sequence(node, "classify") {
-      let cr = parse_classifier_rule(item, cls_source)
+      let cr = parse_classifier_rule(item, cls_source, libraries is Some(_))
       if seen_names.contains(cr.name) {
         raise problem_at(cr.line, DuplicateRule(cr.name.to_string()))
       }
@@ -1105,7 +1158,7 @@ pub fn RulePack::RulePack(
   let rules : Array[PackRule] = []
   if get(entries, "rules") is Some(node) {
     for item in sequence(node, "rules") {
-      let rule = pack_rule(item)
+      let rule = pack_rule(item, libraries)
       if seen_names.contains(rule.name) {
         raise problem_at(rule.line, DuplicateRule(rule.name.to_string()))
       }

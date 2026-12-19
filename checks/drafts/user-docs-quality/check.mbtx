@@ -262,14 +262,19 @@ fn Grade::label(self : Grade) -> String {
 }
 
 ///|
-/// The eleven canonical core rules shared with `rules/user-docs.yaml`.
+/// The sixteen canonical core rules shared with `rules/user-docs.yaml`.
 #derive(Eq, Debug)
 enum RuleId {
   MissingOrientation
   HeadingHierarchy
   MissingSections
   LongParagraph
+  ProseRunModerate
   UnbrokenProseRun
+  LongListItem
+  DenseListRun
+  VisualPacingModerate
+  VisualPacingHeavy
   LowVisualVariety
   UnlabeledCodeFence
   ImageMissingAlt
@@ -285,7 +290,12 @@ fn all_core_rules() -> Array[RuleId] {
     HeadingHierarchy,
     MissingSections,
     LongParagraph,
+    ProseRunModerate,
     UnbrokenProseRun,
+    LongListItem,
+    DenseListRun,
+    VisualPacingModerate,
+    VisualPacingHeavy,
     LowVisualVariety,
     UnlabeledCodeFence,
     ImageMissingAlt,
@@ -302,7 +312,12 @@ fn RuleId::name(self : RuleId) -> String {
     HeadingHierarchy => "user-docs-heading-hierarchy"
     MissingSections => "user-docs-missing-sections"
     LongParagraph => "user-docs-long-paragraph"
+    ProseRunModerate => "user-docs-prose-run-moderate"
     UnbrokenProseRun => "user-docs-unbroken-prose-run"
+    LongListItem => "user-docs-long-list-item"
+    DenseListRun => "user-docs-dense-list-run"
+    VisualPacingModerate => "user-docs-visual-pacing-moderate"
+    VisualPacingHeavy => "user-docs-visual-pacing-heavy"
     LowVisualVariety => "user-docs-low-visual-variety"
     UnlabeledCodeFence => "user-docs-unlabeled-code-fence"
     ImageMissingAlt => "user-docs-image-missing-alt"
@@ -327,7 +342,12 @@ fn RuleId::weight(self : RuleId) -> Int32 {
     HeadingHierarchy => 8
     MissingSections => 12
     LongParagraph => 6
+    ProseRunModerate => 4
     UnbrokenProseRun => 10
+    LongListItem => 4
+    DenseListRun => 6
+    VisualPacingModerate => 5
+    VisualPacingHeavy => 10
     LowVisualVariety => 10
     UnlabeledCodeFence => 5
     ImageMissingAlt => 10
@@ -564,13 +584,21 @@ fn parse_atx_heading(line : StringView) -> (Int32, String)? {
 }
 
 ///|
-fn is_list_line(line : StringView) -> Bool {
-  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+/// Parses a Markdown list item opening line at any indent and returns the text
+/// after the list marker and following whitespace.
+fn parse_list_item_body(line : StringView) -> StringView? {
+  let len = line.length()
+  let mut start = 0
+  while start < len &&
+        (line.code_unit_at(start) == ' ' || line.code_unit_at(start) == '\t') {
+    start += 1
+  }
+  let rest = line[start:]
   if rest.length() >= 2 {
     let c0 = rest.code_unit_at(0)
     let c1 = rest.code_unit_at(1)
     if (c0 == '-' || c0 == '*' || c0 == '+') && (c1 == ' ' || c1 == '\t') {
-      return true
+      return Some(rest[2:])
     }
   }
   let mut i = 0
@@ -583,10 +611,31 @@ fn is_list_line(line : StringView) -> Bool {
     let punct = rest.code_unit_at(i)
     let after = rest.code_unit_at(i + 1)
     if (punct == '.' || punct == ')') && (after == ' ' || after == '\t') {
-      return true
+      return Some(rest[i + 2:])
     }
   }
-  false
+  None
+}
+
+///|
+fn is_indented_continuation(line : StringView) -> Bool {
+  if line.trim().is_empty() {
+    return false
+  }
+  if line.has_prefix("\t") {
+    return true
+  }
+  line.length() >= 2 &&
+  line.code_unit_at(0) == ' ' &&
+  line.code_unit_at(1) == ' '
+}
+
+///|
+fn is_html_img_start(line : StringView) -> Bool {
+  guard strip_up_to_3_spaces(line) is Some(rest) else { return false }
+  let lower = rest.to_lower()
+  guard lower.has_prefix("<img") else { return false }
+  lower.length() == 4 || !is_word_char(lower.code_unit_at(4))
 }
 
 ///|
@@ -990,7 +1039,7 @@ fn add_visual_kind(kinds : Array[VisualKind], kind : VisualKind) -> Unit {
 }
 
 ///|
-/// Pure Markdown analyzer enforcing the eleven canonical user-docs core rules.
+/// Pure Markdown analyzer enforcing the sixteen canonical user-docs core rules.
 fn analyze_document(path : TargetPath, raw : String) -> DocReport {
   let normalized = raw.replace_all(old="\r\n", new="\n")
   let lines = normalized.split("\n").collect()
@@ -1050,6 +1099,21 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
   let mut run_words = 0
   let mut run_start_line = 0
 
+  // List item and dense list-block tracking.
+  let mut in_list_item = false
+  let mut list_item_start_line = 0
+  let mut list_item_words = 0
+  let mut list_item_snippet = ""
+  let mut list_block_items = 0
+  let mut list_block_words = 0
+  let mut list_block_start_line = 0
+
+  // Unanchored visual-pacing span tracking (prose + plain list words between
+  // fenced code blocks, diagrams, tables, blockquotes/callouts, and images).
+  let mut unanchored_words = 0
+  let mut unanchored_start_line = 0
+  let mut in_html_img = false
+
   let visual_kinds : Array[VisualKind] = []
   let non_fence_lines : Array[String] = []
   let mut screenshot_count = 0
@@ -1091,10 +1155,94 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
           "Insert a heading, list, table, callout, diagram, image, or code example.",
         ),
       )
+    } else if run_words > 150 {
+      findings.push(
+        Finding(
+          ProseRunModerate,
+          run_start_line,
+          "moderate prose run has \{run_paras} paragraph(s) and \{run_words} words (target <= 150 words)",
+          "Break up prose stretches over 150 words with a subheading, example, table, list, or callout.",
+        ),
+      )
     }
     run_paras = 0
     run_words = 0
     run_start_line = 0
+  }
+
+  fn flush_list_item() -> Unit {
+    if in_list_item {
+      if list_item_words > 60 {
+        findings.push(
+          Finding(
+            LongListItem,
+            list_item_start_line,
+            "list item has \{list_item_words} words (limit 60): `\{list_item_snippet}...`",
+            "Shorten long bullets, lead with bold labels, or move dense specs into a table or subsection.",
+          ),
+        )
+      }
+      if list_block_items == 0 {
+        list_block_start_line = list_item_start_line
+      }
+      list_block_items += 1
+      list_block_words += list_item_words
+      in_list_item = false
+      list_item_words = 0
+      list_item_snippet = ""
+    }
+  }
+
+  fn flush_list_block() -> Unit {
+    flush_list_item()
+    if list_block_items > 0 &&
+      list_block_words > 200 &&
+      list_block_words > list_block_items * 30 {
+      findings.push(
+        Finding(
+          DenseListRun,
+          list_block_start_line,
+          "dense list block has \{list_block_items} items and \{list_block_words} words (avg > 30 words/item, limit 200 words)",
+          "Replace multi-sentence bullet walls with a table, short bold-lead bullets, or subsections with examples.",
+        ),
+      )
+    }
+    list_block_items = 0
+    list_block_words = 0
+    list_block_start_line = 0
+  }
+
+  fn flush_anchor() -> Unit {
+    if unanchored_words > 650 {
+      findings.push(
+        Finding(
+          VisualPacingHeavy,
+          unanchored_start_line,
+          "unanchored text span has \{unanchored_words} words without a code block, table, diagram, callout, or image (limit 650)",
+          "Break up long stretches of prose and bullets with worked examples, tables, diagrams, callouts, or screenshots.",
+        ),
+      )
+    } else if unanchored_words > 400 {
+      findings.push(
+        Finding(
+          VisualPacingModerate,
+          unanchored_start_line,
+          "unanchored text span has \{unanchored_words} words without a code block, table, diagram, callout, or image (moderate band 401-650)",
+          "Add a concrete example, table, diagram, callout, or screenshot to break up long prose and bullet stretches.",
+        ),
+      )
+    }
+    unanchored_words = 0
+    unanchored_start_line = 0
+  }
+
+  fn add_unanchored(words : Int32, line_num : Int32) -> Unit {
+    if words > 0 {
+      if unanchored_words == 0 {
+        unanchored_start_line = line_num
+      }
+      unanchored_words += words
+    }
   }
 
   fn flush_section() -> Unit {
@@ -1123,6 +1271,9 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
 
     if parse_fence_open(line) is Some(open) {
       flush_run()
+      flush_list_block()
+      flush_anchor()
+      in_html_img = false
       fence = Some(open)
       if open.info.is_empty() {
         findings.push(
@@ -1165,19 +1316,30 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
       )
     }
 
+    if in_html_img {
+      section_words += line_words
+      if line.contains(">") {
+        in_html_img = false
+      }
+      continue
+    }
+
     if line.trim().is_empty() {
       flush_para()
+      // Let the next nonblank line decide whether this item continues.
       continue
     }
 
     if is_html_comment_line(line) {
       flush_para()
+      flush_list_block()
       section_words += line_words
       continue
     }
 
     if parse_atx_heading(line) is Some((level, title)) {
       flush_run()
+      flush_list_block()
       flush_section()
       section_label = title
       section_line = line_num
@@ -1209,28 +1371,70 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
 
     if is_blockquote_line(line) {
       flush_run()
+      flush_list_block()
+      flush_anchor()
       add_visual_kind(visual_kinds, CalloutOrQuote)
       continue
     }
 
     if is_table_line(line) {
       flush_run()
+      flush_list_block()
+      flush_anchor()
       if is_table_separator_line(line) {
         add_visual_kind(visual_kinds, Table)
       }
       continue
     }
 
-    if is_list_line(line) {
+    if is_standalone_image_line(line) {
       flush_run()
-      add_visual_kind(visual_kinds, List)
+      flush_list_block()
+      flush_anchor()
       continue
     }
 
-    if is_thematic_break(line) || is_standalone_image_line(line) {
+    if is_html_img_start(line) {
       flush_run()
+      flush_list_block()
+      flush_anchor()
+      if !line.contains(">") {
+        in_html_img = true
+      }
       continue
     }
+
+    if is_thematic_break(line) {
+      flush_run()
+      flush_list_block()
+      continue
+    }
+
+    if parse_list_item_body(line) is Some(item_body) {
+      flush_run()
+      flush_list_item()
+      add_visual_kind(visual_kinds, List)
+      in_list_item = true
+      list_item_start_line = line_num
+      let item_words = count_words(item_body)
+      list_item_words = item_words
+      let trimmed = item_body.trim().to_owned()
+      list_item_snippet = if trimmed.length() > 48 {
+        trimmed[:48].to_owned()
+      } else {
+        trimmed
+      }
+      add_unanchored(item_words, line_num)
+      continue
+    }
+
+    if in_list_item && is_indented_continuation(line) {
+      list_item_words += line_words
+      add_unanchored(line_words, line_num)
+      continue
+    }
+
+    flush_list_block()
 
     // Plain prose line.
     if !in_para {
@@ -1244,9 +1448,12 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
       }
     }
     para_words += line_words
+    add_unanchored(line_words, line_num)
   }
 
   flush_run()
+  flush_list_block()
+  flush_anchor()
   flush_section()
 
   if fm is NoFrontmatter && (h1_count == 0 || !has_opening_prose) {
@@ -2066,5 +2273,101 @@ test "TargetPath preserves Windows UNC roots and five-backtick fences ignore inn
       label="5-backtick block ignores inner 4-backtick and image",
     )
     .to_equal(0)
+  })
+}
+
+///|
+test "a blank line only continues a list item when the next paragraph is indented" {
+  let paragraph = "word ".repeat(40)
+  for indent in ["  ", ""] {
+    let text = "---\ntitle: Lists\nsummary: Lists.\n---\n# Lists\n\n- " +
+      paragraph +
+      "\n\n" +
+      indent +
+      paragraph +
+      "\n"
+    let report = analyze_document(TargetPath("lists.md"), text)
+    let long = report.findings.iter().any(f => f.rule == LongListItem)
+    @expect.expect_all(s => s.expect(long).to_equal(!indent.is_empty()))
+  }
+}
+
+///|
+test "HTML images separate prose and a mixed indent continues a list item" {
+  let paragraph = "word ".repeat(80)
+  let text = "---\ntitle: Reading\nsummary: Reading guide.\n---\n# Reading\n\n" +
+    paragraph +
+    "\n\n<img\n src=\"a.png\" alt=\"A\">\n\n" +
+    paragraph +
+    "\n\n- " +
+    "word ".repeat(59) +
+    "\n\t  x y z\n"
+  let rules = analyze_document(TargetPath("reading.md"), text).findings
+    .iter()
+    .map(f => f.rule)
+    .collect()
+  @expect.expect_all(s => {
+    s.expect(rules.contains(ProseRunModerate)).to_equal(false)
+    s.expect(rules.contains(LongListItem)).to_equal(true)
+  })
+}
+
+///|
+test "wrapped list items count continuations and crisp long checklists avoid dense-list-run" {
+  // 25 short bullets (~10 words each = 250 words total, avg 10 <= 30) should NOT
+  // trigger user-docs-dense-list-run or user-docs-long-list-item.
+  let checklist = StringBuilder()
+  checklist.write_string(
+    "---\ntitle: Checklist\nsummary: Short scannable checklist items.\n---\n# Checklist\n\n## Setup\n\n```sh\ntool check\n```\n\n## Items\n\n",
+  )
+  for idx in 0..<25 {
+    checklist.write_string(
+      "- **Step \{idx}:** Run the short local verification command right now.\n",
+    )
+  }
+  let checklist_report = analyze_document(
+    TargetPath("checklist.md"),
+    checklist.to_string(),
+  )
+
+  // A wrapped 65-word bullet item must count indented continuation lines as part
+  // of the list item (triggering LongListItem), not as a prose paragraph.
+  let wrapped_doc =
+    #|---
+    #|title: Wrapped Bullet
+    #|summary: Verifies wrapped bullet continuation counting.
+    #|---
+    #|# Wrapped Bullet
+    #|
+    #|## Notes
+    #|
+    #|- Start a long bullet item that wraps across multiple indented lines so the
+    #|  analyzer counts every continuation line toward the same list item word budget
+    #|  rather than resetting on the bullet marker and misclassifying the indented
+    #|  continuation lines as a separate plain prose paragraph in the document body,
+    #|  which previously let dense specification bullets bypass both paragraph and
+    #|  bullet length checks cleanly in automated scoring runs.
+    #|
+  let wrapped_report = analyze_document(TargetPath("wrapped.md"), wrapped_doc)
+  let wrapped_rules = wrapped_report.findings.iter().map(f => f.rule).collect()
+  @expect.expect_all(s => {
+    s
+    .expect(
+      checklist_report.findings.length(),
+      label="crisp 25-item checklist has zero findings",
+    )
+    .to_equal(0)
+    s
+    .expect(
+      wrapped_rules.contains(LongListItem),
+      label="wrapped 65-word bullet triggers LongListItem",
+    )
+    .to_equal(true)
+    s
+    .expect(
+      wrapped_rules.contains(LongParagraph),
+      label="wrapped bullet does not trigger LongParagraph",
+    )
+    .to_equal(false)
   })
 }

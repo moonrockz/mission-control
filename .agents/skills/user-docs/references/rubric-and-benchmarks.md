@@ -49,7 +49,12 @@ Every rule below appears with the **exact same ID, severity, threshold, and defa
 | `user-docs-heading-hierarchy` | `warn` | `8` | More than one H1 (`#`) or a skipped heading level (for example `##` directly to `####`) |
 | `user-docs-missing-sections` | `warn` | `12` | Page has `> 250` body words and fewer than `2` H2 (`##`) headings |
 | `user-docs-long-paragraph` | `warn` | `6` | Any prose paragraph exceeds `100` words (one finding per offending paragraph) |
+| `user-docs-prose-run-moderate` | `warn` | `4` | Consecutive prose paragraphs without a structural breaker have `151`–`250` combined prose words (`<= 3` paragraphs) — graduated early tier below `user-docs-unbroken-prose-run` |
 | `user-docs-unbroken-prose-run` | `warn` | `10` | Consecutive prose paragraphs without a structural breaker exceed `3` paragraphs or `250` combined prose words (one finding per offending run) |
+| `user-docs-long-list-item` | `warn` | `4` | Any single list item (including indented continuation lines) exceeds `60` words (one finding per offending item) |
+| `user-docs-dense-list-run` | `warn` | `6` | A contiguous list block exceeds `200` words AND averages more than `30` words per item (catches multi-sentence prose walls disguised as bullets without penalizing crisp long checklists) |
+| `user-docs-visual-pacing-moderate` | `warn` | `5` | Consecutive prose and plain-list span between rich visual anchors (code block, table, diagram, callout/quote, or image) is `401`–`650` words |
+| `user-docs-visual-pacing-heavy` | `warn` | `10` | Consecutive prose and plain-list span between rich visual anchors exceeds `650` words (mutually exclusive with `user-docs-visual-pacing-moderate`) |
 | `user-docs-low-visual-variety` | `warn` | `10` | Page has `> 350` body words and uses fewer than `2` distinct visual/structural kinds (`table`, `list`, `callout-or-quote`, `code-block`, `diagram`, `image`) |
 | `user-docs-unlabeled-code-fence` | `warn` | `5` | A fenced code block opens without a non-empty language/info string (one finding per offending fence) |
 | `user-docs-image-missing-alt` | `error` | `10` | A Markdown image `![](...)` has empty or whitespace-only alt text (one finding per offending image) |

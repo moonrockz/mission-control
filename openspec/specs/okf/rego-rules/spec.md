@@ -41,6 +41,13 @@ The library SHALL project `ValidationContext` (`knowledge`, `graph`, and `now`) 
 ### Requirement: Embedded Rego check in YAML rule packs
 WHEN a YAML rule pack defines a rule with a `rego` key (either an inline Rego source string or a mapping with `module`, optional `rule` defaulting to `"deny"`, and optional positive `budget`), the library SHALL parse and compile the Rego module once during `RulePack` parsing, SHALL reject rules that combine `rego` with another check, and SHALL evaluate the compiled rule for each selected document.
 
+#### Scenario: Share Markdown analysis between checks on a selected document
+- **WHEN** embedded checks set the optional boolean `markdown: true` alongside `module`
+- **THEN** the host derives `input.document.markdown` once per selected document per validation and shares it across those checks
+- **AND** `fences` holds the trimmed info strings in source order and `prose_segments` holds the text around the parsed fenced blocks, including empty segments, with CRLF normalized to LF
+- **AND** `prose` joins those segments without a separator
+- **AND** the raw body, collection entries and checks without the option keep their existing inputs
+
 #### Scenario: Inline Rego string shorthand reports document findings
 - **WHEN** a YAML rule pack rule has `select: { type: Decision }` and a `rego:` module whose `deny` rule emits a violation message for decisions without a valid semver `version` field
 - **THEN** validation reports one finding with the pack rule name and severity for each matching decision whose `version` is invalid
@@ -48,6 +55,27 @@ WHEN a YAML rule pack defines a rule with a `rego` key (either an inline Rego so
 #### Scenario: Rego check combined with another check fails parse
 - **WHEN** a YAML rule pack rule specifies both `rego` and `require`
 - **THEN** `RulePack` parsing raises `PackError` with `SeveralChecks` naming the rule
+
+### Requirement: Reuse Rego modules within a YAML rule pack
+WHEN a pack declares a `rego-libraries` list, the loader SHALL parse each inline module once, check that it compiles on its own and resolve direct library imports for embedded checks within that pack.
+
+#### Scenario: Reject an invalid declaration or import
+- **WHEN** the pack declares libraries twice, a library lacks a unique `package lib.NAME`, a check uses a package under `lib`, an import names an unknown library, or a classifier or library imports a library
+- **THEN** the loader rejects the pack with a line number
+
+#### Scenario: Preserve existing packs
+- **WHEN** a pack omits `rego-libraries`
+- **THEN** the loader compiles each check on its own without reserving `lib`
+
+#### Scenario: Two checks select the same function
+- **WHEN** a shorthand check and a mapping check import the same library with different aliases
+- **THEN** each check compiles with its directly imported modules and runs with its own input and step budget
+- **AND** all modules linked into that check share its Rego data namespace
+- **AND** the check identity includes the linked source texts in first-import order
+
+#### Scenario: Limit repeated linking
+- **WHEN** the sum of imported module sizes across checks exceeds 262144 UTF-8 bytes, counting each package once per check
+- **THEN** the loader refuses the pack with `AdmissionRefused` before compiling the check that exceeds the limit
 
 ### Requirement: Compile-time validation of embedded Rego checks
 IF an embedded `rego` check fails Rego parsing, AST lowering, compilation, or does not define its target rule name, THEN the library SHALL raise a typed `PackError` during `RulePack` parsing naming the rule, the line, and the Rego diagnostic.

@@ -78,6 +78,7 @@ pub fn BlockKind::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 type BlockView
+pub fn BlockView::fence_info(Self) -> String?
 pub fn BlockView::kind(Self) -> BlockKind
 pub fn BlockView::location(Self) -> @cmark_base.TextLoc
 pub fn BlockView::to_cmark(Self) -> @cmark.Block

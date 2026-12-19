@@ -60,6 +60,39 @@ A delivery checkpoint is a fixed point at which the agent that does the work run
 
 An agent that is off track does not know it. So the checkpoint is fixed, and the facts come from a script, not from the judgment of that agent. The skill gives the method and the form of the verdict.
 
+## Plan milestones around user journeys
+
+Start with the person, what they want to do and how they will know it worked.
+For an independent fix, the issue or change can be enough. For example, correct
+a stale help link and check that it opens the intended page.
+
+When the outcome needs a milestone, use the [planning guide](docs/guides/planning.md).
+The same approach works for one change or a campaign.
+
+1. Give the milestone a permanent ID and an owner. Link the user journey from
+   the knowledge bundle. Name the starting point, steps and observable result.
+   Write a condition for each step that matters to the outcome.
+2. Link contributing work in the ledger. Across repositories, use one suite
+   milestone and link each repository's work to it. Say which condition each
+   change helps meet. Keep the target in the bundle and results in the ledger.
+3. For each condition, record what was checked, the revision or artifact digest,
+   the result and a link to the evidence. Identify any platform or audience
+   limits. Recheck affected steps when their inputs or conditions change.
+4. Keep the milestone open while evidence is missing, stale or failing. The
+   owner checks the conditions and records **Achieved** with the reasons.
+   Share the selected records when others need to see the decision.
+
+For example, a Linux user follows the download link, verifies the checksum
+and starts the CLI. The binary builds and both the site and CLI changes merge,
+but the link returns 404. Record the failed step. After correcting the link,
+retry from the published page and link the new result to the failure. Keep
+the build evidence for the same digest. A pending macOS check matters only
+if the milestone includes macOS.
+
+Use the [suite artifact catalog](https://github.com/moonrockz/mission-control-suite#artifact-catalog)
+when a decision, requirement or test plan will help someone check a condition.
+No particular document set or specification framework is required by this guidance.
+
 ## Delivery flows
 
 A delivery flow is the path of a piece of work from a branch to its result: code on `main`, or for a spike a written finding.

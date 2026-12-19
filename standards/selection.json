@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "roots": ["moonrockz/governance@1.0.0"],
+  "roots": ["moonrockz/governance@0.2.0"],
   "sources": [
     {
-      "id": "moonrockz/governance@1.0.0",
+      "id": "moonrockz/governance@0.2.0",
       "directory": "governance",
-      "sha256": "c73e2b7b93820b3297f5f7c3fbc8cb9e32c394945d98a4921369727437b558c7"
+      "sha256": "a6b4577bc8e9497e858684056b19771177899e36e924cd81b8a7b5933ca4631d"
     }
   ]
 }

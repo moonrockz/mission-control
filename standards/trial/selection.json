@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "roots": ["moonrockz/dry@0.1.0"],
+  "roots": ["moonrockz/dry@0.2.0"],
   "sources": [
     {
-      "id": "moonrockz/dry@0.1.0",
+      "id": "moonrockz/dry@0.2.0",
       "directory": "dry",
-      "sha256": "5dac419d3490b4cc9f8e27bbba67ff698911f12e80c8cb57d10333e36a9e29f6"
+      "sha256": "c11f67bbe90d7d7001506408a31fd707f6a17cee2306d2e7012fda8e7bb5f4cb"
     }
   ]
 }

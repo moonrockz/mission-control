@@ -31,7 +31,7 @@ async test "dictionary show, add, and format exit 0 when roles.ttl and governanc
     machine.path("/w/kb/governance/terms.ttl"),
     (
       #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
-      #|@prefix governance: <https://moonrockz.org/standards/governance#> .
+      #|@prefix governance: <https://moonrockz.github.io/standards/governance#> .
       #|
       #|governance:reviewer a skos:Concept ;
       #|    skos:prefLabel "Reviewer"@en ;

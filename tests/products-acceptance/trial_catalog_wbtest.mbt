@@ -74,7 +74,7 @@ async test "Task 2.1: same-label ambiguity with moonrockz/governance is non-fata
         #|@prefix owl: <http://www.w3.org/2002/07/owl#> .
         #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
         #|@prefix role: <https://mission-control.local/role#> .
-        #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+        #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
         #|
         #|role:reviewer a skos:Concept ;
         #|    skos:prefLabel "Reviewer"@en ;
@@ -89,7 +89,7 @@ async test "Task 2.1: same-label ambiguity with moonrockz/governance is non-fata
       (
         #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
         #|@prefix local: <https://mission-control.local/dict/> .
-        #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+        #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
         #|
         #|local:capability a skos:Concept ;
         #|    skos:prefLabel "Capability"@en ;
@@ -106,14 +106,14 @@ async test "Task 2.1: same-label ambiguity with moonrockz/governance is non-fata
       .find_first(c => c.iri == "https://mission-control.local/dict/capability")
       .unwrap()
     assert_eq(cap_before.exact_matches, [
-      "https://moonrockz.org/standards/governance#capability",
+      "https://moonrockz.github.io/standards/governance#capability",
     ])
     let role_rev = dict_mapped.concepts
       .iter()
       .find_first(c => c.iri == "https://mission-control.local/role#reviewer")
       .unwrap()
     assert_eq(role_rev.different_from, [
-      "https://moonrockz.org/standards/governance#reviewer",
+      "https://moonrockz.github.io/standards/governance#reviewer",
     ])
 
     // 3. Re-adding `Capability` via `add_dictionary_concept` RPC preserves its
@@ -132,7 +132,7 @@ async test "Task 2.1: same-label ambiguity with moonrockz/governance is non-fata
       .find_first(c => c.iri == "https://mission-control.local/dict/capability")
       .unwrap()
     assert_eq(cap_after.exact_matches, [
-      "https://moonrockz.org/standards/governance#capability",
+      "https://moonrockz.github.io/standards/governance#capability",
     ])
     assert_eq(
       cap_after.definition,
@@ -151,7 +151,7 @@ async test "Task 2.2: full Mission Control trial catalog (1 suite, 2 products, 1
       (
         #|@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
         #|@prefix local: <https://mission-control.local/dict/> .
-        #|@prefix gov: <https://moonrockz.org/standards/governance#> .
+        #|@prefix gov: <https://moonrockz.github.io/standards/governance#> .
         #|
         #|local:capability a skos:Concept ;
         #|    skos:prefLabel "Capability"@en ;

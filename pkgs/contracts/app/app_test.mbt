@@ -1117,7 +1117,9 @@ test "workspace dictionary reply and add request round-trip through JSON" {
         broader: [],
         narrower: [],
         related: [],
-        exact_matches: ["https://moonrockz.org/standards/governance#capability"],
+        exact_matches: [
+          "https://moonrockz.github.io/standards/governance#capability",
+        ],
         different_from: [],
         builtin_ancestor: None,
         constraints: ["minLength >= 8"],
