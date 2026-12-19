@@ -1475,6 +1475,16 @@ async test "Each target checks its own files, reports checks, updates channel in
   assert_true(workflow.contains("needs: [plan, check-ci, target]"))
   assert_true(workflow.contains("fast-track-index-${{ inputs.channel }}"))
   assert_true(worker.contains("needs: [linux, desktop-linux, macos, windows]"))
+  // The unused platform jobs are skipped. The default success() would also
+  // skip the index after a successful desktop upload.
+  assert_true(
+    worker
+    .replace_all(old="\r\n", new="\n")
+    .contains(
+      "  index:\n    needs: publish\n    if: ${{ !cancelled() && needs.publish.result == 'success' && inputs.kind == 'desktop' }}",
+    ),
+    msg="Refresh the desktop index after a successful publish despite skipped platform jobs",
+  )
   assert_false(worker.contains("runs-on: ${{"))
   assert_true(worker.contains("persist-credentials: false"))
   assert_false(indexer.contains("deleteRef"))
