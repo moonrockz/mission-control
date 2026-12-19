@@ -1326,7 +1326,7 @@ fn analyze_document(path : TargetPath, raw : String) -> DocReport {
 
     if line.trim().is_empty() {
       flush_para()
-      flush_list_item()
+      // Let the next nonblank line decide whether this item continues.
       continue
     }
 
@@ -2274,6 +2274,22 @@ test "TargetPath preserves Windows UNC roots and five-backtick fences ignore inn
     )
     .to_equal(0)
   })
+}
+
+///|
+test "a blank line only continues a list item when the next paragraph is indented" {
+  let paragraph = "word ".repeat(40)
+  for indent in ["  ", ""] {
+    let text = "---\ntitle: Lists\nsummary: Lists.\n---\n# Lists\n\n- " +
+      paragraph +
+      "\n\n" +
+      indent +
+      paragraph +
+      "\n"
+    let report = analyze_document(TargetPath("lists.md"), text)
+    let long = report.findings.iter().any(f => f.rule == LongListItem)
+    @expect.expect_all(s => s.expect(long).to_equal(!indent.is_empty()))
+  }
 }
 
 ///|

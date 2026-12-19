@@ -40,7 +40,7 @@ rego-libraries:
       ").*$",
     ])
 
-    item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
+    item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?:[ \\t]*\\n)*(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
     split_runs(segments) := runs if {
       cleaned := concat("\n<<<BREAK>>>\n", segments)
@@ -215,7 +215,7 @@ rules:
           ").*$",
         ])
 
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
+        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?:[ \\t]*\\n)*(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
           cleaned := concat("\n\n<<<FENCE>>>\n\n", input.document.markdown.prose_segments)
@@ -307,7 +307,7 @@ rules:
         package check
         import data.lib.lists
 
-        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
+        item_re := "(?m)^<<<ITEM>>>[^\\n]*(?:\\n(?:[ \\t]*\\n)*(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
 
         deny contains res if {
           tagged := lists.tag_items(input.document.markdown.prose_segments)
@@ -334,7 +334,7 @@ rules:
         package check
         import data.lib.lists
 
-        item_body := "<<<ITEM>>>[^\\n]*(?:\\n(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
+        item_body := "<<<ITEM>>>[^\\n]*(?:\\n(?:[ \\t]*\\n)*(?: {2,}|\\t)[ \\t]*[^ \\t\\n][^\\n]*)*"
         block_re := concat("", ["(?m)^", item_body, "(?:\\n(?:[ \\t]*\\n)*", item_body, ")*"])
 
         deny contains res if {

@@ -502,6 +502,37 @@ test "user-docs pack matches five-backtick closing fence length and ignores inne
 }
 
 ///|
+test "a blank line only continues a list item when the next paragraph is indented" {
+  let plan = load_user_docs_plan()
+  let paragraph = "word ".repeat(40)
+  for indent in ["  ", ""] {
+    let text = "---\ntype: Guide\ntitle: Lists\nsummary: Lists.\n---\n# Lists\n\n- " +
+      paragraph +
+      "\n\n" +
+      indent +
+      paragraph +
+      "\n"
+    let kb = @okf.discover(
+      @okf.DocumentSet::of_texts([
+        ("index.md", "---\nokf_version: \"0.3\"\n---\n# Examples\n"),
+        ("guide.md", text),
+      ]),
+    )
+    let (report, cards, _) = score_bundle_docs(plan, kb)
+    let long = report
+      .findings()
+      .iter()
+      .any(f => f.rule.to_string() == "user-docs-long-list-item")
+    @expect.expect_all(s => {
+      s
+      .expect(cards.get("/guide.md").unwrap().rule_problems.length())
+      .to_equal(0)
+      s.expect(long).to_equal(!indent.is_empty())
+    })
+  }
+}
+
+///|
 test "user-docs separates HTML images and counts mixed list indentation" {
   let plan = load_user_docs_plan()
   let paragraph = "word ".repeat(80)
