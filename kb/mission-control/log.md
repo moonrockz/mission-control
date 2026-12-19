@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+* **Update**: Moved the shared rule pack proposal to `moonrockz/mission-control-suite` under `kb/proposals/rule-pack-sources.md`. The [MoonBit plan](/plans/rule-pack-sources.md) tracks reader work and the original baseline.
+
+* **Update**: Recorded the [MoonBit Rego extraction](/plans/rego-extraction.md) and its relationship to the planned Scala port. The engine remains in this repository.
+
 * **Update**: Split [rule pack delivery](/plans/rule-pack-sources.md) into five milestones with acceptance checks. Cross-repository distribution follows in R2.
 
 * **Update**: Confirmed that [project bindings](/plans/rule-pack-sources.md) are mandatory for sharing a value even when both parameters have the same name.

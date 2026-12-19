@@ -24,6 +24,7 @@ A decision says what the owner decided. Its section `Today` says what the code d
 
 These drafts describe intended behavior and checks to run. They do not record a release.
 
+* [Extract the Rego engine without changing policy results](/plans/rego-extraction.md) - Preserve the MoonBit module, isolate engine dependencies and verify Mission Control against the extracted engine.
 * [Keep Rego in files beside a rule pack](/plans/rule-pack-sources.md) - Let a policy author edit one Rego file and see every affected check without copying source into YAML.
 * [Verify a change on the trunk](/plans/trunk-verification.md) - Plan task reuse, integration checks and a working download without trusting a stale result.
 * [Explain a delivery across products](/plans/delivery-perspective.md) - Let a product owner, contributor and release owner follow one outcome through planning, review and publication.
