@@ -1,11 +1,11 @@
 ---
 name: delivery-auditor
-description: Audit, measure, grade (0–100, A–F), and remediate delivery pipeline health: release MTTR, CI queue and runner starvation, recurring flake signatures via `mise run factory:metrics`, pipeline redundancy, and wall-clock timing-gate hygiene. Supports audit-only and audit-and-fix modes.
+description: Audit and improve delivery pipeline health and GitHub Actions maintainability, including embedded scripts, release MTTR, runner starvation, recurring flakes, redundant jobs and timing gates. Supports audit-only and audit-and-fix modes.
 ---
 
 # Delivery auditor (`delivery-auditor`)
 
-Use this skill to audit, measure, grade (`0`–`100`, `A`–`F`), and harden the software delivery pipeline: release MTTR, CI queue and scarce-runner starvation, recurring flake signatures, workflow redundancy, and wall-clock timing-gate hygiene across tests and CI.
+Use this skill to review GitHub Actions maintainability and improve the delivery pipeline. Measure and grade release MTTR, runner availability, recurring flakes, workflow redundancy and timing gates across tests and CI.
 
 This file is the single source of truth for every agent tool. Per-tool `delivery-auditor` agent wrappers and per-tool skill wrappers only point here; change rules only under `.agents/skills/delivery-auditor/`.
 
@@ -39,6 +39,8 @@ flowchart LR
    - Run `mise run factory:metrics -- --days 14 --json` (or a wider window up to `--days 90` for release cadence) to gather objective counts for `run_wait`, `run_time`, `job_wait` (`linux`, `windows`, `macos`), `jobs_without_machine`, `run_failures` (`passed_first_attempt`, `retry_recovered`, `failed_terminal`, `runner_starved_runs`), `retry_cost`, and `failed_jobs`.
    - If GitHub API access is unavailable in the environment, proceed with verified static workflow and test-suite inspection, explicitly mark `Coverage: Partial (static-only)`, and note the missing telemetry under `queue-and-runner-health` rather than inventing numbers.
 2. **Audit scarce-runner budgets and workflow DAGs.**
+   - Inspect `.github/workflows/` and the composite actions under `.github/actions/` against [the workflow and script boundary](../../../CODING_STANDARDS.md#github-actions). Trace `run:` and `actions/github-script` steps to the commands they invoke. Check whether a contributor can run and test the logic locally without extracting code from YAML.
+   - Report embedded programs by file and step, including duplicated logic across jobs. Name the task to reuse or extract and the direct test that would verify it. In audit-and-fix mode, preserve permissions, trusted revisions, inputs, outputs and failure behavior when extracting a script.
    - Run `mise run validate:factory` (`checks/baseline/ci-runner-budget/`) to verify no `pull_request` trigger on release workflows, no ungated scarce runners in `ci.yml`, at most one concurrent `macos-latest` runner in any workflow DAG, and consolidated `smoke-tests.yml`.
    - Inspect `.github/workflows/release.yml`, `.github/workflows/release-tools.yml`, `.github/workflows/ci.yml`, and `.github/workflows/nightly-smoke.yml` for:
      - Wave 2 built-artifact verification vs. full source rebuilds on scarce runners,
@@ -76,5 +78,5 @@ Emit a concise structured report containing:
 
 1. **Header:** Mode (`audit-only` or `audit-and-fix`), scope, metrics window, coverage tier (`Full` or `Partial (static-only)`), composite score (`0–100`), letter grade (`A–F`), lowest-scoring dimension, and `P0` blocking disposition (`None` or named blockers).
 2. **Dimension scorecard table:** One row per dimension with score, grade, key measured metric(s), and top finding.
-3. **Prioritized findings (`P0`–`P3`):** For each finding, cite concrete evidence (`path:line` or `factory:metrics` output), impact on MTTR/starvation/flake rate, recommended principle-preserving fix, and verification check.
+3. **Prioritized findings (`P0`–`P3`):** For each finding, cite concrete evidence (`path:line` or `factory:metrics` output), the impact on delivery or maintainability, a recommended fix and a verification check. Report maintainability findings separately when they do not affect a scored dimension.
 4. **Before/after delta (audit-and-fix mode only):** Concrete diff in scores, workflow structure, timing gates removed, and verification commands run.

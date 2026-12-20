@@ -799,6 +799,21 @@ The guide SHALL name the two workflow packs of the delivery flows, and SHALL sta
 - **WHEN** a reader opens `Delivery flows` in `SOFTWARE_FACTORY.md`
 - **THEN** the guide names the two pack files and states that the guide wins when they disagree
 
+### Requirement: Maintainable GitHub Actions
+The factory guidance SHALL keep orchestration and direct command calls in workflow and composite action YAML. It SHALL direct authors to put new or changed automation logic in checked-in, locally testable task scripts. The code reviewer SHALL flag new or changed inline programs except documented interpreter bootstrap steps. The delivery auditor SHALL identify embedded or duplicated logic across workflows and actions.
+
+#### Scenario: Release verification in an action
+- **WHEN** a change embeds signature verification and release updates in an `actions/github-script` step
+- **THEN** the reviewer asks for a standalone MoonBit task with direct success and failure tests, and checks the workflow's inputs, permissions and outputs separately
+
+#### Scenario: A command spans several lines
+- **WHEN** a step calls a task with its arguments wrapped across lines
+- **THEN** the reviewer accepts the invocation and checks what the task does in the script
+
+#### Scenario: Shared logic in composite actions
+- **WHEN** an audit finds the same inline program in two composite actions
+- **THEN** the auditor identifies both steps and recommends a shared task and a local verification command
+
 ### Requirement: Scarce-runner testing and review discipline
 The testing skill (`test-director`) with `.agents/factory/local.md` SHALL keep OS-agnostic tests on Linux, limit `.github/actions/smoke-tests` to OS-dependent tests, and apply the minimal `ci:*` label on OS-specific pull requests. The code review skill (`code-review`) with `.agents/factory/local.md` SHALL flag scarce-runner budget violations and OS-agnostic smoke tests.
 

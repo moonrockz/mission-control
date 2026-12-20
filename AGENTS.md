@@ -9,6 +9,7 @@ Keep context focused by reading these references when your task enters their are
 | When your task involves | Read |
 | --- | --- |
 | Writing, designing, or refactoring MoonBit code, tests, or `.mbtx` scripts | [CODING_STANDARDS.md](CODING_STANDARDS.md) |
+| Writing or reviewing GitHub Actions workflows and composite actions | [GitHub Actions](CODING_STANDARDS.md#github-actions) and [factory guidance](SOFTWARE_FACTORY.md#github-actions) |
 | MoonBit language syntax, `moon` / `moon ide` tooling, or `.mbt.md` / `.mbtx` conventions | [.agents/skills/moonbit-agent-guide/SKILL.md](.agents/skills/moonbit-agent-guide/SKILL.md) |
 | Reviewing a diff, branch, or pull request | [.agents/skills/code-review/SKILL.md](.agents/skills/code-review/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
 | Auditing, measuring, grading (`0–100`, `A–F`), or tuning performance bottlenecks, hot spots, algorithms, allocations, I/O, or bundle/runtime health | [.agents/skills/performance-auditor/SKILL.md](.agents/skills/performance-auditor/SKILL.md), [.agents/factory/profile.md](.agents/factory/profile.md), and [.agents/factory/local.md](.agents/factory/local.md) |
@@ -25,7 +26,7 @@ Keep context focused by reading these references when your task enters their are
 | Writing, refactoring, reviewing, or scoring friendly user documentation, or pairing documentation and screenshot updates with visible UI or CLI changes | [.agents/skills/user-docs/SKILL.md](.agents/skills/user-docs/SKILL.md) and [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md) |
 | Planning a campaign of more than one change, selecting a delivery flow, or changing how the guidance, skills, agents and automation fit together | [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md) |
 | Working without a user, running a campaign, or reaching a delivery checkpoint: requirements written, review corrected, before a pull request, or before an unattended turn ends | [.agents/skills/delivery-manager/SKILL.md](.agents/skills/delivery-manager/SKILL.md) |
-| Auditing, grading (`0–100`, `A–F`), or fixing delivery pipeline health: release MTTR, CI queue/runner starvation, recurring flake signatures (`mise run factory:metrics`), pipeline redundancy, and timing-gate hygiene | [.agents/skills/delivery-auditor/SKILL.md](.agents/skills/delivery-auditor/SKILL.md) |
+| Auditing GitHub Actions maintainability or measuring and fixing delivery pipeline health, including release MTTR, CI queue/runner starvation, recurring flake signatures (`mise run factory:metrics`), pipeline redundancy, and timing-gate hygiene | [.agents/skills/delivery-auditor/SKILL.md](.agents/skills/delivery-auditor/SKILL.md) |
 | Adding, trialing, or promoting an executable factory check | [checks/README.md](checks/README.md) and the lifecycle in [SOFTWARE_FACTORY.md](SOFTWARE_FACTORY.md#factory-check-lifecycle) |
 | Writing or changing a tutorial | [docs/WRITING_FOR_THE_SITE.md](docs/WRITING_FOR_THE_SITE.md#tutorials) |
 | Repository layout and module overview | [README.md](README.md) |
@@ -75,6 +76,7 @@ For browser coverage, follow [Browser checks](SOFTWARE_FACTORY.md#browser-checks
 
 ## CI checks
 
+- Keep YAML for orchestration and direct commands. Put new or changed automation logic in [tested task scripts](CODING_STANDARDS.md#github-actions), including logic that would otherwise go in `actions/github-script`.
 - `ci-ok` is the required merge gate for CI checks; it depends on every other job of `ci.yml` and requires `success` for every selected job. An independent browser skip leaves the rest of the Linux jobs selected and cannot earn a full Linux pass. Add each new job of `ci.yml` to `needs` of `ci-ok`. `scripts/ci-scope.mbtx` tests this list.
 - `.github/workflows/ui-screenshots.yml` (`UI screenshots`) runs a read-only check on `pull_request` (including description edits and label changes) and `merge_group` using the shared Moonbase rule. PRs touching `apps/web/`, `apps/desktop-host/`, `apps/site/`, or `site/` (excluding tests, Markdown, `*/moon.mod`, `apps/desktop-host/proton.project.json`, and documentation-only `site/assets/screenshots/*`) or labeled `ui-change` must embed at least one HTTPS screenshot with descriptive alt text under `## Screenshots` (or `## Screens`) in the PR description. See `.agents/factory/local.md` for author and reviewer guidance.
 - Default pull requests (without `ci:*` labels), pushes to `main`, and merge groups run **Linux-only** (`0` macOS, `0` Windows, no `binaries` / `cross-build`). Use additive pull request labels to opt into non-Linux slices: `ci:windows` (`smoke-tests-windows`), `ci:macos` (`smoke-tests-macos`), `ci:binaries` (`binaries` + `cross-build`), or `ci:full` (all three). To apply a label change without pushing a new commit, toggle the `ci:*` label and click **Re-run all jobs** (`scripts/ci-scope.mbtx` fetches live PR labels via the GitHub API and reuses cached slice passes).

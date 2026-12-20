@@ -27,9 +27,22 @@ This file is the map of the parts. It is the source of truth for one subject, th
 | Executable factory checks | Draft candidates and the accepted baseline, with fixtures | [checks/README.md](checks/README.md); lifecycle below |
 | Situation and verification ledger | Event-sourced record of reviews, findings, evidence, and non-converging loops (supports legacy `--storage branch` on `factory-ledger`, consolidated `--storage journal` quarterly `factory/<YYYY>-q<1..4>` streams on `__mission-control__`, and verified idempotent `factory migrate`) | `pkgs/factory`, `apps/tools` (`mission-control-tools factory`), [apps/tools/README.md](apps/tools/README.md), and [docs/guides/state-store.md](docs/guides/state-store.md) |
 | Git hooks | Run the checks before a commit and before a push | `lefthook.yml` |
-| CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | `.github/workflows/`, and "CI checks" in [AGENTS.md](AGENTS.md) |
+| CI | Runs the checks for a pull request and for `main`. `ci-ok` is the gate for a merge | [GitHub Actions](#github-actions) and [CI checks](AGENTS.md#ci-checks) |
 | Tutorials | Take a user or an integrator from an empty folder to a working result. The suite runs each tutorial with the real command | `docs/tutorials/`, `tests/tutorials-acceptance` and `mise run test:tutorials` |
 | Releases | The version, the changelog and the publication | [docs/guides/release-process.md](docs/guides/release-process.md) |
+
+## GitHub Actions
+
+Follow the [workflow and script boundary](CODING_STANDARDS.md#github-actions)
+for workflows and composite actions.
+
+- **Authors** keep orchestration in YAML and put automation logic in a
+  checked-in script that runs locally and in CI. Include the local command
+  and evidence for both success and failure in the pull request.
+- **`code-reviewer`** flags new or modified inline programs and checks that
+  tests exercise the script directly. Review workflow wiring separately.
+- **`delivery-auditor`** looks across workflows and composite actions for
+  embedded or duplicated logic and identifies which task should own it.
 
 ## Stages of a change
 
