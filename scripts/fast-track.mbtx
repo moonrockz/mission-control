@@ -1964,118 +1964,28 @@ async test "Each target checks its own files, reports checks, updates channel in
 }
 
 ///|
-/// Exercise the exact workflow with real OpenSSH signatures and a local GitHub fixture.
-async test "macOS evidence resolves only the signed Insiders failure and permits an index retry" {
-  let script =
-    #|const fs = require('node:fs')
-    #|const assert = require('node:assert/strict')
-    #|const {execFileSync: run} = require('node:child_process')
-    #|const hash = text => require('node:crypto').createHash('sha256').update(text).digest('hex')
-    #|const dir = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'mac-smoke-'))
-    #|const yaml = fs.readFileSync('../.github/workflows/fast-track-attest.yml', 'utf8').replaceAll('\r\n','\n')
-    #|assert(yaml.includes('group: fast-track-index-insiders'))
-    #|assert(yaml.includes('environment: release-insiders'))
-    #|assert(yaml.includes('uses: ./.github/actions/fast-track-index'))
-    #|assert(!yaml.includes('cleanup:') && !yaml.includes('deleteRelease'))
-    #|const verify = new (Object.getPrototypeOf(async function(){}).constructor)(
-    #|  'github','context','core','require',yaml.split('script: |\n')[1].split(/\n(?= {0,8}\S)/)[0])
-    #|const sha = 'a'.repeat(40), tag = 'insiders-2', check = 'Smoke tests (macOS)'
-    #|const repository = 'moonrockz/mission-control'
-    #|const url = 'https://github.com/'+repository+'/actions/runs/42'
-    #|const marker = {format:1,channel:'insiders',number:'2',commit:sha,status:'failed',failed_checks:[check],not_checked:[]}
-    #|const status = obj => '<!-- fast-track-status: '+JSON.stringify(obj)+' -->'
-    #|const initial = ['> [!WARNING]\n> Failed checks: '+check+'. Updates offer the newest earlier build without a failed check.',
-    #|  '## Experimental build '+tag,'Source `main` at `'+sha+'`.','## Failed checks','- '+check+' ([run]('+url+'))',
-    #|  '## Checked','- macOS arm64 ([run]('+url+'))','## Not checked','None.','[Fast-track checks]('+url+')',
-    #|  status(marker)].join('\n\n')
-    #|const release = {id:7,tag_name:tag,prerelease:true,draft:false,target_commitish:sha,body:initial}
-    #|const record = {format:1,repository,tag,commit:sha,check,result:'passed',os:'macOS 15.5',arch:'arm64',
-    #|  action_sha256:hash('suite'),log_sha256:hash('log'),completed_at:'2026-01-02T00:00:00Z',
-    #|  release_id:7,report_sha256:hash(initial)}
-    #|const context = {actor:'admin',ref:'refs/heads/main',repo:{owner:'moonrockz',repo:'mission-control'}}
-    #|const job = {name:'Report check results to release page',conclusion:'success'}
-    #|const hosted = {path:'.github/workflows/fast-track.yml',head_branch:'main',head_sha:sha,status:'completed',
-    #|  event:'workflow_dispatch',conclusion:'failure',updated_at:'2026-01-01T00:00:00Z',run_attempt:1}
-    #|const ref = {ref:'refs/tags/'+tag,object:{type:'commit',sha}}
-    #|let writes=0, reads=0, race=false
-    #|const mac = {name:'Post-check macOS (darwin-arm64)',conclusion:'failure'}
-    #|const other = {name:'Windows',conclusion:'success'}
-    #|const github = {paginate:async()=>[job,mac,other],rest:{
-    #|  git:{getRef:async()=>({data:ref})},
-    #|  actions:{getWorkflowRun:async()=>({data:hosted})},
-    #|  repos:{
-    #|    getCollaboratorPermissionLevel:async({username})=>({data:{permission:username==='admin'?'admin':'write'}}),
-    #|    getContent:async()=>({data:{type:'file',encoding:'base64',content:Buffer.from('suite').toString('base64')}}),
-    #|    getReleaseByTag:async()=>({data:race && ++reads===2?{...release,body:'changed'}:{...release}}),
-    #|    updateRelease:async params=>{
-    #|      writes++
-    #|      assert.equal(params.release_id,7)
-    #|      assert.equal(params.make_latest,'false')
-    #|      release.body=params.body
-    #|      return {data:release}
-    #|    }
-    #|  }}}
-    #|const env=process.env
-    #|const execute=()=>verify(github,context,{setOutput:(name,value)=>assert.equal(value,sha)},require)
-    #|const key=dir+'/key'
-    #|function sign(changes={},namespace='mission-control-fast-track-v1') {
-    #|  env.EVIDENCE=JSON.stringify({...record,...changes})
-    #|  env.SIGNATURE=run('ssh-keygen',['-Y','sign','-n',namespace,'-f',key],
-    #|    {input:env.EVIDENCE,encoding:'utf8',stdio:['pipe','pipe','ignore']})
-    #|}
-    #|async function test() {
-    #|  run('ssh-keygen',['-q','-t','ed25519','-N','','-f',key])
-    #|  env.TRUSTED_KEY=fs.readFileSync(key+'.pub','utf8').split(' ').slice(0,2).join(' ')
-    #|  env.GITHUB_TRIGGERING_ACTOR='admin'
-    #|  for(const changes of [{tag:'dev-2'},{repository:'fork/mission-control'},{commit:'b'.repeat(40)},
-    #|    {result:'failed'},{check:'other'},{arch:'x86_64'},{action_sha256:hash('edited')},{log_sha256:'bad'},
-    #|    {release_id:8},{completed_at:'2025-01-01T00:00:00Z'},{completed_at:'2099-01-01T00:00:00Z'}]) {
-    #|    sign(changes)
-    #|    await assert.rejects(execute)
-    #|  }
-    #|  sign({},'another-scope')
-    #|  await assert.rejects(execute)
-    #|  sign()
-    #|  run('ssh-keygen',['-q','-t','ed25519','-N','','-f',key+'-other'])
-    #|  const wrong=fs.readFileSync(key+'-other.pub','utf8').split(' ').slice(0,2).join(' ')
-    #|  for (const [obj,k,v] of [[env,'TRUSTED_KEY',''],[env,'TRUSTED_KEY',wrong],
-    #|    [env,'SIGNATURE',env.SIGNATURE+'injection'],[mac,'conclusion','skipped'],[other,'conclusion','failure'],
-    #|    [env,'EVIDENCE',env.EVIDENCE.replace('15.5','15.6')],[env,'GITHUB_TRIGGERING_ACTOR','writer'],
-    #|    [context,'actor','writer'],[context,'ref','refs/heads/other'],[ref.object,'sha','b'.repeat(40)],
-    #|    [release,'draft',true],[release,'prerelease',false],[release,'body','edit'+initial],
-    #|    [hosted,'status','in_progress'],[job,'conclusion','failure']]) {
-    #|    const old=obj[k]; obj[k]=v; await assert.rejects(execute); obj[k]=old
-    #|  }
-    #|  for (const bad of [initial+status(marker),initial.replace(status(marker),status({...marker,not_checked:['Linux']})),
-    #|      initial.replace(status(marker),status({...marker,failed_checks:[check,'Windows']}))]) {
-    #|    release.body=bad
-    #|    sign({report_sha256:hash(bad)})
-    #|    await assert.rejects(execute)
-    #|  }
-    #|  release.body=initial
-    #|  sign()
-    #|  race=true
-    #|  await assert.rejects(execute)
-    #|  race=false
-    #|  assert.equal(writes,0)
-    #|  await execute()
-    #|  assert.equal(writes,1)
-    #|  assert(release.body.includes(url) && release.body.includes(env.EVIDENCE))
-    #|  assert(release.body.endsWith(status({...marker,status:'good',failed_checks:[]})))
-    #|  await execute()
-    #|  assert.equal(writes,1)
-    #|  release.body='edit'+release.body
-    #|  await assert.rejects(execute)
-    #|  assert.equal(writes,1)
-    #|}
-    #|test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}))
-  assert_eq(
-    @process.run(
-      "node",
-      ["-e", script],
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    ),
-    0,
-  )
+async test "the protected workflow calls the standalone macOS verifier before refreshing the index" {
+  let yaml = @fs.read_file("../.github/workflows/fast-track-attest.yml").text()
+  for
+    line in [
+      "if: github.ref == 'refs/heads/main'", "environment: release-insiders", "group: fast-track-index-insiders",
+      "persist-credentials: false", "actions: read", "contents: write", "cancel-in-progress: false",
+      "id: verify", "TRUSTED_KEY: ${{ vars.INSIDERS_MACOS_SMOKE_PUBLIC_KEY }}", "EVIDENCE: ${{ inputs.evidence }}",
+      "SIGNATURE: ${{ inputs.signature }}", "GH_TOKEN: ${{ github.token }}", "run: mise run release:fast-track-attest -- --apply",
+      "uses: ./.github/actions/fast-track-index", "channel: insiders", "sha: ${{ steps.verify.outputs.sha }}",
+    ] {
+    assert_true(yaml.contains(line), msg=line)
+  }
+  guard yaml.find("run: mise run release:fast-track-attest -- --apply")
+    is Some(verify) &&
+    yaml.find("uses: ./.github/actions/fast-track-index") is Some(refresh) else {
+    fail("Missing verifier or index refresh")
+  }
+  assert_true(verify < refresh)
+  for
+    forbidden in [
+      "actions/github-script", "script: |", "cleanup:", "continue-on-error",
+    ] {
+    assert_false(yaml.contains(forbidden), msg=forbidden)
+  }
 }

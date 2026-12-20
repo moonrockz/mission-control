@@ -311,8 +311,25 @@ failed GitHub run visible. It can restore the existing build to desktop updates.
    ssh-keygen -Y sign -n mission-control-fast-track-v1 -f "$key" evidence.json
    ```
 
-5. **Submit as an administrator** from the repository and check the workflow
-   result, the numbered release and the `insiders` channel page.
+5. **Optionally check the evidence locally.** From a checkout of current
+   `main`, point `proof` at the folder with the signed files. With `gh` signed
+   in as an administrator, run the read-only check. It reads the release and
+   hosted jobs from GitHub. The workflow uses the registered public key again
+   before it publishes anything.
+
+   ```sh
+   actor="$(gh api user --jq .login)"
+   GITHUB_REPOSITORY=moonrockz/mission-control GITHUB_REF=refs/heads/main \
+     GITHUB_ACTOR="$actor" GITHUB_TRIGGERING_ACTOR="$actor" \
+     TRUSTED_KEY="$(cut -d' ' -f1,2 "$key.pub")" \
+     EVIDENCE="$(cat "$proof/evidence.json")" \
+     SIGNATURE="$(cat "$proof/evidence.json.sig")" \
+     mise run release:fast-track-attest
+   ```
+
+6. **Submit as an administrator** from the folder with the signed files in
+   the repository. Check the workflow result, the numbered release and the
+   `insiders` channel page.
 
    ```sh
    gh workflow run fast-track-attest.yml --ref main \

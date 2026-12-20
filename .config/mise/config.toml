@@ -521,3 +521,7 @@ run = "moonx scripts/bench-server.mbtx"
 [tasks."release:fast-track"]
 description = "Plan or stamp a fast-track build"
 run = "moonx scripts/fast-track.mbtx"
+
+[tasks."release:fast-track-attest"]
+description = "Verify a signed Insiders macOS smoke result (read-only unless --apply)"
+run = "moonx scripts/fast-track-attest.mbtx"

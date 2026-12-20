@@ -1,0 +1,907 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitlang/x@0.5.10/crypto",
+  "moonbitlang/x@0.5.10/time",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Check a signed local macOS smoke result for a numbered Insiders release.
+/// Only the protected workflow uses --apply. The default is read-only.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+suberror VerificationError {
+  Rejected(String)
+}
+
+///|
+let smoke = "Smoke tests (macOS)"
+
+///|
+let scope = "mission-control-fast-track-v1"
+
+///|
+fn sha256(data : Bytes) -> String {
+  @crypto.sha256(data).iter().map(Byte::to_hex).join("")
+}
+
+///|
+/// Format 1 uses an ordered compact JSON object. GitHub release IDs are
+/// JSON numbers, whereas the default Int64 codec uses a quoted string.
+#derive(FromJson, ToJson)
+struct Statement {
+  format : Int32
+  repository : String
+  tag : String
+  commit : String
+  check : String
+  result : String
+  os : String
+  arch : String
+  action_sha256 : String
+  log_sha256 : String
+  completed_at : String
+  release_id : Double
+  report_sha256 : String
+}
+
+///|
+fn timestamp(text : String) -> Int64 raise VerificationError {
+  lexmatch text[:] {
+    re"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z$" =>
+      ()
+    _ => raise Rejected("Expected a UTC timestamp.")
+  }
+  guard !text.has_suffix(".000Z") else {
+    raise Rejected("Omit zero milliseconds.")
+  }
+  let date : @time.PlainDateTime = @string.FromStr::from_str(
+    text[:text.length() - 1],
+  ) catch {
+    _ => raise Rejected("Invalid UTC timestamp.")
+  }
+  date.to_unix_second() * 1000L + date.nanosecond().to_int64() / 1000000L
+}
+
+///|
+struct Evidence {
+  statement : Statement
+  completed_ms : Int64
+  fingerprint : String
+  signature : String
+}
+
+///|
+fn Statement::parse(
+  text : String,
+  repository : String,
+  now : Int64,
+) -> (Statement, Int64) raise VerificationError {
+  let p : Statement = @json.from_json(@json.parse(text)) catch {
+    _ => raise Rejected("Cannot decode the signed statement.")
+  }
+  let completed = timestamp(p.completed_at)
+  guard @json.to_json(p).stringify() == text &&
+    p.format == 1 &&
+    p.repository == repository &&
+    p.check == smoke &&
+    p.result == "passed" &&
+    p.arch == "arm64" &&
+    p.release_id >= 1 &&
+    p.release_id <= 9007199254740991.0 &&
+    p.release_id.to_int64().to_double() == p.release_id &&
+    completed <= now else {
+    raise Rejected("Expected a complete Insiders macOS smoke pass.")
+  }
+  lexmatch p.tag[:] {
+    re"^insiders-[1-9][0-9]*$" => ()
+    _ => raise Rejected("Expected a numbered Insiders tag.")
+  }
+  lexmatch p.os[:] {
+    re"^macOS [0-9]+\.[0-9]+(\.[0-9]+)?$" => ()
+    _ => raise Rejected("Expected the macOS version.")
+  }
+  lexmatch p.commit[:] {
+    re"^[0-9a-f]{40}$" => ()
+    _ => raise Rejected("Expected the full source commit.")
+  }
+  for digest in [p.action_sha256, p.log_sha256, p.report_sha256] {
+    lexmatch digest[:] {
+      re"^[0-9a-f]{64}$" => ()
+      _ => raise Rejected("Expected a SHA-256 digest.")
+    }
+  }
+  (p, completed)
+}
+
+///|
+/// Check the armor before publishing it. OpenSSH alone accepts trailing text.
+async fn authenticate(
+  text : String,
+  armor : String,
+  key : String,
+  repository : String,
+  now : Int64,
+) -> Evidence {
+  let encoded = lexmatch key[:] {
+    re"^ssh-ed25519 " + (re"[A-Za-z0-9+/]{68}$" as encoded) => encoded
+    _ => raise Rejected("Configure the trusted Mac public key.")
+  }
+  let signature = armor.strip_suffix("\n").unwrap_or(armor[:]).to_owned()
+  guard signature.length() <= 2048 else {
+    raise Rejected("Signature too long.")
+  }
+  lexmatch signature[:] {
+    re"^-----BEGIN SSH SIGNATURE-----\n[A-Za-z0-9+/\n]+={0,2}\n-----END SSH SIGNATURE-----$" =>
+      ()
+    _ => raise Rejected("Expected one detached SSH signature.")
+  }
+  let tmp = @fs.tmpdir(prefix="mac-smoke-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+  @fs.write_file("\{tmp}/signers", "mac \{key}\n")
+  @fs.write_file("\{tmp}/proof", signature + "\n")
+  @fs.write_file("\{tmp}/message", text)
+  let (code, _, _) = @process.collect_output(
+    "ssh-keygen",
+    [
+      "-Y",
+      "verify",
+      "-f",
+      "\{tmp}/signers",
+      "-I",
+      "mac",
+      "-n",
+      scope,
+      "-s",
+      "\{tmp}/proof",
+    ],
+    stdin=@process.redirect_from_file("\{tmp}/message"),
+  )
+  guard code == 0 else {
+    raise Rejected("Invalid signature for this trusted Mac.")
+  }
+  let (statement, completed_ms) = Statement::parse(text, repository, now)
+  let fingerprint = @base64.encode(
+    Bytes::from_array(@crypto.sha256(@base64.decode(encoded))),
+    padding=false,
+  )
+  { statement, completed_ms, fingerprint, signature, }
+}
+
+///|
+let warning = "> [!WARNING]\n> Failed checks: Smoke tests (macOS). Updates offer the newest earlier build without a failed check."
+
+///|
+let history = "## Original hosted failure"
+
+///|
+fn Statement::marker(self : Statement, failed~ : Bool) -> String {
+  let status : Json = {
+    "format": 1,
+    "channel": "insiders",
+    "number": self.tag[9:].to_owned(),
+    "commit": self.commit,
+    "status": if failed {
+      "failed"
+    } else {
+      "good"
+    },
+    "failed_checks": if failed {
+      [smoke]
+    } else {
+      []
+    },
+    "not_checked": [],
+  }
+  "<!-- fast-track-status: " + status.stringify() + " -->"
+}
+
+///|
+fn Evidence::section(self : Evidence) -> String {
+  let p = self.statement
+  [
+    "## macOS smoke passed on a trusted Mac",
+    "\{p.os} (\{p.arch}), \{p.completed_at}. The hosted failure is retained below.",
+    "SSH key fingerprint `SHA256:\{self.fingerprint}`",
+    "<details><summary>Signed local verification</summary>",
+    "```json\n" + @json.to_json(p).stringify() + "\n```",
+    "```\n" + self.signature + "\n```",
+    "</details>",
+  ].join("\n\n")
+}
+
+///|
+#derive(Eq, Debug)
+enum Change {
+  Publish(String)
+  AlreadyVerified
+}
+
+///|
+/// Authenticate the original bytes on a retry as well. An index refresh
+/// can fail after the report has been published.
+fn Evidence::plan(
+  self : Evidence,
+  body : String,
+) -> (String, Change) raise VerificationError {
+  let p = self.statement
+  let record = self.section()
+  let bad = p.marker(failed=true)
+  let good = p.marker(failed=false)
+  let retry = body.has_prefix(record + "\n\n")
+  let original = if retry {
+    body
+    .replace(old=record, new=warning)
+    .replace(old=history, new="## Failed checks")
+    .replace(old=good, new=bad)
+  } else {
+    body
+  }
+  let sections = original.split("\n\n").map(s => s.to_owned()).to_array()
+  let runs = "https://github.com/\{p.repository}/actions/runs/"
+  guard sha256(@utf8.encode(original)) == p.report_sha256 &&
+    sections is [first, title, source, .., link, last] &&
+    first == warning &&
+    title == "## Experimental build \{p.tag}" &&
+    source == "Source `main` at `\{p.commit}`." &&
+    last == bad &&
+    original.split("<!-- fast-track-status:").count() == 2 &&
+    link.strip_prefix("[Fast-track checks](" + runs) is Some(rest) &&
+    rest.strip_suffix(")") is Some(id) else {
+    raise Rejected("Expected the unchanged signed Insiders report.")
+  }
+  lexmatch id {
+    re"^[1-9][0-9]*$" => ()
+    _ => raise Rejected("Invalid hosted run ID.")
+  }
+  guard sections.search("## Failed checks") is Some(i) &&
+    i >= 3 &&
+    sections[i:] is [_, line, "## Checked", _, "## Not checked", "None.", ..] &&
+    line == "- \{smoke} ([run](\{runs}\{id}))" else {
+    raise Rejected("Expected only macOS smoke to have failed.")
+  }
+  let updated = original
+    .replace(old=warning, new=record)
+    .replace(old="## Failed checks", new=history)
+    .replace(old=bad, new=good)
+  guard !retry || updated == body else {
+    raise Rejected("Changed verification record.")
+  }
+  (id.to_owned(), if retry { AlreadyVerified } else { Publish(updated) })
+}
+
+///|
+enum Request {
+  Get(String)
+  Pages(String)
+  Update(String, Json)
+}
+
+///|
+async fn github(repository : String, request : Request) -> Json {
+  let base = "repos/\{repository}/"
+  let args = ["api", "--hostname", "github.com"]
+  let (code, out, _) = match request {
+    Get(path) => @process.collect_output("gh", args + [base + path])
+    Pages(path) =>
+      @process.collect_output(
+        "gh",
+        args + ["--paginate", "--slurp", base + path],
+      )
+    Update(path, patch) => {
+      let tmp = @fs.tmpdir(prefix="mac-report-")
+      defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+      let file = "\{tmp}/update.json"
+      @fs.write_file(file, patch.stringify())
+      @process.collect_output(
+        "gh",
+        args + ["-X", "PATCH", "--input", file, base + path],
+      )
+    }
+  }
+  guard code == 0 else {
+    raise Rejected("GitHub request failed. Check gh authentication and access.")
+  }
+  @json.parse(out.text())
+}
+
+///|
+async fn authorize(
+  repository : String,
+  branch : String,
+  actor : String,
+  triggering : String,
+  api : async (Request) -> Json,
+) -> Unit {
+  guard branch == "refs/heads/main" else { raise Rejected("Select main.") }
+  lexmatch repository[:] {
+    re"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$" => ()
+    _ => raise Rejected("Expected owner/repository.")
+  }
+  for username in [actor, triggering] {
+    lexmatch username[:] {
+      re"^[A-Za-z0-9\-]+$" => ()
+      _ => raise Rejected("Invalid GitHub actor.")
+    }
+    guard api(Get("collaborators/\{username}/permission"))
+      is { "permission": "admin", .. } else {
+      raise Rejected("Administrator access required.")
+    }
+    if actor == triggering {
+      break
+    }
+  }
+}
+
+///|
+async fn Statement::read_report(
+  self : Statement,
+  api : async (Request) -> Json,
+) -> String {
+  guard api(Get("git/ref/tags/" + self.tag))
+    is {
+      "ref": String(branch),
+      "object": { "type": "commit", "sha": String(sha), .. },
+      ..
+    } &&
+    branch == "refs/tags/" + self.tag &&
+    sha == self.commit else {
+    raise Rejected("Insiders tag changed.")
+  }
+  guard api(Get("releases/tags/" + self.tag))
+    is {
+      "id": Number(id, ..),
+      "tag_name": String(tag),
+      "target_commitish": String(target),
+      "prerelease": true,
+      "draft": false,
+      "body": String(body),
+      ..
+    } &&
+    id == self.release_id &&
+    tag == self.tag &&
+    target == self.commit else {
+    raise Rejected("Insiders release identity changed.")
+  }
+  body
+}
+
+///|
+async fn Evidence::attempt(
+  self : Evidence,
+  path : String,
+  api : async (Request) -> Json,
+) -> Double {
+  guard api(Get(path))
+    is {
+      "path": ".github/workflows/fast-track.yml",
+      "head_branch": "main",
+      "event": "workflow_dispatch",
+      "head_sha": String(sha),
+      "status": "completed",
+      "conclusion": "failure",
+      "updated_at": String(updated),
+      "run_attempt": Number(attempt, ..),
+      ..
+    } &&
+    sha == self.statement.commit &&
+    timestamp(updated) < self.completed_ms &&
+    attempt >= 1 else {
+    raise Rejected(
+      "Require a completed fast-track failure before the local pass.",
+    )
+  }
+  attempt
+}
+
+///|
+fn verify_jobs(pages : Json) -> Unit raise VerificationError {
+  guard pages is Array(results) else { raise Rejected("Missing job pages.") }
+  let mut reported = false
+  let mut failed = false
+  for page in results {
+    guard page is { "jobs": Array(jobs), .. } else {
+      raise Rejected("Missing jobs.")
+    }
+    for job in jobs {
+      match job {
+        {
+          "name": "Report check results to release page",
+          "conclusion": "success",
+          ..
+        } => reported = true
+        {
+          "name": "Post-check macOS (darwin-arm64)",
+          "conclusion": "failure",
+          ..
+        } if !failed => failed = true
+        { "conclusion": "success" | "skipped", .. } => ()
+        _ => raise Rejected("Unexpected job failure or incomplete result.")
+      }
+    }
+  }
+  guard reported && failed else {
+    raise Rejected("Expected a final report and a failed macOS job.")
+  }
+}
+
+///|
+enum Mode {
+  Check
+  Apply(String)
+}
+
+///|
+async fn Evidence::verify(
+  self : Evidence,
+  mode : Mode,
+  api : async (Request) -> Json,
+) -> Unit {
+  let p = self.statement
+  let file = api(
+    Get("contents/.github/actions/smoke-tests/action.yml?ref=" + p.commit),
+  )
+  guard file
+    is { "type": "file", "encoding": "base64", "content": String(content), .. } &&
+    sha256(@base64.decode(content, ignore_whitespace=true)) == p.action_sha256 else {
+    raise Rejected("Smoke suite differs.")
+  }
+  let body = p.read_report(api)
+  let (run, change) = self.plan(body)
+  let path = "actions/runs/" + run
+  let attempt = self.attempt(path, api)
+  verify_jobs(api(Pages(path + "/jobs?filter=latest&per_page=100")))
+  guard self.attempt(path, api) == attempt && p.read_report(api) == body else {
+    raise Rejected("Run attempt or report changed.")
+  }
+  if mode is Apply(output) {
+    if change is Publish(updated) {
+      let id = p.release_id.to_int64()
+      ignore(
+        api(
+          Update("releases/\{id}", {
+            "body": updated,
+            "prerelease": true,
+            "make_latest": "false",
+          }),
+        ),
+      )
+    }
+    @fs.write_file(
+      output,
+      "sha=\{p.commit}\n",
+      create_mode=OpenExisting,
+      append=true,
+    )
+  }
+}
+
+///|
+fn required(name : String) -> String raise VerificationError {
+  guard @env.get_env_var(name) is Some(value) && value != "" else {
+    raise Rejected("Missing \{name}.")
+  }
+  value
+}
+
+///|
+async fn main {
+  try {
+    let mode = match @env.args()[1:] {
+      [] => Check
+      ["--apply"] => {
+        guard required("GITHUB_ACTIONS") == "true" &&
+          required("GITHUB_EVENT_NAME") == "workflow_dispatch" else {
+          raise Rejected("Apply only from the manual workflow.")
+        }
+        Apply(required("GITHUB_OUTPUT"))
+      }
+      _ => {
+        eprintln("Usage: mise run release:fast-track-attest [-- --apply]")
+        return ExitCode::Usage.exit()
+      }
+    }
+    let repository = required("GITHUB_REPOSITORY")
+    let api = async fn(request) { github(repository, request) }
+    authorize(
+      repository,
+      required("GITHUB_REF"),
+      required("GITHUB_ACTOR"),
+      required("GITHUB_TRIGGERING_ACTOR"),
+      api,
+    )
+    let evidence = authenticate(
+      required("EVIDENCE"),
+      required("SIGNATURE"),
+      required("TRUSTED_KEY"),
+      repository,
+      @env.now().reinterpret_as_int64(),
+    )
+    evidence.verify(mode, api)
+    println("Verified \{evidence.statement.tag} macOS smoke evidence.")
+  } catch {
+    Rejected(message) => {
+      eprintln(message)
+      ExitCode::Failure.exit()
+    }
+    _ => {
+      eprintln(
+        "Could not verify macOS smoke evidence. Check GitHub, OpenSSH and file access.",
+      )
+      ExitCode::Failure.exit()
+    }
+  }
+}
+
+///|
+fn fixture() -> (Evidence, String) {
+  let commit = "a".repeat(40)
+  let url = "https://github.com/team/project/actions/runs/50000000000"
+  let body = [
+    warning,
+    "## Experimental build insiders-2",
+    "Source `main` at `\{commit}`.",
+    "This build can change shared workspace files. It cannot become stable.",
+    "Excluded platforms: none",
+    "## Failed checks",
+    "- \{smoke} ([run](\{url}))",
+    "## Checked",
+    "- Linux ([run](\{url}))",
+    "## Not checked",
+    "None.",
+    "[Fast-track checks](\{url})",
+    "<!-- fast-track-status: {\"format\":1,\"channel\":\"insiders\",\"number\":\"2\",\"commit\":\"\{commit}\",\"status\":\"failed\",\"failed_checks\":[\"Smoke tests (macOS)\"],\"not_checked\":[]} -->",
+  ].join("\n\n")
+  let statement : Statement = {
+    format: 1,
+    repository: "team/project",
+    tag: "insiders-2",
+    commit,
+    check: smoke,
+    result: "passed",
+    os: "macOS 15.5",
+    arch: "arm64",
+    action_sha256: sha256(b"suite"),
+    log_sha256: sha256(b"log"),
+    completed_at: "2025-01-01T00:00:00.001Z",
+    release_id: 5000000000.0,
+    report_sha256: sha256(@utf8.encode(body)),
+  }
+  (
+    {
+      statement,
+      completed_ms: 1735689600001L,
+      fingerprint: "test",
+      signature: "test",
+    },
+    body,
+  )
+}
+
+///|
+test "only canonical, complete, timely Insiders evidence is accepted" {
+  let (proof, _) = fixture()
+  let p = proof.statement
+  let text = @json.to_json(p).stringify()
+  let (_, completed) = Statement::parse(text, p.repository, proof.completed_ms)
+  @expect.expect(completed).to_equal(proof.completed_ms)
+  for
+    bad in [
+      { ..p, tag: "dev-2", },
+      { ..p, tag: "insiders-01", },
+      { ..p, format: 2, },
+      { ..p, repository: "fork/project", },
+      { ..p, commit: "abc", },
+      { ..p, result: "failed", },
+      { ..p, arch: "x86_64", },
+      { ..p, check: "Linux", },
+      { ..p, os: "macOS", },
+      { ..p, log_sha256: "bad", },
+      { ..p, release_id: 1.5, },
+      { ..p, release_id: 9007199254740992.0, },
+      { ..p, completed_at: "2025-01-01T00:00:00.002Z", },
+      { ..p, completed_at: "2025-01-01T00:00:00.000Z", },
+      { ..p, completed_at: "2024-02-31T00:00:00Z", },
+    ] {
+    let result = Ok(
+      Statement::parse(@json.to_json(bad).stringify(), p.repository, completed),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(result is Err(Rejected(_)), msg=@json.to_json(bad).stringify())
+  }
+  for
+    bad in [
+      text + "\n",
+      text.replace(old="{", new="{\"extra\":1,"),
+      text.replace(old="{", new="{\"format\":1,"),
+    ] {
+    assert_true(
+      (Some(Statement::parse(bad, p.repository, completed)) catch { _ => None })
+      is None,
+    )
+  }
+}
+
+///|
+async test "OpenSSH binds the exact statement, key and signature namespace" {
+  let (proof, _) = fixture()
+  let text = @json.to_json(proof.statement).stringify()
+  let tmp = @fs.tmpdir(prefix="mac-test-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+  let generate = async fn(path : String) {
+    let (code, _, _) = @process.collect_output("ssh-keygen", [
+      "-q", "-t", "ed25519", "-N", "", "-f", path,
+    ])
+    assert_eq(code, 0)
+    @fs.read_file(path + ".pub").text().split(" ").take(2).join(" ")
+  }
+  let key = generate(tmp + "/key")
+  let wrong = generate(tmp + "/other")
+  @fs.write_file(tmp + "/message", text)
+  let sign = async fn(domain : String) {
+    let (code, out, _) = @process.collect_output(
+      "ssh-keygen",
+      ["-Y", "sign", "-n", domain, "-f", tmp + "/key"],
+      stdin=@process.redirect_from_file(tmp + "/message"),
+    )
+    assert_eq(code, 0)
+    out.text()
+  }
+  let armor = sign(scope)
+  let passed = authenticate(
+    text,
+    armor,
+    key,
+    "team/project",
+    proof.completed_ms,
+  )
+  assert_eq(passed.fingerprint.length(), 43)
+  for
+    (message, signature, trusted) in [
+      (text, armor, wrong),
+      (text, armor, ""),
+      (text, sign("other"), key),
+      (text, armor + "injection", key),
+      (text + " ", armor, key),
+    ] {
+    let result = Ok(
+      authenticate(
+        message,
+        signature,
+        trusted,
+        "team/project",
+        proof.completed_ms,
+      ),
+    ) catch {
+      e => Err(e)
+    }
+    assert_true(result is Err(Rejected(_)))
+  }
+}
+
+///|
+test "even a signed report must have one macOS failure and no omissions" {
+  let (proof, body) = fixture()
+  let p = proof.statement
+  for
+    bad in [
+      body + p.marker(failed=true),
+      body.replace(old="\"not_checked\":[]", new="\"not_checked\":[\"Linux\"]"),
+      body.replace(old="(macOS)\"]", new="(macOS)\",\"Windows\"]"),
+      body.replace(old="None.", new="Windows"),
+      body.replace(old="team/project", new="fork/project"),
+      body.replace(old="## Checked", new="## Pending"),
+    ] {
+    let signed = {
+      ..proof,
+      statement: { ..p, report_sha256: sha256(@utf8.encode(bad)), },
+    }
+    assert_true((Some(signed.plan(bad)) catch { _ => None }) is None)
+  }
+}
+
+///|
+async test "both the dispatcher and the rerun actor must be administrators on main" {
+  let api = async fn(request : Request) -> Json {
+    @async.pause()
+    match request {
+      Get("collaborators/admin/permission") => { "permission": "admin" }
+      _ => { "permission": "write" }
+    }
+  }
+  let main_branch = "refs/heads/main"
+  authorize("team/project", main_branch, "admin", "admin", api)
+  for
+    (branch, actor, triggering) in [
+      (main_branch, "admin", "writer"),
+      (main_branch, "writer", "admin"),
+      ("refs/heads/fork", "admin", "admin"),
+    ] {
+    let allowed = try {
+      authorize("team/project", branch, actor, triggering, api)
+      true
+    } catch {
+      Rejected(_) => false
+      e => raise e
+    }
+    assert_false(allowed)
+  }
+}
+
+///|
+async test "publication rechecks identity, all job pages and the report before emitting the index SHA" {
+  let (proof, original) = fixture()
+  let p = proof.statement
+  let tmp = @fs.tmpdir(prefix="verify-test-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+  let output = tmp + "/output"
+  @fs.write_file(output, "")
+  let mut body = original
+  let mut writes = 0
+  let mut fault = ""
+  let mut reads = 0
+  let mut attempts = 0
+  let api = async fn(request : Request) -> Json {
+    @async.pause()
+    match request {
+      Get("git/ref/tags/insiders-2") => {
+        let sha = if fault == "moved tag" && reads == 1 {
+          "other"
+        } else {
+          p.commit
+        }
+        {
+          "ref": "refs/tags/insiders-2",
+          "object": { "type": "commit", "sha": sha },
+        }
+      }
+      Get("releases/tags/insiders-2") => {
+        reads += 1
+        let report = if fault == "edit" && reads == 2 {
+          "changed"
+        } else {
+          body
+        }
+        {
+          "id": p.release_id,
+          "tag_name": p.tag,
+          "target_commitish": p.commit,
+          "draft": fault == "draft",
+          "prerelease": fault != "stable",
+          "body": report,
+        }
+      }
+      Get("actions/runs/50000000000") => {
+        attempts += 1
+        let attempt = if fault == "rerun" { attempts } else { 1 }
+        let status = if fault == "pending" {
+          "in_progress"
+        } else {
+          "completed"
+        }
+        {
+          "path": ".github/workflows/fast-track.yml",
+          "head_branch": "main",
+          "event": "workflow_dispatch",
+          "head_sha": p.commit,
+          "status": status,
+          "conclusion": "failure",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "run_attempt": attempt,
+        }
+      }
+      Pages("actions/runs/50000000000/jobs?filter=latest&per_page=100") => {
+        let report = if fault == "no report" { "failure" } else { "success" }
+        let mac = if fault == "skipped" { "skipped" } else { "failure" }
+        let other = if fault == "second page" { "failure" } else { "success" }
+        [
+          {
+            "jobs": [
+              {
+                "name": "Report check results to release page",
+                "conclusion": report,
+              },
+              { "name": "Post-check macOS (darwin-arm64)", "conclusion": mac },
+            ],
+          },
+          { "jobs": [{ "name": "Windows", "conclusion": other }] },
+        ]
+      }
+      Get(path) => {
+        assert_eq(
+          path,
+          "contents/.github/actions/smoke-tests/action.yml?ref=" + p.commit,
+        )
+        { "type": "file", "encoding": "base64", "content": "c3Vp\ndGU=\n" }
+      }
+      Update("releases/5000000000", patch) => {
+        if fault == "patch" {
+          raise Rejected("Write failed.")
+        }
+        guard patch
+          is {
+            "body": String(updated),
+            "prerelease": true,
+            "make_latest": "false",
+            ..
+          } else {
+          fail("unexpected patch")
+        }
+        writes += 1
+        body = updated
+        {}
+      }
+      _ => fail("unexpected API request")
+    }
+  }
+  proof.verify(Check, api)
+  for
+    problem in [
+      "moved tag", "draft", "stable", "edit", "rerun", "pending", "no report", "skipped",
+      "second page", "patch", "different suite", "wrong release", "equal", "older",
+    ] {
+    fault = problem
+    reads = 0
+    attempts = 0
+    let candidate = match problem {
+      "different suite" =>
+        { ..proof, statement: { ..p, action_sha256: sha256(b"changed"), }, }
+      "wrong release" => { ..proof, statement: { ..p, release_id: 7.0, }, }
+      "equal" => { ..proof, completed_ms: proof.completed_ms - 1L, }
+      "older" => { ..proof, completed_ms: proof.completed_ms - 2L, }
+      _ => proof
+    }
+    let accepted = try {
+      candidate.verify(Apply(output), api)
+      true
+    } catch {
+      Rejected(_) => false
+      e => raise e
+    }
+    assert_false(accepted, msg=problem)
+  }
+  assert_eq(writes, 0)
+  assert_eq(@fs.read_file(output).text(), "")
+  fault = ""
+  proof.verify(Apply(output), api)
+  assert_eq(writes, 1)
+  assert_true(body.contains(@json.to_json(p).stringify()))
+  assert_true(body.contains(history) && body.has_suffix(p.marker(failed=false)))
+  proof.verify(Apply(output), api)
+  assert_eq(writes, 1)
+  assert_eq(@fs.read_file(output).text(), "sha=\{p.commit}\n".repeat(2))
+  let edited = body.replace(old="Excluded platforms: none", new="Edited")
+  assert_true((Some(proof.plan(edited)) catch { _ => None }) is None)
+}
