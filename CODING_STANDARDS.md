@@ -91,6 +91,36 @@ The same script conventions apply. The runner verifies each selected check's
 - Parse arguments and inputs once into domain types and exit with a usage error for unknown arguments.
 - Exit with `1` for failure and `2` for usage error through the script's copy of `ExitCode` (never print and continue). `scripts/test-scripts.mbtx` verifies that every script's `ExitCode` matches.
 
+### GitHub Actions
+
+Keep workflow and composite action YAML in `.github/workflows/` and
+`.github/actions/` focused on orchestration. Define triggers, permissions,
+runners, dependencies, matrices, step conditions and input/output wiring there.
+Use `uses:` for actions and `run:` for direct command invocations. A command
+with arguments can span several lines.
+
+Put build, test and release logic in a checked-in script. Reuse an existing
+task or add a MoonBit `.mbtx` task as described above. Extract the logic you
+change in an existing inline script. Leave unrelated steps alone.
+
+| Keep in YAML | Move to a script |
+| --- | --- |
+| `run: mise run build -- native --release` | Choose targets by parsing a manifest or querying an API |
+| Pass a step output through `env:` to a command | Validate an attestation, decide eligibility or update release notes |
+| Select a step with `if:` or configure a reusable action | Loop over files, transform JSON, retry requests or handle errors |
+
+This rule applies to shell blocks, heredocs, interpreter one-liners and
+`actions/github-script` bodies. Moving the same code into a composite action
+or a mise command string still leaves it embedded. If a runner must bootstrap
+the script interpreter first, keep only the necessary setup inline and explain
+that dependency beside the step.
+
+Pass inputs as data through arguments, environment variables or files. Keep
+credentials scoped to the steps that need them. A privileged job must load
+its scripts from a trusted revision. Test the script directly with success and
+failure fixtures and run `mise run test:scripts`. Check the workflow's wiring
+separately. Tests should never need to extract and execute code from YAML.
+
 ## 5. Testing Style and Property-Based Laws
 
 - **Unit and smart-constructor tests:** Keep focused unit and regression tests beside each package. Test every rule of a smart constructor with boundary values on each side of the limit.
