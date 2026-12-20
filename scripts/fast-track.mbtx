@@ -5,13 +5,15 @@ import {
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/x@0.5.8/crypto",
   "moonbitlang/core/string",
   "moonbitlang/core/json",
 }
 ----
 
 ///|
-/// Plan a manual build, stamp its source checkout, render post-publication
+/// Plan a manual build, stamp its source, package and verify files, render post-publication
 /// check reports, select the newest good build per platform, and plan old
 /// build asset cleanup. Only the workflow reserves tags, runs checks, and
 /// calls the GitHub API.
@@ -126,6 +128,26 @@ enum Target {
 }
 
 ///|
+let targets : ReadOnlyArray[Target] = [
+  Linux,
+  Musl,
+  LinuxArm,
+  Mac,
+  IntelMac,
+  Windows,
+  WinArm,
+]
+
+///|
+fn Target::binary(self : Target) -> String {
+  if self is WinArm {
+    "windows-x64"
+  } else {
+    self.name()
+  }
+}
+
+///|
 fn Target::name(self : Target) -> String {
   match self {
     Linux => "linux-x64"
@@ -186,16 +208,7 @@ fn Build::plan(
   guard !branch.is_empty() && !(self.channel is Insiders && branch != "main") else {
     raise Invalid("For a branch other than main, select dev.")
   }
-  let targets : Array[Target] = [
-    Linux,
-    Musl,
-    LinuxArm,
-    Mac,
-    IntelMac,
-    Windows,
-    WinArm,
-  ]
-  let names = targets.map(t => t.name())
+  let names = targets.iter().map(t => t.name()).to_array()
   let requested = if selected == "all" {
     names
   } else {
@@ -214,11 +227,7 @@ fn Build::plan(
       "kind": "cli",
       "target": name,
       "runner": runner,
-      "binary": if target is WinArm {
-        "windows-x64"
-      } else {
-        name
-      },
+      "binary": target.binary(),
       "start": Json::boolean(target is (Linux | Musl | Windows | WinArm)),
     })
     if target is (Linux | Mac | Windows) {
@@ -1126,6 +1135,190 @@ fn Product::parse(kind : String) -> Product raise PlanError {
 }
 
 ///|
+/// Accept only pairs from the build matrix before forming any file paths.
+enum Package {
+  Command(Target)
+  App(DesktopPlatform)
+}
+
+///|
+fn Package::parse(
+  product : Product,
+  name : String,
+  binary : String,
+) -> Package raise PlanError {
+  match product {
+    Cli => {
+      guard targets.iter().find_first(t => t.name() == name) is Some(target) &&
+        binary == target.binary() else {
+        raise Invalid("Unknown command target or binary.")
+      }
+      Command(target)
+    }
+    Desktop => {
+      guard desktop_platforms.iter().find_first(t => t.name() == name)
+        is Some(platform) &&
+        binary == name else {
+        raise Invalid("Unknown desktop target or binary.")
+      }
+      App(platform)
+    }
+  }
+}
+
+///|
+/// Stream large engine archives in bounded chunks. The digest covers the bytes copied.
+async fn file_digest(path : String, copy_to? : String) -> String {
+  let source = @fs.open(path, mode=ReadOnly)
+  defer source.close()
+  let target = match copy_to {
+    Some(dest) => Some(@fs.create(dest, permission=0o644))
+    None => None
+  }
+  defer (if target is Some(file) { file.close() })
+  let hash = @crypto.SHA256::new()
+  while source.read_some(max_len=0x100000) is Some(bytes) {
+    hash.update(bytes)
+    if target is Some(file) {
+      file.write(bytes)
+    }
+  }
+  @hex.encode(Bytes::from_array(hash.finalize()))
+}
+
+///|
+async fn archive_tool(tool : String, args : Array[String]) -> String {
+  guard @async.with_timeout_opt(120000, async fn() {
+      @process.collect_output(tool, args)
+    })
+    is Some((code, out, err)) else {
+    raise Invalid("\{tool} timed out.")
+  }
+  guard code == 0 else { raise Invalid("\{tool} failed: \{err.text()}") }
+  out.text()
+}
+
+///|
+/// Windows ships bsdtar. A Git Bash tar on PATH can mistake a drive letter for a host.
+fn system_tar() -> String {
+  if @async.platform is Windows {
+    @env.get_env_var("SystemRoot").unwrap_or("C:\\Windows") +
+    "\\System32\\tar.exe"
+  } else {
+    "/usr/bin/tar"
+  }
+}
+
+///|
+fn bundle_program(contents : String, value : String) -> String raise PlanError {
+  let name = value.trim().to_owned()
+  guard name != "" &&
+    name != "." &&
+    name != ".." &&
+    !name.contains("/") &&
+    !name.contains("\\") &&
+    !name.contains("\n") &&
+    !name.contains("\r") else {
+    raise Invalid("Invalid bundle executable.")
+  }
+  "\{contents}/MacOS/\{name}"
+}
+
+///|
+async fn DesktopPlatform::program(
+  self : DesktopPlatform,
+  stage : String,
+) -> String {
+  match self {
+    LinuxX64 => "\{stage}/mission-control-desktop"
+    WindowsX64 => "\{stage}/mission-control-desktop.exe"
+    DarwinArm64 => {
+      let contents = "\{stage}/Mission Control Desktop.app/Contents"
+      let exe = archive_tool("/usr/libexec/PlistBuddy", [
+        "-c",
+        "Print :CFBundleExecutable",
+        "\{contents}/Info.plist",
+      ])
+      bundle_program(contents, exe)
+    }
+  }
+}
+
+///|
+async fn Package::prepare(
+  self : Package,
+  root : String,
+  stage : String,
+) -> String {
+  let out = "\{root}/publish"
+  @fs.mkdir(out)
+  @fs.mkdir(stage)
+  let tar = system_tar()
+  let (program, label) = match self {
+    Command(target) => {
+      let name = if target is (Windows | WinArm) {
+        "mission-control.exe"
+      } else {
+        "mission-control"
+      }
+      let program = "\{stage}/\{name}"
+      let source = "\{root}/source/_build/binaries/\{target.binary()}/mission-control-cli.exe"
+      let digest = file_digest(source, copy_to=program)
+      if !(@async.platform is Windows) {
+        @fs.chmod(program, 0o755)
+      }
+      let archive = "\{out}/mission-control-\{target.name()}.tar.gz"
+      ignore(archive_tool(tar, ["-czf", archive, "-C", stage, name]))
+      @fs.remove(program)
+      ignore(archive_tool(tar, ["-xzf", archive, "-C", stage]))
+      guard file_digest(program) == digest else {
+        raise Invalid("CLI checksum mismatch.")
+      }
+      (program, "cli-\{target.name()}")
+    }
+    App(platform) => {
+      let target = platform.name()
+      let folder = "\{root}/source/desktop-files"
+      let manifest = "\{folder}/desktop.json"
+      guard @json.parse(@fs.read_file(manifest).text())
+        is { "platforms": Object(platforms), .. } &&
+        platforms.get(target) is Some({ "engine": engine, "app": app, .. }) else {
+        raise Invalid("Missing desktop archives for \{target}.")
+      }
+      for (part, prefix) in [(engine, "engine-"), (app, "")] {
+        let name = "mission-control-desktop-\{prefix}\{target}.tar.gz"
+        let archive = "\{out}/\{name}"
+        guard part is { "file": String(file), "sha256": String(digest), .. } &&
+          file == name &&
+          file_digest("\{folder}/\{name}", copy_to=archive) == digest else {
+          raise Invalid("Desktop checksum mismatch for \{name}.")
+        }
+        let into = if prefix == "engine-" && platform is LinuxX64 {
+          @fs.mkdir("\{stage}/engine")
+          "\{stage}/engine"
+        } else {
+          stage
+        }
+        ignore(archive_tool(tar, ["-xzf", archive, "-C", into]))
+      }
+      @fs.write_file("\{out}/desktop-\{target}.json", @fs.read_file(manifest))
+      (platform.program(stage), "desktop-\{target}")
+    }
+  }
+  guard @fs.exists(program) else { raise Invalid("Missing startup program.") }
+  let sums = StringBuilder()
+  // The publisher compares the exact file in lexicographic name order.
+  let files = @fs.readdir(out)
+  files.sort_by(String::lexical_compare)
+  for file in files {
+    let digest = file_digest("\{out}/\{file}")
+    sums.write_string("\{digest}  \{file}\n")
+  }
+  @fs.write_file("\{out}/\{label}.sha256", sums.to_string())
+  program
+}
+
+///|
 fn Build::check_identity(
   self : Build,
   product : Product,
@@ -1203,6 +1396,25 @@ async fn main {
         let verified : Array[String] = @json.from_json(@json.parse(passed))
         println(build.plan(branch, permission, selected, verified).stringify())
       }
+      ["pack", kind, target, binary] => {
+        let artifact = Package::parse(Product::parse(kind), target, binary)
+        guard @env.get_env_var("RUNNER_TEMP") is Some(temp) &&
+          temp != "" &&
+          @env.get_env_var("GITHUB_OUTPUT") is Some(output) &&
+          output != "" else {
+          raise Invalid("Set RUNNER_TEMP and GITHUB_OUTPUT for packaging.")
+        }
+        let program = artifact.prepare(".", temp + "/fast-track-check")
+        guard !program.contains("\n") && !program.contains("\r") else {
+          raise Invalid("Invalid startup path.")
+        }
+        @fs.write_file(
+          output,
+          "program=\{program}\n",
+          create_mode=OpenOrCreate,
+          append=true,
+        )
+      }
       ["verify-build", tag, commit, kind, program, start] => {
         let build = Build::from_tag(tag, commit)
         build.verify_product(
@@ -1240,7 +1452,7 @@ async fn main {
       }
       _ => {
         println(
-          "Expected plan, stamp, verify-build, parse-releases, report, index, or cleanup.",
+          "Expected plan, stamp, pack, verify-build, parse-releases, report, index, or cleanup.",
         )
         ExitCode::Usage.exit()
       }
@@ -1608,7 +1820,7 @@ test "cleanup keeps the newest ten builds, the newest good build, and every tag"
 
 ///|
 /// Exercise the GitHub Script steps across fast-track.yml, fast-track-target.yml,
-/// fast-track-build/action.yml, and fast-track-index/action.yml with a local API fixture.
+/// and fast-track-index/action.yml with a local API fixture and the real pack command.
 async test "Each target checks its own files, reports checks, updates channel index, and cleans old assets" {
   let workflow = @fs.read_file("../.github/workflows/fast-track.yml").text()
   let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
@@ -1640,8 +1852,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fast-track-'))
     #|const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor
     #|function scripts(file) {
-    #|  const name = file==='build' ? 'actions/fast-track-build/action.yml'
-    #|    : file==='index' ? 'actions/fast-track-index/action.yml'
+    #|  const name = file==='index' ? 'actions/fast-track-index/action.yml'
     #|    : 'workflows/'+file+'.yml'
     #|  const source = fs.readFileSync('../.github/'+name,'utf8')
     #|  assert(!source.includes('release-production'))
@@ -1651,7 +1862,6 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
     #|const [plan, checkCi, reportEarlyStep, reportStep] = scripts('fast-track')
-    #|const [pack] = scripts('build')
     #|const [publish] = scripts('fast-track-target')
     #|const [refreshIndex] = scripts('index')
     #|const hash = data => crypto.createHash('sha256').update(data).digest('hex')
@@ -1819,7 +2029,17 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  const exe=dir+'/mission-control-cli.exe'
     #|  fs.writeFileSync(exe,'test command')
     #|  const node = require('node:child_process')
-    #|  await pack(...args)
+    #|  function pack() {
+    #|    const stage=fs.mkdtempSync(path.join(temp,'runner temp-'))
+    #|    const output=path.join(stage,'output')
+    #|    fs.writeFileSync(output,'prior=example\n')
+    #|    node.execFileSync('moonx',[path.join(repoRoot,'scripts/fast-track.mbtx'),'pack',env.KIND,env.TARGET,env.BINARY],
+    #|      {env:{...env,RUNNER_TEMP:stage,GITHUB_OUTPUT:output}})
+    #|    const result=fs.readFileSync(output,'utf8')
+    #|    assert.match(result,/^prior=example\nprogram=[^\r\n]+\n$/)
+    #|    outputs.program=result.trim().slice('prior=example\nprogram='.length)
+    #|  }
+    #|  pack()
     #|  assert.equal(fs.readFileSync(outputs.program,'utf8'),'test command')
     #|  fs.renameSync('publish','files')
     #|  const archive='files/mission-control-linux-x64.tar.gz'
@@ -1847,16 +2067,20 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|      parts[part]={file,sha256:hash(fs.readFileSync(root+file)),size:fs.statSync(root+file).size}
     #|      if (part === 'engine') parts[part].id = 'cef-1'
     #|    }
+    #|    // A stale hash must stop packaging before the archive is extracted.
+    #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({platforms:{'linux-x64':{...parts,engine:{...parts.engine,sha256:'0'.repeat(64)}}}}))
+    #|    assert.throws(pack, error => error.status===1 && error.stdout.toString().includes('Desktop checksum mismatch'))
+    #|    fs.rmSync('publish',{recursive:true})
     #|    // Verify publish rejects a desktop manifest with invalid engine.id.
     #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':{...parts,engine:{...parts.engine,id:'BAD_ID'}}}}))
-    #|    await pack(...args)
+    #|    pack()
     #|    assert(fs.existsSync(path.join(path.dirname(outputs.program),'engine/bin/library')))
     #|    fs.rmSync('files',{recursive:true})
     #|    fs.renameSync('publish','files')
     #|    await assert.rejects(publish(...args), /engine id invalid/)
     #|    // Valid desktop manifest publishes cleanly.
     #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':parts}}))
-    #|    await pack(...args)
+    #|    pack()
     #|    assert(fs.existsSync(path.join(path.dirname(outputs.program),'engine/bin/library')))
     #|    fs.rmSync('files',{recursive:true})
     #|    fs.renameSync('publish','files')
@@ -2207,7 +2431,19 @@ async test "one version follows the pinned Insiders commit to every build before
   let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
   let build = @fs.read_file("../.github/actions/fast-track-build/action.yml").text()
   for
+    forbidden in [
+      "actions/github-script", "script: |", "release-production", "MOONCAKES", "deleteRef",
+    ] {
+    assert_false(build.contains(forbidden), msg=forbidden)
+  }
+  let pack = "moonx scripts/fast-track.mbtx pack \"$KIND\" \"$TARGET\" \"$BINARY\""
+  let output = "PROGRAM: ${{ steps.pack.outputs.program }}"
+  for
     (yaml, before, after) in [
+      (build, "moonx scripts/desktop-package.mbtx", "id: pack"),
+      (build, "id: pack", pack),
+      (build, pack, output),
+      (build, output, "moonx scripts/fast-track.mbtx verify-build"),
       (plan, "fetch-depth: 0", "mise run release:insiders-version"),
       (plan, "mise run release:insiders-version", "id: reserve"),
       (
@@ -2237,5 +2473,82 @@ async test "one version follows the pinned Insiders commit to every build before
       fail("Missing \{before} or \{after}")
     }
     assert_true(a < b, msg=before)
+  }
+}
+
+///|
+async test "pack a Windows ARM command from the x64 binary and verify the extracted bytes" {
+  let root = @fs.realpath(@fs.tmpdir(prefix="fast track-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+  let folder = "\{root}/source/_build/binaries/windows-x64"
+  @fs.mkdir(folder, recursive=true)
+  @fs.write_file("\{folder}/mission-control-cli.exe", "binary")
+  let artifact = Package::parse(Cli, "windows-arm64", "windows-x64")
+  let program = artifact.prepare(root, "\{root}/stage")
+  assert_eq(program, "\{root}/stage/mission-control.exe")
+  assert_eq(@fs.read_file(program).text(), "binary")
+  let archive = "mission-control-windows-arm64.tar.gz"
+  let digest = file_digest("\{root}/publish/\{archive}")
+  assert_eq(
+    @fs.read_file("\{root}/publish/cli-windows-arm64.sha256").text(),
+    "\{digest}  \{archive}\n",
+  )
+}
+
+///|
+async test "reject unexpected files and stale hashes before reporting a desktop program" {
+  let root = @fs.realpath(@fs.tmpdir(prefix="desktop pack-"))
+  defer @async.protect_from_cancel(() => @fs.rmdir(root, recursive=true))
+  let folder = "\{root}/source/desktop-files"
+  @fs.mkdir(folder, recursive=true)
+  let engine = "mission-control-desktop-engine-linux-x64.tar.gz"
+  @fs.write_file("\{folder}/\{engine}", "changed")
+  for name in ["../unexpected", engine] {
+    let manifest : Json = {
+      "platforms": {
+        "linux-x64": {
+          "app": {},
+          "engine": { "file": name, "sha256": "0".repeat(64) },
+        },
+      },
+    }
+    @fs.write_file(
+      "\{folder}/desktop.json",
+      manifest.stringify(),
+      create_mode=CreateOrTruncate,
+    )
+    let result = Some(Package::App(LinuxX64).prepare(root, "\{root}/stage")) catch {
+      Invalid(_) => None
+      e => raise e
+    }
+    assert_true(result is None)
+    assert_false(@fs.exists("\{root}/publish/desktop-linux-x64.sha256"))
+    @fs.rmdir("\{root}/publish", recursive=true)
+    @fs.rmdir("\{root}/stage", recursive=true)
+  }
+}
+
+///|
+test "pack accepts only planned binaries and a single macOS executable name" {
+  for
+    (kind, target, binary) in [
+      (Cli, "../bad", "../bad"),
+      (Cli, "windows-arm64", "windows-arm64"),
+      (Desktop, "linux-arm64", "linux-arm64"),
+    ] {
+    let parsed = Some(Package::parse(kind, target, binary)) catch {
+      Invalid(_) => None
+    }
+    assert_true(parsed is None)
+  }
+  assert_eq(
+    bundle_program("Contents", "Mission Control\n"),
+    "Contents/MacOS/Mission Control",
+  )
+  for name in ["", "..", "../other", "name\nextra=bad"] {
+    let result = Some(bundle_program("Contents", name)) catch {
+      Invalid(_) => None
+    }
+    assert_true(result is None)
   }
 }

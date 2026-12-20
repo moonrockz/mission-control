@@ -523,7 +523,7 @@ description = "Run the server analysis phase-timing benchmark (args: native|wasm
 run = "moonx scripts/bench-server.mbtx"
 
 [tasks."release:fast-track"]
-description = "Plan or stamp a fast-track build"
+description = "Plan, stamp, package or verify a fast-track build"
 run = "moonx scripts/fast-track.mbtx"
 
 [tasks."release:fast-track-attest"]
