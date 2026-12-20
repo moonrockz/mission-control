@@ -271,6 +271,59 @@ What the workflow does:
 Fast-track builds never publish to `mooncakes.io`, never move `releases/latest`,
 and are refused by `release:promote`.
 
+### Verify an Insiders macOS failure on a trusted Mac
+
+Use this procedure only when the fast-track run has finished, **Smoke tests
+(macOS)** is its only failed check and **Not checked** says **None**. The
+published archive checks must already have passed. A local pass leaves the
+failed GitHub run visible. It can restore the existing build to desktop updates.
+
+1. **Register the Mac once.** An administrator checks the Ed25519 public key
+   fingerprint on the trusted Mac with `ssh-keygen -lf "$key.pub"`. Set
+   `INSIDERS_MACOS_SMOKE_PUBLIC_KEY` in the `release-insiders` GitHub environment
+   to the public key's first two fields (`ssh-ed25519` and the base64 value).
+   Keep the private key on the Mac. The signature proves possession of the key.
+   The operator is responsible for the machine and the test run.
+2. **Check the original report.** Save the release with
+   `gh api repos/moonrockz/mission-control/releases/tags/insiders-2 > release.json`.
+   Substitute your tag. Compare the tag commit with the source SHA on the
+   release page and check out that exact commit in a clean folder.
+3. **Run the full suite on Apple silicon.** Follow every applicable step in
+   `.github/actions/smoke-tests/action.yml` at that commit. Use the pinned
+   tools and the same time limits. Save the complete log privately. Stop if
+   any check fails or is skipped. A retry of one scenario is insufficient.
+4. **Sign the result.** Set `key` to the registered key path, `log` to the
+   complete log and `completed` to the UTC completion time of the successful
+   run, for example `2026-12-20T14:00:00Z`. Run these commands from the tested
+   source directory. The JSON field order and the absence of a trailing newline
+   matter. Only the signed statement, signature and key fingerprint become public.
+
+   ```sh
+   jq -cj --arg commit "$(git rev-parse HEAD)" --arg os "macOS $(sw_vers -productVersion)" \
+     --arg arch "$(uname -m)" --arg completed "$completed" \
+     --arg action "$(shasum -a 256 .github/actions/smoke-tests/action.yml | cut -d' ' -f1)" \
+     --arg log "$(shasum -a 256 "$log" | cut -d' ' -f1)" \
+     --arg report "$(jq -j .body release.json | shasum -a 256 | cut -d' ' -f1)" \
+     '{format:1,repository:"moonrockz/mission-control",tag:.tag_name,commit:$commit,
+       check:"Smoke tests (macOS)",result:"passed",os:$os,arch:$arch,action_sha256:$action,
+       log_sha256:$log,completed_at:$completed,release_id:.id,report_sha256:$report}' \
+     release.json > evidence.json
+   ssh-keygen -Y sign -n mission-control-fast-track-v1 -f "$key" evidence.json
+   ```
+
+5. **Submit as an administrator** from the repository and check the workflow
+   result, the numbered release and the `insiders` channel page.
+
+   ```sh
+   gh workflow run fast-track-attest.yml --ref main \
+     -F evidence=@evidence.json -F signature=@evidence.json.sig
+   ```
+
+The verifier rejects a changed report or a newer hosted run attempt. If only
+the index refresh fails, resubmit the same two files. The workflow preserves
+the original failure, records the local pass once and repeats the normal
+checksum and platform selection. It does not rebuild or prune files.
+
 ## Tools CLI releases (`apps/tools`)
 
 The tools CLI (`apps/tools`) has its own GitHub releases. They include native
