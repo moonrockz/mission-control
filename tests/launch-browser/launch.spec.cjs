@@ -6957,17 +6957,19 @@ test("Delivery checks has complete results without a [dry] section", async ({ pa
 
   // The entry needs no OpenSpec change. Without a document, there is no reading mode to select.
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
-  await page.getByRole("tab", { name: "Switch to Review" }).click();
+  const review = page.getByRole("tab", { name: "Switch to Review" });
+  await review.click();
   await page.getByRole("button", { name: "northwind-nodry", exact: true }).click();
-  await page.getByRole("tab", { name: "Switch to Review" }).click();
-  const entry = page.getByRole("main").locator('[data-review-entry="delivery-checks"]');
+  // Opening the project keeps Review selected. Clicking it again queues a
+  // post-render focus change that can redirect Enter back to the tab.
+  await expect(review).toHaveAttribute("aria-selected", "true");
+  const main = page.getByRole("main");
+  const entry = main.getByRole("button", { name: "Open Delivery checks", exact: true });
   await expect(entry).toBeVisible();
   await expect(page.getByRole("group", { name: "Reading mode" })).toHaveCount(0);
-  await entry.focus();
-  await page.keyboard.press("Enter");
-  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("mc-delivery-checks-title");
+  await entry.press("Enter");
+  await expect(main.locator("#mc-delivery-checks-title")).toBeFocused();
 
-  const main = page.getByRole("main");
   await expect(main.locator('[data-decision-tab="results"]')).toHaveAttribute("aria-selected", "true");
   await expect(main.locator('[data-required-checks="true"]')).toContainText("Allow");
   await expect(main.locator('[data-rego-replay-card="true"]')).toContainText("mc.decisions");
