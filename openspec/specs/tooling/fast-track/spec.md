@@ -73,6 +73,21 @@ WHEN a fast-track build is published, the workflow SHALL start its remaining che
 - **WHEN** the first build of a channel fails a check
 - **THEN** an update gives no build and names the failed check
 
+### Requirement: Application version of a fast-track build
+The workflow SHALL calculate the next stable version from the full history of the pinned main commit before reserving an Insiders number. The version SHALL exceed the latest stable tag. The workflow SHALL use that version for every Insiders checkout, packaged identity and desktop manifest. The workflow SHALL keep the source version for Dev. The workflow SHALL NOT change the source branch or reserve a stable tag.
+
+#### Scenario: Insiders targets the next minor release
+- **WHEN** the source declares 0.19.0 and the automatic release calculation returns v0.20.0
+- **THEN** the Insiders CLI, desktop app, server and desktop manifest report 0.20.0 and a dev build of the same source reports 0.19.0
+
+#### Scenario: The selected source no longer matches the calculation
+- **WHEN** main moves between checkout and source selection or a newer version cannot be established
+- **THEN** the workflow stops before reserving a number
+
+#### Scenario: A packaged version differs from the plan
+- **WHEN** a native startup check reports the expected Insiders tag and commit but an earlier version
+- **THEN** the workflow refuses to upload that target
+
 ### Requirement: Number and tag of a build
 The workflow SHALL give each build of a channel the next number, and SHALL use the tag `<channel>-<number>`. The GitHub release SHALL be a prerelease and SHALL NOT be the latest release. The workflow SHALL NOT use a number again.
 

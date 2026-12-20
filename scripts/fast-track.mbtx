@@ -1066,16 +1066,160 @@ fn cleanup_command(input : Json) -> Json raise PlanError {
 }
 
 ///|
+fn Build::from_tag(tag : String, commit : String) -> Build raise PlanError {
+  guard tag.split_once("-") is Some((channel, number)) else {
+    raise Invalid("Expected a numbered fast-track tag.")
+  }
+  Build(channel.to_owned(), number.to_owned(), commit)
+}
+
+///|
+enum BuildVersion {
+  Source
+  Upcoming(String)
+}
+
+///|
+fn Build::version_for(
+  self : Build,
+  version : String,
+) -> BuildVersion raise PlanError {
+  match self.channel {
+    Dev => {
+      guard version == "" else {
+        raise Invalid("Dev must use the source version.")
+      }
+      Source
+    }
+    Insiders => {
+      guard is_valid_version(version) else {
+        raise Invalid("Missing or invalid Insiders target version.")
+      }
+      Upcoming(version)
+    }
+  }
+}
+
+///|
+/// Cross-built archives cannot all run on the builder. Require the contract
+/// version even if the version writer no longer recognizes its declaration.
+fn check_contract(text : String, version : String) -> Unit raise PlanError {
+  let declaration = "let current_version : String = \"\{version}\""
+  guard text.split("\n").any(line => line.trim() == declaration) else {
+    raise Invalid("The build contract does not declare version \{version}.")
+  }
+}
+
+///|
+enum Product {
+  Cli
+  Desktop
+}
+
+///|
+fn Product::parse(kind : String) -> Product raise PlanError {
+  match kind {
+    "cli" => Cli
+    "desktop" => Desktop
+    _ => raise Invalid("Unknown build product.")
+  }
+}
+
+///|
+fn Build::check_identity(
+  self : Build,
+  product : Product,
+  version : BuildVersion,
+  output : String,
+) -> Unit raise PlanError {
+  let prefix = match product {
+    Cli => "mission-control "
+    Desktop => ""
+  }
+  let suffix = " \{self.tag()} \{self.commit}"
+  let identity = output.trim()
+  guard identity.strip_prefix(prefix) is Some(rest) &&
+    rest.strip_suffix(suffix) is Some(actual) &&
+    is_valid_version(actual.to_owned()) else {
+    raise Invalid("Unexpected build identity.")
+  }
+  if version is Upcoming(expected) && actual != expected {
+    raise Invalid("Startup reported the wrong Insiders version.")
+  }
+}
+
+///|
+fn check_manifest(manifest : Json, expected : String) -> Unit raise PlanError {
+  guard manifest is { "version": String(version), .. } && version == expected else {
+    raise Invalid("Desktop manifest has the wrong Insiders version.")
+  }
+}
+
+///|
+async fn Build::verify_product(
+  self : Build,
+  product : Product,
+  version : BuildVersion,
+  program : String,
+  start : String,
+) -> Unit {
+  if product is Desktop && version is Upcoming(expected) {
+    let manifest = @fs.read_file("source/desktop-files/desktop.json").text()
+    check_manifest(@json.parse(manifest), expected)
+  }
+  guard start == "true" else {
+    guard start == "false" && product is Cli else {
+      raise Invalid("Invalid startup selection.")
+    }
+    return
+  }
+  let arg = match product {
+    Cli => "version"
+    Desktop => "--build-identity"
+  }
+  guard @async.with_timeout_opt(120000, async fn() {
+      @process.collect_output(program, [arg])
+    })
+    is Some((0, output, _)) else {
+    raise Invalid("Archive startup failed or timed out.")
+  }
+  self.check_identity(product, version, output.text())
+}
+
+///|
 async fn main {
   try {
+    let target = @env.get_env_var("INSIDERS_VERSION").unwrap_or("")
     match @env.args()[1:] {
       ["plan", name, branch, permission, selected, number, commit, passed] => {
         let build = Build(name, number, commit)
+        let checked_out = @env.get_env_var("INSIDERS_REVISION").unwrap_or("")
+        guard build.channel is Dev || checked_out == commit else {
+          raise Invalid(
+            "main moved after dispatch. Start another Insiders run.",
+          )
+        }
+        ignore(build.version_for(target))
         let verified : Array[String] = @json.from_json(@json.parse(passed))
         println(build.plan(branch, permission, selected, verified).stringify())
       }
-      ["stamp", name, number, commit] => {
-        let build = Build(name, number, commit)
+      ["verify-build", tag, commit, kind, program, start] => {
+        let build = Build::from_tag(tag, commit)
+        build.verify_product(
+          Product::parse(kind),
+          build.version_for(target),
+          program,
+          start,
+        )
+      }
+      ["stamp", tag, commit] => {
+        let build = Build::from_tag(tag, commit)
+        if build.version_for(target) is Upcoming(expected) {
+          check_contract(
+            @fs.read_file("source/pkgs/contracts/contract.mbt").text(),
+            expected,
+          )
+        }
         @fs.write_file("source/pkgs/contracts/build_stamp.mbt", build.stamp())
       }
       ["parse-releases", file] => {
@@ -1096,7 +1240,7 @@ async fn main {
       }
       _ => {
         println(
-          "Expected plan, stamp, parse-releases, report, index, or cleanup.",
+          "Expected plan, stamp, verify-build, parse-releases, report, index, or cleanup.",
         )
         ExitCode::Usage.exit()
       }
@@ -1516,6 +1660,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|const shaOld = '9'.repeat(40)
     #|Object.assign(env, {CHANNEL:'insiders', SOURCE:'main', PLATFORMS:'linux-x64',
     #|  GITHUB_TRIGGERING_ACTOR:'retry', RUNNER_TEMP:temp, KIND:'cli', TARGET:'linux-x64',
+    #|  INSIDERS_REVISION:sha, INSIDERS_VERSION:'0.19.0',
     #|  BINARY:'linux-x64', REVISION:sha, START:'true', FAST_TRACK_POLL_MS:'1', FAST_TRACK_MAX_POLLS:'3'})
     #|const context = {repo:{owner:'example',repo:'mission-control'}, actor:'owner', ref:'refs/heads/main'}
     #|env.GITHUB_REPOSITORY='example/mission-control'
@@ -1645,6 +1790,11 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  allow=true
     #|  const repoRoot = path.resolve('..')
     #|  process.chdir(repoRoot)
+    #|  env.INSIDERS_REVISION = shaOld
+    #|  await assert.rejects(plan(...args))
+    #|  assert.equal(tags.length,2)
+    #|  env.INSIDERS_REVISION = sha
+    #|  ciPollCount = 0
     #|  await plan(...args)
     #|  assert.equal(outputs.tag,'insiders-43')
     #|  const release = findRel(Number(outputs.release))
@@ -1668,22 +1818,9 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  fs.mkdirSync(dir,{recursive:true})
     #|  const exe=dir+'/mission-control-cli.exe'
     #|  fs.writeFileSync(exe,'test command')
-    #|  let starts = false
     #|  const node = require('node:child_process')
-    #|  const mock = key => key!=='node:child_process' ? require(key) : {
-    #|    execFileSync:(file, argv, opts)=>{
-    #|      if (file==='tar') return node.execFileSync(file,argv,opts)
-    #|      if (env.KIND==='desktop' && process.platform==='linux') {
-    #|        assert(fs.existsSync(path.join(path.dirname(file),'engine/bin/library')))
-    #|      }
-    #|      if (!starts) throw Error('startup failed')
-    #|      return 'mission-control 0.19.0 '+env.BUILD_TAG+' '+sha
-    #|    }
-    #|  }
-    #|  await assert.rejects(pack(github,context,core,mock),/startup failed/)
-    #|  fs.rmSync('publish',{recursive:true})
-    #|  starts=true
-    #|  await pack(github,context,core,mock)
+    #|  await pack(...args)
+    #|  assert.equal(fs.readFileSync(outputs.program,'utf8'),'test command')
     #|  fs.renameSync('publish','files')
     #|  const archive='files/mission-control-linux-x64.tar.gz'
     #|  const bytes=fs.readFileSync(archive)
@@ -1712,13 +1849,15 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    }
     #|    // Verify publish rejects a desktop manifest with invalid engine.id.
     #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':{...parts,engine:{...parts.engine,id:'BAD_ID'}}}}))
-    #|    await pack(github,context,core,mock)
+    #|    await pack(...args)
+    #|    assert(fs.existsSync(path.join(path.dirname(outputs.program),'engine/bin/library')))
     #|    fs.rmSync('files',{recursive:true})
     #|    fs.renameSync('publish','files')
     #|    await assert.rejects(publish(...args), /engine id invalid/)
     #|    // Valid desktop manifest publishes cleanly.
     #|    fs.writeFileSync(root+'desktop.json',JSON.stringify({format:1,version:'0.19.0',platforms:{'linux-x64':parts}}))
-    #|    await pack(github,context,core,mock)
+    #|    await pack(...args)
+    #|    assert(fs.existsSync(path.join(path.dirname(outputs.program),'engine/bin/library')))
     #|    fs.rmSync('files',{recursive:true})
     #|    fs.renameSync('publish','files')
     #|    await publish(...args)
@@ -1987,5 +2126,116 @@ async test "the protected workflow calls the standalone macOS verifier before re
       "actions/github-script", "script: |", "cleanup:", "continue-on-error",
     ] {
     assert_false(yaml.contains(forbidden), msg=forbidden)
+  }
+}
+
+///|
+test "Insiders requires its planned version for the contract, both programs and the desktop manifest" {
+  let sha = "a".repeat(40)
+  let build = Build::from_tag("insiders-42", sha)
+  let version = build.version_for("0.20.0")
+  let command = "mission-control 0.20.0 insiders-42 \{sha}"
+  build.check_identity(Cli, version, command + "\r\n")
+  build.check_identity(Desktop, version, "0.20.0 insiders-42 \{sha}\n")
+  check_manifest({ "version": "0.20.0" }, "0.20.0")
+  check_contract(
+    "///|\r\nlet current_version : String = \"0.20.0\"\r\n", "0.20.0",
+  )
+  for bad in ["", "v0.20.0", "0.20.0-dev", "0.20.0\nsha=abc"] {
+    let target = Some(build.version_for(bad)) catch { _ => None }
+    assert_true(target is None)
+  }
+  for
+    (product, output) in [
+      (Cli, "mission-control 0.19.0 insiders-42 \{sha}"),
+      (Desktop, "0.19.0 insiders-42 \{sha}"),
+      (Cli, "mission-control 0.20.0 insiders-43 \{sha}"),
+      (Cli, "mission-control 0.20.0 insiders-42 deadbeef"),
+      (Cli, "mission-control 0.20.0"),
+    ] {
+    let ok = try {
+      build.check_identity(product, version, output)
+      true
+    } catch {
+      Invalid(_) => false
+    }
+    assert_false(ok)
+  }
+  for
+    text in [
+      "let current_version = \"0.19.0\"", "let current_version : String = \"0.19.0\"",
+    ] {
+    let ok = try {
+      check_contract(text, "0.20.0")
+      true
+    } catch {
+      Invalid(_) => false
+    }
+    assert_false(ok)
+  }
+  let stale = try {
+    check_manifest({ "version": "0.19.0" }, "0.20.0")
+    true
+  } catch {
+    Invalid(_) => false
+  }
+  assert_false(stale)
+}
+
+///|
+async test "Dev keeps its own version and the startup gate rejects an unsuccessful command" {
+  let sha = "b".repeat(40)
+  let build = Build::from_tag("dev-2", sha)
+  let source = build.version_for("")
+  build.check_identity(Cli, source, "mission-control 0.19.0 dev-2 \{sha}")
+  let forced = Some(build.version_for("0.20.0")) catch { _ => None }
+  assert_true(forced is None)
+  build.verify_product(Cli, source, "missing-program", "false")
+  let started = try {
+    build.verify_product(Cli, source, "git", "true")
+    true
+  } catch {
+    Invalid(_) => false
+    e => raise e
+  }
+  assert_false(started)
+}
+
+///|
+async test "one version follows the pinned Insiders commit to every build before upload" {
+  let plan = @fs.read_file("../.github/workflows/fast-track.yml").text()
+  let worker = @fs.read_file("../.github/workflows/fast-track-target.yml").text()
+  let build = @fs.read_file("../.github/actions/fast-track-build/action.yml").text()
+  for
+    (yaml, before, after) in [
+      (plan, "fetch-depth: 0", "mise run release:insiders-version"),
+      (plan, "mise run release:insiders-version", "id: reserve"),
+      (
+        plan, "mise run web:bundle", "name: insiders-web-${{ github.sha }}-${{ steps.version.outputs.version }}",
+      ),
+      (
+        plan, "INSIDERS_REVISION: ${{ github.sha }}", "version: ${{ needs.plan.outputs.version }}",
+      ),
+      (
+        worker, "INSIDERS_VERSION: ${{ inputs.version }}", "uses: ./.github/actions/fast-track-build",
+      ),
+      (
+        build, "if: env.BUILD_CHANNEL == 'insiders'", "moonx scripts/versions.mbtx set",
+      ),
+      (
+        build, "name: insiders-web-${{ env.REVISION }}-${{ env.INSIDERS_VERSION }}",
+        "moonx scripts/fast-track.mbtx stamp",
+      ),
+      (
+        build, "moonx scripts/fast-track.mbtx stamp", "moonx scripts/dist.mbtx build-binary",
+      ),
+      (
+        build, "moonx scripts/fast-track.mbtx verify-build", "uses: actions/upload-artifact",
+      ),
+    ] {
+    guard yaml.find(before) is Some(a) && yaml.find(after) is Some(b) else {
+      fail("Missing \{before} or \{after}")
+    }
+    assert_true(a < b, msg=before)
   }
 }

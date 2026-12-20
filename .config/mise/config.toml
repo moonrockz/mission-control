@@ -345,6 +345,10 @@ uvx = true
 description = "Print the next release version, computed by git-cliff from the commits"
 run = "moonx scripts/release.mbtx version"
 
+[tasks."release:insiders-version"]
+description = "Calculate the Insiders target version from complete release history"
+run = "moonx scripts/release.mbtx insiders-version"
+
 [tasks."release:prepare"]
 description = "Open the release pull request (args: optional X.Y.Z, --local to stop before the push)"
 run = "moonx scripts/release.mbtx prepare"

@@ -23,6 +23,7 @@ and the remaining checks run afterwards on the same release page.
 | Property | `stable` | `insiders` | `dev` |
 | --- | --- | --- | --- |
 | Source | Tagged `vX.Y.Z` release on `main` | Tip of `main` | Any repository branch |
+| Application version | Released version | Next release version calculated from the pinned commit | Version in the source branch |
 | Tag format | `v0.19.0` | `insiders-1`, `insiders-2`, … | `dev-1`, `dev-2`, … |
 | Default instance and port | `stable` (`3090`) | `insiders` (`3091`) | `dev` (`3093`) |
 | Checks before publish | Full release gate | Startup and SHA-256 only; full checks run after | Startup and SHA-256 only; full checks run after |
@@ -53,7 +54,7 @@ When you run `mission-control desktop update` with no `--channel` option on a
 stable installation, it checks only `stable` releases. On an insiders
 installation (`--instance insiders`, or from an insiders CLI binary), it stays
 on `insiders` and compares build numbers even when two builds share the same
-source version.
+application version.
 
 If a check fails after publication, the release page shows a warning at the top
 and the `insiders` channel list moves back to the newest earlier good build.
@@ -76,12 +77,17 @@ tar -xzf mission-control-linux-x64.tar.gz
 ./mission-control version
 ```
 
-`./mission-control version` prints the source version, build tag, and full Git
-commit, for example:
+`./mission-control version` prints the application version, build tag and full
+Git commit. For example, a build targeting the next minor release might print
 
 ```text
-mission-control 0.19.0 insiders-1 d4fe18a90aa725dc6a84b3b60e3e72f0c7f32944
+mission-control 0.20.0 insiders-42 d4fe18a90aa725dc6a84b3b60e3e72f0c7f32944
 ```
+
+Here `0.20.0` is the release target at build time. Later changes on `main`
+can move that target. The tag `insiders-42` identifies this particular
+prerelease. Build numbers continue across stable releases. Earlier builds
+such as `insiders-2` keep the version they shipped with.
 
 ## Check build identity for problem reports
 

@@ -3,6 +3,9 @@ name: Fast-track target
 on:
   workflow_call:
     inputs:
+      version:
+        type: string
+        required: true
       kind:
         required: true
         type: string
@@ -35,6 +38,8 @@ permissions:
   contents: read
 
 env:
+  BUILD_CHANNEL: ${{ inputs.channel }}
+  INSIDERS_VERSION: ${{ inputs.version }}
   KIND: ${{ inputs.kind }}
   TARGET: ${{ inputs.target }}
   BINARY: ${{ inputs.binary }}

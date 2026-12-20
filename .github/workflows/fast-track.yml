@@ -24,12 +24,14 @@ permissions:
 
 jobs:
   plan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release-insiders
     permissions:
       actions: read
       contents: write
     outputs:
+      version: ${{ steps.version.outputs.version }}
       matrix: ${{ steps.reserve.outputs.matrix }}
       sha: ${{ steps.reserve.outputs.sha }}
       tag: ${{ steps.reserve.outputs.tag }}
@@ -43,13 +45,36 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
+      - name: Calculate the next application version
+        if: inputs.channel == 'insiders'
+        id: version
+        run: mise run release:insiders-version
+      - name: Set the version for the embedded web app
+        if: inputs.channel == 'insiders'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: moonx scripts/versions.mbtx set "$VERSION"
+      - name: Build the versioned web bundle once for all targets
+        if: inputs.channel == 'insiders'
+        run: mise run web:bundle
+      - uses: actions/upload-artifact@v4
+        if: inputs.channel == 'insiders'
+        with:
+          name: insiders-web-${{ github.sha }}-${{ steps.version.outputs.version }}
+          path: pkgs/server/ui/bundle.mbt
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
       - name: Reserve a build number and show the gaps
         id: reserve
         uses: actions/github-script@v8
         env:
           CHANNEL: ${{ inputs.channel }}
           SOURCE: ${{ inputs.source }}
+          INSIDERS_REVISION: ${{ github.sha }}
+          INSIDERS_VERSION: ${{ steps.version.outputs.version }}
           PLATFORMS: ${{ inputs.platforms }}
         with:
           script: |
@@ -177,6 +202,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/fast-track-target.yml
     with:
+      version: ${{ needs.plan.outputs.version }}
       kind: ${{ matrix.kind }}
       target: ${{ matrix.target }}
       binary: ${{ matrix.binary }}

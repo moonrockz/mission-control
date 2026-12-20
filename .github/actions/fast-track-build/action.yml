@@ -31,14 +31,24 @@ runs:
         ref: ${{ env.REVISION }}
         path: source
         persist-credentials: false
-    - name: Stamp the pinned source
-      shell: bash
-      run: moonx scripts/fast-track.mbtx stamp "${BUILD_TAG%-*}" "${BUILD_TAG##*-}" "$REVISION"
     - name: Enable the build tasks in the pinned checkout
       if: env.KIND == 'cli' && runner.os == 'Linux'
       working-directory: source
       shell: bash
       run: mise trust
+    - name: Apply the planned Insiders version in the isolated checkout
+      if: env.BUILD_CHANNEL == 'insiders'
+      working-directory: source
+      shell: bash
+      run: moonx scripts/versions.mbtx set "$INSIDERS_VERSION"
+    - uses: actions/download-artifact@v4
+      if: env.BUILD_CHANNEL == 'insiders'
+      with:
+        name: insiders-web-${{ env.REVISION }}-${{ env.INSIDERS_VERSION }}
+        path: source/pkgs/server/ui
+    - name: Stamp the pinned source
+      shell: bash
+      run: moonx scripts/fast-track.mbtx stamp "$BUILD_TAG" "$REVISION"
     - name: Build command
       if: env.KIND == 'cli'
       working-directory: source
@@ -49,14 +59,15 @@ runs:
       working-directory: source
       shell: bash
       run: moonx scripts/desktop-package.mbtx --output desktop-files
-    - name: Verify startup and prepare files
+    - name: Prepare archives and extract the startup program
+      id: pack
       uses: actions/github-script@v8
       with:
         script: |
           const fs = require('node:fs')
           const path = require('node:path')
           const {execFileSync} = require('node:child_process')
-          const {KIND, TARGET, BINARY, BUILD_TAG, REVISION, START} = process.env
+          const {KIND, TARGET, BINARY} = process.env
           const digest = f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')
           const out = path.resolve('publish')
           fs.mkdirSync(out)
@@ -99,12 +110,14 @@ runs:
               program = path.join(stage, 'mission-control-desktop' + (process.platform === 'win32' ? '.exe' : ''))
             }
           }
-          if (START === 'true') {
-            const result = run(program, [KIND === 'cli' ? 'version' : '--build-identity']).trim()
-            if (!result.endsWith(' ' + BUILD_TAG + ' ' + REVISION)) throw Error('Unexpected build identity')
-          }
+          core.setOutput('program', program)
           const sums = fs.readdirSync(out).sort().map(f => digest(path.join(out, f)) + '  ' + f)
           fs.writeFileSync(path.join(out, KIND + '-' + TARGET + '.sha256'), sums.join('\n') + '\n')
+    - name: Verify packaged identity and desktop manifest before upload
+      shell: bash
+      env:
+        PROGRAM: ${{ steps.pack.outputs.program }}
+      run: moonx scripts/fast-track.mbtx verify-build "$BUILD_TAG" "$REVISION" "$KIND" "$PROGRAM" "$START"
     - uses: actions/upload-artifact@v4
       with:
         name: ${{ env.BUILD_TAG }}-${{ env.KIND }}-${{ env.TARGET }}
