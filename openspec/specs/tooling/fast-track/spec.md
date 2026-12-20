@@ -98,3 +98,18 @@ The fast-track workflow SHALL have no access to the credentials for `mooncakes.i
 #### Scenario: Both at the same time
 - **WHEN** a stable release waits for a macOS machine and an administrator starts an insiders build
 - **THEN** the insiders build starts, and the stable release continues
+
+### Requirement: Local verification of an Insiders macOS smoke failure
+WHEN an administrator on `main` submits an attestation for the full macOS smoke suite, the workflow SHALL verify the signature with the trusted Mac's configured key. It SHALL bind the pass to the repository, numbered Insiders tag, release ID, report digest, commit, suite definition, platform, log digest and completion time. It SHALL require a pass after the hosted failure, no other failure and no outstanding check.
+
+#### Scenario: Trusted verification after a hosted failure
+- **WHEN** both the original and triggering administrators have permission and valid evidence resolves the only failed check of an Insiders prerelease
+- **THEN** the release shows the hosted failure and signed local pass, and the workflow refreshes the Insiders index under the channel lock with the usual integrity checks, without rebuilding, pruning or changing stable releases
+
+#### Scenario: Ineligible evidence
+- **WHEN** a signature is invalid, the key is absent, the tag or commit differs, the report has changed, another failure remains or the evidence predates the failure
+- **THEN** the workflow refuses the update and leaves the release and index unchanged
+
+#### Scenario: Retry after the index write failed
+- **WHEN** the same verified evidence is submitted again for the same unchanged release
+- **THEN** the workflow can refresh the index without adding another attestation or losing the original failure
