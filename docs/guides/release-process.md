@@ -242,7 +242,27 @@ gh workflow run fast-track.yml --ref main \
   -f channel=dev -f source=fix/today -f platforms=linux-x64,windows-x64
 ```
 
-What the workflow does:
+### How the fast-track version is chosen
+
+For `insiders`, the workflow calculates the next application version once,
+using the same Git history, stable tags and git-cliff rules as
+`release:prepare`. To preview it, run `mise run release:insiders-version`
+on an up-to-date, full checkout of `main` with all release tags.
+
+The workflow stops before reserving a number if history is shallow, stable
+tags are missing, the version fails to advance, or `main` moves between
+checkout and source selection. For a moved branch, dispatch again on
+the new `main`. If the latest stable tag is at the tip, wait for a change
+that advances the release version.
+
+The planning job rebuilds the embedded web app once. Each target uses that
+bundle and sets the same application version in its temporary checkout.
+The workflow checks the contract before compiling, the desktop manifest
+before upload and the version, tag and commit on every native startup.
+The source branch and stable tags stay unchanged. A `dev` build keeps
+its branch's application version. Each channel has its own build counter.
+
+### Publication and checks
 
 1. **`plan`** verifies admin permissions for both the original actor and
    `GITHUB_TRIGGERING_ACTOR`, pins the source branch to a single commit SHA,

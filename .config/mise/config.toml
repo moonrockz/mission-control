@@ -345,6 +345,10 @@ uvx = true
 description = "Print the next release version, computed by git-cliff from the commits"
 run = "moonx scripts/release.mbtx version"
 
+[tasks."release:insiders-version"]
+description = "Calculate the Insiders target version from complete release history"
+run = "moonx scripts/release.mbtx insiders-version"
+
 [tasks."release:prepare"]
 description = "Open the release pull request (args: optional X.Y.Z, --local to stop before the push)"
 run = "moonx scripts/release.mbtx prepare"
@@ -519,7 +523,7 @@ description = "Run the server analysis phase-timing benchmark (args: native|wasm
 run = "moonx scripts/bench-server.mbtx"
 
 [tasks."release:fast-track"]
-description = "Plan or stamp a fast-track build"
+description = "Plan, stamp, package or verify a fast-track build"
 run = "moonx scripts/fast-track.mbtx"
 
 [tasks."release:fast-track-attest"]

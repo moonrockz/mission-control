@@ -46,6 +46,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///
 /// Usage:
 ///   release.mbtx version              print the next version (git-cliff)
+///   release.mbtx insiders-version     compute a strict target for a full Insiders checkout
 ///   release.mbtx prepare [<version>] [--local]
 ///                                     open the release pull request
 ///   release.mbtx notes <version>      print the GitHub release notes
@@ -58,7 +59,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///   release.mbtx status               check that main, the tags, the GitHub release and mooncakes.io agree
 
 ///|
-let usage : String = "Usage: release.mbtx version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-channel-release <version> <channel> <commit_sha> <checksums_path> <mooncakes_published> [<run_id>] | record-post-release <version> <commit_sha> <run_id> | status"
+let usage : String = "Usage: release.mbtx version | insiders-version | prepare [<version>] [--local] | notes <version> | refresh | plan | gate | verify-dist <version> | github <version> [--prerelease] | verify-waiver <platform> <attestation_id> | verify-promotion <version> <attestation_id> | promote <version> <attestation_id> | record-channel-release <version> <channel> <commit_sha> <checksums_path> <mooncakes_published> [<run_id>] | record-post-release <version> <commit_sha> <run_id> | status"
 
 ///|
 let initial_version : String = "v0.0.1"
@@ -451,7 +452,8 @@ fn InputError::message(self : InputError) -> String {
     UnknownDryRun(text) => "the dry_run input `\{text}` is not true or false"
     NotAVersionTag(name) => "the tag `\{name}` is not v and a version"
     FastTrackOnly => "Use fast-track.yml for dev or insiders builds."
-    FastPromotion => "A fast-track build cannot be promoted. Stable needs its own build and checks."
+    FastPromotion =>
+      "A fast-track build cannot be promoted. Stable needs its own build and checks."
     UnknownChannel(name) =>
       "the channel `\{name}` is not dev, nightly, insiders, preview, or stable"
     InvalidPromoteVersion(name) =>
@@ -605,7 +607,9 @@ fn PromotionRequest::parse(
   if dry_run {
     raise PromoteNotDispatch("dry_run=true is not compatible with promotion")
   }
-  if pv.has_prefix("insiders-") || pv.has_prefix("dev-") { raise FastPromotion }
+  if pv.has_prefix("insiders-") || pv.has_prefix("dev-") {
+    raise FastPromotion
+  }
   let version = match parse_version(pv) {
     Ok(v) => v
     Err(_) => raise InvalidPromoteVersion(pv)
@@ -1183,6 +1187,7 @@ fn trusted_ci_job_platform(job_name : String) -> String? {
 /// exact trusted workflow job name for `expected_platform`, `status == "completed"`,
 /// and either `conclusion == "success"` (when `expect_success=true`) or non-empty
 /// non-success conclusion (when `expect_success=false`).
+
 ///|
 fn is_leap_year_rel(year : Int64) -> Bool {
   (year % 4L == 0L && year % 100L != 0L) || year % 400L == 0L
@@ -1210,7 +1215,11 @@ fn days_from_civil_rel(year : Int64, month : Int64, day : Int64) -> Int64 {
 }
 
 ///|
-fn parse_ascii_digits_range_rel(s : String, start : Int, len : Int) -> Int64? {
+fn parse_ascii_digits_range_rel(
+  s : String,
+  start : Int32,
+  len : Int32,
+) -> Int64? {
   if start < 0 || len <= 0 || start + len > s.length() {
     return None
   }
@@ -1409,7 +1418,9 @@ fn verify_ci_run_job_json(
           "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed/success",
         )
       }
-    } else if status != "completed" || conclusion == "" || conclusion == "success" {
+    } else if status != "completed" ||
+      conclusion == "" ||
+      conclusion == "success" {
       raise CiRunJobRejected(
         "job `\{name}` (\{jid}) has status=`\{status}`, conclusion=`\{conclusion}`; expected completed non-success",
       )
@@ -1464,16 +1475,8 @@ struct PlatformSmokeCandidate {
 ///|
 #derive(Eq, Debug)
 enum VerifiedPlatformSignal {
-  Passed(
-    authenticated_at_ms~ : Int64,
-    ci_run_id~ : Int64,
-    ci_job_id~ : Int64,
-  )
-  Failed(
-    authenticated_at_ms~ : Int64,
-    ci_run_id~ : Int64,
-    ci_job_id~ : Int64,
-  )
+  Passed(authenticated_at_ms~ : Int64, ci_run_id~ : Int64, ci_job_id~ : Int64)
+  Failed(authenticated_at_ms~ : Int64, ci_run_id~ : Int64, ci_job_id~ : Int64)
   Waived
 }
 
@@ -1544,7 +1547,9 @@ fn extract_platform_smoke_candidates(
           Some(String(s)) => s
           _ => ""
         }
-        got_ver == ver_str && got_sha == commit_sha && got_dig == artifact_digest
+        got_ver == ver_str &&
+        got_sha == commit_sha &&
+        got_dig == artifact_digest
       }
       _ => false
     }
@@ -1613,11 +1618,7 @@ fn extract_platform_smoke_candidates(
             id,
             platform,
             issued_at_ms,
-            kind: CiFailed(
-              workflow_run_id=run_id,
-              job_id~,
-              expected_platform~,
-            ),
+            kind: CiFailed(workflow_run_id=run_id, job_id~, expected_platform~),
           })
         }
       }
@@ -1710,7 +1711,9 @@ fn evaluate_promotion_platform_outcomes(
               !prev_passed {
               ()
             } else {
-              latest[platform] = (authenticated_at_ms, ci_run_id, ci_job_id, true)
+              latest[platform] = (
+                authenticated_at_ms, ci_run_id, ci_job_id, true,
+              )
             }
           None =>
             latest[platform] = (authenticated_at_ms, ci_run_id, ci_job_id, true)
@@ -3294,6 +3297,53 @@ async fn computed_version() -> String {
 }
 
 ///|
+/// A shallow checkout can make git-cliff return its initial version even
+/// when the repository has releases. Never use the display fallback here.
+fn insiders_target(
+  history : (Int32, String),
+  tags : (Int32, String),
+  bump : (Int32, String),
+) -> Result[Version, String] {
+  guard history.0 == 0 && history.1.trim() == "false" else {
+    return Err("Insiders needs the complete Git history.")
+  }
+  guard tags.0 == 0 else { return Err("Cannot list release tags.") }
+  let latest = latest_version(
+    tags.1.split("\n").map(t => t.to_owned()).to_array(),
+  )
+  guard latest is Some(stable) else {
+    return Err("No stable version tag found.")
+  }
+  guard bump.0 == 0 else {
+    return Err("Cannot calculate the next release version.")
+  }
+  release_version(None, bump.1, Some("v\{stable}"))
+}
+
+///|
+async fn insiders_version() -> Unit {
+  let target = insiders_target(
+    stdout_of("git", ["rev-parse", "--is-shallow-repository"]),
+    stdout_of("git", ["tag", "--list", "v*"]),
+    stdout_of("git", ["cliff", "--bumped-version"]),
+  )
+  match target {
+    Err(message) => fail_with(message)
+    Ok(version) => {
+      if @env.get_env_var("GITHUB_OUTPUT") is Some(path) && path != "" {
+        @fs.write_file(
+          path,
+          "version=\{version}\n",
+          create_mode=OpenExisting,
+          append=true,
+        )
+      }
+      println("\{version}")
+    }
+  }
+}
+
+///|
 async fn current_version() -> String {
   match mod_version(@fs.read_file("moon.mod").text()) {
     Some(v) => v
@@ -3537,10 +3587,10 @@ fn extract_active_revocation_candidate(
           "armored_sig": String(rev_sig),
           "namespace": String(ns),
           "principal": String(princ),
-          ..,
+          ..
         },
-        ..,
-      }
+        ..
+      },
     ) &&
     rev_sig != "" &&
     ns == "mission-control-attestation" &&
@@ -3828,6 +3878,7 @@ async fn run_verify_waiver(
 /// downloaded asset (closes P1-1, P1-4, P1-6, P2-6), plus any `CiRunJobRef`
 /// post-release verification records via GitHub Actions per-job API.
 /// Returns the verified `commit_sha`.
+
 ///|
 /// Extracts the `from` `ReleaseChannel` of a verified `ChannelPromotion`
 /// attestation JSON (`scope: {"ChannelPromotion": {"from": "Preview", ...}}`),
@@ -3837,7 +3888,7 @@ fn extract_promotion_from_channel(record_text : String) -> ReleaseChannel {
   match parsed {
     {
       "scope": { "ChannelPromotion": { "from": String(raw_from), .. }, .. },
-      ..,
+      ..
     } => ReleaseChannel::parse(raw_from) catch { _ => Preview }
     _ => Preview
   }
@@ -6560,6 +6611,7 @@ async fn run_gate() -> Unit {
 async fn main {
   match @env.args()[1:] {
     ["version"] => println(computed_version())
+    ["insiders-version"] => insiders_version()
     ["prepare"] => prepare(None, false)
     ["prepare", "--local"] => prepare(None, true)
     ["prepare", version] => prepare(Some(version), false)
@@ -8685,9 +8737,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
       (
         "scope",
         Json::object({
-          "SmokePlatform": Json::object({
-            "platform": Json::string(plat_wire),
-          }),
+          "SmokePlatform": Json::object({ "platform": Json::string(plat_wire) }),
         }),
       ),
       ("disposition", Json::string("Waived")),
@@ -8700,7 +8750,9 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     body["canonical_digest"] = Json::string(d)
     body["signature"] = Json::object({
       "SshSig": Json::object({
-        "armored_sig": Json::string("-----BEGIN SSH SIGNATURE-----\nOK\n-----END SSH SIGNATURE-----"),
+        "armored_sig": Json::string(
+          "-----BEGIN SSH SIGNATURE-----\nOK\n-----END SSH SIGNATURE-----",
+        ),
         "key_fingerprint": Json::string("sha256:" + "c".repeat(64)),
         "namespace_name": Json::string("mission-control-attestation"),
         "principal": Json::string("github:damian"),
@@ -8900,9 +8952,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     (
       "scope",
       Json::object({
-        "SmokePlatform": Json::object({
-          "platform": Json::string("Windows"),
-        }),
+        "SmokePlatform": Json::object({ "platform": Json::string("Windows") }),
       }),
     ),
     ("disposition", Json::string("Verified")),
@@ -8979,9 +9029,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     (
       "scope",
       Json::object({
-        "SmokePlatform": Json::object({
-          "platform": Json::string("Macos"),
-        }),
+        "SmokePlatform": Json::object({ "platform": Json::string("Macos") }),
       }),
     ),
     ("disposition", Json::string("Verified")),
@@ -9041,9 +9089,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
     (
       "scope",
       Json::object({
-        "SmokePlatform": Json::object({
-          "platform": Json::string("LinuxArm64"),
-        }),
+        "SmokePlatform": Json::object({ "platform": Json::string("LinuxArm64") }),
       }),
     ),
     ("disposition", Json::string("Failed")),
@@ -9090,8 +9136,7 @@ test "verify_promotion_platform_records accepts Commit-targeted post-release rec
               linux_arm64_fail_jobs,
               expected_commit_sha=sha,
               expected_workflows=[
-                ".github/workflows/post-release-verify.yml",
-                ".github/workflows/release.yml",
+                ".github/workflows/post-release-verify.yml", ".github/workflows/release.yml",
               ],
               expected_job_id=job_id,
               expected_platform=plat,
@@ -9220,8 +9265,7 @@ test "synchronous release.yml smoke jobs emit verified evidence for direct Stabl
       stable_jobs,
       expected_commit_sha=sha,
       expected_workflows=[
-        ".github/workflows/post-release-verify.yml",
-        ".github/workflows/release.yml",
+        ".github/workflows/post-release-verify.yml", ".github/workflows/release.yml",
       ],
       expected_job_id=jid,
       expected_platform=plat,
@@ -9284,7 +9328,9 @@ test "synchronous release.yml smoke jobs emit verified evidence for direct Stabl
   let dig = "sha256:" + "c".repeat(64)
   let preview_ver : Version = { major: 0, minor: 19, patch: 0, }
   let pub_job_name = expected_channel_publish_job_name(
-    preview_ver, Preview, dig,
+    preview_ver,
+    Preview,
+    dig,
   )
   let pub_jobs_json = Json::object({
     "jobs": Json::array([
@@ -9315,7 +9361,10 @@ test "synchronous release.yml smoke jobs emit verified evidence for direct Stabl
   )
   @expect.expect(pub_att_json.contains(pub_job_name)).to_equal(true)
   // Requesting Stable against the Preview release job MUST fail closed!
-  let stable_mismatch : Result[(String, (String, String)), AttestationCheckError] = Ok(
+  let stable_mismatch : Result[
+    (String, (String, String)),
+    AttestationCheckError,
+  ] = Ok(
     build_channel_publish_attestation(
       repo="moonrockz/mission-control",
       version=preview_ver,
@@ -9411,14 +9460,66 @@ test "extract_active_revocation_candidate enforces expiry parity with server eva
 ///|
 test "fast-track builds cannot enter a version release or promotion" {
   for name in ["dev", "insiders"] {
-    let refused = try { ignore(resolve_release_channel(name, "")); false } catch { FastTrackOnly => true; _ => false }
+    let refused = try {
+      ignore(resolve_release_channel(name, ""))
+      false
+    } catch {
+      FastTrackOnly => true
+      _ => false
+    }
     assert_true(refused)
-    let configured = try { ignore(resolve_release_channel("", "[release]\ndefault_channel = \"" + name + "\"")); false } catch { FastTrackOnly => true; _ => false }
+    let configured = try {
+      ignore(
+        resolve_release_channel(
+          "",
+          "[release]\ndefault_channel = \"" + name + "\"",
+        ),
+      )
+      false
+    } catch {
+      FastTrackOnly => true
+      _ => false
+    }
     assert_true(configured)
-    let promotion = try { ignore(PromotionRequest::parse("workflow_dispatch",false,name+"-42","att")); false } catch { FastPromotion => true; _ => false }
+    let promotion = try {
+      ignore(
+        PromotionRequest::parse("workflow_dispatch", false, name + "-42", "att"),
+      )
+      false
+    } catch {
+      FastPromotion => true
+      _ => false
+    }
     assert_true(promotion)
     @expect.expect(parse_promotion_version(name + "-42")).to_equal(
       Err(InputError::FastPromotion.message()),
     )
+  }
+}
+
+///|
+test "Insiders targets the next stable version only with complete release history" {
+  let full = (0, "false\n")
+  let tags = (0, "v0.19.0\nv0.8.0\nv0.20.0-rc.1\n")
+  let next = (0, "v0.20.0\n")
+  guard insiders_target(full, tags, next) is Ok(version) else {
+    fail("expected a target")
+  }
+  assert_eq("\{version}", "0.20.0")
+  for history in [(0, "true\n"), (1, "false"), (0, "")] {
+    assert_true(insiders_target(history, tags, next) is Err(_))
+  }
+  for bad_tags in [(1, "v0.19.0"), (0, "insiders-2\ndev-2\n")] {
+    assert_true(insiders_target(full, bad_tags, next) is Err(_))
+  }
+  for
+    bad in [
+      (1, "v0.20.0"),
+      (0, ""),
+      (0, "v0.19.0"),
+      (0, "v0.0.1"),
+      (0, "v0.20.0\nextra=x"),
+    ] {
+    assert_true(insiders_target(full, tags, bad) is Err(_))
   }
 }

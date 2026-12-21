@@ -31,14 +31,24 @@ runs:
         ref: ${{ env.REVISION }}
         path: source
         persist-credentials: false
-    - name: Stamp the pinned source
-      shell: bash
-      run: moonx scripts/fast-track.mbtx stamp "${BUILD_TAG%-*}" "${BUILD_TAG##*-}" "$REVISION"
     - name: Enable the build tasks in the pinned checkout
       if: env.KIND == 'cli' && runner.os == 'Linux'
       working-directory: source
       shell: bash
       run: mise trust
+    - name: Apply the planned Insiders version in the isolated checkout
+      if: env.BUILD_CHANNEL == 'insiders'
+      working-directory: source
+      shell: bash
+      run: moonx scripts/versions.mbtx set "$INSIDERS_VERSION"
+    - uses: actions/download-artifact@v4
+      if: env.BUILD_CHANNEL == 'insiders'
+      with:
+        name: insiders-web-${{ env.REVISION }}-${{ env.INSIDERS_VERSION }}
+        path: source/pkgs/server/ui
+    - name: Stamp the pinned source
+      shell: bash
+      run: moonx scripts/fast-track.mbtx stamp "$BUILD_TAG" "$REVISION"
     - name: Build command
       if: env.KIND == 'cli'
       working-directory: source
@@ -49,62 +59,15 @@ runs:
       working-directory: source
       shell: bash
       run: moonx scripts/desktop-package.mbtx --output desktop-files
-    - name: Verify startup and prepare files
-      uses: actions/github-script@v8
-      with:
-        script: |
-          const fs = require('node:fs')
-          const path = require('node:path')
-          const {execFileSync} = require('node:child_process')
-          const {KIND, TARGET, BINARY, BUILD_TAG, REVISION, START} = process.env
-          const digest = f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')
-          const out = path.resolve('publish')
-          fs.mkdirSync(out)
-          const stage = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'check-'))
-          const run = (file, args) => execFileSync(file, args, {encoding: 'utf8', timeout: 120000})
-          let program
-          if (KIND === 'cli') {
-            const name = TARGET.startsWith('windows-') ? 'mission-control.exe' : 'mission-control'
-            const src = path.resolve('source/_build/binaries', BINARY, 'mission-control-cli.exe')
-            program = path.join(stage, name)
-            fs.copyFileSync(src, program)
-            fs.chmodSync(program, 0o755)
-            const archive = path.join(out, 'mission-control-' + TARGET + '.tar.gz')
-            run('tar', ['-czf', archive, '-C', stage, name])
-            fs.unlinkSync(program)
-            run('tar', ['-xzf', archive, '-C', stage])
-            if (digest(src) !== digest(program)) throw Error('CLI checksum mismatch')
-          } else {
-            const root = 'source/desktop-files/'
-            const manifest = JSON.parse(fs.readFileSync(root + 'desktop.json', 'utf8'))
-            for (const part of ['engine','app']) {
-              const entry = manifest.platforms[TARGET][part]
-              const name = 'mission-control-desktop-' + (part === 'engine' ? 'engine-' : '') + TARGET + '.tar.gz'
-              if (entry.file !== name || digest(root + name) !== entry.sha256) {
-                throw Error('Desktop checksum mismatch')
-              }
-              fs.copyFileSync(root + name, path.join(out, name))
-              const linuxEngine = part === 'engine' && TARGET === 'linux-x64'
-              const into = linuxEngine ? path.join(stage, 'engine') : stage
-              if (linuxEngine) fs.mkdirSync(into)
-              run('tar', ['-xzf', root + name, '-C', into])
-            }
-            fs.copyFileSync(root + 'desktop.json', path.join(out, 'desktop-' + TARGET + '.json'))
-            if (process.platform === 'darwin') {
-              const bundle = path.join(stage, 'Mission Control Desktop.app/Contents')
-              const plist = path.join(bundle, 'Info.plist')
-              const exe = run('/usr/libexec/PlistBuddy', ['-c','Print :CFBundleExecutable',plist]).trim()
-              program = path.join(bundle,'MacOS',exe)
-            } else {
-              program = path.join(stage, 'mission-control-desktop' + (process.platform === 'win32' ? '.exe' : ''))
-            }
-          }
-          if (START === 'true') {
-            const result = run(program, [KIND === 'cli' ? 'version' : '--build-identity']).trim()
-            if (!result.endsWith(' ' + BUILD_TAG + ' ' + REVISION)) throw Error('Unexpected build identity')
-          }
-          const sums = fs.readdirSync(out).sort().map(f => digest(path.join(out, f)) + '  ' + f)
-          fs.writeFileSync(path.join(out, KIND + '-' + TARGET + '.sha256'), sums.join('\n') + '\n')
+    - name: Prepare archives and extract the startup program
+      id: pack
+      shell: bash
+      run: moonx scripts/fast-track.mbtx pack "$KIND" "$TARGET" "$BINARY"
+    - name: Verify packaged identity and desktop manifest before upload
+      shell: bash
+      env:
+        PROGRAM: ${{ steps.pack.outputs.program }}
+      run: moonx scripts/fast-track.mbtx verify-build "$BUILD_TAG" "$REVISION" "$KIND" "$PROGRAM" "$START"
     - uses: actions/upload-artifact@v4
       with:
         name: ${{ env.BUILD_TAG }}-${{ env.KIND }}-${{ env.TARGET }}
