@@ -15,8 +15,8 @@ import {
 ///|
 /// Plan a manual build, stamp its source, package and verify files, render post-publication
 /// check reports, select the newest good build per platform, and plan old
-/// build asset cleanup. Only the workflow reserves tags, runs checks, and
-/// calls the GitHub API.
+/// build asset cleanup. Only the workflow reserves tags and runs checks.
+/// Report previews are read-only. Publication requires an explicit --apply.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -957,6 +957,288 @@ fn plan_cleanup(
 }
 
 ///|
+/// Both passes start with known failures. Only a new definitive result can
+/// replace an existing pass or failure.
+enum ReportPhase {
+  Early
+  Final
+}
+
+///|
+fn record_check(
+  results : Map[String, CheckState],
+  name : String,
+  state : CheckState,
+) -> Unit {
+  if state is (Unavailable(..) | NotRun) &&
+    results.get(name) is Some(Passed(..) | Failed(..)) {
+    return
+  }
+  results[name] = state
+}
+
+///|
+fn job_results(raw : String) -> Map[String, Json]? {
+  if raw == "" {
+    return Some(Map([]))
+  }
+  guard (Some(@json.parse(raw)) catch { _ => None }) is Some(Object(items)) else {
+    return None
+  }
+  Some(items)
+}
+
+///|
+/// A job that ran code from the selected branch can report only its own
+/// checks. Never accept a link or an arbitrary reason from that job.
+fn merge_checks(
+  results : Map[String, CheckState],
+  get : (String) -> String,
+  key : String,
+  names : Array[String],
+  url : String,
+  deferred? : String,
+) -> Unit {
+  guard get("RUN_" + key) == "true" else {
+    if deferred is Some(reason) {
+      for name in names {
+        if !results.contains(name) {
+          results[name] = Unavailable(reason~)
+        }
+      }
+    }
+    return
+  }
+  let result = get("RES_" + key)
+  let raw = if key == "BROWSER" { "" } else { get("OUT_" + key) }
+  // A malformed payload cannot turn an earlier failure into a pass.
+  guard job_results(raw) is Some(details) else {
+    if result == "failure" {
+      for name in names {
+        results[name] = Failed(url~)
+      }
+    }
+    return
+  }
+  let mut failed = false
+  for name in names {
+    let state : CheckState = if details.is_empty() {
+      match result {
+        "success" => Passed(url~)
+        "failure" => Failed(url~)
+        "cancelled" => Unavailable(reason="no machine")
+        _ => continue
+      }
+    } else {
+      match details.get(name) {
+        Some({ "kind": "passed", .. }) => Passed(url~)
+        Some({ "kind": "failed", .. }) => Failed(url~)
+        Some({ "kind": "unavailable", .. } as item) => {
+          let reason = match item {
+            { "reason": String(r), .. } if r
+              is ("no machine"
+              | "cancelled"
+              | "not run"
+              | "target not published"
+              | "platform not selected"
+              | "deferred while a stable release runs") => r
+            _ => "not run"
+          }
+          Unavailable(reason~)
+        }
+        _ => continue
+      }
+    }
+    if state is Failed(..) {
+      failed = true
+    }
+    record_check(results, name, state)
+  }
+  // A failing job may have failed before it could identify the failed check.
+  if result == "failure" && !failed {
+    for name in names {
+      results[name] = Failed(url~)
+    }
+  }
+}
+
+///|
+fn report_list(raw : String) -> Array[String] raise PlanError {
+  if raw == "" {
+    return []
+  }
+  parse_string_array(
+    @json.parse(raw) catch {
+      _ => raise Invalid("Invalid report list.")
+    },
+  )
+}
+
+///|
+fn Build::workflow_report(
+  self : Build,
+  phase : ReportPhase,
+  get : (String) -> String,
+) -> Json raise PlanError {
+  let url = sanitize_url(get("RUN_URL"))
+  guard url != "" && get("BUILD_TAG") == self.tag() else {
+    raise Invalid("Invalid run URL or build tag.")
+  }
+  let results : Map[String, CheckState] = Map([])
+  for name in report_list(get("PLAN_FAILED")) {
+    results[name] = Failed(url~)
+  }
+  for name, item in job_results(get("CI_RESULTS")).unwrap_or(Map([])) {
+    record_check(results, name, CheckState::parse_json(item))
+  }
+  let selected = report_list(get("SELECTED"))
+  merge_checks(
+    results,
+    get,
+    "LINUX_CI",
+    [
+      "Lint and validate", "Test task scripts", "Build (native)", "Build (portable)",
+      "Test (native)", "Test (portable)", "Test Rego policy modules", "Smoke tests (Linux)",
+      "Site",
+    ],
+    url,
+  )
+  merge_checks(results, get, "BROWSER", ["Chromium", "WebKit", "Firefox"], url)
+  merge_checks(
+    results,
+    get,
+    "LINUX_VERIFY",
+    [
+      "Linux archives", "Distribution verification", "Desktop installation", "Release versions",
+      "Release site asset", "Rego engine",
+    ],
+    url,
+  )
+  if phase is Final {
+    for
+      (target, key, names) in [
+        (Windows, "WINDOWS", ["Windows x64", "Smoke tests (Windows)"]),
+        (WinArm, "WINDOWS_ARM64", ["Windows arm64"]),
+        (Mac, "MACOS", ["macOS arm64", "Smoke tests (macOS)"]),
+        (IntelMac, "MACOS_X64", ["macOS x64"]),
+      ] {
+      let deferred = if !selected
+        .iter()
+        .any(s => s.has_suffix(" " + target.name())) {
+        Some("platform not selected")
+      } else if target is (Mac | IntelMac) && get("STABLE_RUNNING") == "true" {
+        Some("deferred while a stable release runs")
+      } else if target is (WinArm | IntelMac) {
+        Some("target not published")
+      } else {
+        None
+      }
+      merge_checks(results, get, key, names, url, deferred?)
+    }
+  }
+  let evidence = report_list(get("CI_EVIDENCE"))
+  evidence.push("[Fast-track checks](\{url})")
+  render_release_report(
+    self,
+    get("SOURCE"),
+    selected,
+    report_list(get("ABSENT")),
+    report_list(get("SKIPPED_START")),
+    results,
+    evidence,
+  )
+}
+
+///|
+enum ReportRequest {
+  Read(String)
+  Patch(String, Json)
+}
+
+///|
+async fn report_api(request : ReportRequest) -> Json {
+  let args = ["api", "--hostname", "github.com"]
+  let (code, out, _) = match request {
+    Read(path) => @process.collect_output("gh", args + [path])
+    Patch(path, data) => {
+      let tmp = @fs.tmpdir(prefix="fast-track-report-")
+      defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+      let file = "\{tmp}/update.json"
+      @fs.write_file(file, data.stringify())
+      @process.collect_output(
+        "gh",
+        args + ["-X", "PATCH", "--input", file, path],
+      )
+    }
+  }
+  guard code == 0 else { raise Invalid("GitHub report request failed.") }
+  @json.parse(out.text())
+}
+
+///|
+async fn Build::publish_report(
+  self : Build,
+  phase : ReportPhase,
+  get : (String) -> String,
+  api : async (ReportRequest) -> Json,
+) -> Unit {
+  guard get("GITHUB_ACTIONS") == "true" &&
+    get("GITHUB_EVENT_NAME") == "workflow_dispatch" &&
+    get("GITHUB_REF") == "refs/heads/main" else {
+    raise Invalid("Publish reports only from the manual workflow on main.")
+  }
+  let repo = get("GITHUB_REPOSITORY")
+  lexmatch repo[:] {
+    re"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$" => ()
+    _ => raise Invalid("Invalid repository.")
+  }
+  let base = "repos/\{repo}/"
+  let actor = get("GITHUB_ACTOR")
+  let triggering = get("GITHUB_TRIGGERING_ACTOR")
+  for username in [actor, triggering] {
+    lexmatch username[:] {
+      re"^[A-Za-z0-9\-]+$" => ()
+      _ => raise Invalid("Invalid GitHub actor.")
+    }
+    guard api(Read(base + "collaborators/\{username}/permission"))
+      is { "permission": "admin", .. } else {
+      raise Invalid("Administrator access is required.")
+    }
+    if actor == triggering {
+      break
+    }
+  }
+  let id = parse_positive_int64(get("RELEASE_ID"))
+  let path = base + "releases/\{id}"
+  guard api(Read(path))
+    is {
+      "tag_name": String(tag),
+      "target_commitish": String(sha),
+      "prerelease": true,
+      "draft": false,
+      ..
+    } &&
+    tag == self.tag() &&
+    sha == self.commit else {
+    raise Invalid("The prerelease no longer matches the plan.")
+  }
+  guard self.workflow_report(phase, get)
+    is { "body": String(body), "status": String(status), .. } else {
+    raise Invalid("Invalid release report.")
+  }
+  ignore(
+    api(
+      Patch(path, { "body": body, "prerelease": true, "make_latest": "false" }),
+    ),
+  )
+  let (file, text) = match phase {
+    Early => ("GITHUB_OUTPUT", "status=\{status}\n")
+    Final => ("GITHUB_STEP_SUMMARY", body + "\n")
+  }
+  @fs.write_file(get(file), text, create_mode=OpenExisting, append=true)
+}
+
+///|
 fn report_command(input : Json) -> Json raise PlanError {
   guard input
     is {
@@ -1438,6 +1720,20 @@ async fn main {
         let json = @json.parse(@fs.read_file(file).text())
         println(parse_releases_command(json).stringify())
       }
+      ["workflow-report", when, .. opts] => {
+        let phase : ReportPhase = match when {
+          "early" => Early
+          "final" => Final
+          _ => return ExitCode::Usage.exit()
+        }
+        let get = name => @env.get_env_var(name).unwrap_or("")
+        let build = Build(get("CHANNEL"), get("BUILD_NUMBER"), get("REVISION"))
+        match opts {
+          [] => println(build.workflow_report(phase, get).stringify())
+          ["--apply"] => build.publish_report(phase, get, report_api)
+          _ => return ExitCode::Usage.exit()
+        }
+      }
       ["report", file] => {
         let json = @json.parse(@fs.read_file(file).text())
         println(report_command(json).stringify())
@@ -1452,7 +1748,7 @@ async fn main {
       }
       _ => {
         println(
-          "Expected plan, stamp, pack, verify-build, parse-releases, report, index, or cleanup.",
+          "Expected plan, stamp, pack, verify-build, parse-releases, report, workflow-report, index, or cleanup.",
         )
         ExitCode::Usage.exit()
       }
@@ -1861,7 +2157,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  return source.split('script: |\n').slice(1).map(block =>
     #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
-    #|const [plan, checkCi, reportEarlyStep, reportStep] = scripts('fast-track')
+    #|const [plan, checkCi] = scripts('fast-track')
     #|const [publish] = scripts('fast-track-target')
     #|const [refreshIndex] = scripts('index')
     #|const hash = data => crypto.createHash('sha256').update(data).digest('hex')
@@ -2180,6 +2476,11 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  await assert.rejects(refreshIndex(...args), /Invalid commit SHA/)
     #|  env.REVISION = savedSha
     #|
+    #|  function report(phase) {
+    #|    const result=JSON.parse(node.execFileSync('moonx',['scripts/fast-track.mbtx','workflow-report',phase],{encoding:'utf8'}))
+    #|    release.body=result.body
+    #|    if (phase==='early') outputs.status=result.status
+    #|  }
     #|  // Inspection error safeguard: if plan recorded a failed CI check and check-ci failed before
     #|  // setting outputs (empty CI_RESULTS / skipped post-checks), both report-early and report
     #|  // MUST preserve the failed status and never turn the build into good!
@@ -2197,10 +2498,10 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    RUN_MACOS_X64: '', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
-    #|  await reportEarlyStep(...args)
+    #|  report('early')
     #|  assert.equal(outputs.status, 'failed', 'report-early must preserve plan failed checks when check-ci fails')
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'))
-    #|  await reportStep(...args)
+    #|  report('final')
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (portable)'), 'final report must preserve plan failed checks when check-ci fails')
     #|
     #|  // Cancelled replacement check (or unavailable output) MUST NOT clear an existing CI failure,
@@ -2219,10 +2520,10 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
-    #|  await reportEarlyStep(...args)
+    #|  report('early')
     #|  assert.equal(outputs.status, 'failed', 'cancelled retry must not clear existing CI failure')
     #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
-    #|  await reportStep(...args)
+    #|  report('final')
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks:'))
     #|  assert(release.body.includes('Test (native)') && release.body.includes('Binaries'))
     #|
@@ -2239,7 +2540,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped', OUT_MACOS_X64: '',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
-    #|  await reportStep(...args)
+    #|  report('final')
     #|  assert(!release.body.startsWith('> [!WARNING]'), 'passing build has no warning banner')
     #|  if (process.platform === 'linux') {
     #|    env.RUN_CLEANUP = 'false'
@@ -2262,7 +2563,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    RUN_LINUX_VERIFY: 'true', RES_LINUX_VERIFY: 'success', OUT_LINUX_VERIFY: '',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
-    #|  await reportEarlyStep(...args)
+    #|  report('early')
     #|  assert.equal(outputs.status, 'failed', 'report-early must signal failed status for immediate rollback')
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks: Test (native)'), 'report-early puts warning at top immediately')
     #|  if (process.platform === 'linux') {
@@ -2289,7 +2590,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    RUN_MACOS_X64: 'false', RES_MACOS_X64: 'skipped',
     #|    RUN_URL: 'https://example.test/ft/43'
     #|  })
-    #|  await reportStep(...args)
+    #|  report('final')
     #|  assert(release.body.startsWith('> [!WARNING]\n> Failed checks:'), 'failed check must put warning at top even when OUT_WINDOWS tries to forge passed')
     #|  assert(!release.body.includes('evil.example'), 'report must ignore untrusted URLs from check job outputs')
     #|  assert(release.body.includes('Smoke tests (Windows)'))
@@ -2550,5 +2851,206 @@ test "pack accepts only planned binaries and a single macOS executable name" {
       Invalid(_) => None
     }
     assert_true(result is None)
+  }
+}
+
+///|
+test "early reports ignore late jobs and final reports restrict each job to its own checks" {
+  let build = Build("dev", "15", "a".repeat(40))
+  let input : Map[String, String] = {
+    "BUILD_TAG": build.tag(),
+    "RUN_URL": "https://example.test/run/1",
+    "SOURCE": "branch",
+    "PLAN_FAILED": "[\"Site\"]",
+    "SELECTED": "[\"cli windows-x64\",\"cli darwin-x64\"]",
+    "RUN_BROWSER": "true",
+    "RES_BROWSER": "success",
+    "RUN_WINDOWS": "true",
+    "RES_WINDOWS": "failure",
+    "OUT_WINDOWS": (
+      #|{"Site":{"kind":"passed"},"Windows x64":{"kind":"failed","url":"https://evil.example"},"Smoke tests (Windows)":{"kind":"unavailable","reason":"arbitrary"}}
+    ),
+  }
+  let get = key => input.get(key).unwrap_or("")
+  guard build.workflow_report(Early, get)
+    is { "body": String(early), "failed_checks": ["Site"], .. } else {
+    fail("Expected only the planned failure")
+  }
+  assert_false(early.contains("platform not selected"))
+  guard build.workflow_report(Final, get)
+    is { "body": String(body), "failed_checks": ["Site", "Windows x64"], .. } else {
+    fail("Check names escaped the job boundary")
+  }
+  for browser in ["Chromium", "WebKit", "Firefox"] {
+    assert_true(
+      body.contains("- \{browser} ([run](https://example.test/run/1))"),
+    )
+  }
+  assert_true(body.contains("Smoke tests (Windows) (not run)"))
+  assert_false(body.contains("evil.example"))
+  assert_true(body.contains("Windows arm64 (platform not selected)"))
+  assert_true(body.contains("macOS x64 (target not published)"))
+}
+
+///|
+async test "apply updates only the planned prerelease after both administrators pass" {
+  let tmp = @fs.tmpdir(prefix="report-test-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
+  let output = tmp + "/output"
+  let summary = tmp + "/summary"
+  @fs.write_file(output, "prior=1\n")
+  @fs.write_file(summary, "previous\n")
+  let build = Build("insiders", "5", "a".repeat(40))
+  let mut fault = ""
+  let mut writes = 0
+  let mut last_body = ""
+  let get = fn(key : String) -> String {
+    match key {
+      "GITHUB_ACTIONS" => "true"
+      "GITHUB_EVENT_NAME" =>
+        if fault == "event" {
+          "push"
+        } else {
+          "workflow_dispatch"
+        }
+      "GITHUB_REF" =>
+        if fault == "branch" {
+          "refs/heads/other"
+        } else {
+          "refs/heads/main"
+        }
+      "GITHUB_ACTOR" => "owner"
+      "GITHUB_TRIGGERING_ACTOR" => "retry"
+      "GITHUB_REPOSITORY" => "example/project"
+      "GITHUB_OUTPUT" => output
+      "GITHUB_STEP_SUMMARY" => summary
+      "BUILD_TAG" => build.tag()
+      "RELEASE_ID" => if fault == "id" { "../999" } else { "123" }
+      "RUN_URL" => "https://example.test/run"
+      "RUN_LINUX_VERIFY" => "true"
+      "RES_LINUX_VERIFY" => "failure"
+      "OUT_LINUX_VERIFY" => "{\"Rego engine\":{\"kind\":\"passed\"}}"
+      _ => ""
+    }
+  }
+  let api = async fn(request : ReportRequest) -> Json {
+    @async.pause()
+    match request {
+      Read("repos/example/project/collaborators/owner/permission") =>
+        { "permission": if fault == "actor" { "read" } else { "admin" } }
+      Read("repos/example/project/collaborators/retry/permission") =>
+        { "permission": if fault == "retry" { "write" } else { "admin" } }
+      Read("repos/example/project/releases/123") =>
+        {
+          "target_commitish": if fault == "sha" {
+            "other"
+          } else {
+            build.commit
+          },
+          "tag_name": if fault == "tag" {
+            "dev-5"
+          } else {
+            build.tag()
+          },
+          "prerelease": fault != "stable",
+          "draft": fault == "draft",
+        }
+      Patch(
+        "repos/example/project/releases/123",
+        { "body": String(body), "prerelease": true, "make_latest": "false", .. },
+      ) => {
+        if fault == "patch" {
+          raise Invalid("Write failed.")
+        }
+        writes += 1
+        last_body = body
+        Json::null()
+      }
+      _ => fail("Unexpected report request")
+    }
+  }
+  for
+    problem in [
+      "event", "branch", "actor", "retry", "id", "sha", "tag", "stable", "draft",
+      "patch",
+    ] {
+    fault = problem
+    let accepted = try {
+      build.publish_report(Early, get, api)
+      true
+    } catch {
+      Invalid(_) => false
+      e => raise e
+    }
+    assert_false(accepted, msg=problem)
+  }
+  assert_eq(writes, 0)
+  assert_eq(@fs.read_file(output).text(), "prior=1\n")
+  fault = ""
+  build.publish_report(Early, get, api)
+  assert_eq(@fs.read_file(output).text(), "prior=1\nstatus=failed\n")
+  assert_true(last_body.has_prefix("> [!WARNING]"))
+  assert_eq(@fs.read_file(summary).text(), "previous\n")
+  build.publish_report(Final, get, api)
+  assert_eq(writes, 2)
+  assert_true(last_body.contains("platform not selected"))
+  assert_eq(@fs.read_file(summary).text(), "previous\n\{last_body}\n")
+}
+
+///|
+async test "both report jobs use the trusted workflow checkout and the standalone command" {
+  let workflow = @fs.read_file("../.github/workflows/fast-track.yml")
+    .text()
+    .replace_all(old="\r\n", new="\n")
+  for (id, phase) in [("report-early", "early"), ("report", "final")] {
+    guard workflow.split_once("\n  \{id}:\n") is Some((_, rest)) &&
+      rest.split_once("\n  refresh-index") is Some((job, _)) else {
+      fail("Missing \{id}")
+    }
+    assert_true(job.contains("environment: release-insiders"))
+    assert_true(
+      job.contains(
+        "uses: actions/checkout@v6\n        with:\n          persist-credentials: false",
+      ),
+    )
+    assert_false(job.contains("ref:"))
+    assert_false(job.contains("actions/github-script"))
+    assert_true(job.contains("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}"))
+    assert_true(
+      job.contains(
+        "run: moonx scripts/fast-track.mbtx workflow-report \{phase} --apply",
+      ),
+    )
+    assert_true(
+      job.contains("PLAN_FAILED: ${{ needs.plan.outputs.failed_checks }}"),
+    )
+    assert_eq(job.contains("OUT_MACOS:"), phase == "final")
+  }
+}
+
+///|
+test "malformed job output cannot erase an earlier failure in either report" {
+  let build = Build("insiders", "43", "a".repeat(40))
+  let input : Map[String, String] = {
+    "BUILD_TAG": build.tag(),
+    "RUN_URL": "https://example.test/run/43",
+    "PLAN_FAILED": "[\"Test (native)\"]",
+    "RUN_LINUX_CI": "true",
+  }
+  let get = key => input.get(key).unwrap_or("")
+  for raw in ["[\"not-an-object\"]", "\"bad\"", "broken", "null"] {
+    input["OUT_LINUX_CI"] = raw
+    for phase in [Early, Final] {
+      input["RES_LINUX_CI"] = "success"
+      assert_true(
+        build.workflow_report(phase, get)
+        is { "failed_checks": ["Test (native)"], .. },
+      )
+      input["RES_LINUX_CI"] = "failure"
+      assert_true(
+        build.workflow_report(phase, get)
+        is { "failed_checks": ["Lint and validate", ..], .. },
+      )
+    }
   }
 }

@@ -669,8 +669,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Update release page with early check results
         id: write
-        uses: actions/github-script@v8
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CHANNEL: ${{ inputs.channel }}
           SOURCE: ${{ inputs.source }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
@@ -681,7 +681,6 @@ jobs:
           ABSENT: ${{ needs.plan.outputs.absent }}
           SKIPPED_START: ${{ needs.plan.outputs.skipped_start }}
           PLAN_FAILED: ${{ needs.plan.outputs.failed_checks }}
-          RES_CHECK_CI: ${{ needs.check-ci.result }}
           CI_RESULTS: ${{ needs.check-ci.outputs.ci_results }}
           CI_EVIDENCE: ${{ needs.check-ci.outputs.ci_evidence }}
           RUN_LINUX_CI: ${{ needs.check-ci.outputs.run_linux_ci }}
@@ -693,105 +692,7 @@ jobs:
           RES_LINUX_VERIFY: ${{ needs.check-linux-verify.result }}
           OUT_LINUX_VERIFY: ${{ needs.check-linux-verify.outputs.results }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        with:
-          script: |
-            const fs = require('node:fs')
-            const os = require('node:os')
-            const path = require('node:path')
-            const {execFileSync} = require('node:child_process')
-            const repo = context.repo
-            const env = process.env
-            if (context.ref !== 'refs/heads/main') throw Error('Run this workflow on main.')
-            for (const username of new Set([context.actor, env.GITHUB_TRIGGERING_ACTOR])) {
-              const {data} = await github.rest.repos.getCollaboratorPermissionLevel({...repo, username})
-              if (data.permission !== 'admin') throw Error('Administrator access is required.')
-            }
-            const parseJson = (raw, fallback) => {
-              if (!raw) return fallback
-              try { return JSON.parse(raw) } catch { return fallback }
-            }
-            const url = env.RUN_URL || ''
-            const updates = {}
-            const setUpdate = (name, next) => {
-              const prev = updates[name]
-              if (next.kind === 'unavailable' && prev && (prev.kind === 'failed' || prev.kind === 'passed')) return
-              updates[name] = next
-            }
-            for (const name of parseJson(env.PLAN_FAILED, [])) {
-              updates[name] = {kind: 'failed', url}
-            }
-            for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
-              if (v && typeof v === 'object') setUpdate(k, v)
-            }
-            const allowedReasons = new Set([
-              'no machine', 'cancelled', 'not run', 'target not published',
-              'platform not selected', 'deferred while a stable release runs',
-            ])
-            const mergeJob = (names, ran, result, rawOut) => {
-              const parsed = parseJson(rawOut, null)
-              if (parsed && Object.keys(parsed).length > 0 && ran === 'true') {
-                let sawFailure = false
-                for (const n of names) {
-                  const v = parsed[n]
-                  if (!v || typeof v !== 'object') continue
-                  if (v.kind === 'passed') setUpdate(n, {kind: 'passed', url})
-                  else if (v.kind === 'failed') { setUpdate(n, {kind: 'failed', url}); sawFailure = true }
-                  else if (v.kind === 'unavailable') {
-                    const r = allowedReasons.has(v.reason) ? v.reason : 'not run'
-                    setUpdate(n, {kind: 'unavailable', reason: r})
-                  }
-                }
-                if (result === 'failure' && !sawFailure) {
-                  for (const n of names) updates[n] = {kind: 'failed', url}
-                }
-                return
-              }
-              if (ran !== 'true') return
-              for (const n of names) {
-                if (result === 'success') setUpdate(n, {kind: 'passed', url})
-                else if (result === 'failure') setUpdate(n, {kind: 'failed', url})
-                else if (result === 'cancelled') setUpdate(n, {kind: 'unavailable', reason: 'no machine'})
-              }
-            }
-            mergeJob([
-              'Lint and validate', 'Test task scripts', 'Build (native)', 'Build (portable)',
-              'Test (native)', 'Test (portable)', 'Test Rego policy modules', 'Smoke tests (Linux)', 'Site'
-            ], env.RUN_LINUX_CI, env.RES_LINUX_CI, env.OUT_LINUX_CI)
-            mergeJob(['Chromium', 'WebKit', 'Firefox'], env.RUN_BROWSER, env.RES_BROWSER, '')
-            mergeJob([
-              'Linux archives', 'Distribution verification', 'Desktop installation',
-              'Release versions', 'Release site asset', 'Rego engine'
-            ], env.RUN_LINUX_VERIFY, env.RES_LINUX_VERIFY, env.OUT_LINUX_VERIFY)
-            const evidence = parseJson(env.CI_EVIDENCE, [])
-            if (url) evidence.push('[Fast-track checks](' + url + ')')
-            const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-track-early-'))
-            try {
-              const reportIn = path.join(temp, 'report.json')
-              fs.writeFileSync(reportIn, JSON.stringify({
-                channel: env.CHANNEL,
-                number: env.BUILD_NUMBER,
-                commit: env.REVISION,
-                branch: env.SOURCE,
-                selected: parseJson(env.SELECTED, []),
-                absent: parseJson(env.ABSENT, []),
-                skipped_start: parseJson(env.SKIPPED_START, []),
-                results: updates,
-                evidence,
-              }))
-              const report = JSON.parse(execFileSync(
-                'moonx', ['scripts/fast-track.mbtx', 'report', reportIn], {encoding: 'utf8'}
-              ))
-              await github.rest.repos.updateRelease({
-                ...repo,
-                release_id: Number(env.RELEASE_ID),
-                body: report.body,
-                prerelease: true,
-                make_latest: 'false',
-              })
-              core.setOutput('status', report.status)
-            } finally {
-              fs.rmSync(temp, {recursive: true, force: true})
-            }
+        run: moonx scripts/fast-track.mbtx workflow-report early --apply
 
   refresh-index-early:
     name: Roll back channel index immediately on early check failure
@@ -1234,8 +1135,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Update release page with post-publication check results
-        uses: actions/github-script@v8
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CHANNEL: ${{ inputs.channel }}
           SOURCE: ${{ inputs.source }}
           BUILD_TAG: ${{ needs.plan.outputs.tag }}
@@ -1246,7 +1147,6 @@ jobs:
           ABSENT: ${{ needs.plan.outputs.absent }}
           SKIPPED_START: ${{ needs.plan.outputs.skipped_start }}
           PLAN_FAILED: ${{ needs.plan.outputs.failed_checks }}
-          RES_CHECK_CI: ${{ needs.check-ci.result }}
           CI_RESULTS: ${{ needs.check-ci.outputs.ci_results }}
           CI_EVIDENCE: ${{ needs.check-ci.outputs.ci_evidence }}
           STABLE_RUNNING: ${{ needs.check-ci.outputs.stable_release_running }}
@@ -1271,146 +1171,7 @@ jobs:
           RES_MACOS_X64: ${{ needs.check-macos-x64.result }}
           OUT_MACOS_X64: ${{ needs.check-macos-x64.outputs.results }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        with:
-          script: |
-            const fs = require('node:fs')
-            const os = require('node:os')
-            const path = require('node:path')
-            const {execFileSync} = require('node:child_process')
-            const repo = context.repo
-            const env = process.env
-            if (context.ref !== 'refs/heads/main') throw Error('Run this workflow on main.')
-            for (const username of new Set([context.actor, env.GITHUB_TRIGGERING_ACTOR])) {
-              const {data} = await github.rest.repos.getCollaboratorPermissionLevel({...repo, username})
-              if (data.permission !== 'admin') throw Error('Administrator access is required.')
-            }
-            const parseJson = (raw, fallback) => {
-              if (!raw) return fallback
-              try { return JSON.parse(raw) } catch { return fallback }
-            }
-            const url = env.RUN_URL || ''
-            const updates = {}
-            const setUpdate = (name, next) => {
-              const prev = updates[name]
-              if (next.kind === 'unavailable' && prev && (prev.kind === 'failed' || prev.kind === 'passed')) return
-              updates[name] = next
-            }
-            for (const name of parseJson(env.PLAN_FAILED, [])) {
-              updates[name] = {kind: 'failed', url}
-            }
-            for (const [k, v] of Object.entries(parseJson(env.CI_RESULTS, {}))) {
-              if (v && typeof v === 'object') setUpdate(k, v)
-            }
-            const allowedReasons = new Set([
-              'no machine', 'cancelled', 'not run', 'target not published',
-              'platform not selected', 'deferred while a stable release runs',
-            ])
-            const mergeJob = (names, ran, result, rawOut, deferredReason) => {
-              const parsed = parseJson(rawOut, null)
-              if (parsed && Object.keys(parsed).length > 0 && ran === 'true') {
-                let sawFailure = false
-                for (const n of names) {
-                  const v = parsed[n]
-                  if (!v || typeof v !== 'object') continue
-                  if (v.kind === 'passed') {
-                    setUpdate(n, {kind: 'passed', url})
-                  } else if (v.kind === 'failed') {
-                    setUpdate(n, {kind: 'failed', url})
-                    sawFailure = true
-                  } else if (v.kind === 'unavailable') {
-                    const r = allowedReasons.has(v.reason) ? v.reason : 'not run'
-                    setUpdate(n, {kind: 'unavailable', reason: r})
-                  }
-                }
-                if (result === 'failure' && !sawFailure) {
-                  for (const n of names) updates[n] = {kind: 'failed', url}
-                }
-                return
-              }
-              if (ran !== 'true') {
-                if (deferredReason) {
-                  for (const n of names) {
-                    if (!updates[n]) updates[n] = {kind: 'unavailable', reason: deferredReason}
-                  }
-                }
-                return
-              }
-              for (const n of names) {
-                if (result === 'success') setUpdate(n, {kind: 'passed', url})
-                else if (result === 'failure') setUpdate(n, {kind: 'failed', url})
-                else if (result === 'cancelled') setUpdate(n, {kind: 'unavailable', reason: 'no machine'})
-              }
-            }
-            const selected = parseJson(env.SELECTED, [])
-            const targets = new Set(selected.map(s => String(s).split(' ').pop()))
-            const hasWinX64 = targets.has('windows-x64')
-            const hasWinArm64 = targets.has('windows-arm64')
-            const hasMacArm64 = targets.has('darwin-arm64')
-            const hasMacX64 = targets.has('darwin-x64')
-            mergeJob([
-              'Lint and validate', 'Test task scripts', 'Build (native)', 'Build (portable)',
-              'Test (native)', 'Test (portable)', 'Test Rego policy modules', 'Smoke tests (Linux)', 'Site'
-            ], env.RUN_LINUX_CI, env.RES_LINUX_CI, env.OUT_LINUX_CI, '')
-            mergeJob(['Chromium', 'WebKit', 'Firefox'], env.RUN_BROWSER, env.RES_BROWSER, '', '')
-            mergeJob([
-              'Linux archives', 'Distribution verification', 'Desktop installation',
-              'Release versions', 'Release site asset', 'Rego engine'
-            ], env.RUN_LINUX_VERIFY, env.RES_LINUX_VERIFY, env.OUT_LINUX_VERIFY, '')
-            const winSkip = hasWinX64 ? '' : 'platform not selected'
-            const winArmSkip = hasWinArm64 ? 'target not published' : 'platform not selected'
-            mergeJob(
-              ['Windows x64', 'Smoke tests (Windows)'],
-              env.RUN_WINDOWS, env.RES_WINDOWS, env.OUT_WINDOWS, winSkip,
-            )
-            mergeJob(
-              ['Windows arm64'],
-              env.RUN_WINDOWS_ARM64, env.RES_WINDOWS_ARM64, env.OUT_WINDOWS_ARM64, winArmSkip,
-            )
-            const macArmSkip = !hasMacArm64
-              ? 'platform not selected'
-              : env.STABLE_RUNNING === 'true'
-                ? 'deferred while a stable release runs'
-                : ''
-            const macX64Skip = !hasMacX64
-              ? 'platform not selected'
-              : env.STABLE_RUNNING === 'true'
-                ? 'deferred while a stable release runs'
-                : 'target not published'
-            mergeJob(['macOS arm64', 'Smoke tests (macOS)'], env.RUN_MACOS, env.RES_MACOS, env.OUT_MACOS, macArmSkip)
-            mergeJob(
-              ['macOS x64'],
-              env.RUN_MACOS_X64, env.RES_MACOS_X64, env.OUT_MACOS_X64, macX64Skip,
-            )
-            const evidence = parseJson(env.CI_EVIDENCE, [])
-            if (url) evidence.push('[Fast-track checks](' + url + ')')
-            const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-track-report-'))
-            try {
-              const reportIn = path.join(temp, 'report.json')
-              fs.writeFileSync(reportIn, JSON.stringify({
-                channel: env.CHANNEL,
-                number: env.BUILD_NUMBER,
-                commit: env.REVISION,
-                branch: env.SOURCE,
-                selected,
-                absent: parseJson(env.ABSENT, []),
-                skipped_start: parseJson(env.SKIPPED_START, []),
-                results: updates,
-                evidence,
-              }))
-              const report = JSON.parse(execFileSync(
-                'moonx', ['scripts/fast-track.mbtx', 'report', reportIn], {encoding: 'utf8'}
-              ))
-              await github.rest.repos.updateRelease({
-                ...repo,
-                release_id: Number(env.RELEASE_ID),
-                body: report.body,
-                prerelease: true,
-                make_latest: 'false',
-              })
-              await core.summary.addRaw(report.body).write()
-            } finally {
-              fs.rmSync(temp, {recursive: true, force: true})
-            }
+        run: moonx scripts/fast-track.mbtx workflow-report final --apply
 
   refresh-index:
     name: Update channel list and clean old builds
