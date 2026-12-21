@@ -26,18 +26,27 @@ fn read_tree(dir : String, prefix : String) -> @okf.DocumentSet raise {
 }
 
 ///|
+/// Share only immutable fixtures for the real tree within this test process.
+/// Each test can load its inputs first, including when run by name.
+fn[T] fixture_once(cache : Ref[T?], load : () -> T raise) -> T raise {
+  match cache.val {
+    Some(value) => value
+    None => {
+      let value = load()
+      cache.val = Some(value)
+      value
+    }
+  }
+}
+
+///|
 let cached_repository_tree : Ref[@okf.DocumentSet?] = { val: None, }
 
 ///|
 fn repository_tree() -> @okf.DocumentSet raise {
-  match cached_repository_tree.val {
-    Some(tree) => tree
-    None => {
-      let tree = read_tree("../openspec", "openspec")
-      cached_repository_tree.val = Some(tree)
-      tree
-    }
-  }
+  fixture_once(cached_repository_tree, () => {
+    read_tree("../openspec", "openspec")
+  })
 }
 
 ///|
@@ -51,13 +60,30 @@ fn profiles() -> Array[&@knowledge.Profile] raise {
 }
 
 ///|
+let cached_repository_bundle : Ref[@okf.Bundle?] = { val: None, }
+
+///|
+fn repository_bundle() -> @okf.Bundle raise {
+  fixture_once(cached_repository_bundle, () => {
+    @knowledge.load_bundle(
+      repository_tree(),
+      root=@okf.StoreDir("openspec"),
+      profiles=profiles(),
+    )
+  })
+}
+
+///|
+let cached_repository_view : Ref[@openspec.OpenSpecView?] = { val: None, }
+
+///|
+fn repository_view() -> @openspec.OpenSpecView raise {
+  fixture_once(cached_repository_view, () => @openspec.view(repository_bundle()))
+}
+
+///|
 test "this repository's OpenSpec tree loads as a bundle" {
-  let b = @knowledge.load_bundle(
-    repository_tree(),
-    root=@okf.StoreDir("openspec"),
-    profiles=profiles(),
-  )
-  let v = @openspec.view(b)
+  let v = repository_view()
   // The OKF change is archived under a dated name.
   guard v.changes
     .iter()
@@ -79,13 +105,8 @@ test "this repository's OpenSpec tree loads as a bundle" {
 
 ///|
 test "the OpenSpec checks report nothing for this repository's tree" {
-  let b = @knowledge.load_bundle(
-    repository_tree(),
-    root=@okf.StoreDir("openspec"),
-    profiles=profiles(),
-  )
   let report = @knowledge.validate(
-    @okf.Knowledge([b]),
+    @okf.Knowledge([repository_bundle()]),
     [@knowledge.okf_v02_conformance()],
     @okf.FixedClock(@okf.Instant::of_millis(0L)),
     profiles=profiles(),
@@ -116,14 +137,10 @@ test "importing and exporting this repository's tree keeps every file" {
     @okf.LogDate("2026-10-23"),
   ).apply_to(@okf.DocumentSet([]))
   let native = @okf.load_bundle(imported, root=@okf.StoreDir("kb"))
-  let tree = @knowledge.load_bundle(
-    original,
-    root=@okf.StoreDir("openspec"),
-    profiles=profiles(),
-  )
+  // The imported bundle is independent of the original repository fixture.
   assert_eq(
     @openspec.view(native).without_lines(),
-    @openspec.view(tree).without_lines(),
+    repository_view().without_lines(),
   )
   let exported = @openspec.export_openspec(
     imported,

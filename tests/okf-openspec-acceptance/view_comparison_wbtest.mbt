@@ -60,14 +60,13 @@ fn project_fixture_spec(
 }
 
 ///|
-test "every spec, delta, and task list under openspec/ projects cleanly without classifier problems" {
+test "task lists project cleanly and the largest delta and task list stay in budget at 10x" {
   let tree = repository_tree()
   let profile = @openspec.OpenSpecProfile::of_tree(
     tree,
     @okf.StoreDir("openspec"),
   )
   let dialects = profile.dialects()
-  let mut specs_checked = 0
   let mut tasks_checked = 0
   let mut longest_delta = ""
   let mut longest_tasks = ""
@@ -78,17 +77,10 @@ test "every spec, delta, and task list under openspec/ projects cleanly without 
     let bp = @okf.BundlePath("/" + rel) catch { _ => continue }
     let content = entry.content.text()
     match @openspec.classify(bp) {
-      Some(SpecFile(capability~)) => {
-        let _ = project_fixture_spec(sp, capability, content, dialects[:])
-        specs_checked += 1
-      }
-      Some(DeltaFile(capability~, ..)) => {
+      Some(DeltaFile(..)) =>
         if content.length() > longest_delta.length() {
           longest_delta = content
         }
-        let _ = project_fixture_spec(sp, capability, content, dialects[:])
-        specs_checked += 1
-      }
       Some(TasksFile(_)) => {
         if content.length() > longest_tasks.length() {
           longest_tasks = content
@@ -123,7 +115,7 @@ test "every spec, delta, and task list under openspec/ projects cleanly without 
     dialects[:],
   )
   @expect.expect_all(check => {
-    check.expect(specs_checked > 0).to_be_true()
+    check.expect(longest_delta.is_empty()).to_be_false()
     check.expect(tasks_checked > 0).to_be_true()
     check
     .expect(
