@@ -22,6 +22,13 @@ priv struct Plan {
 let parallel_scenarios : Int32 = 4
 
 ///|
+/// Async feature groups overlap in one test process. They share these slots.
+/// Each group keeps its own plans, results and scenario folders.
+let scenario_slots : @semaphore.Semaphore = @semaphore.Semaphore(
+  parallel_scenarios,
+)
+
+///|
 /// The limit of one scenario, in milliseconds. It ends a scenario that hangs, and it
 /// measures no speed: each command and each wait has its own shorter limit. The longest
 /// scenario runs about 35 commands, which took 85 seconds with the Wasm command on a
@@ -110,24 +117,54 @@ async fn Plan::run(self : Plan, programs : Programs) -> Unit {
 }
 
 ///|
-/// Runs each recorded scenario, and prints the complete time and the slowest ones.
-async fn run_plans(programs : Programs, plans : Array[Plan]) -> Unit {
-  let places = @semaphore.Semaphore(parallel_scenarios)
-  let times = []
-  let start = @async.now()
+/// Run one group of launch scenarios. Each slot covers setup through cleanup.
+async fn[T] run_scenario_group(
+  scenarios : Array[T],
+  run : async (T) -> Unit,
+) -> Unit {
   ignore(
     @async.all(
-      plans.map(plan => {
+      scenarios.map(scenario => {
         () => {
-          places.acquire()
-          defer places.release()
-          let start = @async.now()
-          plan.run(programs)
-          times.push((@async.now() - start, plan.name))
+          scenario_slots.acquire()
+          defer scenario_slots.release()
+          run(scenario)
         }
       }),
     ),
   )
+}
+
+///|
+async test "overlapping feature groups share the launch scenario limit" {
+  let mut active = 0
+  let mut peak = 0
+  let mut finished = 0
+  let scenario : async (Unit) -> Unit = _ => {
+    active += 1
+    peak = peak.max(active)
+    @async.pause()
+    active -= 1
+    finished += 1
+  }
+  let group : async () -> Unit = () => {
+    run_scenario_group(Array::make(parallel_scenarios, ()), scenario)
+  }
+  ignore(@async.all([group, group]))
+  @expect.expect(peak <= parallel_scenarios).to_equal(true)
+  @expect.expect(finished).to_equal(2 * parallel_scenarios)
+}
+
+///|
+/// Runs each recorded scenario, and prints the complete time and the slowest ones.
+async fn run_plans(programs : Programs, plans : Array[Plan]) -> Unit {
+  let times = []
+  let start = @async.now()
+  run_scenario_group(plans, plan => {
+    let start = @async.now()
+    plan.run(programs)
+    times.push((@async.now() - start, plan.name))
+  })
   times.sort_by((a, b) => b.0.compare(a.0))
   println("\{plans.length()} scenarios in \{@async.now() - start} ms")
   for time in times[:times.length().min(5)] {
