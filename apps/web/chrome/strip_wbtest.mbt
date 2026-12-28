@@ -145,9 +145,10 @@ test "Delivery has four tabs across plans and run views" {
     ActionChosen(SelectStripItem(Delivery)),
   ])
   let html = delivery_planning_view(delivery, emit, @html.nothing).render_to_string()
-  assert_eq(count_of(html, "role=\"tab\""), 4)
+  assert_eq(count_of(html, "role=\"tab\""), 5)
   assert_true(html.contains("Roadmaps"))
   assert_true(html.contains("Milestones"))
+  assert_true(html.contains("Campaigns"))
   assert_true(html.contains("Entire suite"))
   assert_true(html.contains("id=\"\{@state.Perspective::Build.tab_id()}\""))
   assert_true(html.contains("id=\"\{@state.Perspective::Review.tab_id()}\""))
@@ -169,7 +170,7 @@ test "the panel of the perspective is labelled by an element of the page" {
     main.contains("aria-labelledby=\"\{@state.Perspective::Review.tab_id()}\""),
   )
   let bar = shell_top_bar(delivery, emit, mac=false, has_project=true).render_to_string()
-  assert_eq(count_of(bar, "role=\"tab\""), 4)
+  assert_eq(count_of(bar, "role=\"tab\""), 5)
   assert_true(bar.contains("id=\"\{@state.Perspective::Review.tab_id()}\""))
   for item in [StripItem::Intent, Knowledge] {
     let model = apply_msgs(open_model(), [ActionChosen(SelectStripItem(item))])

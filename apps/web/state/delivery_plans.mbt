@@ -19,6 +19,7 @@ pub extend AttachedFilter with @debug.Debug::{to_repr}
 pub(all) enum DeliveryTab {
   RoadmapsTab
   MilestonesTab
+  CampaignsTab
   BuildTab
   ReviewTab
 }
@@ -30,9 +31,9 @@ pub extend DeliveryTab with Eq::{equal, not_equal}
 pub extend DeliveryTab with @debug.Debug::{to_repr}
 
 ///|
-/// The four visible tabs in reading order.
+/// The visible tabs in reading order (Campaigns gated by `hunt_campaigns`).
 pub fn DeliveryTab::all() -> ReadOnlyArray[DeliveryTab] {
-  [RoadmapsTab, MilestonesTab, BuildTab, ReviewTab]
+  [RoadmapsTab, MilestonesTab, BuildTab, ReviewTab, CampaignsTab]
 }
 
 ///|
@@ -41,6 +42,7 @@ pub fn DeliveryTab::label(self : DeliveryTab) -> String {
   match self {
     RoadmapsTab => "Roadmaps"
     MilestonesTab => "Milestones"
+    CampaignsTab => "Campaigns"
     BuildTab => "Build"
     ReviewTab => "Review"
   }
@@ -52,6 +54,7 @@ pub fn DeliveryTab::id(self : DeliveryTab) -> String {
   match self {
     RoadmapsTab => "mc-delivery-roadmaps"
     MilestonesTab => "mc-delivery-milestones"
+    CampaignsTab => "mc-delivery-campaigns"
     BuildTab => Perspective::Build.tab_id()
     ReviewTab => Perspective::Review.tab_id()
   }
@@ -113,7 +116,9 @@ pub fn Model::delivery_planning(self : Model) -> Bool {
 /// The active tab of Delivery.
 pub fn Model::delivery_tab(self : Model) -> DeliveryTab {
   if self.delivery_planning() {
-    if self.roadmap.milestones_tab {
+    if self.campaigns.active_tab && self.campaigns.flag_enabled {
+      CampaignsTab
+    } else if self.roadmap.milestones_tab {
       MilestonesTab
     } else {
       RoadmapsTab
@@ -190,23 +195,50 @@ fn Model::select_delivery_tab(
   tab : DeliveryTab,
 ) -> (Model, Array[Effect]) {
   let (next, effects) = match tab {
-    RoadmapsTab | MilestonesTab =>
-      self.show_delivery_plans(tab is MilestonesTab)
+    RoadmapsTab | MilestonesTab => {
+      let (moved, fx) = self.show_delivery_plans(tab is MilestonesTab)
+      ({ ..moved, campaigns: { ..moved.campaigns, active_tab: false, }, }, fx)
+    }
+    CampaignsTab => {
+      let (moved, fx) = self.show_delivery_plans(false)
+      let should_load = moved.campaigns.summaries.is_empty() &&
+        !moved.campaigns.loading
+      let load_fx : Array[Effect] = if should_load {
+        [CampaignsCall(FetchCampaigns)]
+      } else {
+        []
+      }
+      (
+        {
+          ..moved,
+          campaigns: {
+            ..moved.campaigns,
+            active_tab: true,
+            loading: moved.campaigns.loading || should_load,
+          },
+        },
+        [..fx, ..load_fx],
+      )
+    }
     BuildTab | ReviewTab => {
       let (moved, fx) = self.do_action(
         SetPerspective(if tab is BuildTab { Build } else { Review }),
       )
+      let cleared = {
+        ..moved,
+        campaigns: { ..moved.campaigns, active_tab: false, },
+      }
       if self.delivery_planning() &&
         self.roadmap.project is Some(project) &&
         self.open_id() != Some(project) &&
         self.find(project) is Some(p) {
-        let (opened, calls) = moved.do_action(OpenProject(p))
+        let (opened, calls) = cleared.do_action(OpenProject(p))
         (
           { ..opened, history: self.history.push(opened.nav_target()), },
           [..fx, ..calls],
         )
       } else {
-        (moved, fx)
+        (cleared, fx)
       }
     }
   }

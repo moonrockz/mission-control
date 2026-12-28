@@ -188,6 +188,8 @@ fn Site::handlers(self : Site) -> Handlers {
             command=@app.create_github_milestone.name(),
           )
         "/api/account/github" => self.github_request(request, read)
+        path if path.has_prefix("/api/campaigns/") =>
+          self.campaigns_post(request, read)
         _ => Reply(NotFound)
       }
     },
@@ -241,6 +243,8 @@ async fn Site::route(self : Site, request : Request) -> Reply {
       self.after_login(self.has_user(request, header_key(request)), () => {
         Reply(NoContent)
       })
+    (path, Get) if path == "/api/campaigns" ||
+      path.has_prefix("/api/campaigns/") => self.campaigns_get(request)
     ("/session/redeem", Post) => self.redeem_session(request)
     ("/session/end", Post) => self.end_session(request)
     ("/control/status", Get) => self.control(request, () => self.status())

@@ -211,9 +211,12 @@ test "Delivery opens across projects and keeps equal document names apart" {
 test "Delivery tabs wrap with no project, and Build lists tracked runs" {
   let view = connected_view()
   view.send(ActionChosen(SelectStripItem(Delivery)))
-  assert_eq(view.model.delivery_tab().move_tab("ArrowLeft"), Some(ReviewTab))
+  assert_eq(view.model.delivery_tab().move_tab("ArrowLeft"), Some(CampaignsTab))
   view.send(Roadmap(DeliveryTabChosen(ReviewTab)))
-  assert_eq(view.model.delivery_tab().move_tab("ArrowRight"), Some(RoadmapsTab))
+  assert_eq(
+    view.model.delivery_tab().move_tab("ArrowRight"),
+    Some(CampaignsTab),
+  )
   assert_true(view.asked("list_tracked_runs"))
   view.send(Roadmap(DeliveryTabChosen(BuildTab)))
   assert_eq(
@@ -222,7 +225,7 @@ test "Delivery tabs wrap with no project, and Build lists tracked runs" {
   )
   view.send(Roadmap(DeliveryTabChosen(MilestonesTab)))
   assert_eq(view.model.delivery_tab().move_tab("Home"), Some(RoadmapsTab))
-  assert_eq(view.model.delivery_tab().move_tab("End"), Some(ReviewTab))
+  assert_eq(view.model.delivery_tab().move_tab("End"), Some(CampaignsTab))
   assert_eq(view.model.open_id(), None)
 }
 

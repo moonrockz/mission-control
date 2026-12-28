@@ -1,0 +1,1110 @@
+// Pure Rabbita UI for `Delivery > Campaigns` (Phase 1a + 1b MVP).
+//
+// Zero `extern "js"`, zero DOM mutations, zero YAML parsing in the browser:
+// - 1-line Resume Header (`Waiting on you · N` | `Expiring soon · M` + `Start deciding · N`)
+// - 2 Tabs First: Register (all items, default Needs decision, facets, group-by, Item Drawer)
+//   and Commitments (chronological expiry list, Open PR / Copy text, <=2 extension cap).
+// - True `<dialog>` Inbox Triage Modal (suppresses global 1-8 strip keys automatically,
+//   scoped keyboard triage with `z` undo, live YAML diff preview, single Commit N Decisions CTA,
+//   zero single-keystroke `f` paid fix launch).
+
+///|
+using @state {
+  type CampaignsFilter,
+  type CampaignsGroupBy,
+  type CampaignsMsg,
+  type CampaignsState,
+  type CampaignsSubTab,
+  type Model,
+  type Msg,
+}
+
+///|
+fn emit_camp(emit : @cmd.Emit[Msg], msg : CampaignsMsg) -> @cmd.Cmd {
+  emit(Campaigns(msg))
+}
+
+///|
+fn severity_chip_class(severity : String) -> String {
+  match severity.trim().to_upper() {
+    "CRITICAL" | "MAJOR" | "HIGH" => "mc-camp-chip mc-camp-chip-warn"
+    _ => "mc-camp-chip"
+  }
+}
+
+///|
+fn stage_chip_class(stage : String) -> String {
+  match stage {
+    "needs_decision" => "mc-camp-chip mc-camp-chip-action"
+    "accepted_risk" => "mc-camp-chip mc-camp-chip-warn"
+    "closed" => "mc-camp-chip mc-camp-chip-muted"
+    _ => "mc-camp-chip"
+  }
+}
+
+///|
+/// Top-level entry rendered inside `Delivery > Campaigns`.
+pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let c = model.campaigns
+  if !c.flag_enabled {
+    return @html.div(class="mc-camp-empty", [
+      @html.p("Campaigns is disabled by feature flag (`hunt_campaigns`)."),
+    ])
+  }
+  @html.div(class="mc-camp-shell", [
+    resume_header(c, emit),
+    if !c.error.is_empty() {
+      @html.div(
+        class="mc-camp-banner mc-camp-banner-error",
+        attrs=@html.Attrs::build().role("alert"),
+        [@html.text(c.error)],
+      )
+    } else {
+      @html.nothing
+    },
+    match c.last_commit {
+      Some(res) if res.ok =>
+        @html.div(
+          class="mc-camp-banner mc-camp-banner-ok",
+          attrs=@html.Attrs::build().role("status"),
+          [
+            @html.strong("Committed "),
+            @html.code(
+              if res.commit_sha.length() > 8 {
+                res.commit_sha[:8].to_owned()
+              } else {
+                res.commit_sha
+              },
+            ),
+            @html.text(" — " + res.commit_subject),
+            if !res.branch_name.is_empty() {
+              @html.span(class="mc-camp-chip", "Branch: " + res.branch_name)
+            } else {
+              @html.nothing
+            },
+          ],
+        )
+      _ => @html.nothing
+    },
+    if !c.staged.is_empty() {
+      pending_batch_bar(c, emit)
+    } else {
+      @html.nothing
+    },
+    sub_tabs(c, emit),
+    match (c.loading, c.detail) {
+      (true, None) =>
+        @html.p(class="mc-camp-empty", "Loading hunt-bundle.v1 campaign…")
+      (false, None) =>
+        @html.div(class="mc-camp-empty", [
+          @html.p("No hunt-bundle.v1 campaigns found in registered workspaces."),
+          @html.p(
+            class="mc-camp-muted",
+            "Register a workspace containing campaign.yaml + items/*.md or set MC_CAMPAIGNS_DIR.",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, LoadList),
+            "Refresh campaigns",
+          ),
+        ])
+      (_, Some(detail)) =>
+        match c.sub_tab {
+          RegisterSubTab => register_view(c, detail, emit)
+          CommitmentsSubTab => commitments_view(c, detail, emit)
+        }
+    },
+    inbox_triage_dialog(c, emit),
+  ])
+}
+
+///|
+/// Compact 1-line Resume Header: `Waiting on you · N` | `Expiring soon · M` + CTA.
+fn resume_header(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let (waiting, expiring, unmatched, title) = match c.detail {
+    Some(d) =>
+      (
+        d.summary.needs_decision_count,
+        d.summary.expiring_soon_count,
+        d.summary.unmatched_support_reports,
+        d.summary.title,
+      )
+    None => (0, 0, 0, "Campaigns")
+  }
+  @html.header(class="mc-camp-resume", [
+    @html.div(class="mc-camp-resume-left", [
+      if c.summaries.length() >= 2 {
+        @html.select(
+          class="mc-camp-select",
+          attrs=@html.Attrs::build().aria_label("Select campaign"),
+          on_change=@cmd.Emit(v => emit_camp(emit, SelectCampaign(v))),
+          c.summaries
+          .iter()
+          .map(s => {
+            @html.option(
+              value=s.id,
+              selected=s.id == c.selected_campaign_id,
+              s.title,
+            )
+          })
+          .collect(),
+        )
+      } else {
+        @html.strong(class="mc-camp-title", title)
+      },
+      @html.span(class="mc-camp-metric", "Waiting on you · \{waiting}"),
+      @html.span(class="mc-camp-sep", "|"),
+      @html.span(class="mc-camp-metric", "Expiring soon · \{expiring}"),
+      if unmatched > 0 {
+        @html.fragment([
+          @html.span(class="mc-camp-sep", "|"),
+          @html.span(
+            class="mc-camp-metric mc-camp-muted",
+            "\{unmatched} unmatched support reports",
+          ),
+        ])
+      } else {
+        @html.nothing
+      },
+    ]),
+    @html.div(class="mc-camp-resume-actions", [
+      @html.button(
+        type_="button",
+        class="mc-camp-btn mc-camp-btn-primary",
+        disabled=waiting == 0,
+        on_click=emit_camp(emit, OpenInboxModal),
+        "Start deciding · \{waiting}",
+      ),
+    ]),
+  ])
+}
+
+///|
+/// 2-tab ARIA tablist (Register | Commitments) with arrow-key roving.
+fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let commit_count = match c.detail {
+    Some(d) => d.commitments.length()
+    None => 0
+  }
+  let tabs = CampaignsSubTab::all()
+    .iter()
+    .map(tab => {
+      let active = c.sub_tab == tab
+      let label = match tab {
+        RegisterSubTab => tab.label()
+        CommitmentsSubTab => "\{tab.label()} (\{commit_count})"
+      }
+      @html.button(
+        type_="button",
+        id=tab.id(),
+        class=if active { "mc-camp-subtab active" } else { "mc-camp-subtab" },
+        attrs=@html.Attrs::build()
+          .role("tab")
+          .aria_selected(active.to_string())
+          .tabindex(if active { 0 } else { -1 })
+          .on_keydown(event => {
+            guard !event.is_composing() &&
+              !event.ctrl_key() &&
+              !event.alt_key() &&
+              !event.meta_key() &&
+              !event.shift_key() &&
+              tab.move_tab(event.key()) is Some(next) else {
+              return @cmd.none
+            }
+            event.prevent_default()
+            emit_camp(emit, SubTabChosen(next))
+          }),
+        on_click=emit_camp(emit, SubTabChosen(tab)),
+        label,
+      )
+    })
+    .collect()
+  @html.div(
+    class="mc-camp-subtabs",
+    attrs=@html.Attrs::build().role("tablist").aria_label("Campaign views"),
+    tabs,
+  )
+}
+
+///|
+/// Sticky session batch bar showing pending decisions, instant undo, and Commit CTA.
+fn pending_batch_bar(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let n = c.staged.length()
+  let subject = match c.preview {
+    Some(p) => p.proposed_commit_subject
+    None =>
+      @camp.format_id_only_commit_subject(
+        c.staged.iter().map(s => s.item_id).collect(),
+      )
+  }
+  @html.div(class="mc-camp-batch-bar", [
+    @html.div(class="mc-camp-batch-info", [
+      @html.strong("\{n} staged"),
+      @html.code(class="mc-camp-subject", subject),
+    ]),
+    @html.div(class="mc-camp-batch-actions", [
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        disabled=c.undo_stack.is_empty(),
+        on_click=emit_camp(emit, UndoLastDecision),
+        "Undo (z)",
+      ),
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        on_click=emit_camp(emit, ClearStaged),
+        "Discard",
+      ),
+      @html.button(
+        type_="button",
+        class="mc-camp-btn mc-camp-btn-primary",
+        disabled=c.committing,
+        on_click=emit_camp(emit, CommitRequested),
+        if c.committing {
+          "Committing…"
+        } else if n == 1 {
+          "Commit 1 Decision"
+        } else {
+          "Commit \{n} Decisions"
+        },
+      ),
+    ]),
+  ])
+}
+
+///|
+/// Register tab: saved views, search, real-field grouping, dense table of ALL items,
+/// and clickable Item Drawer.
+fn register_view(
+  c : CampaignsState,
+  detail : @camp.CampaignDetail,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let items = c.filtered_items()
+  let filter_chips = CampaignsFilter::all()
+    .iter()
+    .map(f => {
+      let active = c.filter == f
+      let badge = match f {
+        NeedsDecisionFilter => " (\{detail.summary.needs_decision_count})"
+        AllActiveFilter => " (\{detail.summary.active_items})"
+        RedactedFilter => " (\{detail.summary.redacted_count})"
+        SupersededFilter => " (\{detail.summary.superseded_items})"
+        _ => ""
+      }
+      @html.button(
+        type_="button",
+        class=if active { "mc-camp-pill active" } else { "mc-camp-pill" },
+        attrs=@html.Attrs::build().aria_pressed(active.to_string()),
+        on_click=emit_camp(emit, FilterChosen(f)),
+        f.label() + badge,
+      )
+    })
+    .collect()
+  let table_rows = render_register_rows(c, items, emit)
+  @html.div(class="mc-camp-register-layout", [
+    @html.div(class="mc-camp-register-main", [
+      @html.div(class="mc-camp-toolbar", [
+        @html.div(
+          class="mc-camp-pills",
+          attrs=@html.Attrs::build().role("group").aria_label("Saved views"),
+          filter_chips,
+        ),
+        @html.div(class="mc-camp-controls", [
+          @html.input(
+            input_type=Search,
+            class="mc-camp-search",
+            value=c.search_query,
+            placeholder="Filter ID, title, repo, owner, Jira…",
+            attrs=@html.Attrs::build().aria_label("Search campaign items"),
+            on_input=@cmd.Emit(v => emit_camp(emit, SearchTyped(v))),
+          ),
+          @html.select(
+            class="mc-camp-select",
+            attrs=@html.Attrs::build().aria_label("Group items by"),
+            on_change=@cmd.Emit(v => {
+              let mode : CampaignsGroupBy = match v {
+                "group" => GroupByGroup
+                "repo" => GroupByRepo
+                _ => GroupNone
+              }
+              emit_camp(emit, GroupByChosen(mode))
+            }),
+            [
+              @html.option(
+                value="none",
+                selected=c.group_by is GroupNone,
+                "Group: None",
+              ),
+              @html.option(
+                value="group",
+                selected=c.group_by is GroupByGroup,
+                "Group: Area",
+              ),
+              @html.option(
+                value="repo",
+                selected=c.group_by is GroupByRepo,
+                "Group: Repo",
+              ),
+            ],
+          ),
+        ]),
+      ]),
+      @html.div(class="mc-camp-table-wrap", [
+        @html.table(class="mc-camp-table", [
+          @html.thead([
+            @html.tr([
+              @html.th("ID"),
+              @html.th("Item"),
+              @html.th("Severity / Tier"),
+              @html.th("Stage"),
+              @html.th("Area / Repo"),
+              @html.th("Owner"),
+              @html.th("Age"),
+              @html.th("Rules"),
+            ]),
+          ]),
+          @html.tbody(
+            if table_rows.is_empty() {
+              [
+                @html.tr([
+                  @html.td(
+                    colspan=8,
+                    class="mc-camp-empty-row",
+                    "No items match the current view and filter.",
+                  ),
+                ]),
+              ]
+            } else {
+              table_rows
+            },
+          ),
+        ]),
+      ]),
+    ]),
+    match c.selected_item_id.bind(id => c.find_item(id)) {
+      Some(item) => item_drawer(c, item, detail.items, emit)
+      None => @html.nothing
+    },
+  ])
+}
+
+///|
+fn render_register_rows(
+  c : CampaignsState,
+  items : Array[@camp.CampaignItem],
+  emit : @cmd.Emit[Msg],
+) -> Array[@html.Html] {
+  let rows : Array[@html.Html] = []
+  match c.group_by {
+    GroupNone =>
+      for item in items {
+        rows.push(register_row(c, item, emit))
+      }
+    GroupByGroup | GroupByRepo => {
+      let buckets : Map[String, Array[@camp.CampaignItem]] = Map([])
+      let keys : Array[String] = []
+      for item in items {
+        let key = match c.group_by {
+          GroupByGroup =>
+            if item.group.is_empty() {
+              "(unassigned)"
+            } else {
+              item.group
+            }
+          GroupByRepo =>
+            if item.repo.is_empty() {
+              "(no repo)"
+            } else {
+              item.repo
+            }
+          GroupNone => ""
+        }
+        match buckets.get(key) {
+          Some(arr) => arr.push(item)
+          None => {
+            buckets[key] = [item]
+            keys.push(key)
+          }
+        }
+      }
+      keys.sort()
+      for key in keys {
+        let group_items = buckets.get(key).unwrap_or([])
+        rows.push(
+          @html.tr(class="mc-camp-group-row", [
+            @html.td(colspan=8, "\{key} · \{group_items.length()} items"),
+          ]),
+        )
+        for item in group_items {
+          rows.push(register_row(c, item, emit))
+        }
+      }
+    }
+  }
+  rows
+}
+
+///|
+fn register_row(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let eff = c.effective_triage(item)
+  let staged = c.staged_for(item.id) is Some(_)
+  let selected = c.selected_item_id == Some(item.id)
+  let stage = if !eff.status.trim().is_empty() {
+    @camp.stage_of(eff.status)
+  } else {
+    item.stage
+  }
+  let row_class = if selected {
+    "mc-camp-row selected"
+  } else if staged {
+    "mc-camp-row staged"
+  } else {
+    "mc-camp-row"
+  }
+  @html.tr(
+    class=row_class,
+    attrs=@html.Attrs::build().on_click(_ => {
+      emit_camp(emit, SelectItem(Some(item.id)))
+    }),
+    [
+      @html.td(class="mc-camp-mono", [
+        @html.text(item.id),
+        if staged {
+          @html.span(class="mc-camp-chip mc-camp-chip-staged", "staged")
+        } else {
+          @html.nothing
+        },
+      ]),
+      @html.td([
+        if item.redacted {
+          @html.span(class="mc-camp-chip mc-camp-chip-redacted", "REDACTED")
+        } else {
+          @html.text(item.title)
+        },
+      ]),
+      @html.td([
+        @html.span(class=severity_chip_class(item.severity), item.severity),
+        @html.span(class="mc-camp-chip", item.tier),
+      ]),
+      @html.td([
+        @html.span(class=stage_chip_class(stage), @camp.stage_label(stage)),
+      ]),
+      @html.td(class="mc-camp-muted", "\{item.group} / \{item.repo}"),
+      @html.td(if eff.owner.is_empty() { "—" } else { eff.owner }),
+      @html.td(class="mc-camp-num", "\{item.age_days}d"),
+      @html.td([
+        if item.findings.is_empty() {
+          @html.span(class="mc-camp-muted", "0")
+        } else {
+          @html.span(
+            class="mc-camp-chip mc-camp-chip-warn",
+            "\{item.findings.length()}",
+          )
+        },
+      ]),
+    ],
+  )
+}
+
+///|
+/// Item Drawer: full details, REDACTED hard-lock, Jira prefill + manual `triage.jira_key`,
+/// owner, manual `triage.duplicate_of` picker, and direct triage staging.
+fn item_drawer(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+  all_items : Array[@camp.CampaignItem],
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let d = c.draft
+  let jira_url = @camp.jira_prefill_url("", item)
+  let dup_options : Array[@html.Html] = [
+    @html.option(
+      value="",
+      selected=d.duplicate_of.is_empty(),
+      "Select target item…",
+    ),
+  ]
+  for other in all_items {
+    if other.id != item.id {
+      let label = if other.redacted {
+        "\{other.id} — REDACTED"
+      } else {
+        "\{other.id} — \{other.title}"
+      }
+      dup_options.push(
+        @html.option(value=other.id, selected=d.duplicate_of == other.id, label),
+      )
+    }
+  }
+  @html.aside(
+    class="mc-camp-drawer",
+    attrs=@html.Attrs::build().aria_label("Item details for \{item.id}"),
+    [
+      @html.header(class="mc-camp-drawer-head", [
+        @html.div([
+          @html.code(item.id),
+          @html.h2(
+            class="mc-camp-drawer-title",
+            if item.redacted {
+              "REDACTED"
+            } else {
+              item.title
+            },
+          ),
+        ]),
+        @html.button(
+          type_="button",
+          class="mc-camp-btn",
+          attrs=@html.Attrs::build().aria_label("Close item drawer"),
+          on_click=emit_camp(emit, SelectItem(None)),
+          @assets.decorative_icon(Close),
+        ),
+      ]),
+      if item.redacted {
+        @html.div(class="mc-camp-redacted-box", [
+          @html.strong("Restricted item (REDACTED)"),
+          @html.p(
+            "Title and full evidence are withheld. Fix-agent launch is hard-blocked on redacted items, and git commit subjects include IDs only.",
+          ),
+          if !item.access_request_url.is_empty() {
+            @html.a(
+              href=item.access_request_url,
+              target=Blank,
+              class="mc-camp-link",
+              "Request access ↗",
+            )
+          } else {
+            @html.nothing
+          },
+        ])
+      } else {
+        @html.div(class="mc-camp-body-sections", [
+          if !item.symptom.is_empty() {
+            @html.div([@html.h3("Symptom"), @html.p(item.symptom)])
+          } else {
+            @html.nothing
+          },
+          if !item.impact.is_empty() {
+            @html.div([@html.h3("Impact"), @html.p(item.impact)])
+          } else {
+            @html.nothing
+          },
+          if !item.proposed_fix.is_empty() {
+            @html.div([@html.h3("Proposed Fix"), @html.p(item.proposed_fix)])
+          } else if !item.raw_body.is_empty() {
+            @html.pre(class="mc-camp-pre", item.raw_body)
+          } else {
+            @html.nothing
+          },
+        ])
+      },
+      if !item.findings.is_empty() {
+        @html.div(class="mc-camp-findings", [
+          @html.h3("Inline rule findings (\{item.findings.length()})"),
+          @html.ul(
+            item.findings
+            .iter()
+            .map(f => {
+              @html.li([@html.code(f.rule_id), @html.text(": " + f.message)])
+            })
+            .collect(),
+          ),
+        ])
+      } else {
+        @html.nothing
+      },
+      @html.div(class="mc-camp-form", [
+        @html.label([
+          @html.span("Owner"),
+          @html.input(
+            class="mc-camp-input",
+            value=d.owner,
+            placeholder="e.g. alex",
+            on_input=@cmd.Emit(v => emit_camp(emit, DraftOwnerTyped(v))),
+          ),
+        ]),
+        @html.label([
+          @html.span("Jira key (manual paste)"),
+          @html.div(class="mc-camp-inline-row", [
+            @html.input(
+              class="mc-camp-input",
+              value=d.jira_key,
+              placeholder="e.g. BUG-1234",
+              on_input=@cmd.Emit(v => emit_camp(emit, DraftJiraKeyTyped(v))),
+            ),
+            @html.a(
+              href=jira_url,
+              target=Blank,
+              class="mc-camp-link",
+              "Prefill Jira ↗",
+            ),
+          ]),
+        ]),
+        @html.label([
+          @html.span("Duplicate of (writes human triage.duplicate_of)"),
+          @html.select(
+            class="mc-camp-select",
+            on_change=@cmd.Emit(v => emit_camp(emit, DraftDuplicateOfTyped(v))),
+            dup_options,
+          ),
+        ]),
+        @html.label([
+          @html.span("Reason (required for Accept Risk / Defer / Reject)"),
+          @html.input(
+            class="mc-camp-input",
+            value=d.reason,
+            placeholder="Short decision rationale…",
+            on_input=@cmd.Emit(v => emit_camp(emit, DraftReasonTyped(v))),
+          ),
+        ]),
+        @html.label([
+          @html.span("Expires on (YYYY-MM-DD for Accepted Risk)"),
+          @html.input(
+            class="mc-camp-input",
+            value=d.expires_on,
+            placeholder="2027-02-01",
+            on_input=@cmd.Emit(v => emit_camp(emit, DraftExpiresOnTyped(v))),
+          ),
+        ]),
+        if !d.validation_error.is_empty() {
+          @html.p(
+            class="mc-camp-error-text",
+            attrs=@html.Attrs::build().role("alert"),
+            d.validation_error,
+          )
+        } else {
+          @html.nothing
+        },
+        @html.div(class="mc-camp-action-row", [
+          @html.button(
+            type_="button",
+            class="mc-camp-btn mc-camp-btn-primary",
+            on_click=emit_camp(emit, StageDecision(item.id, "approved")),
+            "Approve",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, StageDecision(item.id, "accepted_risk")),
+            "Accept Risk",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, StageDecision(item.id, "deferred")),
+            "Defer",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, StageDecision(item.id, "rejected")),
+            "Reject",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, StageDecision(item.id, "duplicate")),
+            "Mark Duplicate",
+          ),
+        ]),
+      ]),
+    ],
+  )
+}
+
+///|
+/// Commitments tab: chronological sorted expiry list (NO 6-week mini-calendar,
+/// NO fake Nudge/Unblock buttons; `Open PR` / `Copy text` + `extended_count <= 2`).
+fn commitments_view(
+  c : CampaignsState,
+  detail : @camp.CampaignDetail,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  if detail.commitments.is_empty() {
+    return @html.p(
+      class="mc-camp-empty",
+      "No active accepted-risk or deferred expiries in this campaign.",
+    )
+  }
+  let rows = detail.commitments
+    .iter()
+    .map(row => {
+      let copy_id = "mc-camp-copy-" + row.item_id
+      let copy_payload = "[\{row.item_id}] Accepted risk expires \{row.expires_on} (owner: \{row.owner}, extensions: \{row.extended_count}/\{@camp.max_risk_extensions})"
+      @html.tr([
+        @html.td(
+          class="mc-camp-num",
+          if row.expires_on.is_empty() {
+            "No date"
+          } else {
+            row.expires_on
+          },
+        ),
+        @html.td(class="mc-camp-mono", row.item_id),
+        @html.td(if row.redacted { "REDACTED" } else { row.title }),
+        @html.td(if row.owner.is_empty() { "—" } else { row.owner }),
+        @html.td(row.reason),
+        @html.td(
+          class="mc-camp-num",
+          "\{row.extended_count}/\{@camp.max_risk_extensions}",
+        ),
+        @html.td(class="mc-camp-action-cell", [
+          if !row.pr_url.is_empty() {
+            @html.a(
+              href=row.pr_url,
+              target=Blank,
+              class="mc-camp-link",
+              "Open PR ↗",
+            )
+          } else {
+            @html.nothing
+          },
+          @html.button(
+            type_="button",
+            id=copy_id,
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, CopyCommitmentText(copy_payload, copy_id)),
+            "Copy text",
+          ),
+          if row.must_decide_again {
+            @html.button(
+              type_="button",
+              class="mc-camp-btn mc-camp-btn-primary",
+              on_click=emit_camp(emit, SelectItem(Some(row.item_id))),
+              "Decide again",
+            )
+          } else {
+            @html.button(
+              type_="button",
+              class="mc-camp-btn",
+              on_click=emit_camp(emit, ExtendCommitment(row.item_id)),
+              "Extend (+1)",
+            )
+          },
+        ]),
+      ])
+    })
+    .collect()
+  @html.div(class="mc-camp-commitments", [
+    @html.div(class="mc-camp-ext-bar", [
+      @html.span(
+        class="mc-camp-muted",
+        "Extension reason & new expiry (required before clicking Extend; capped at 2 extensions):",
+      ),
+      @html.input(
+        class="mc-camp-input",
+        value=c.draft.reason,
+        placeholder="Reason for extension…",
+        on_input=@cmd.Emit(v => emit_camp(emit, DraftReasonTyped(v))),
+      ),
+      @html.input(
+        class="mc-camp-input",
+        value=c.draft.expires_on,
+        placeholder="New expires_on (YYYY-MM-DD)",
+        on_input=@cmd.Emit(v => emit_camp(emit, DraftExpiresOnTyped(v))),
+      ),
+    ]),
+    if !c.draft.validation_error.is_empty() {
+      @html.p(
+        class="mc-camp-error-text",
+        attrs=@html.Attrs::build().role("alert"),
+        c.draft.validation_error,
+      )
+    } else {
+      @html.nothing
+    },
+    @html.div(class="mc-camp-table-wrap", [
+      @html.table(class="mc-camp-table", [
+        @html.thead([
+          @html.tr([
+            @html.th("Expires on"),
+            @html.th("ID"),
+            @html.th("Item"),
+            @html.th("Owner"),
+            @html.th("Reason"),
+            @html.th("Extensions"),
+            @html.th("Actions"),
+          ]),
+        ]),
+        @html.tbody(rows),
+      ]),
+    ]),
+  ])
+}
+
+///|
+/// True HTML `<dialog>` Inbox Triage Modal:
+/// - Automatically suppresses MC's global `1`-`8` strip shortcuts via `shortcuts.mbt`!
+/// - Scoped single-key shortcuts: `a` Approve, `r` Accept Risk, `d` Defer, `x` Reject,
+///   `u` Duplicate, `n`/`]` Next, `[` Prev, `z` Undo.
+/// - ZERO single-keystroke `f` fix-agent launch!
+/// - Live pending YAML diff preview + single "Commit N Decisions" button.
+fn inbox_triage_dialog(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
+  let queue = c.inbox_queue()
+  let current_item : @camp.CampaignItem? = if !queue.is_empty() {
+    let idx = if c.inbox_index < queue.length() { c.inbox_index } else { 0 }
+    Some(queue[idx])
+  } else {
+    None
+  }
+  @rui.dialog(
+    id=@state.DialogElement::CampaignsModalElement.id(),
+    closedby="any",
+    show_close=false,
+    on_close=@cmd.Emit(_ => emit(DialogClosed(CampaignsModalElement))),
+    attrs=@html.Attrs::build()
+      .aria_label("Campaign Inbox Triage")
+      .on_keydown(event => {
+        guard c.modal_open &&
+          !event.is_composing() &&
+          !event.ctrl_key() &&
+          !event.alt_key() &&
+          !event.meta_key() else {
+          return @cmd.none
+        }
+        // Only handle bare single-key shortcuts when not inside text fields.
+        match (event.key(), current_item) {
+          ("z" | "Z", _) => {
+            event.prevent_default()
+            emit_camp(emit, UndoLastDecision)
+          }
+          ("n" | "N" | "]", _) => {
+            event.prevent_default()
+            emit_camp(emit, InboxNext)
+          }
+          ("[", _) => {
+            event.prevent_default()
+            emit_camp(emit, InboxPrev)
+          }
+          ("a" | "A", Some(item)) => {
+            event.prevent_default()
+            emit_camp(emit, StageDecision(item.id, "approved"))
+          }
+          ("r" | "R", Some(_)) => {
+            event.prevent_default()
+            emit_camp(emit, InboxChooseAction("accepted_risk"))
+          }
+          ("d" | "D", Some(_)) => {
+            event.prevent_default()
+            emit_camp(emit, InboxChooseAction("deferred"))
+          }
+          ("x" | "X", Some(_)) => {
+            event.prevent_default()
+            emit_camp(emit, InboxChooseAction("rejected"))
+          }
+          ("u" | "U", Some(_)) => {
+            event.prevent_default()
+            emit_camp(emit, InboxChooseAction("duplicate"))
+          }
+          _ => @cmd.none
+        }
+      }),
+    style=[
+      "width:min(calc(100% - 2rem),52rem);max-width:none;max-height:calc(100dvh - 4rem);padding:0",
+    ],
+    if !c.modal_open {
+      @html.nothing
+    } else {
+      @html.div(class="mc-camp-modal", [
+        @html.header(class="mc-camp-modal-head", [
+          @html.div([
+            @html.h2(class="mc-camp-modal-title", "Inbox Triage"),
+            @html.span(
+              class="mc-camp-muted",
+              "Keys: a Approve · r Accept Risk · d Defer · x Reject · u Duplicate · n/[/] Skip · z Undo",
+            ),
+          ]),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, CloseInboxModal),
+            "Done",
+          ),
+        ]),
+        @html.div(class="mc-camp-modal-body", [
+          match current_item {
+            None =>
+              @html.p(
+                class="mc-camp-empty",
+                "Queue clear! All items needing decision have been triaged.",
+              )
+            Some(item) =>
+              @html.div(class="mc-camp-modal-card", [
+                @html.div(class="mc-camp-modal-meta", [
+                  @html.strong(
+                    "\{c.inbox_index + 1} / \{queue.length()} · \{item.id}",
+                  ),
+                  @html.span(
+                    class=severity_chip_class(item.severity),
+                    item.severity,
+                  ),
+                  @html.span(class="mc-camp-chip", item.tier),
+                  if item.redacted {
+                    @html.span(
+                      class="mc-camp-chip mc-camp-chip-redacted",
+                      "REDACTED (fix launch locked)",
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                ]),
+                @html.h3(
+                  class="mc-camp-modal-item-title",
+                  if item.redacted {
+                    "REDACTED"
+                  } else {
+                    item.title
+                  },
+                ),
+                if !item.symptom.is_empty() {
+                  @html.p(item.symptom)
+                } else {
+                  @html.nothing
+                },
+                @html.div(class="mc-camp-form-compact", [
+                  @html.input(
+                    class="mc-camp-input",
+                    value=c.draft.reason,
+                    placeholder="Reason (required for Accept Risk / Defer / Reject)…",
+                    attrs=@html.Attrs::build().on_keydown(ev => {
+                      ev.stop_propagation()
+                      @cmd.none
+                    }),
+                    on_input=@cmd.Emit(v => emit_camp(emit, DraftReasonTyped(v))),
+                  ),
+                  @html.input(
+                    class="mc-camp-input",
+                    value=c.draft.expires_on,
+                    placeholder="Expires on (YYYY-MM-DD)",
+                    attrs=@html.Attrs::build().on_keydown(ev => {
+                      ev.stop_propagation()
+                      @cmd.none
+                    }),
+                    on_input=@cmd.Emit(v => {
+                      emit_camp(emit, DraftExpiresOnTyped(v))
+                    }),
+                  ),
+                  @html.input(
+                    class="mc-camp-input",
+                    value=c.draft.duplicate_of,
+                    placeholder="Duplicate of ID (e.g. HUNT-001)",
+                    attrs=@html.Attrs::build().on_keydown(ev => {
+                      ev.stop_propagation()
+                      @cmd.none
+                    }),
+                    on_input=@cmd.Emit(v => {
+                      emit_camp(emit, DraftDuplicateOfTyped(v))
+                    }),
+                  ),
+                ]),
+                if !c.draft.validation_error.is_empty() {
+                  @html.p(
+                    class="mc-camp-error-text",
+                    attrs=@html.Attrs::build().role("alert"),
+                    c.draft.validation_error,
+                  )
+                } else {
+                  @html.nothing
+                },
+                @html.div(class="mc-camp-action-row", [
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn mc-camp-btn-primary",
+                    on_click=emit_camp(emit, StageDecision(item.id, "approved")),
+                    "Approve (a)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(
+                      emit,
+                      StageDecision(item.id, "accepted_risk"),
+                    ),
+                    "Accept Risk (r)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(emit, StageDecision(item.id, "deferred")),
+                    "Defer (d)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(emit, StageDecision(item.id, "rejected")),
+                    "Reject (x)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(
+                      emit,
+                      StageDecision(item.id, "duplicate"),
+                    ),
+                    "Duplicate (u)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(emit, InboxNext),
+                    "Skip (n)",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    disabled=c.undo_stack.is_empty(),
+                    on_click=emit_camp(emit, UndoLastDecision),
+                    "Undo (z)",
+                  ),
+                ]),
+              ])
+          },
+          match c.preview {
+            Some(prev) if !prev.previews.is_empty() =>
+              @html.div(class="mc-camp-diff-panel", [
+                @html.div(class="mc-camp-diff-head", [
+                  @html.strong("Pending YAML diff preview"),
+                  @html.code(prev.proposed_commit_subject),
+                ]),
+                @html.pre(
+                  class="mc-camp-pre",
+                  prev.previews.iter().map(p => p.diff).collect().join("\n\n"),
+                ),
+              ])
+            _ => @html.nothing
+          },
+        ]),
+        @html.footer(class="mc-camp-modal-foot", [
+          @html.span(
+            class="mc-camp-muted",
+            if c.staged.length() == 1 {
+              "1 staged decision in this session"
+            } else {
+              "\{c.staged.length()} staged decisions in this session"
+            },
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn mc-camp-btn-primary",
+            disabled=c.staged.is_empty() || c.committing,
+            on_click=emit_camp(emit, CommitRequested),
+            if c.committing {
+              "Committing…"
+            } else if c.staged.length() == 1 {
+              "Commit 1 Decision"
+            } else {
+              "Commit \{c.staged.length()} Decisions"
+            },
+          ),
+        ]),
+      ])
+    },
+  )
+}

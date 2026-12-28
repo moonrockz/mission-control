@@ -1,0 +1,899 @@
+// Isolated pure TEA state & reducer for `Delivery > Campaigns` (Phase 1a + 1b).
+// Zero `extern "js"`, zero DOM, zero transport — all I/O flows via `Effect::CampaignsCall`.
+
+///|
+/// Sub-tabs inside `Delivery > Campaigns` (MVP: 2 tabs only — Register & Commitments).
+#derive(Eq, Debug)
+pub(all) enum CampaignsSubTab {
+  RegisterSubTab
+  CommitmentsSubTab
+}
+
+///|
+pub extend CampaignsSubTab with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsSubTab with @debug.Debug::{to_repr}
+
+///|
+pub fn CampaignsSubTab::all() -> ReadOnlyArray[CampaignsSubTab] {
+  [RegisterSubTab, CommitmentsSubTab]
+}
+
+///|
+pub fn CampaignsSubTab::label(self : CampaignsSubTab) -> String {
+  match self {
+    RegisterSubTab => "Register"
+    CommitmentsSubTab => "Commitments"
+  }
+}
+
+///|
+pub fn CampaignsSubTab::id(self : CampaignsSubTab) -> String {
+  match self {
+    RegisterSubTab => "mc-campaigns-tab-register"
+    CommitmentsSubTab => "mc-campaigns-tab-commitments"
+  }
+}
+
+///|
+/// Standard ARIA arrow-key roving across campaign sub-tabs.
+pub fn CampaignsSubTab::move_tab(
+  self : CampaignsSubTab,
+  key : String,
+) -> CampaignsSubTab? {
+  let tabs = CampaignsSubTab::all()
+  guard tabs.search(self) is Some(idx) else { return None }
+  let n = tabs.length()
+  match key {
+    "ArrowRight" => Some(tabs[(idx + 1) % n])
+    "ArrowLeft" => Some(tabs[(idx + n - 1) % n])
+    "Home" => Some(tabs[0])
+    "End" => Some(tabs[n - 1])
+    _ => None
+  }
+}
+
+///|
+/// Saved register views (default: `NeedsDecisionFilter`).
+#derive(Eq, Debug)
+pub(all) enum CampaignsFilter {
+  NeedsDecisionFilter
+  AllActiveFilter
+  RedactedFilter
+  AcceptedRiskFilter
+  DeferredFilter
+  SupersededFilter
+}
+
+///|
+pub extend CampaignsFilter with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsFilter with @debug.Debug::{to_repr}
+
+///|
+pub fn CampaignsFilter::all() -> ReadOnlyArray[CampaignsFilter] {
+  [
+    NeedsDecisionFilter,
+    AllActiveFilter,
+    RedactedFilter,
+    AcceptedRiskFilter,
+    DeferredFilter,
+    SupersededFilter,
+  ]
+}
+
+///|
+pub fn CampaignsFilter::label(self : CampaignsFilter) -> String {
+  match self {
+    NeedsDecisionFilter => "Needs decision"
+    AllActiveFilter => "All active"
+    RedactedFilter => "Redacted"
+    AcceptedRiskFilter => "Accepted risk"
+    DeferredFilter => "Deferred"
+    SupersededFilter => "Superseded"
+  }
+}
+
+///|
+/// Grouping mode over real `hunt:` fields only (zero inferred clusters in MVP).
+#derive(Eq, Debug)
+pub(all) enum CampaignsGroupBy {
+  GroupNone
+  GroupByGroup
+  GroupByRepo
+}
+
+///|
+pub extend CampaignsGroupBy with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsGroupBy with @debug.Debug::{to_repr}
+
+///|
+/// Outbound HTTP calls handled exclusively by `apps/web/connection/campaigns.mbt`.
+#derive(Eq, Debug)
+pub(all) enum CampaignsRequest {
+  FetchCampaigns
+  FetchCampaignDetail(String)
+  PreviewCampaignSession(String, @camp.StagePreviewRequest)
+  CommitCampaignSession(String, @camp.CommitSessionRequest)
+}
+
+///|
+pub extend CampaignsRequest with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsRequest with @debug.Debug::{to_repr}
+
+///|
+/// Undo entry storing `(item_id, previous_staged_decision)` for instant `z` undo.
+#derive(Eq, Debug)
+pub(all) struct UndoEntry {
+  item_id : String
+  previous : @camp.StagedDecision?
+}
+
+///|
+pub extend UndoEntry with Eq::{equal, not_equal}
+
+///|
+pub extend UndoEntry with @debug.Debug::{to_repr}
+
+///|
+/// Draft form fields for the currently inspected item or modal triage card.
+#derive(Eq, Debug)
+pub(all) struct TriageDraft {
+  pending_action : String
+  owner : String
+  jira_key : String
+  duplicate_of : String
+  reason : String
+  expires_on : String
+  validation_error : String
+}
+
+///|
+pub extend TriageDraft with Eq::{equal, not_equal}
+
+///|
+pub extend TriageDraft with @debug.Debug::{to_repr}
+
+///|
+pub fn TriageDraft::empty() -> TriageDraft {
+  {
+    pending_action: "",
+    owner: "",
+    jira_key: "",
+    duplicate_of: "",
+    reason: "",
+    expires_on: "",
+    validation_error: "",
+  }
+}
+
+///|
+pub fn TriageDraft::of_item(
+  item : @camp.CampaignItem,
+  staged : @camp.StagedDecision?,
+) -> TriageDraft {
+  let t = match staged {
+    Some(s) => s.triage
+    None => item.triage
+  }
+  {
+    pending_action: t.status,
+    owner: t.owner,
+    jira_key: t.jira_key,
+    duplicate_of: t.duplicate_of,
+    reason: t.reason,
+    expires_on: t.expires_on,
+    validation_error: "",
+  }
+}
+
+///|
+/// Full isolated state for `Delivery > Campaigns`.
+#derive(Eq, Debug)
+pub(all) struct CampaignsState {
+  flag_enabled : Bool
+  active_tab : Bool
+  sub_tab : CampaignsSubTab
+  loading : Bool
+  error : String
+  summaries : Array[@camp.CampaignSummary]
+  selected_campaign_id : String
+  detail : @camp.CampaignDetail?
+  filter : CampaignsFilter
+  search_query : String
+  group_by : CampaignsGroupBy
+  selected_item_id : String?
+  modal_open : Bool
+  inbox_index : Int32
+  draft : TriageDraft
+  staged : Array[@camp.StagedDecision]
+  undo_stack : Array[UndoEntry]
+  preview : @camp.StagePreviewResponse?
+  preview_loading : Bool
+  committing : Bool
+  last_commit : @camp.CommitSessionResult?
+}
+
+///|
+pub extend CampaignsState with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsState with @debug.Debug::{to_repr}
+
+///|
+pub fn CampaignsState::initial() -> CampaignsState {
+  {
+    flag_enabled: true,
+    active_tab: false,
+    sub_tab: RegisterSubTab,
+    loading: false,
+    error: "",
+    summaries: [],
+    selected_campaign_id: "",
+    detail: None,
+    filter: NeedsDecisionFilter,
+    search_query: "",
+    group_by: GroupNone,
+    selected_item_id: None,
+    modal_open: false,
+    inbox_index: 0,
+    draft: TriageDraft::empty(),
+    staged: [],
+    undo_stack: [],
+    preview: None,
+    preview_loading: false,
+    committing: false,
+    last_commit: None,
+  }
+}
+
+///|
+/// Messages handled purely by `step_campaigns`.
+#derive(Eq, Debug)
+pub(all) enum CampaignsMsg {
+  LoadList
+  ListLoaded(Array[@camp.CampaignSummary])
+  ListFailed(String)
+  SelectCampaign(String)
+  DetailLoaded(@camp.CampaignDetail)
+  DetailFailed(String)
+  SubTabChosen(CampaignsSubTab)
+  FilterChosen(CampaignsFilter)
+  SearchTyped(String)
+  GroupByChosen(CampaignsGroupBy)
+  SelectItem(String?)
+  OpenInboxModal
+  CloseInboxModal
+  InboxNext
+  InboxPrev
+  InboxChooseAction(String)
+  DraftOwnerTyped(String)
+  DraftJiraKeyTyped(String)
+  DraftDuplicateOfTyped(String)
+  DraftReasonTyped(String)
+  DraftExpiresOnTyped(String)
+  StageDecision(String, String)
+  ExtendCommitment(String)
+  UndoLastDecision
+  ClearStaged
+  PreviewLoaded(@camp.StagePreviewResponse)
+  PreviewFailed(String)
+  CommitRequested
+  CommitReplied(@camp.CommitSessionResult)
+  CommitFailed(String)
+  CopyCommitmentText(String, String)
+}
+
+///|
+pub extend CampaignsMsg with Eq::{equal, not_equal}
+
+///|
+pub extend CampaignsMsg with @debug.Debug::{to_repr}
+
+///|
+/// Parses `?key=val&...` query suffix from a URL hash fragment (URL-as-state seam).
+pub fn parse_route_query(hash : String) -> Map[String, String] {
+  let out : Map[String, String] = Map([])
+  guard hash.split_once("?") is Some((_, query)) else { return out }
+  for pair in query.split("&") {
+    if pair.is_empty() {
+      continue
+    }
+    match pair.split_once("=") {
+      Some((k, v)) => out[k.to_owned()] = v.to_owned()
+      None => out[pair.to_owned()] = ""
+    }
+  }
+  out
+}
+
+///|
+pub fn CampaignsState::staged_for(
+  self : CampaignsState,
+  item_id : String,
+) -> @camp.StagedDecision? {
+  for s in self.staged {
+    if s.item_id == item_id {
+      return Some(s)
+    }
+  }
+  None
+}
+
+///|
+pub fn CampaignsState::find_item(
+  self : CampaignsState,
+  item_id : String,
+) -> @camp.CampaignItem? {
+  guard self.detail is Some(d) else { return None }
+  for item in d.items {
+    if item.id == item_id {
+      return Some(item)
+    }
+  }
+  None
+}
+
+///|
+/// Effective triage state for an item, overlaying any staged session edit.
+pub fn CampaignsState::effective_triage(
+  self : CampaignsState,
+  item : @camp.CampaignItem,
+) -> @camp.TriageState {
+  match self.staged_for(item.id) {
+    Some(s) => s.triage
+    None => item.triage
+  }
+}
+
+///|
+/// Returns the ordered queue of `Needs decision` items for Inbox Triage mode.
+pub fn CampaignsState::inbox_queue(
+  self : CampaignsState,
+) -> Array[@camp.CampaignItem] {
+  guard self.detail is Some(d) else { return [] }
+  let out : Array[@camp.CampaignItem] = []
+  for item in d.items {
+    let eff = self.effective_triage(item)
+    let still_needs = if !eff.status.trim().is_empty() {
+      @camp.stage_of(eff.status) == "needs_decision"
+    } else {
+      item.needs_decision
+    }
+    if still_needs || self.staged_for(item.id) is Some(_) {
+      if item.needs_decision {
+        out.push(item)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Returns all Register items matching the active saved view and search query.
+/// Zero top-20 cap — renders ALL matching items.
+pub fn CampaignsState::filtered_items(
+  self : CampaignsState,
+) -> Array[@camp.CampaignItem] {
+  guard self.detail is Some(d) else { return [] }
+  let q = self.search_query.trim().to_lower()
+  let out : Array[@camp.CampaignItem] = []
+  for item in d.items {
+    let eff = self.effective_triage(item)
+    let eff_stage = if !eff.status.trim().is_empty() {
+      @camp.stage_of(eff.status)
+    } else {
+      item.stage
+    }
+    let is_superseded = item.state.trim().to_lower() == "superseded" ||
+      !item.merged_into.is_empty()
+    let matches_filter = match self.filter {
+      NeedsDecisionFilter =>
+        !is_superseded && (eff_stage == "needs_decision" || item.needs_decision)
+      AllActiveFilter => !is_superseded
+      RedactedFilter => item.redacted
+      AcceptedRiskFilter =>
+        eff.status == "accepted_risk" || eff_stage == "accepted_risk"
+      DeferredFilter => eff.status == "deferred" || eff_stage == "deferred"
+      SupersededFilter => is_superseded
+    }
+    if !matches_filter {
+      continue
+    }
+    if !q.is_empty() {
+      let hay = (item.id +
+      " " +
+      item.title +
+      " " +
+      item.group +
+      " " +
+      item.repo +
+      " " +
+      item.severity +
+      " " +
+      item.tier +
+      " " +
+      eff.owner +
+      " " +
+      eff.jira_key).to_lower()
+      if !hay.contains(q) {
+        continue
+      }
+    }
+    out.push(item)
+  }
+  out
+}
+
+///|
+fn upsert_staged(
+  list : Array[@camp.StagedDecision],
+  next : @camp.StagedDecision,
+) -> Array[@camp.StagedDecision] {
+  let out : Array[@camp.StagedDecision] = []
+  let mut replaced = false
+  for s in list {
+    if s.item_id == next.item_id {
+      out.push(next)
+      replaced = true
+    } else {
+      out.push(s)
+    }
+  }
+  if !replaced {
+    out.push(next)
+  }
+  out
+}
+
+///|
+fn remove_staged(
+  list : Array[@camp.StagedDecision],
+  item_id : String,
+) -> Array[@camp.StagedDecision] {
+  list.filter(s => s.item_id != item_id)
+}
+
+///|
+fn preview_effect_for(state : CampaignsState) -> Array[Effect] {
+  if state.selected_campaign_id.is_empty() || state.staged.is_empty() {
+    []
+  } else {
+    [
+      CampaignsCall(
+        PreviewCampaignSession(state.selected_campaign_id, {
+          decisions: state.staged,
+        }),
+      ),
+    ]
+  }
+}
+
+///|
+fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
+  let c = model.campaigns
+  match msg {
+    LoadList =>
+      (
+        { ..model, campaigns: { ..c, loading: true, error: "", }, },
+        [CampaignsCall(FetchCampaigns)],
+      )
+    ListLoaded(summaries) => {
+      let chosen = if !c.selected_campaign_id.is_empty() &&
+        summaries.iter().any(s => s.id == c.selected_campaign_id) {
+        c.selected_campaign_id
+      } else if !summaries.is_empty() {
+        summaries[0].id
+      } else {
+        ""
+      }
+      let next_c : CampaignsState = {
+        ..c,
+        loading: !chosen.is_empty(),
+        error: "",
+        summaries,
+        selected_campaign_id: chosen,
+      }
+      let fx : Array[Effect] = if !chosen.is_empty() {
+        [CampaignsCall(FetchCampaignDetail(chosen))]
+      } else {
+        []
+      }
+      ({ ..model, campaigns: next_c, }, fx)
+    }
+    ListFailed(err) =>
+      ({ ..model, campaigns: { ..c, loading: false, error: err, }, }, [])
+    SelectCampaign(id) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            selected_campaign_id: id,
+            loading: true,
+            error: "",
+            selected_item_id: None,
+            staged: [],
+            undo_stack: [],
+            preview: None,
+          },
+        },
+        [CampaignsCall(FetchCampaignDetail(id))],
+      )
+    DetailLoaded(detail) => {
+      let next_c : CampaignsState = {
+        ..c,
+        loading: false,
+        error: "",
+        selected_campaign_id: detail.summary.id,
+        detail: Some(detail),
+      }
+      ({ ..model, campaigns: next_c, }, [])
+    }
+    DetailFailed(err) =>
+      ({ ..model, campaigns: { ..c, loading: false, error: err, }, }, [])
+    SubTabChosen(tab) =>
+      (
+        { ..model, campaigns: { ..c, sub_tab: tab, }, },
+        [FocusElementId(tab.id())],
+      )
+    FilterChosen(filter) => ({ ..model, campaigns: { ..c, filter, }, }, [])
+    SearchTyped(search_query) =>
+      ({ ..model, campaigns: { ..c, search_query, }, }, [])
+    GroupByChosen(group_by) => ({ ..model, campaigns: { ..c, group_by, }, }, [])
+    SelectItem(opt_id) => {
+      let draft = match opt_id {
+        Some(id) =>
+          match c.find_item(id) {
+            Some(item) => TriageDraft::of_item(item, c.staged_for(id))
+            None => TriageDraft::empty()
+          }
+        None => TriageDraft::empty()
+      }
+      ({ ..model, campaigns: { ..c, selected_item_id: opt_id, draft, }, }, [])
+    }
+    OpenInboxModal => {
+      let queue = c.inbox_queue()
+      let idx = 0
+      let draft = if !queue.is_empty() {
+        TriageDraft::of_item(queue[0], c.staged_for(queue[0].id))
+      } else {
+        TriageDraft::empty()
+      }
+      (
+        {
+          ..model,
+          campaigns: { ..c, modal_open: true, inbox_index: idx, draft, },
+        },
+        [ShowDialog(CampaignsModalElement)],
+      )
+    }
+    CloseInboxModal =>
+      (
+        { ..model, campaigns: { ..c, modal_open: false, }, },
+        [HideDialog(CampaignsModalElement)],
+      )
+    InboxNext => {
+      let queue = c.inbox_queue()
+      let n = queue.length()
+      if n == 0 {
+        return (model, [])
+      }
+      let next_idx = if c.inbox_index + 1 < n { c.inbox_index + 1 } else { 0 }
+      let draft = TriageDraft::of_item(
+        queue[next_idx],
+        c.staged_for(queue[next_idx].id),
+      )
+      ({ ..model, campaigns: { ..c, inbox_index: next_idx, draft, }, }, [])
+    }
+    InboxPrev => {
+      let queue = c.inbox_queue()
+      let n = queue.length()
+      if n == 0 {
+        return (model, [])
+      }
+      let prev_idx = if c.inbox_index > 0 { c.inbox_index - 1 } else { n - 1 }
+      let draft = TriageDraft::of_item(
+        queue[prev_idx],
+        c.staged_for(queue[prev_idx].id),
+      )
+      ({ ..model, campaigns: { ..c, inbox_index: prev_idx, draft, }, }, [])
+    }
+    InboxChooseAction(action) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, pending_action: action, validation_error: "", },
+          },
+        },
+        [],
+      )
+    DraftOwnerTyped(owner) =>
+      ({ ..model, campaigns: { ..c, draft: { ..c.draft, owner, }, }, }, [])
+    DraftJiraKeyTyped(jira_key) =>
+      ({ ..model, campaigns: { ..c, draft: { ..c.draft, jira_key, }, }, }, [])
+    DraftDuplicateOfTyped(duplicate_of) =>
+      (
+        { ..model, campaigns: { ..c, draft: { ..c.draft, duplicate_of, }, }, },
+        [],
+      )
+    DraftReasonTyped(reason) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, reason, validation_error: "", },
+          },
+        },
+        [],
+      )
+    DraftExpiresOnTyped(expires_on) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, expires_on, validation_error: "", },
+          },
+        },
+        [],
+      )
+    StageDecision(item_id, status) => {
+      guard c.find_item(item_id) is Some(item) else { return (model, []) }
+      let prev = c.staged_for(item_id)
+      let base_ext = match prev {
+        Some(p) => p.triage.extended_count
+        None => item.triage.extended_count
+      }
+      let next_triage : @camp.TriageState = {
+        status,
+        owner: c.draft.owner,
+        jira_key: c.draft.jira_key,
+        duplicate_of: if status == "duplicate" {
+          c.draft.duplicate_of
+        } else {
+          ""
+        },
+        reason: c.draft.reason,
+        expires_on: if status == "accepted_risk" {
+          c.draft.expires_on
+        } else {
+          ""
+        },
+        extended_count: if status == "accepted_risk" {
+          base_ext
+        } else {
+          0
+        },
+        decided_on: Some({
+          tier: item.tier,
+          severity: item.severity,
+          support_weight: item.support_weight,
+        }),
+      }
+      let errs = @camp.validate_decision(item, next_triage)
+      if !errs.is_empty() {
+        return (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              draft: {
+                ..c.draft,
+                pending_action: status,
+                validation_error: errs.join(" "),
+              },
+            },
+          },
+          [],
+        )
+      }
+      let decision : @camp.StagedDecision = {
+        item_id: item.id,
+        rel_path: item.rel_path,
+        expected_fingerprint: item.fingerprint,
+        triage: next_triage,
+      }
+      let next_staged = upsert_staged(c.staged, decision)
+      let next_undo = c.undo_stack.copy()
+      next_undo.push({ item_id: item.id, previous: prev, })
+      let mut next_idx = c.inbox_index
+      let mut next_draft = {
+        ..c.draft,
+        pending_action: status,
+        validation_error: "",
+      }
+      if c.modal_open {
+        let queue = c.inbox_queue()
+        if queue.length() > 1 {
+          next_idx = if c.inbox_index + 1 < queue.length() {
+            c.inbox_index + 1
+          } else {
+            0
+          }
+          let next_item = queue[next_idx]
+          next_draft = TriageDraft::of_item(
+            next_item,
+            { ..c, staged: next_staged, }.staged_for(next_item.id),
+          )
+        }
+      }
+      let next_c : CampaignsState = {
+        ..c,
+        staged: next_staged,
+        undo_stack: next_undo,
+        inbox_index: next_idx,
+        draft: next_draft,
+        preview_loading: true,
+        last_commit: None,
+      }
+      ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
+    }
+    ExtendCommitment(item_id) => {
+      guard c.find_item(item_id) is Some(item) else { return (model, []) }
+      let prev = c.staged_for(item_id)
+      let current = c.effective_triage(item)
+      let next_ext = current.extended_count + 1
+      let next_triage : @camp.TriageState = {
+        ..current,
+        status: "accepted_risk",
+        reason: if !c.draft.reason.trim().is_empty() {
+          c.draft.reason
+        } else {
+          ""
+        },
+        expires_on: if !c.draft.expires_on.trim().is_empty() {
+          c.draft.expires_on
+        } else {
+          current.expires_on
+        },
+        extended_count: next_ext,
+      }
+      let errs = @camp.validate_decision(item, next_triage, is_extension=true)
+      if !errs.is_empty() {
+        return (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              draft: { ..c.draft, validation_error: errs.join(" "), },
+            },
+          },
+          [],
+        )
+      }
+      let decision : @camp.StagedDecision = {
+        item_id: item.id,
+        rel_path: item.rel_path,
+        expected_fingerprint: item.fingerprint,
+        triage: next_triage,
+      }
+      let next_staged = upsert_staged(c.staged, decision)
+      let next_undo = c.undo_stack.copy()
+      next_undo.push({ item_id: item.id, previous: prev, })
+      let next_c : CampaignsState = {
+        ..c,
+        staged: next_staged,
+        undo_stack: next_undo,
+        draft: { ..c.draft, validation_error: "", },
+        preview_loading: true,
+      }
+      ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
+    }
+    UndoLastDecision => {
+      if c.undo_stack.is_empty() {
+        return (model, [])
+      }
+      let next_undo = c.undo_stack.copy()
+      guard next_undo.pop() is Some(entry) else { return (model, []) }
+      let next_staged = match entry.previous {
+        Some(prev) => upsert_staged(c.staged, prev)
+        None => remove_staged(c.staged, entry.item_id)
+      }
+      let next_c : CampaignsState = {
+        ..c,
+        staged: next_staged,
+        undo_stack: next_undo,
+        preview: if next_staged.is_empty() {
+          None
+        } else {
+          c.preview
+        },
+        preview_loading: !next_staged.is_empty(),
+      }
+      ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
+    }
+    ClearStaged =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            staged: [],
+            undo_stack: [],
+            preview: None,
+            preview_loading: false,
+          },
+        },
+        [],
+      )
+    PreviewLoaded(preview) =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, preview: Some(preview), preview_loading: false, },
+        },
+        [],
+      )
+    PreviewFailed(err) =>
+      (
+        { ..model, campaigns: { ..c, preview_loading: false, error: err, }, },
+        [],
+      )
+    CommitRequested => {
+      if c.selected_campaign_id.is_empty() ||
+        c.staged.is_empty() ||
+        c.committing {
+        return (model, [])
+      }
+      let write_mode = match c.detail {
+        Some(d) => d.summary.write_mode
+        None => "local-commit"
+      }
+      (
+        { ..model, campaigns: { ..c, committing: true, error: "", }, },
+        [
+          CampaignsCall(
+            CommitCampaignSession(c.selected_campaign_id, {
+              decisions: c.staged,
+              write_mode,
+            }),
+          ),
+        ],
+      )
+    }
+    CommitReplied(res) =>
+      if res.ok {
+        let next_c : CampaignsState = {
+          ..c,
+          committing: false,
+          staged: [],
+          undo_stack: [],
+          preview: None,
+          last_commit: Some(res),
+          error: "",
+        }
+        let fx : Array[Effect] = if !c.selected_campaign_id.is_empty() {
+          [CampaignsCall(FetchCampaignDetail(c.selected_campaign_id))]
+        } else {
+          []
+        }
+        ({ ..model, campaigns: next_c, }, fx)
+      } else {
+        (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              committing: false,
+              last_commit: Some(res),
+              error: res.error,
+            },
+          },
+          [],
+        )
+      }
+    CommitFailed(err) =>
+      ({ ..model, campaigns: { ..c, committing: false, error: err, }, }, [])
+    CopyCommitmentText(text, btn_id) => (model, [CopyText(text, btn_id)])
+  }
+}
