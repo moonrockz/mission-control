@@ -8,11 +8,17 @@ is 0.x, a minor release can contain breaking changes.
 
 ## [0.20.0] - 2026-12-28
 
-<!-- Highlights: replace this comment with a few sentences on what this release brings. -->
+Try Mission Control offline with the **Orbit Calendar** demo. When you're ready to use your own repository, review the proposed setup and its links to products before applying changes.
+
+In **Delivery**, follow work from a roadmap to a milestone and its GitHub issues. You can map an existing GitHub milestone or review and create one from Mission Control. You can also link GitHub without a directory record and sign out of a single browser.
+
+Run `mission-control ledger check` to find damaged private records. Preview a repair before applying it, and keep the repair ID if you need to undo it.
+
+**Try upcoming changes alongside stable.** Browse [releases by channel](https://moonrockz.github.io/mission-control/releases/) and run `mission-control desktop install --channel insiders`. Insiders keeps separate private records, but both installations can change files in the same workspace. Use a branch or backup when testing changes to shared files.
 
 ### ⚠️ Breaking changes
 
-- *(knowledge)* Share Rego helpers and adopt suite standards for the software factory ([#303](https://github.com/moonrockz/mission-control/pull/303))
+- **Teams using Moonrockz standards** should explicitly select version `0.2.0` for the governance, DRY trial and suite artifact catalogs. If you use the old domain, change the prefix to `https://moonrockz.github.io/` while preserving each path and fragment. Update local mappings, the lock file and the snapshot together. Leave historical evidence unchanged. See [Upgrade Moonrockz identifiers](https://github.com/moonrockz/mission-control/blob/v0.20.0/docs/guides/domain-terms.md#upgrade-moonrockz-identifiers) ([#303](https://github.com/moonrockz/mission-control/pull/303)).
 
 ### 🚀 Features
 
@@ -28,6 +34,7 @@ is 0.x, a minor release can contain breaking changes.
 - *(setup)* Resolve and review Project links to Products by @DamianReeves
 - *(home)* Give setup and tracked activity independent panels and keep setup in context by @DamianReeves
 - *(accounts)* Link GitHub without a directory record and sign out of one browser ([#289](https://github.com/moonrockz/mission-control/pull/289)) by @DamianReeves
+- *(planning)* Show roadmaps and milestone work in Delivery and read GitHub milestones ([#290](https://github.com/moonrockz/mission-control/pull/290))
 - *(planning)* Create a GitHub milestone from a Mission Control milestone ([#293](https://github.com/moonrockz/mission-control/pull/293)) by @DamianReeves
 - *(release)* Complete insiders fast-track checks, desktop channels, and guides ([#291](https://github.com/moonrockz/mission-control/pull/291)) by @DamianReeves
 - *(ledger)* Check, repair, and recover damaged private ledger records ([#297](https://github.com/moonrockz/mission-control/pull/297)) by @DamianReeves
@@ -44,7 +51,6 @@ is 0.x, a minor release can contain breaking changes.
 - *(site)* Wrap enlarged checklist text and keep the story within narrow screens by @DamianReeves
 - *(ci)* Declare fast-track runners for the platform budget check by @DamianReeves
 - *(web)* Keep Delivery check tabs visible on narrow screens by @DamianReeves
-- *(site)* Publish the homepage from main with stable documentation by @DamianReeves
 - *(ci)* Account for the Pages homepage test in local coverage by @DamianReeves
 - *(site)* Publish the homepage from main with stable documentation ([#286](https://github.com/moonrockz/mission-control/pull/286)) by @DamianReeves
 - *(home)* Keep keyboard focus visible in a short navigation strip by @DamianReeves
@@ -103,14 +109,7 @@ is 0.x, a minor release can contain breaking changes.
 
 ### ⚙️ Maintenance
 
-- Merge origin/main into feat/site-product-landing by @DamianReeves
 - *(web)* Align the document actions on a phone and in Zen by @DamianReeves
-- Merge origin/main into feat/calmer-home-and-review by @DamianReeves
-- Merge origin/main into feat/calmer-home-and-review by @DamianReeves
-- Merge feat/calmer-home-and-review into feat/site-product-landing by @DamianReeves
-- Merge origin/main into feat/calmer-home-and-review by @DamianReeves
-- Merge the approved Home and Review changes from main by @DamianReeves
-- Integrate main documentation site updates by @DamianReeves
 - *(ci)* Scope static site image assets to site checks ([#294](https://github.com/moonrockz/mission-control/pull/294)) by @DamianReeves
 - *(ci)* Validate knowledge documents without running application builds ([#299](https://github.com/moonrockz/mission-control/pull/299)) by @DamianReeves
 
