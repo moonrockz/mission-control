@@ -6,6 +6,115 @@ is 0.x, a minor release can contain breaking changes.
 
 <!-- git-cliff: end of header -->
 
+## [0.20.0] - 2026-12-28
+
+Try Mission Control offline with the **Orbit Calendar** demo. When you're ready to use your own repository, review the proposed setup and its links to products before applying changes.
+
+In **Delivery**, follow work from a roadmap to a milestone and its GitHub issues. You can map an existing GitHub milestone or review and create one from Mission Control. You can also link GitHub without a directory record and sign out of a single browser.
+
+Run `mission-control ledger check` to find damaged private records. Preview a repair before applying it, and keep the repair ID if you need to undo it.
+
+**Try upcoming changes alongside stable.** Browse [releases by channel](https://moonrockz.github.io/mission-control/releases/) and run `mission-control desktop install --channel insiders`. Insiders keeps separate private records, but both installations can change files in the same workspace. Use a branch or backup when testing changes to shared files.
+
+### ⚠️ Breaking changes
+
+- **Teams using Moonrockz standards** should explicitly select version `0.2.0` for the governance, DRY trial and suite artifact catalogs. If you use the old domain, change the prefix to `https://moonrockz.github.io/` while preserving each path and fragment. Update local mappings, the lock file and the snapshot together. Leave historical evidence unchanged. See [Upgrade Moonrockz identifiers](https://github.com/moonrockz/mission-control/blob/v0.20.0/docs/guides/domain-terms.md#upgrade-moonrockz-identifiers) ([#303](https://github.com/moonrockz/mission-control/pull/303)).
+
+### 🚀 Features
+
+- *(web)* Remember sidebar names across perspectives by @DamianReeves
+- *(setup)* Review local repositories and explore Orbit Calendar by @DamianReeves
+- *(site)* Follow one idea on the front page by @DamianReeves
+- *(web)* Show each fact once in Home and Review by @DamianReeves
+- *(web)* Rename Decision & DRY to Delivery checks and show the results first by @DamianReeves
+- *(site)* Say what is checked at each stage of the front page by @DamianReeves
+- *(release)* Publish manual insiders and dev builds per target by @DamianReeves
+- *(web)* Reorder sidebar destinations and open the catalog as Linked Data by @DamianReeves
+- *(openspec)* Trace optional user journeys through both design schemas by @DamianReeves
+- *(setup)* Resolve and review Project links to Products by @DamianReeves
+- *(home)* Give setup and tracked activity independent panels and keep setup in context by @DamianReeves
+- *(accounts)* Link GitHub without a directory record and sign out of one browser ([#289](https://github.com/moonrockz/mission-control/pull/289)) by @DamianReeves
+- *(planning)* Show roadmaps and milestone work in Delivery and read GitHub milestones ([#290](https://github.com/moonrockz/mission-control/pull/290))
+- *(planning)* Create a GitHub milestone from a Mission Control milestone ([#293](https://github.com/moonrockz/mission-control/pull/293)) by @DamianReeves
+- *(release)* Complete insiders fast-track checks, desktop channels, and guides ([#291](https://github.com/moonrockz/mission-control/pull/291)) by @DamianReeves
+- *(ledger)* Check, repair, and recover damaged private ledger records ([#297](https://github.com/moonrockz/mission-control/pull/297)) by @DamianReeves
+- *(knowledge)* [**breaking**] Share Rego helpers and adopt suite standards for the software factory ([#303](https://github.com/moonrockz/mission-control/pull/303)) by @DamianReeves
+- *(site)* Show recent releases and a filterable timeline by channel ([#304](https://github.com/moonrockz/mission-control/pull/304)) by @DamianReeves
+- *(release)* Verify signed macOS smoke results for existing Insiders builds ([#305](https://github.com/moonrockz/mission-control/pull/305)) by @DamianReeves
+- *(release)* Target the upcoming application version in Insiders builds ([#309](https://github.com/moonrockz/mission-control/pull/309)) by @DamianReeves
+
+### 🐛 Bug fixes
+
+- *(web)* Show only the result of the open change in Delivery checks by @DamianReeves
+- *(site)* Align the story with the workflow and show Home at phone width by @DamianReeves
+- *(web)* Keep inspector tabs readable with wider fonts and shorten the Home guide by @DamianReeves
+- *(site)* Wrap enlarged checklist text and keep the story within narrow screens by @DamianReeves
+- *(ci)* Declare fast-track runners for the platform budget check by @DamianReeves
+- *(web)* Keep Delivery check tabs visible on narrow screens by @DamianReeves
+- *(ci)* Account for the Pages homepage test in local coverage by @DamianReeves
+- *(site)* Publish the homepage from main with stable documentation ([#286](https://github.com/moonrockz/mission-control/pull/286)) by @DamianReeves
+- *(home)* Keep keyboard focus visible in a short navigation strip by @DamianReeves
+- *(ci)* Reuse cached Scala dependencies in smoke tests ([#301](https://github.com/moonrockz/mission-control/pull/301)) by @DamianReeves
+- *(release)* Refresh the channel index after each desktop upload ([#302](https://github.com/moonrockz/mission-control/pull/302)) by @DamianReeves
+
+### ⚡ Performance
+
+- *(hooks)* Check only staged MoonBit formatting before commit ([#300](https://github.com/moonrockz/mission-control/pull/300)) by @DamianReeves
+- *(test)* Reuse repository projections during OpenSpec validation ([#311](https://github.com/moonrockz/mission-control/pull/311)) by @DamianReeves
+
+### 🚜 Refactoring
+
+- *(release)* Move Insiders attestation verification into a MoonBit task ([#307](https://github.com/moonrockz/mission-control/pull/307)) by @DamianReeves
+- *(release)* Share fast-track reporting across early and final checks ([#310](https://github.com/moonrockz/mission-control/pull/310)) by @DamianReeves
+
+### 📚 Documentation
+
+- *(spec)* Define sidebar preferences and guided repository setup by @DamianReeves
+- *(spec)* Archive sidebar names and repository setup by @DamianReeves
+- *(openspec)* Propose a front page that follows one idea by @DamianReeves
+- *(openspec)* Propose calmer Home and Review views by @DamianReeves
+- *(openspec)* Shorten the requirements for calmer views by @DamianReeves
+- *(openspec)* Name the screen Delivery checks by @DamianReeves
+- *(guides)* Show the calmer Home, Review and Delivery checks by @DamianReeves
+- *(site)* Refresh the Review pictures with the corrected inspector tabs by @DamianReeves
+- *(openspec)* Record verification of the front page by @DamianReeves
+- *(openspec)* Propose a fast track for insiders and dev builds by @DamianReeves
+- *(openspec)* Isolate branch builds and preserve fast-track identity by @DamianReeves
+- *(web)* Update the People, Review and connection guides for the new sidebar by @DamianReeves
+- *(spec)* Record verification of the revised sidebar order by @DamianReeves
+- *(openspec)* Sync and archive the journey guidance for both schemas by @DamianReeves
+- *(openspec)* Link the issue retry to the shared Moonbase guide by @DamianReeves
+- *(setup)* Specify Home navigation and Project associations by @DamianReeves
+- *(openspec)* Sync and archive the independent homepage requirement ([#287](https://github.com/moonrockz/mission-control/pull/287)) by @DamianReeves
+- *(openspec)* Archive Home and Project setup requirements by @DamianReeves
+- *(setup)* Keep Home and project commands within guide limits by @DamianReeves
+- *(site)* Add pictures of Sign out and the Individual review ([#292](https://github.com/moonrockz/mission-control/pull/292)) by @DamianReeves
+- *(planning)* Record delivery of GitHub milestone support ([#298](https://github.com/moonrockz/mission-control/pull/298)) by @DamianReeves
+- *(factory)* Keep GitHub Actions logic in tested task scripts ([#306](https://github.com/moonrockz/mission-control/pull/306)) by @DamianReeves
+
+### 🧪 Testing
+
+- *(web)* Wait for the demo copy review before applying setup by @DamianReeves
+- *(account)* Wait for disconnect review before changing the account via CLI by @DamianReeves
+- *(home)* Measure the current toolbar after a viewport change by @DamianReeves
+- *(home)* Wait for Today focus before repository setup by @DamianReeves
+- *(launch)* Capture Git output to protect concurrent test results by @DamianReeves
+- *(improvements)* Isolate draft recovery from trigger poll deadlines ([#296](https://github.com/moonrockz/mission-control/pull/296)) by @DamianReeves
+- *(web)* Avoid refocusing Review before opening Delivery checks ([#308](https://github.com/moonrockz/mission-control/pull/308)) by @DamianReeves
+- *(launch)* Share the scenario limit across concurrent feature groups ([#312](https://github.com/moonrockz/mission-control/pull/312)) by @DamianReeves
+
+### 🏗️ Build and CI
+
+- *(pr)* Adopt shared UI screenshots check from moonbase ([#295](https://github.com/moonrockz/mission-control/pull/295)) by @DamianReeves
+
+### ⚙️ Maintenance
+
+- *(web)* Align the document actions on a phone and in Zen by @DamianReeves
+- *(ci)* Scope static site image assets to site checks ([#294](https://github.com/moonrockz/mission-control/pull/294)) by @DamianReeves
+- *(ci)* Validate knowledge documents without running application builds ([#299](https://github.com/moonrockz/mission-control/pull/299)) by @DamianReeves
+
+**Full changelog**: https://github.com/moonrockz/mission-control/compare/v0.19.0...v0.20.0
+
 ## [0.19.0] - 2026-12-16
 
 Open **Roadmap** to see milestones in order, review the work behind each one and record whether it met its conditions. An agent can suggest links for you to review. Use `mission-control planning list` to read plans from the CLI.
