@@ -9,7 +9,7 @@ The Release workflow keeps its decisions in 22 text outputs of the `plan` job. O
 - The release script makes one typed release plan. The plan has one decision for each check, and each decision has its reason: run, covered by CI, waived (with the authority) or deferred by the channel.
 - The `plan` job gives the workflow two documents: the plan, and a table that says for each job if it runs. The job conditions read the table. Twelve of the 22 outputs go away.
 - The gate reads the plan, makes its own plan from the dispatch inputs, verifies each authority again, and compares the two. It gets the expected result of each job from the plan.
-- `publish` needs the gate in each mode. Today a promotion publishes the modules although the gate failed.
+- The gate verifies each signed waiver itself. Today a different step of the job does this, and only for a `Production` release.
 - The audit record comes from the plan.
 - A test evaluates the conditions of `release.yml` for each kind of plan and for failed jobs.
 - The check `release-dependency-guards` also makes sure that each job reads its own entry of the table.
@@ -24,12 +24,12 @@ None.
 
 ### Modified Capabilities
 
-- `tooling/release`: one decision for each release check, job conditions from the plan, a gate for each kind of plan that also controls a promotion, and an audit record that names the authority.
+- `tooling/release`: one decision for each release check, job conditions from the plan, a gate for each kind of plan, and an audit record that names the authority.
 
 ## Impact
 
 - Code: `scripts/release.mbtx`, `.github/workflows/release.yml`, `checks/baseline/release-dependency-guards/` and `docs/guides/release-process.md`.
-- Depends on pull request #315, which adds that check and the first conditions.
+- Depends on the pull requests #315, which adds that check and the first conditions, and #317, which makes a promotion need the gate.
 - No published module changes.
 - No new domain concept. The dictionary terms Release, Channel, Channel grade, Release promotion and Attestation keep their meaning. The plan and its decisions are types of one script. A workspace does not extend them.
 

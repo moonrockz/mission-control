@@ -100,6 +100,14 @@ WHERE a direct `Production` release uses a Mission Control attestation on `__mis
 - **WHEN** a signed `smoke:macos` attestation binds commit `aaaa...` while `release.yml` runs on commit `bbbb...`
 - **THEN** `plan` fails closed with a commit-mismatch error and skips no smoke job
 
+#### Scenario: Waiver is revoked during the run
+- **WHEN** `plan` accepts a signed `smoke:macos` waiver, and the waiver is revoked before `release-ok` runs
+- **THEN** `release-ok` fails and names the attestation, and neither `publish` nor `release` runs
+
+#### Scenario: Attestation with a different skip flag
+- **WHEN** an administrator starts a pre-1.0 release with `skip_macos_smoke=true`, `skip_browser=true`, a valid `attestation_reason` and an attestation that is not valid
+- **THEN** `plan` stops with a typed error, and no build starts
+
 ### Requirement: Release verification gate
 The Release workflow SHALL gate `publish` and `release` through `release-ok` (`if: always()`), re-verifying inputs, admin role, `attestation_reason`, `reuse_run_id`, resolved channel grade, and active attestations, comparing them with the plan, and allowing `skipped` only for a job that the plan does not select. The `publish` and `release` jobs SHALL check `!cancelled()` and `needs.<job>.result == 'success'` (allowing skipped `publish` on `NonProduction` releases).
 
@@ -118,6 +126,14 @@ The Release workflow SHALL gate `publish` and `release` through `release-ok` (`i
 #### Scenario: Plan and inputs disagree
 - **WHEN** the plan has a waiver for Windows smoke, and the dispatch inputs do not have `skip_windows_smoke=true`
 - **THEN** `release-ok` fails and names the check, and neither `publish` nor `release` runs
+
+#### Scenario: Dry run has a plan that publishes
+- **WHEN** the dispatch input `dry_run` is `true`, and the purpose of the plan is a publication
+- **THEN** `release-ok` fails and names the purpose, and neither `publish` nor `release` runs
+
+#### Scenario: Empty output
+- **WHEN** a release has no `reuse_run_id`, and GitHub gives the gate no value for the output `reuse-run-id`
+- **THEN** the gate reads the output as empty text, and does not fail for it
 
 #### Scenario: Value for the jobs is not the value of the plan
 - **WHEN** the plan is for `preview`, and the output `channel-grade` is `Production`

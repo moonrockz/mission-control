@@ -2,7 +2,7 @@
 
 ## Context
 
-This text describes the code after pull request #315. `scripts/release.mbtx` parses the dispatch inputs into `ReleaseOverrides`, a record with five Boolean skips, an optional reason and an optional run ID. Then the types stop:
+This text describes the code after the pull requests #315 and #317. `scripts/release.mbtx` parses the dispatch inputs into `ReleaseOverrides`, a record with five Boolean skips, an optional reason and an optional run ID. Then the types stop:
 
 | Step | What happens to the reason of a skip |
 | --- | --- |
@@ -15,7 +15,7 @@ This text describes the code after pull request #315. `scripts/release.mbtx` par
 
 The function `expected_gate_outcome` and the conditions in `release.yml` give the same rule two times. Nothing compares them. `scripts/features/ci_scope.feature` compares some conditions with a fixed text. That test expected the conditions that skipped the verification of reused files, so it protected the fault.
 
-The gate also does not control a promotion: `publish` runs when `promote` is `true` and `verify-promotion` passed, whatever the result of `release-ok` is.
+The gate does not verify a signed waiver in `run_gate`. A different step of `release-ok` does that, and only for a `Production` release. For a run with nothing to release, the gate stops with success and does not look at the jobs.
 
 ## Goals / Non-Goals
 
@@ -48,6 +48,7 @@ struct Candidate {
   channel : ReleaseChannel
   source : ArtifactSource
   checks : ReleaseChecks
+  attestation : AttestationId? // The ID of the request, also when no check uses it
   validated_by : CiRunId?
   unused_waivers : Array[(Check, Waiver)]
 }
@@ -100,6 +101,16 @@ Two reasons can apply to one check. `authorize` always verifies the waiver first
 
 The plan keeps these waivers in `unused_waivers`. The jobs that run are the same as today.
 
+An attestation ID in the request has three cases:
+
+| Request | Authority |
+| --- | --- |
+| The ID, and only smoke flags for macOS or Windows | `Signed` for these checks |
+| The ID, smoke flags for macOS or Windows, and a different flag | `Signed` for macOS and Windows, and `Admin` for the other checks. The script verifies both |
+| The ID, and no smoke flag for macOS or Windows | No check uses the ID. The plan keeps it in `attestation`, so the output `attestation-id` is the same as today |
+
+In the second case `plan` today verifies only the administrator, and the step in `release-ok` refuses a bad attestation after the build. The new `plan` refuses it before the build.
+
 *Alternative:* one enum for each check makes a wrong pair impossible to write. It needs four enums with the same cases and a conversion for each table. One constructor with a table test is easier to read.
 
 ### PLAN-2. A request becomes a plan only through authorization
@@ -120,7 +131,7 @@ This is the only step with a typestate idea. More states do not help, because `p
 | `channel-grade` | `release` (`--prerelease`), `record-release` | Stays |
 | `publish-mooncakes` | `record-release` step; conditions of `publish` and `release` | Stays for the step. The conditions read `run` |
 | `reuse-run-id` | 16 step expressions of `build`; four conditions | Stays for the steps. The conditions read `run` |
-| `attestation-id` | `verify-promotion`, `promote`, `release-ok` | Stays |
+| `attestation-id` | `verify-promotion`, `promote`, `release-ok` | Stays. It comes from `attestation` of the candidate, or from the promotion |
 | `ci-ok-run-id` | `validate` steps | Stays. It is empty without a CI pass |
 | `ci-ok-passed` | `validate` steps | `ci-ok-run-id != ''` |
 | `release`, `dry_run`, `promote` | Conditions, gate | `run`, `plan` |
@@ -157,23 +168,27 @@ In the conditions below, `RUN` is short for `fromJSON(needs.plan.outputs.run)`, 
 The gate does these steps:
 
 1. Read the `plan` document strictly. An unknown format, an unknown field or a missing field is an error.
-2. Parse the dispatch inputs into a `ReleaseRequest`, and verify each authority again: the permission of the actor, the signed waiver and the reuse run. The gate verifies a signed waiver on each channel. Today it does this only for `Production`.
-3. Compare the source, the channel, the promotion request, each decision and each waiver in `unused_waivers` with the plan. A difference is an error.
-4. Calculate `run` and the ten text outputs from the plan, and compare each one with the value that the jobs got. A difference, a missing entry or an unknown entry is an error. So a wrong `channel-grade` or a wrong entry for `publish`, `record-release` or `promote` stops the run before the publication.
+2. Parse the dispatch inputs into a `ReleaseRequest`, and verify each authority again: the permission of the actor, the signed waivers and the reuse run. The gate verifies each `Signed` waiver of the plan, also in `unused_waivers`, on each channel. Today the step in `release-ok` does this only for `Production`.
+3. Compare the source, the channel, the promotion request, the attestation ID, each decision and each waiver in `unused_waivers` with the plan. For a candidate, also compare the purpose with the input `dry_run`, the commit with `GITHUB_SHA`, and the version with `moon.mod`. A difference is an error.
+4. Calculate `run` and the ten text outputs from the plan, and compare each one with the value that the jobs got. A difference, a missing entry of `run` or an unknown entry is an error. GitHub does not keep an empty output, so an absent text output is equal to empty text. So a wrong `channel-grade` or a wrong entry for `publish`, `record-release` or `promote` stops the run before the publication.
 5. Compare the result of each job with the expected result of the plan. A job that the plan does not know is an error. Today it must only be `success`.
 
-`release-ok` also needs `binaries`, `build-desktop` and `verify-promotion`, so step 5 covers each job before the publication. The gate also fails when a job before it is in `run` and is not in `needs`, because the failure of such a job is not visible to it. For a promotion, `verify-promotion` must be `success`. That job verifies the promotion attestation in the protected environment, and the gate does not repeat it. For `NoRelease` and `Promote` the gate today stops with success before the comparison.
+`release-ok` also needs `binaries`, `build-desktop` and `verify-promotion`, so step 5 covers each job before the publication. The gate also fails when a job before it is in `run` and is not in `needs`, because the failure of such a job is not visible to it. For a promotion, `verify-promotion` must be `success`. That job verifies the promotion attestation in the protected environment, and the gate does not repeat it.
 
 `publish` needs the gate in each mode, and `release` and `promote` need `publish` or the gate. So nothing is published after a failed gate.
 
 Two values can be different from the plan:
 
 - **The admin actor.** "Re-run failed jobs" does not run `plan` again, and a different administrator can start it. The gate verifies the permission of the person who started this attempt, as it does today. The audit record names both persons.
-- **The CI pass and the purpose.** The gate takes them from the plan, as it does today. A release state can change between the two jobs, so a second calculation can give a false difference.
+- **The CI pass and the release state.** The gate takes the CI pass and the decision that there is nothing to release from the plan, as it does today. These facts can change between the two jobs, so a second calculation can give a false difference.
 
 ### PLAN-5. Prove that the behavior is the same
 
-Today the decisions are in `run_plan` and `run_gate`, between the calls of `git` and `gh`. So the first step moves them into pure functions, with no other change, in its own commit. The parity test then calls the old and the new functions in one process.
+Today the decisions are in `run_plan` and `run_gate`, between the calls of `git` and `gh`, and no test runs these two functions. So the proof has two levels.
+
+**The commands.** Before any change, a test runs `plan` and `gate` as processes, with a `gh` and a `git` that give prepared answers. It records the exit code, the outputs, the audit record and each call with its arguments. The cases are one for each kind of plan and each lookup: the administrator permission, each waiver platform, the reuse run, the CI pass, the release state and the promotion. This test must pass without a change after the decisions move into pure functions. After the workflow changes, only the listed differences are permitted. It finds a lookup that is missing, or that asks for the wrong actor, platform or commit.
+
+**The decisions.** The next step moves the decisions into pure functions, with no other change, in its own commit. The parity test then calls the old and the new functions in one process. The old gate in this test is the step that verifies the signed waiver **and** `run_gate`, because `run_gate` alone accepts each signed waiver.
 
 The old functions give outputs and not jobs. `expected_gate_outcome` is not a source for the jobs, because it gives `success` for each job that it does not name. So the test gives the old outputs to the model of PLAN-6 with the conditions of `release.yml` from before this change, and the new outputs to the model with the new conditions. It compares the jobs that run.
 
@@ -193,7 +208,7 @@ Many combinations give the same outputs. The test runs the model one time for ea
 
 The two functions must give the same refusal, or the same decision to run for each job. For the gate, the test also changes one plan value at a time, and the new gate must refuse each case that the old gate refuses.
 
-The expected differences are a list in the test: the audit text, the comparison for `NoRelease` and `Promote`, the signed waiver on a channel that is not `Production`, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
+The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
 
 These laws stay too:
 
@@ -201,6 +216,7 @@ These laws stay too:
 - `release` and `record-release` have `run` only for a publication, `verify-promotion` and `promote` only for a promotion, and `publish` for a promotion and for a publication on `stable`.
 - Reading a written plan gives the same plan.
 - A change of one decision, one entry of `run`, one text output or one member of `needs` fails the gate.
+- The gate refuses a signed waiver that is revoked, expired, for a different commit, for a different check, with a bad signature, or by a person without the permission `admin`.
 
 ### PLAN-6. Test the conditions as GitHub evaluates them
 
@@ -209,21 +225,23 @@ The dry runs do not start `publish`, `release`, `record-release`, `promote` or `
 The model has `&&`, `||`, `!`, `==`, `!=`, text, `needs.*.result`, `needs.*.outputs.*`, the `github` values that the workflow uses, `fromJSON` with one property, `cancelled()`, `always()` and the implicit `success()` for the whole chain. Another function, or a value that the test does not give, is an error in the test and not an empty text.
 
 - **Evidence for the model:** it must give the recorded results of real runs with the conditions of their commit: [reuse before #315](https://github.com/moonrockz/mission-control/actions/runs/52362337995), [a cancelled builder](https://github.com/moonrockz/mission-control/actions/runs/52363103104/attempts/1), [the publication of v0.20.0](https://github.com/moonrockz/mission-control/actions/runs/52363103104/attempts/3) and the dry runs of #315.
-- **Cases:** a release, a dry run, reuse, `preview`, a promotion and nothing to release. For each one: all jobs pass, and each single job fails, is cancelled, or has no entry in `run`.
+- **Cases:** a release, a release with a waiver, a release with browsers covered by CI, a dry run, reuse, `preview`, a promotion and nothing to release. For each one: all jobs pass, and each single job fails, is cancelled, or has no entry in `run`.
 - **Rule:** after a failed gate, or a failed job before the gate, no publication job runs. A production release without `publish` creates no GitHub release.
 
 The model replaces the fixed texts for `release.yml` in `ci_scope.feature`. It is evidence for the wiring, but it is not GitHub. The dry runs stay necessary.
+
+A `preview` release starts only `release` and `record-release`. The first real run of `publish`, `verify-promotion` or `promote` publishes a permanent version. So a **stub run** tests their conditions on GitHub before the merge. A workflow on a temporary branch has the same jobs, `needs` and conditions as `release.yml`, but each job only prints its name. It has no secret, no environment and no permission. A script makes it from `release.yml`, so the conditions are not a copy by hand. The runs cover a `stable` release, a promotion, a failed gate for each of the two, and a `preview` release. Compare the jobs that ran with the model, and then remove the branch.
 
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
 | --- | --- |
-| The new gate accepts what the old gate refused | PLAN-5, and an adversarial review before the first task and before the merge |
-| A publication job has a wrong condition, and no dry run starts it | PLAN-6, and a `preview` release as the first real release |
+| The new gate accepts what the old gate refused | PLAN-5 with the test of the commands, and an adversarial review before the first task and before the merge |
+| A publication job has a wrong condition, and no dry run starts it | PLAN-6 with the stub run. A `preview` release as the first real release covers `release` and `record-release` |
 | A condition with `fromJSON` has a different result on GitHub | A full dry run, a dry run with reuse, and a `preview` dry run before the merge |
 | `plan` from one attempt meets a gate of a different script version | Both jobs check out the same commit, and the format name refuses other formats |
 | The change is large in a script with 9,500 lines | Tasks 1 to 3 add code beside the old code. Task 4 is the only change of the workflow |
 
 ## Migration Plan
 
-Land #315 first. Then add the plan, the parity test and the model, change the workflow and the gate in one pull request, and remove the old code. A revert of that pull request restores the old outputs, because no record or file on disk uses the plan document.
+Land #315 and #317 first. Then add the test of the commands, the plan, the parity test and the model, change the workflow and the gate in one pull request, and remove the old code before the last dry runs, so the dry runs use the script that merges. A revert of that pull request restores the old outputs, because no record or file on disk uses the plan document.
