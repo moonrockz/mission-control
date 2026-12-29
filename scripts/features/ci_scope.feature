@@ -149,6 +149,10 @@ Feature: Scope of a CI run
     And the job "binaries" of "release.yml" calls "./.github/workflows/binaries.yml"
     And the job "build" of "release.yml" needs "binaries"
 
+  Scenario: Linking the native tests does not use all the memory of a Linux runner
+    Then the job "test" of "ci.yml" limits "mise run test -- native" to two test jobs
+    And the job "validate" of "release.yml" limits "mise run check" to two test jobs
+
   Scenario: Release workflows gate publication through release-ok and release-tools-ok
     Then the job "release-ok" of "release.yml" has the condition "always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')"
     And the job "release-ok" of "release.yml" needs "test-browser"

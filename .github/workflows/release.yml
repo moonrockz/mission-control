@@ -158,7 +158,7 @@ jobs:
     if: >-
       (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
       && needs.plan.outputs.skip-validate != 'true'
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -178,6 +178,9 @@ jobs:
 
       - name: Run lint, validate, test and build
         if: needs.plan.outputs.ci-ok-passed != 'true'
+        # Limit peak memory when linking large server and acceptance test executables, as in ci.yml.
+        env:
+          MOON_TEST_JOBS: '2'
         run: mise run check
 
       - name: Run the task script tests
