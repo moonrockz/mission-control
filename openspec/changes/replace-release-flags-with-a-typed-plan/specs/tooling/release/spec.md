@@ -15,8 +15,16 @@ WHEN the release script plans a release or a dry run, the release script SHALL r
 - **WHEN** a plan has a signed waiver for browser checks
 - **THEN** the release script stops with a typed error that names the check
 
+#### Scenario: Waiver that is not necessary
+- **WHEN** an administrator starts a `preview` release with `skip_macos_smoke=true` and a valid `attestation_reason`
+- **THEN** the decision for macOS smoke is deferred, and the audit record also names the waiver as requested and not necessary
+
+#### Scenario: Waiver that is not necessary and not permitted
+- **WHEN** a person with the permission `write` starts a `preview` release with `skip_macos_smoke=true`
+- **THEN** the release script stops with a typed error, and no build starts
+
 ### Requirement: Release jobs follow the plan
-The Release workflow SHALL run a job after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not read the entry of its own job, THEN the factory check of the release conditions SHALL fail and SHALL name the job.
+The Release workflow SHALL run a job after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not have the form for its job, or a job reads an output that `plan` does not declare, THEN the factory check of the release conditions SHALL fail and SHALL name the job.
 
 #### Scenario: Reused files are verified
 - **WHEN** a run with `reuse_run_id` skips the builders, and `build` succeeds
@@ -30,6 +38,14 @@ The Release workflow SHALL run a job after `plan` only when the plan selects tha
 - **WHEN** the condition of `verify-macos` reads the entry of `verify-windows`
 - **THEN** `mise run validate:factory` fails and names `verify-macos`
 
+#### Scenario: Missing entry
+- **WHEN** the plan has no entry for `publish` in a `stable` release
+- **THEN** `publish` does not run, and `release` creates no GitHub release
+
+#### Scenario: Prerelease keeps its grade
+- **WHEN** a `preview` release passes the gate
+- **THEN** `release` creates the GitHub release with `prerelease: true`
+
 ### Requirement: Release audit record
 WHEN a release or a dry run has a check that does not run, the release script SHALL write the check and the reason from its decision to `GITHUB_STEP_SUMMARY`. The record SHALL name an administrator or a signer only for a waiver that the script verified.
 
@@ -40,6 +56,13 @@ WHEN a release or a dry run has a check that does not run, the release script SH
 #### Scenario: A second administrator runs the failed jobs again
 - **WHEN** one administrator starts a release with a waiver, and a different administrator runs its failed jobs again
 - **THEN** the gate verifies the permission of the second administrator, and the record names both
+
+### Requirement: Publication after the gate
+The Release workflow SHALL start `publish` only after `release-ok` has the result `success`, for a release and for a promotion.
+
+#### Scenario: Failed gate stops a promotion
+- **WHEN** an administrator starts a promotion, `verify-promotion` succeeds, and `release-ok` fails
+- **THEN** `publish` and `promote` do not run
 
 ## MODIFIED Requirements
 
