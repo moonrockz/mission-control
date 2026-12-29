@@ -1136,6 +1136,7 @@ jobs:
     needs: [plan, build, release-ok, publish]
     if: >-
       !cancelled() && needs.plan.result == 'success'
+      && needs.build.result == 'success'
       && needs.release-ok.result == 'success'
       && (needs.publish.result == 'success'
       || (needs.publish.result == 'skipped'

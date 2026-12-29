@@ -26,7 +26,8 @@ jobs:
   release:
     needs: [plan, build, release-ok]
     if: >-
-      !cancelled() && needs.release-ok.result == 'success'
+      !cancelled() && needs.build.result == 'success'
+      && needs.release-ok.result == 'success'
       && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
   record-release:

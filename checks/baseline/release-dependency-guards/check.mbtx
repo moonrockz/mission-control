@@ -56,6 +56,7 @@ enum GuardViolation {
   MissingJob(String)
   UnknownNeed(job~ : String, need~ : String)
   MissingStatusFunction(String)
+  ChecksWholeChain(String)
   MissingBuildGuard(String)
 }
 
@@ -69,21 +70,27 @@ fn GuardViolation::describe(self : GuardViolation) -> String {
       "\{workflow_path}: job `\{job}` needs `\{need}`, which does not exist"
     MissingStatusFunction(job) =>
       "\{workflow_path}: job `\{job}` runs after `\{build_job}` and must have `!cancelled()` as a top-level `&&` part of its `if:`. Without it, GitHub skips the job when `reuse_run_id` skips the builders"
+    ChecksWholeChain(job) =>
+      "\{workflow_path}: job `\{job}` runs after `\{build_job}` and must not have `success()` in its `if:`. It also covers the builders, which `reuse_run_id` skips"
     MissingBuildGuard(job) =>
-      "\{workflow_path}: job `\{job}` needs `\{build_job}` and must have `needs.\{build_job}.result == 'success'` or `needs.\{gate_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job runs when there are no release files"
+      "\{workflow_path}: job `\{job}` needs `\{build_job}` and must have `needs.\{build_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job runs when there are no release files"
   }
 }
 
 ///|
 /// The parts of a GitHub expression that must all be true: the text between the `&&` operators
 /// outside parentheses and strings, without white space. A top-level `||` makes no part
-/// mandatory, so it gives no parts.
+/// mandatory, so it gives no parts. Neither does a `${{ }}` around only a part of the text: GitHub
+/// then reads the condition as a string, which is always true.
 fn mandatory_parts(expression : String) -> Array[String] {
   let trimmed = expression.trim()
   let body = if trimmed.has_prefix("${{") && trimmed.has_suffix("}}") {
     trimmed[3:trimmed.length() - 2].to_owned()
   } else {
     trimmed.to_owned()
+  }
+  if body.contains("${{") || body.contains("}}") {
+    return []
   }
   let chars = body.iter().to_array()
   let parts : Array[String] = []
@@ -203,9 +210,10 @@ fn check_release_workflow(yaml_text : String) -> Array[GuardViolation] {
     if !status {
       violations.push(MissingStatusFunction(name))
     }
-    let guarded = [build_job, gate_job].any(need => {
-      parts.contains("needs.\{need}.result=='success'")
-    })
+    if parts.contains("success()") {
+      violations.push(ChecksWholeChain(name))
+    }
+    let guarded = parts.contains("needs.\{build_job}.result=='success'")
     if name != gate_job && needs_of(job).contains(build_job) && !guarded {
       violations.push(MissingBuildGuard(name))
     }
@@ -247,6 +255,10 @@ test "mandatory parts are the top-level && operands" {
     .expect(mandatory_parts("${{ !cancelled() && x != 'a && b' }}"))
     .to_equal(["!cancelled()", "x!='a && b'"])
     s.expect(mandatory_parts("!cancelled() && a || b")).to_equal([])
+    s.expect(mandatory_parts("!cancelled() && ${{ a }}")).to_equal([])
+    s
+    .expect(mandatory_parts("${{ a }} && !cancelled() && ${{ b }}"))
+    .to_equal([])
   })
 }
 
@@ -267,6 +279,10 @@ async test "jobs with missing or optional guards fail" {
     MissingStatusFunction("optional-guards"),
     MissingBuildGuard("optional-guards"),
     MissingStatusFunction("always-runs"),
+    MissingStatusFunction("partly-wrapped"),
+    MissingBuildGuard("partly-wrapped"),
+    ChecksWholeChain("explicit-success"),
+    MissingBuildGuard("only-gate-guard"),
     MissingStatusFunction("no-condition-after-the-gate"),
   ])
 }

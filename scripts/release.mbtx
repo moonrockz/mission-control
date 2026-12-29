@@ -2547,7 +2547,8 @@ fn release_override_outputs(
 
 ///|
 /// Who allowed the checks that a dispatch input skips. The audit record names it, so construct a
-/// value only after its verification passed.
+/// value only after its verification passed. The gate relies on the verification of a signed waiver
+/// in `plan`, which must succeed first.
 #derive(Eq, Debug)
 enum SkipAuthority {
   AdminOverride(actor~ : String)
@@ -2556,13 +2557,16 @@ enum SkipAuthority {
 
 ///|
 /// The audit record of a run. `overrides` holds the checks that a dispatch input skips, without the
-/// checks that the channel defers: nobody waives a deferred check.
+/// checks that the channel defers: nobody waives a deferred check. A run that does nothing has no
+/// record, because it skips, defers and reuses nothing.
 fn release_audit_summary(
+  plan : Plan,
   overrides : ReleaseOverrides,
   authority : SkipAuthority?,
   channel : ReleaseChannel,
   ci : CiQualification,
 ) -> String? {
+  guard !(plan is Skip(_)) else { return None }
   let lines : Array[String] = []
   if overrides.has_any_skip() {
     match authority {
@@ -2595,11 +2599,19 @@ fn release_audit_summary(
     if !lines.is_empty() {
       lines.push("")
     }
-    lines.push("### Checks deferred to post-release verification")
-    lines.push("")
-    lines.push(
-      "- Channel `\{channel.name()}` defers macOS smoke and Windows smoke. This is not a waiver.",
-    )
+    if plan is DryRun(_) {
+      lines.push("### Checks outside this dry run")
+      lines.push("")
+      lines.push(
+        "- Channel `\{channel.name()}` runs macOS smoke and Windows smoke after a release. A dry run does not start them.",
+      )
+    } else {
+      lines.push("### Checks deferred to post-release verification")
+      lines.push("")
+      lines.push(
+        "- Channel `\{channel.name()}` defers macOS smoke and Windows smoke. This is not a waiver.",
+      )
+    }
   }
   if overrides.reuse_run is Some(run_id) {
     if !lines.is_empty() {
@@ -5857,7 +5869,7 @@ async fn run_plan() -> Unit {
     Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
     _ => println(out_text.trim_end())
   }
-  match release_audit_summary(overrides, skip_authority, channel, ci) {
+  match release_audit_summary(p, overrides, skip_authority, channel, ci) {
     Some(summary) => {
       println("⚠️ \{summary.trim_end()}")
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
@@ -6635,7 +6647,9 @@ async fn run_gate() -> Unit {
       return
     }
   }
-  match release_audit_summary(input_ov, skip_authority, resolved_channel, ci) {
+  let run : Plan = if is_release { Release(version) } else { DryRun(version) }
+  match
+    release_audit_summary(run, input_ov, skip_authority, resolved_channel, ci) {
     Some(summary) =>
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
         Some(path) if path != "" => @fs.write_file(path, summary, append=true)
@@ -8452,69 +8466,91 @@ test "verify_dist_contents checks asset list, checksums coverage, and desktop.js
 
 ///|
 test "the release audit record names who allowed each skipped check" {
-  let overrides = (skip_macos : String, skip_linux : String, reason : String) => {
+  let version : Version = { major: 0, minor: 20, patch: 0, }
+  let overrides = (
+    macos : String,
+    linux : String,
+    reason : String,
+    reuse : String,
+  ) => {
     ReleaseOverrides::parse(
-      skip_macos~,
+      skip_macos=macos,
       skip_windows="false",
-      skip_linux~,
+      skip_linux=linux,
       skip_validate="false",
       skip_browser="false",
       attestation_reason=reason,
-      reuse_run_id="",
+      reuse_run_id=reuse,
     )
   }
-  let none = overrides("false", "false", "")
-  let ci = CiQualification::none()
-  let admin = release_audit_summary(
-    overrides("false", "true", "Linux runner outage"),
-    Some(AdminOverride(actor="alice")),
-    Stable,
-    ci,
-  )
-  let signed = release_audit_summary(
-    overrides("true", "false", ""),
-    Some(SignedWaiver(attestation_id="att-1", signer=Some("github:alice"))),
-    Stable,
-    ci,
-  )
-  let unverified = release_audit_summary(
-    overrides("true", "false", ""),
-    None,
-    Stable,
-    ci,
-  )
-  let deferred = release_audit_summary(none, None, Preview, ci)
-  let plain = release_audit_summary(none, None, Stable, ci)
+  let linux = overrides("false", "true", "Linux runner outage", "")
+  let macos = overrides("true", "false", "", "")
+  let none = overrides("false", "false", "", "")
+  let reuse = overrides("false", "false", "", "42")
+  let record = (
+    plan : Plan,
+    ov : ReleaseOverrides,
+    authority : SkipAuthority?,
+    channel : ReleaseChannel,
+  ) => {
+    release_audit_summary(plan, ov, authority, channel, CiQualification::none())
+  }
+  let signed = (signer : String?) => {
+    Some(SignedWaiver(attestation_id="att-1", signer~))
+  }
+  let release : Plan = Release(version)
+  let dry_run : Plan = DryRun(version)
+  let skip : Plan = Skip("already released")
+  let waiver = "### Signed smoke waiver\n\n- Attestation ID: `att-1` (verified against `origin/main:.config/mission-control-signers`)\n"
   @expect.expect_all(s => {
     s
-    .expect(admin)
+    .expect(record(release, linux, Some(AdminOverride(actor="alice")), Stable))
     .to_equal(
       Some(
         "### Admin release attestation override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped checks: Linux smoke\n- Attestation reason: Linux runner outage\n",
       ),
     )
     s
-    .expect(signed)
+    .expect(record(release, macos, signed(Some("github:alice")), Stable))
     .to_equal(
       Some(
-        "### Signed smoke waiver\n\n- Attestation ID: `att-1` (verified against `origin/main:.config/mission-control-signers`)\n- Signer: `github:alice` (verified `admin`)\n- Skipped checks: macOS smoke\n",
+        waiver +
+        "- Signer: `github:alice` (verified `admin`)\n- Skipped checks: macOS smoke\n",
       ),
     )
     s
-    .expect(unverified)
+    .expect(record(release, macos, signed(None), Stable))
+    .to_equal(Some(waiver + "- Skipped checks: macOS smoke\n"))
+    s
+    .expect(record(release, macos, None, Stable))
     .to_equal(
       Some(
         "### Skipped checks without a verified authority\n\n- Skipped checks: macOS smoke\n",
       ),
     )
     s
-    .expect(deferred)
+    .expect(record(release, none, None, Preview))
     .to_equal(
       Some(
         "### Checks deferred to post-release verification\n\n- Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.\n",
       ),
     )
-    s.expect(plain).to_equal(None)
+    s
+    .expect(record(dry_run, none, None, Preview))
+    .to_equal(
+      Some(
+        "### Checks outside this dry run\n\n- Channel `preview` runs macOS smoke and Windows smoke after a release. A dry run does not start them.\n",
+      ),
+    )
+    s
+    .expect(record(release, reuse, None, Stable))
+    .to_equal(
+      Some(
+        "### Resumable artifact reuse\n\n- Reused `release.yml` run ID: `42` (verified same repo, workflow, and commit SHA)\n",
+      ),
+    )
+    s.expect(record(skip, reuse, None, Preview)).to_equal(None)
+    s.expect(record(release, none, None, Stable)).to_equal(None)
   })
 }
 
