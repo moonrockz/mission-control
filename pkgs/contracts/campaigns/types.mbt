@@ -212,6 +212,7 @@ pub(all) struct CampaignDetail {
   summary : CampaignSummary
   items : Array[CampaignItem]
   commitments : Array[CommitmentRow]
+  overview : CampaignOverview
 }
 
 ///|
@@ -679,6 +680,7 @@ pub impl ToJson for CampaignDetail with fn to_json(self) {
     "commitments": Json::array(
       self.commitments.iter().map(c => c.to_json()).collect(),
     ),
+    "overview": self.overview.to_json(),
   })
 }
 
@@ -699,7 +701,11 @@ pub impl @json.FromJson for CampaignDetail with fn from_json(json, path) {
     Some(v) => @json.from_json(v, path=path.add_key("commitments"))
     None => []
   }
-  { summary, items, commitments, }
+  let overview : CampaignOverview = match obj.get("overview") {
+    Some(Null) | None => CampaignOverview::empty()
+    Some(v) => @json.from_json(v, path=path.add_key("overview"))
+  }
+  { summary, items, commitments, overview, }
 }
 
 ///|

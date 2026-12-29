@@ -12,17 +12,21 @@ test "parse_route strips ?query without breaking URN routes and parse_route_quer
 }
 
 ///|
-test "CampaignsSubTab supports ARIA arrow-key roving across Register and Commitments" {
+test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, and Commitments" {
+  assert_eq(
+    @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowRight"),
+    Some(@state.CampaignsSubTab::RegisterSubTab),
+  )
   assert_eq(
     @state.CampaignsSubTab::RegisterSubTab.move_tab("ArrowRight"),
     Some(@state.CampaignsSubTab::CommitmentsSubTab),
   )
   assert_eq(
     @state.CampaignsSubTab::CommitmentsSubTab.move_tab("ArrowRight"),
-    Some(@state.CampaignsSubTab::RegisterSubTab),
+    Some(@state.CampaignsSubTab::OverviewSubTab),
   )
   assert_eq(
-    @state.CampaignsSubTab::RegisterSubTab.move_tab("ArrowLeft"),
+    @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowLeft"),
     Some(@state.CampaignsSubTab::CommitmentsSubTab),
   )
 }
@@ -110,6 +114,7 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
         pr_url: "https://github.com/example/repo/pull/15",
       },
     ],
+    overview: @camp.CampaignOverview::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   let (m2, fx_open) = @state.step(m1, Campaigns(OpenInboxModal))
@@ -206,6 +211,7 @@ test "explain-diff hard-locks redacted items, renders sandbox-before-srcdoc ifra
     },
     items: [redacted_item, normal_item],
     commitments: [],
+    overview: @camp.CampaignOverview::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   // 1. Selecting redacted item renders disabled Explain Diff with visible lock cue

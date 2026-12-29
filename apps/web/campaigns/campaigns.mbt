@@ -53,6 +53,10 @@ pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
   }
   @html.div(class="mc-camp-shell", [
     resume_header(c, emit),
+    match c.detail {
+      Some(detail) => context_strip(detail, emit)
+      None => @html.nothing
+    },
     if !c.error.is_empty() {
       @html.div(
         class="mc-camp-banner mc-camp-banner-error",
@@ -111,6 +115,7 @@ pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         ])
       (_, Some(detail)) =>
         match c.sub_tab {
+          OverviewSubTab => overview_view(detail, emit)
           RegisterSubTab => register_view(c, detail, emit)
           CommitmentsSubTab => commitments_view(c, detail, emit)
         }
@@ -182,18 +187,19 @@ fn resume_header(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
 }
 
 ///|
-/// 2-tab ARIA tablist (Register | Commitments) with arrow-key roving.
+/// 3-tab ARIA tablist (Overview | Register | Commitments) with arrow-key roving.
 fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
-  let commit_count = match c.detail {
-    Some(d) => d.commitments.length()
-    None => 0
+  let (active_count, commit_count) = match c.detail {
+    Some(d) => (d.summary.active_items, d.commitments.length())
+    None => (0, 0)
   }
   let tabs = CampaignsSubTab::all()
     .iter()
     .map(tab => {
       let active = c.sub_tab == tab
       let label = match tab {
-        RegisterSubTab => tab.label()
+        OverviewSubTab => tab.label()
+        RegisterSubTab => "\{tab.label()} (\{active_count})"
         CommitmentsSubTab => "\{tab.label()} (\{commit_count})"
       }
       @html.button(

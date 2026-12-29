@@ -30,7 +30,9 @@ pub fn is_explain_agent_configured() -> Bool
 
 pub fn is_hunt_campaigns_enabled() -> Bool
 
-pub async fn load_campaign_detail(String) -> Result[@moonrockz/mission-control-contracts/campaigns.CampaignDetail, String] noraise
+pub async fn load_campaign_detail(String, today? : String) -> Result[@moonrockz/mission-control-contracts/campaigns.CampaignDetail, String] noraise
+
+pub async fn load_campaign_overview(String, String, Array[@moonrockz/mission-control-contracts/campaigns.CampaignItem], Array[@moonrockz/mission-control-contracts/campaigns.CommitmentRow], Int32, String) -> @moonrockz/mission-control-contracts/campaigns.CampaignOverview noraise
 
 pub async fn lookup_item_explain_diff(String, Array[String], String, String) -> Result[@moonrockz/mission-control-contracts/campaigns.ExplainDiffReport, ExplainDiffError] noraise
 
@@ -39,6 +41,8 @@ pub fn parse_campaign_item(String, String) -> @moonrockz/mission-control-contrac
 pub fn patch_triage_frontmatter(String, @moonrockz/mission-control-contracts/campaigns.TriageState) -> Result[String, String]
 
 pub async fn preview_campaign_session(String, @moonrockz/mission-control-contracts/campaigns.StagePreviewRequest) -> Result[@moonrockz/mission-control-contracts/campaigns.StagePreviewResponse, String] noraise
+
+pub async fn read_latest_campaign_commit(String, Int32) -> @moonrockz/mission-control-contracts/campaigns.CampaignCommitInfo? noraise
 
 pub fn render_deterministic_explain_html(String, @moonrockz/mission-control-contracts/campaigns.CampaignItem, String, String, String, String, String, Map[String, Bool], Bool) -> (String, @moonrockz/mission-control-contracts/campaigns.ExplainDiffStats)
 
@@ -55,6 +59,8 @@ pub fn unified_diff_preview(String, String, String) -> String
 pub fn validate_git_pathspec(String) -> Bool
 
 pub fn validate_git_ref(String) -> Bool
+
+pub async fn verify_confined_campaign_doc(String, String) -> Result[String, String] noraise
 
 pub async fn verify_confined_item_path(String, String) -> Result[String, String] noraise
 

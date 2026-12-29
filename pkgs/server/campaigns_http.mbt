@@ -88,11 +88,16 @@ async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
   }
   match @campaigns.find_campaign_by_id(roots, campaign_id) {
     None => Reply::error(NotFound, "Campaign '\{campaign_id}' was not found.")
-    Some(root) =>
-      match @campaigns.load_campaign_detail(root) {
-        Ok(detail) => Reply::json(Success, detail.to_json())
+    Some(root) => {
+      let today = iso_date_from_unix_millis((self.app.now)())
+      match @campaigns.load_campaign_detail(root, today~) {
+        Ok(detail) => {
+          let enriched = self.resolve_campaign_context(detail)
+          Reply::json(Success, enriched.to_json())
+        }
         Err(msg) => Reply::error(InternalError, msg)
       }
+    }
   }
 }
 

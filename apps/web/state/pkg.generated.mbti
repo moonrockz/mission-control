@@ -1421,6 +1421,11 @@ pub(all) enum CampaignsMsg {
   ToggleExplainSource
   ExplainModeChosen(String)
   CopyExplainText(String, String)
+  OpenContextLink(@campaigns.ResolvedCampaignLink)
+  JumpToRegisterFilter(CampaignsFilter)
+  JumpToRegisterBucket(CampaignsGroupBy, String)
+  JumpToCommitments
+  JumpToOverviewSection(String)
 }
 pub fn CampaignsMsg::equal(Self, Self) -> Bool
 pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
@@ -1476,6 +1481,7 @@ pub fn CampaignsState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CampaignsSubTab {
+  OverviewSubTab
   RegisterSubTab
   CommitmentsSubTab
 }

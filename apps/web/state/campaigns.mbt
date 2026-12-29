@@ -2,9 +2,10 @@
 // Zero `extern "js"`, zero DOM, zero transport — all I/O flows via `Effect::CampaignsCall`.
 
 ///|
-/// Sub-tabs inside `Delivery > Campaigns` (MVP: 2 tabs only — Register & Commitments).
+/// Sub-tabs inside `Delivery > Campaigns` (Orient -> Act -> Track: Overview, Register, Commitments).
 #derive(Eq, Debug)
 pub(all) enum CampaignsSubTab {
+  OverviewSubTab
   RegisterSubTab
   CommitmentsSubTab
 }
@@ -17,12 +18,13 @@ pub extend CampaignsSubTab with @debug.Debug::{to_repr}
 
 ///|
 pub fn CampaignsSubTab::all() -> ReadOnlyArray[CampaignsSubTab] {
-  [RegisterSubTab, CommitmentsSubTab]
+  [OverviewSubTab, RegisterSubTab, CommitmentsSubTab]
 }
 
 ///|
 pub fn CampaignsSubTab::label(self : CampaignsSubTab) -> String {
   match self {
+    OverviewSubTab => "Overview"
     RegisterSubTab => "Register"
     CommitmentsSubTab => "Commitments"
   }
@@ -31,6 +33,7 @@ pub fn CampaignsSubTab::label(self : CampaignsSubTab) -> String {
 ///|
 pub fn CampaignsSubTab::id(self : CampaignsSubTab) -> String {
   match self {
+    OverviewSubTab => "mc-campaigns-tab-overview"
     RegisterSubTab => "mc-campaigns-tab-register"
     CommitmentsSubTab => "mc-campaigns-tab-commitments"
   }
@@ -335,6 +338,11 @@ pub(all) enum CampaignsMsg {
   ToggleExplainSource
   ExplainModeChosen(String)
   CopyExplainText(String, String)
+  OpenContextLink(@camp.ResolvedCampaignLink)
+  JumpToRegisterFilter(CampaignsFilter)
+  JumpToRegisterBucket(CampaignsGroupBy, String)
+  JumpToCommitments
+  JumpToOverviewSection(String)
 }
 
 ///|
@@ -575,11 +583,26 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         [CampaignsCall(FetchCampaignDetail(id))],
       )
     DetailLoaded(detail) => {
+      let switched_campaign = match c.detail {
+        None => true
+        Some(prev) => prev.summary.id != detail.summary.id
+      }
+      let next_sub_tab = if switched_campaign {
+        if detail.summary.total_items == 0 ||
+          detail.summary.needs_decision_count == 0 {
+          OverviewSubTab
+        } else {
+          RegisterSubTab
+        }
+      } else {
+        c.sub_tab
+      }
       let next_c : CampaignsState = {
         ..c,
         loading: false,
         error: "",
         selected_campaign_id: detail.summary.id,
+        sub_tab: next_sub_tab,
         detail: Some(detail),
       }
       ({ ..model, campaigns: next_c, }, [])
@@ -1159,5 +1182,219 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
     ExplainModeChosen(mode) =>
       ({ ..model, campaigns: { ..c, explain: { ..c.explain, mode, }, }, }, [])
     CopyExplainText(text, btn_id) => (model, [CopyText(text, btn_id)])
+    OpenContextLink(link) => step_open_context_link(model, link)
+    JumpToRegisterFilter(filter) =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, sub_tab: RegisterSubTab, filter, search_query: "", },
+        },
+        [FocusElementId(RegisterSubTab.id())],
+      )
+    JumpToRegisterBucket(group_by, query) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            sub_tab: RegisterSubTab,
+            filter: AllActiveFilter,
+            group_by,
+            search_query: query,
+          },
+        },
+        [FocusElementId(RegisterSubTab.id())],
+      )
+    JumpToCommitments =>
+      (
+        { ..model, campaigns: { ..c, sub_tab: CommitmentsSubTab, }, },
+        [FocusElementId(CommitmentsSubTab.id())],
+      )
+    JumpToOverviewSection(heading_id) =>
+      (
+        { ..model, campaigns: { ..c, sub_tab: OverviewSubTab, }, },
+        [FocusElementId(heading_id)],
+      )
+  }
+}
+
+///|
+/// Routes a clickable Mission Control context link to its native surface,
+/// switching workspaces when `cross_workspace`, bypassing `ProcessViewChosen`
+/// strip guards for Automations, and ensuring Planning/KB state is loaded.
+fn step_open_context_link(
+  model : Model,
+  link : @camp.ResolvedCampaignLink,
+) -> (Model, Array[Effect]) {
+  guard link.is_navigable() else { return (model, []) }
+  let mut cur = model
+  let fx : Array[Effect] = []
+  let target_ws_ref : @app.WorkspaceRef? = if !link.workspace_project.is_empty() &&
+    !link.workspace_name.is_empty() {
+    let proj_opt : @app.ProjectId? = Some(
+      @app.ProjectId(link.workspace_project),
+    ) catch {
+      _ => None
+    }
+    let ws_opt : @app.WorkspaceId? = Some(@app.WorkspaceId(link.workspace_name)) catch {
+      _ => None
+    }
+    match (proj_opt, ws_opt) {
+      (Some(project), Some(workspace)) => Some({ project, workspace, })
+      _ => None
+    }
+  } else {
+    None
+  }
+  if target_ws_ref is Some(ws_ref) && cur.active_workspace_ref() != Some(ws_ref) {
+    let (switched, sw_fx) = cur.show_workspace(
+      ws_ref.project,
+      ws_ref.workspace,
+      record=true,
+    )
+    cur = switched
+    fx.append(sw_fx)
+  }
+  let leave_campaigns = fn(m : Model) -> Model {
+    { ..m, campaigns: { ..m.campaigns, active_tab: false, }, }
+  }
+  match link.kind {
+    "roadmap" => {
+      let (planned, plan_fx) = cur.show_delivery_plans(false)
+      let doc_name = if !link.target_id.is_empty() {
+        link.target_id
+      } else {
+        link.target_ref
+      }
+      let next = {
+        ..leave_campaigns(planned),
+        roadmap: {
+          ..planned.roadmap,
+          selected_workspace: match target_ws_ref {
+            Some(ws) => Some(ws)
+            None => planned.active_workspace_ref()
+          },
+          roadmap: Some(doc_name),
+          milestone: None,
+        },
+      }
+      let (loaded, load_fx) = next.read_delivery(force=false)
+      fx.append(plan_fx)
+      fx.append(load_fx)
+      fx.push(FocusElementId(main_title_id))
+      (loaded, fx)
+    }
+    "milestone" => {
+      let (planned, plan_fx) = cur.show_delivery_plans(true)
+      let doc_name = if !link.target_id.is_empty() {
+        link.target_id
+      } else {
+        link.target_ref
+      }
+      let next = {
+        ..leave_campaigns(planned),
+        roadmap: {
+          ..planned.roadmap,
+          selected_workspace: match target_ws_ref {
+            Some(ws) => Some(ws)
+            None => planned.active_workspace_ref()
+          },
+          milestone: Some(doc_name),
+          work_filter: WorkItems,
+        },
+      }
+      let (loaded, load_fx) = next.read_delivery(force=false)
+      fx.append(plan_fx)
+      fx.append(load_fx)
+      fx.push(FocusElementId(delivery_milestone_title_id))
+      (loaded, fx)
+    }
+    "workstream" =>
+      if !link.bundle_label.is_empty() && !link.document_path.is_empty() {
+        let (opened, open_fx) = step_alone(
+          leave_campaigns(cur),
+          ProductsOpenLinkedDocument(
+            Some(link.bundle_label),
+            link.document_path,
+          ),
+        )
+        fx.append(open_fx)
+        (opened, fx)
+      } else {
+        let (planned, plan_fx) = cur.show_delivery_plans(false)
+        let (loaded, load_fx) = leave_campaigns(planned).read_delivery(
+          force=false,
+        )
+        fx.append(plan_fx)
+        fx.append(load_fx)
+        (loaded, fx)
+      }
+    "knowledge" | "runbook" => {
+      let bundle_opt = if link.bundle_label.is_empty() {
+        None
+      } else {
+        Some(link.bundle_label)
+      }
+      let doc_path = if link.document_path.is_empty() {
+        link.target_ref
+      } else {
+        link.document_path
+      }
+      let (opened, open_fx) = step_alone(
+        leave_campaigns(cur),
+        ProductsOpenLinkedDocument(bundle_opt, doc_path),
+      )
+      fx.append(open_fx)
+      (opened, fx)
+    }
+    "intent" => {
+      let (moved, nav_fx) = leave_campaigns(cur).do_action(
+        SelectStripItem(Intent),
+      )
+      fx.append(nav_fx)
+      if !link.target_id.is_empty() {
+        let (sel, sel_fx) = step_alone(
+          moved,
+          LiveIntentSelected(link.target_id),
+        )
+        fx.append(sel_fx)
+        (sel, fx)
+      } else {
+        (moved, fx)
+      }
+    }
+    "spec" => {
+      let (moved, nav_fx) = leave_campaigns(cur).do_action(
+        SelectStripItem(Intent),
+      )
+      fx.append(nav_fx)
+      ({ ..moved, plan_view: Specs, }, fx)
+    }
+    "product" =>
+      if !link.document_path.is_empty() {
+        let bundle_opt = if link.bundle_label.is_empty() {
+          None
+        } else {
+          Some(link.bundle_label)
+        }
+        let (opened, open_fx) = step_alone(
+          leave_campaigns(cur),
+          ProductsOpenLinkedDocument(bundle_opt, link.document_path),
+        )
+        fx.append(open_fx)
+        (opened, fx)
+      } else {
+        let (moved, nav_fx) = leave_campaigns(cur).do_action(
+          SelectStripItem(Products),
+        )
+        fx.append(nav_fx)
+        (moved, fx)
+      }
+    "automation" => {
+      // Bypass `ProcessViewChosen` strip guard by invoking `show_process` directly!
+      let next = leave_campaigns(cur).show_process(Automation)
+      (next, fx)
+    }
+    _ => (model, [])
   }
 }

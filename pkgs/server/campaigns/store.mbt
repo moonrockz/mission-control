@@ -194,9 +194,11 @@ pub async fn find_campaign_roots(
 
 ///|
 /// Loads a complete `hunt-bundle.v1` campaign with ALL items (zero top-20 cap,
-/// zero 50-finding cap) and chronologically sorted commitments.
+/// zero 50-finding cap), chronologically sorted commitments, and redaction-safe
+/// overview metadata & operational rollups.
 pub async fn load_campaign_detail(
   campaign_root : String,
+  today~ : String = "",
 ) -> Result[@camp.CampaignDetail, String] noraise {
   let (id, title, write_mode, unmatched_support_reports) = read_campaign_meta(
     campaign_root,
@@ -296,7 +298,10 @@ pub async fn load_campaign_detail(
     redacted_count,
     unmatched_support_reports,
   }
-  Ok({ summary, items, commitments, })
+  let overview = load_campaign_overview(
+    campaign_root, id, items, commitments, redacted_count, today,
+  )
+  Ok({ summary, items, commitments, overview, })
 }
 
 ///|

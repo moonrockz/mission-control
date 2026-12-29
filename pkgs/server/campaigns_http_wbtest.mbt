@@ -40,3 +40,32 @@ test "parse_explain_diff_subroute validates campaign and item identifiers strict
     None,
   )
 }
+
+///|
+test "campaign context helpers match workspace paths and OKF document refs cleanly" {
+  assert_true(
+    workspace_matches_campaign("/tmp/ws", "/tmp/ws/campaigns/q1-auth"),
+  )
+  assert_true(workspace_matches_campaign("/tmp/ws/", "/tmp/ws"))
+  assert_false(
+    workspace_matches_campaign("/tmp/ws", "/tmp/ws-other/campaigns/q1-auth"),
+  )
+  assert_true(
+    link_matches_doc(
+      "kb/plans:/security.md", "kb/plans", "/security.md", "kb/plans:/security.md",
+      "Security Roadmap", "kb/plans", "/security.md",
+    ),
+  )
+  assert_true(
+    link_matches_doc(
+      "Security Roadmap", "", "", "kb/plans:/security.md", "Security Roadmap", "kb/plans",
+      "/security.md",
+    ),
+  )
+  assert_false(
+    link_matches_doc(
+      "kb/plans:/other.md", "kb/plans", "/other.md", "kb/plans:/security.md", "Security Roadmap",
+      "kb/plans", "/security.md",
+    ),
+  )
+}

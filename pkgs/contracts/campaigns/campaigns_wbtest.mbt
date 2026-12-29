@@ -174,6 +174,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
     },
     items,
     commitments,
+    overview: CampaignOverview::empty(),
   }
 }
 
