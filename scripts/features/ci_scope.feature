@@ -149,6 +149,10 @@ Feature: Scope of a CI run
     And the job "binaries" of "release.yml" calls "./.github/workflows/binaries.yml"
     And the job "build" of "release.yml" needs "binaries"
 
+  Scenario: Linking the native tests does not use all the memory of a Linux runner
+    Then the job "test" of "ci.yml" limits "mise run test -- native" to two test jobs
+    And the job "validate" of "release.yml" limits "mise run check" to two test jobs
+
   Scenario: Release workflows gate publication through release-ok and release-tools-ok
     Then the job "release-ok" of "release.yml" has the condition "always() && (github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000')"
     And the job "release-ok" of "release.yml" needs "test-browser"
@@ -163,13 +167,13 @@ Feature: Scope of a CI run
     And the job "publish" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && ((needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true' && needs.release-ok.result == 'success') || (needs.plan.outputs.promote == 'true' && needs.verify-promotion.result == 'success'))"
     And the job "release" of "release.yml" needs "publish"
     And the job "release" of "release.yml" needs "release-ok"
-    And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')) && needs.plan.outputs.release == 'true' && needs.plan.outputs.promote != 'true'"
+    And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.release-ok.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')) && needs.plan.outputs.release == 'true' && needs.plan.outputs.promote != 'true'"
     And the job "promote" of "release.yml" needs "verify-promotion"
     And the job "promote" of "release.yml" needs "publish"
     And the job "promote" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.verify-promotion.result == 'success' && needs.publish.result == 'success' && needs.plan.outputs.promote == 'true'"
     And the job "release-ok" of "release.yml" rechecks admin permission on active smoke overrides
-    And the job "verify-macos" of "release.yml" has the condition "needs.plan.outputs.skip-macos-smoke != 'true'"
-    And the job "verify-windows" of "release.yml" has the condition "needs.plan.outputs.skip-windows-smoke != 'true'"
+    And the job "verify-macos" of "release.yml" has the condition "!cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-macos-smoke != 'true'"
+    And the job "verify-windows" of "release.yml" has the condition "!cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-windows-smoke != 'true'"
     And the job "release-tools-ok" of "release-tools.yml" has the condition "always()"
     And the job "release-tools-ok" of "release-tools.yml" needs "smoke-macos"
     And the job "release-tools-ok" of "release-tools.yml" needs "smoke-windows"

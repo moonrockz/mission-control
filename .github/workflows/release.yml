@@ -158,7 +158,7 @@ jobs:
     if: >-
       (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
       && needs.plan.outputs.skip-validate != 'true'
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -178,6 +178,9 @@ jobs:
 
       - name: Run lint, validate, test and build
         if: needs.plan.outputs.ci-ok-passed != 'true'
+        # Limit peak memory when linking large server and acceptance test executables, as in ci.yml.
+        env:
+          MOON_TEST_JOBS: '2'
         run: mise run check
 
       - name: Run the task script tests
@@ -436,12 +439,20 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Each job after `build` needs its own `!cancelled()` and `needs.build.result` check. Without a
+  # status function, GitHub adds `success()`, which also covers the jobs that `build` needs: when
+  # `reuse_run_id` skips `binaries` and `build-desktop`, it would skip every job after `build` too.
+  # `checks/baseline/release-dependency-guards/` checks these conditions.
+  #
   # Wave 2 Linux archive smoke checks.
   smoke-linux:
     name: Smoke (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
     needs: [plan, build]
-    if: needs.plan.outputs.skip-linux-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -525,7 +536,10 @@ jobs:
     name: Smoke desktop app (linux-x64)
     runs-on: ubuntu-22.04
     needs: [plan, build]
-    if: needs.plan.outputs.skip-linux-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -580,7 +594,10 @@ jobs:
     name: Smoke (Rego engine)
     runs-on: ubuntu-latest
     needs: [plan, build]
-    if: needs.plan.outputs.skip-linux-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-linux-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -611,7 +628,10 @@ jobs:
     name: Verify macOS (darwin-arm64)
     runs-on: macos-latest
     needs: [plan, build]
-    if: needs.plan.outputs.skip-macos-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-macos-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -717,7 +737,10 @@ jobs:
     name: Smoke (darwin-x64)
     runs-on: macos-15-intel
     needs: [plan, build]
-    if: needs.plan.outputs.skip-macos-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-macos-smoke != 'true'
     timeout-minutes: 10
     steps:
       - name: Download dist/
@@ -782,7 +805,10 @@ jobs:
     name: Verify Windows (windows-x64)
     runs-on: windows-latest
     needs: [plan, build]
-    if: needs.plan.outputs.skip-windows-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-windows-smoke != 'true'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -883,7 +909,10 @@ jobs:
     name: Smoke (windows-arm64)
     runs-on: windows-11-arm
     needs: [plan, build]
-    if: needs.plan.outputs.skip-windows-smoke != 'true'
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-windows-smoke != 'true'
     timeout-minutes: 10
     steps:
       - name: Download dist/
@@ -952,8 +981,8 @@ jobs:
 
   # Explicit release gate: allows `skipped` ONLY for jobs skipped by a verified admin override,
   # verified ci.yml browser qualification, or verified `reuse_run_id` artifact reuse, and fails on
-  # any failure, cancellation, or unexpected skip. Downstream `publish` and `release` depend on
-  # `release-ok` with plain `success()`, so intentional skips never skip `release`.
+  # any failure, cancellation, or unexpected skip. Downstream `publish` and `release` check
+  # `!cancelled()` and the result of `release-ok`, so intentional skips never skip `release`.
   release-ok:
     name: Release gate
     runs-on: ubuntu-latest
@@ -1110,6 +1139,7 @@ jobs:
     needs: [plan, build, release-ok, publish]
     if: >-
       !cancelled() && needs.plan.result == 'success'
+      && needs.build.result == 'success'
       && needs.release-ok.result == 'success'
       && (needs.publish.result == 'success'
       || (needs.publish.result == 'skipped'

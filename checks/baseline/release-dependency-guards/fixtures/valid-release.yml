@@ -1,0 +1,36 @@
+name: Release
+on:
+  workflow_dispatch:
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+  binaries:
+    needs: plan
+    if: needs.plan.outputs.reuse-run-id == ''
+    runs-on: ubuntu-latest
+  build:
+    needs: [plan, binaries]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+  smoke:
+    needs: [plan, build]
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.plan.outputs.skip-linux-smoke != 'true'
+    runs-on: ubuntu-latest
+  release-ok:
+    needs: [plan, build, smoke]
+    if: always() && (github.event_name != 'push' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+  release:
+    needs: [plan, build, release-ok]
+    if: >-
+      !cancelled() && needs.build.result == 'success'
+      && needs.release-ok.result == 'success'
+      && needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+  record-release:
+    needs: release
+    if: "!cancelled() && needs.release.result == 'success'"
+    runs-on: ubuntu-latest
