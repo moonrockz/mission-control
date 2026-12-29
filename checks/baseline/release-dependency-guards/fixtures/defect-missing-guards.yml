@@ -48,3 +48,9 @@ jobs:
   no-condition-after-the-gate:
     needs: release-ok
     runs-on: ubuntu-latest
+  optional-gate-guard:
+    needs: release-ok
+    if: >-
+      !cancelled()
+      && ((inputs.release && needs.release-ok.result == 'success') || inputs.promote)
+    runs-on: ubuntu-latest

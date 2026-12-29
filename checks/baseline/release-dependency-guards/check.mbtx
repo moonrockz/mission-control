@@ -58,6 +58,7 @@ enum GuardViolation {
   MissingStatusFunction(String)
   ChecksWholeChain(String)
   MissingBuildGuard(String)
+  MissingGateGuard(String)
 }
 
 ///|
@@ -74,6 +75,8 @@ fn GuardViolation::describe(self : GuardViolation) -> String {
       "\{workflow_path}: job `\{job}` runs after `\{build_job}` and must not have `success()` in its `if:`. It also covers the builders, which `reuse_run_id` skips"
     MissingBuildGuard(job) =>
       "\{workflow_path}: job `\{job}` needs `\{build_job}` and must have `needs.\{build_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job runs when there are no release files"
+    MissingGateGuard(job) =>
+      "\{workflow_path}: job `\{job}` needs `\{gate_job}` and must have `needs.\{gate_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job can publish after the gate failed"
   }
 }
 
@@ -217,6 +220,10 @@ fn check_release_workflow(yaml_text : String) -> Array[GuardViolation] {
     if name != gate_job && needs_of(job).contains(build_job) && !guarded {
       violations.push(MissingBuildGuard(name))
     }
+    if needs_of(job).contains(gate_job) &&
+      !parts.contains("needs.\{gate_job}.result=='success'") {
+      violations.push(MissingGateGuard(name))
+    }
   }
   violations
 }
@@ -284,6 +291,8 @@ async test "jobs with missing or optional guards fail" {
     ChecksWholeChain("explicit-success"),
     MissingBuildGuard("only-gate-guard"),
     MissingStatusFunction("no-condition-after-the-gate"),
+    MissingGateGuard("no-condition-after-the-gate"),
+    MissingGateGuard("optional-gate-guard"),
   ])
 }
 

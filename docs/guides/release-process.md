@@ -129,7 +129,8 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   `NonProduction` channel that defers cross-OS verification asynchronously,
   `ci.yml` already qualified all three browser engines on the exact commit/tree,
   or `reuse_run_id` reused verified `dist` and `site-asset` artifacts from a
-  prior `release.yml` run.
+  prior `release.yml` run. A promotion publishes files that an earlier run
+  verified, so the gate then requires each verification job to be skipped.
 - `verify-promotion`, `publish`, `release`, and `promote` run inside the
   protected `release-production` GitHub Environment (restricted to `main` and
   `v*` refs) holding `MOONCAKES_USER_TOKEN`. `checks/baseline/release-environment/`
