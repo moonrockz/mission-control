@@ -2546,20 +2546,60 @@ fn release_override_outputs(
 }
 
 ///|
+/// Who allowed the checks that a dispatch input skips. The audit record names it, so construct a
+/// value only after its verification passed.
+#derive(Eq, Debug)
+enum SkipAuthority {
+  AdminOverride(actor~ : String)
+  SignedWaiver(attestation_id~ : String, signer~ : String?)
+}
+
+///|
+/// The audit record of a run. `overrides` holds the checks that a dispatch input skips, without the
+/// checks that the channel defers: nobody waives a deferred check.
 fn release_audit_summary(
   overrides : ReleaseOverrides,
+  authority : SkipAuthority?,
+  channel : ReleaseChannel,
   ci : CiQualification,
-  actor : String,
 ) -> String? {
   let lines : Array[String] = []
   if overrides.has_any_skip() {
-    lines.push("### Admin release attestation override")
-    lines.push("")
-    lines.push("- Triggering actor: `\{actor}` (verified `admin`)")
+    match authority {
+      Some(AdminOverride(actor~)) => {
+        lines.push("### Admin release attestation override")
+        lines.push("")
+        lines.push("- Triggering actor: `\{actor}` (verified `admin`)")
+      }
+      Some(SignedWaiver(attestation_id~, signer~)) => {
+        lines.push("### Signed smoke waiver")
+        lines.push("")
+        lines.push(
+          "- Attestation ID: `\{attestation_id}` (verified against `origin/main:.config/mission-control-signers`)",
+        )
+        if signer is Some(name) {
+          lines.push("- Signer: `\{name}` (verified `admin`)")
+        }
+      }
+      None => {
+        lines.push("### Skipped checks without a verified authority")
+        lines.push("")
+      }
+    }
     lines.push("- Skipped checks: \{overrides.skipped_labels().join(", ")}")
     if overrides.attestation is Some(reason) {
       lines.push("- Attestation reason: \{reason.text}")
     }
+  }
+  if !channel.is_production() {
+    if !lines.is_empty() {
+      lines.push("")
+    }
+    lines.push("### Checks deferred to post-release verification")
+    lines.push("")
+    lines.push(
+      "- Channel `\{channel.name()}` defers macOS smoke and Windows smoke. This is not a waiver.",
+    )
   }
   if overrides.reuse_run is Some(run_id) {
     if !lines.is_empty() {
@@ -5622,7 +5662,7 @@ async fn run_plan() -> Unit {
     }
   }
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
-  let mut override_actor = ""
+  let mut skip_authority : SkipAuthority? = None
   let mut attestation_actor = ""
   let mut actor_opt : String? = None
   let mut role_opt : ActorRole? = None
@@ -5639,7 +5679,9 @@ async fn run_plan() -> Unit {
       if overrides.smoke.skip_windows {
         attestation_actor = run_verify_waiver("windows", attestation_id)
       }
-      override_actor = attestation_actor
+      skip_authority = Some(
+        SignedWaiver(attestation_id~, signer=Some(attestation_actor)),
+      )
       if overrides.reuse_run is Some(_) {
         guard event == "workflow_dispatch" else {
           fail_with(ReleaseOverrideError::ReuseNotDispatch(event).message())
@@ -5666,7 +5708,6 @@ async fn run_plan() -> Unit {
           return
         }
       }
-      override_actor = actor
       actor_opt = Some(actor)
       let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
       let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
@@ -5705,6 +5746,7 @@ async fn run_plan() -> Unit {
           return
         }
       }
+      skip_authority = Some(AdminOverride(actor~))
     }
   } else {
     check_release_overrides(
@@ -5815,18 +5857,11 @@ async fn run_plan() -> Unit {
     Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
     _ => println(out_text.trim_end())
   }
-  match release_audit_summary(overrides, ci, override_actor) {
+  match release_audit_summary(overrides, skip_authority, channel, ci) {
     Some(summary) => {
-      let extra = if attestation_id != "" {
-        "- Attestation ID: `\{attestation_id}` (verified against `origin/main:.config/mission-control-signers`)\n"
-      } else {
-        ""
-      }
-      let full_summary = summary + extra
-      println("⚠️ \{full_summary.trim_end()}")
+      println("⚠️ \{summary.trim_end()}")
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
-        Some(path) if path != "" =>
-          @fs.write_file(path, full_summary, append=true)
+        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
         _ => ()
       }
     }
@@ -6462,7 +6497,6 @@ async fn run_gate() -> Unit {
   let event = @env.get_env_var("GITHUB_EVENT_NAME").unwrap_or("")
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
   let trigger : RunTrigger = if is_release { Push } else { DryRun }
-  let mut override_actor = ""
   let mut actor_opt : String? = None
   let mut role_opt : ActorRole? = None
   let signed_waiver_only = attestation_id != "" &&
@@ -6470,6 +6504,11 @@ async fn run_gate() -> Unit {
     !input_ov.skip_linux_smoke &&
     !input_ov.skip_validate &&
     !input_ov.skip_browser
+  let mut skip_authority : SkipAuthority? = if signed_waiver_only {
+    Some(SignedWaiver(attestation_id~, signer=None))
+  } else {
+    None
+  }
   if input_ov.has_any_skip() && !signed_waiver_only {
     if version.major >= 1 && attestation_id == "" && input_ov.smoke.has_skip() {
       fail_with(InputError::ProductionUnsignedOverride(version).message())
@@ -6488,7 +6527,6 @@ async fn run_gate() -> Unit {
         return
       }
     }
-    override_actor = actor
     actor_opt = Some(actor)
     let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
     let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
@@ -6527,6 +6565,7 @@ async fn run_gate() -> Unit {
         return
       }
     }
+    skip_authority = Some(AdminOverride(actor~))
   } else if input_ov.reuse_run is Some(_) {
     let reuse_only : ReleaseOverrides = {
       smoke: { skip_macos: false, skip_windows: false, },
@@ -6596,7 +6635,7 @@ async fn run_gate() -> Unit {
       return
     }
   }
-  match release_audit_summary(plan_ov, ci, override_actor) {
+  match release_audit_summary(input_ov, skip_authority, resolved_channel, ci) {
     Some(summary) =>
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
         Some(path) if path != "" => @fs.write_file(path, summary, append=true)
@@ -8408,6 +8447,74 @@ test "verify_dist_contents checks asset list, checksums coverage, and desktop.js
         assets.filter(name => name != "checksums.txt").join(", "),
       ),
     )
+  })
+}
+
+///|
+test "the release audit record names who allowed each skipped check" {
+  let overrides = (skip_macos : String, skip_linux : String, reason : String) => {
+    ReleaseOverrides::parse(
+      skip_macos~,
+      skip_windows="false",
+      skip_linux~,
+      skip_validate="false",
+      skip_browser="false",
+      attestation_reason=reason,
+      reuse_run_id="",
+    )
+  }
+  let none = overrides("false", "false", "")
+  let ci = CiQualification::none()
+  let admin = release_audit_summary(
+    overrides("false", "true", "Linux runner outage"),
+    Some(AdminOverride(actor="alice")),
+    Stable,
+    ci,
+  )
+  let signed = release_audit_summary(
+    overrides("true", "false", ""),
+    Some(SignedWaiver(attestation_id="att-1", signer=Some("github:alice"))),
+    Stable,
+    ci,
+  )
+  let unverified = release_audit_summary(
+    overrides("true", "false", ""),
+    None,
+    Stable,
+    ci,
+  )
+  let deferred = release_audit_summary(none, None, Preview, ci)
+  let plain = release_audit_summary(none, None, Stable, ci)
+  @expect.expect_all(s => {
+    s
+    .expect(admin)
+    .to_equal(
+      Some(
+        "### Admin release attestation override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped checks: Linux smoke\n- Attestation reason: Linux runner outage\n",
+      ),
+    )
+    s
+    .expect(signed)
+    .to_equal(
+      Some(
+        "### Signed smoke waiver\n\n- Attestation ID: `att-1` (verified against `origin/main:.config/mission-control-signers`)\n- Signer: `github:alice` (verified `admin`)\n- Skipped checks: macOS smoke\n",
+      ),
+    )
+    s
+    .expect(unverified)
+    .to_equal(
+      Some(
+        "### Skipped checks without a verified authority\n\n- Skipped checks: macOS smoke\n",
+      ),
+    )
+    s
+    .expect(deferred)
+    .to_equal(
+      Some(
+        "### Checks deferred to post-release verification\n\n- Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.\n",
+      ),
+    )
+    s.expect(plain).to_equal(None)
   })
 }
 
