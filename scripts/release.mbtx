@@ -2546,19 +2546,71 @@ fn release_override_outputs(
 }
 
 ///|
+/// Who allowed the checks that a dispatch input skips. The audit record names it, so construct a
+/// value only after its verification passed. The gate relies on the verification of a signed waiver
+/// in `plan`, which must succeed first.
+#derive(Eq, Debug)
+enum SkipAuthority {
+  AdminOverride(actor~ : String)
+  SignedWaiver(attestation_id~ : String, signer~ : String?)
+}
+
+///|
+/// The audit record of a run. `overrides` holds the checks that a dispatch input skips, without the
+/// checks that the channel defers: nobody waives a deferred check. A run that does nothing has no
+/// record, because it skips, defers and reuses nothing.
 fn release_audit_summary(
+  plan : Plan,
   overrides : ReleaseOverrides,
+  authority : SkipAuthority?,
+  channel : ReleaseChannel,
   ci : CiQualification,
-  actor : String,
 ) -> String? {
+  guard !(plan is Skip(_)) else { return None }
   let lines : Array[String] = []
   if overrides.has_any_skip() {
-    lines.push("### Admin release attestation override")
-    lines.push("")
-    lines.push("- Triggering actor: `\{actor}` (verified `admin`)")
+    match authority {
+      Some(AdminOverride(actor~)) => {
+        lines.push("### Admin release attestation override")
+        lines.push("")
+        lines.push("- Triggering actor: `\{actor}` (verified `admin`)")
+      }
+      Some(SignedWaiver(attestation_id~, signer~)) => {
+        lines.push("### Signed smoke waiver")
+        lines.push("")
+        lines.push(
+          "- Attestation ID: `\{attestation_id}` (verified against `origin/main:.config/mission-control-signers`)",
+        )
+        if signer is Some(name) {
+          lines.push("- Signer: `\{name}` (verified `admin`)")
+        }
+      }
+      None => {
+        lines.push("### Skipped checks without a verified authority")
+        lines.push("")
+      }
+    }
     lines.push("- Skipped checks: \{overrides.skipped_labels().join(", ")}")
     if overrides.attestation is Some(reason) {
       lines.push("- Attestation reason: \{reason.text}")
+    }
+  }
+  if !channel.is_production() {
+    if !lines.is_empty() {
+      lines.push("")
+    }
+    if plan is DryRun(_) {
+      lines.push("### Checks outside this dry run")
+      lines.push("")
+      lines.push(
+        "- Channel `\{channel.name()}` runs macOS smoke and Windows smoke after a release. A dry run does not start them.",
+      )
+    } else {
+      lines.push("### Checks deferred to post-release verification")
+      lines.push("")
+      lines.push(
+        "- Channel `\{channel.name()}` defers macOS smoke and Windows smoke. This is not a waiver.",
+      )
     }
   }
   if overrides.reuse_run is Some(run_id) {
@@ -5622,7 +5674,7 @@ async fn run_plan() -> Unit {
     }
   }
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
-  let mut override_actor = ""
+  let mut skip_authority : SkipAuthority? = None
   let mut attestation_actor = ""
   let mut actor_opt : String? = None
   let mut role_opt : ActorRole? = None
@@ -5639,7 +5691,9 @@ async fn run_plan() -> Unit {
       if overrides.smoke.skip_windows {
         attestation_actor = run_verify_waiver("windows", attestation_id)
       }
-      override_actor = attestation_actor
+      skip_authority = Some(
+        SignedWaiver(attestation_id~, signer=Some(attestation_actor)),
+      )
       if overrides.reuse_run is Some(_) {
         guard event == "workflow_dispatch" else {
           fail_with(ReleaseOverrideError::ReuseNotDispatch(event).message())
@@ -5666,7 +5720,6 @@ async fn run_plan() -> Unit {
           return
         }
       }
-      override_actor = actor
       actor_opt = Some(actor)
       let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
       let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
@@ -5705,6 +5758,7 @@ async fn run_plan() -> Unit {
           return
         }
       }
+      skip_authority = Some(AdminOverride(actor~))
     }
   } else {
     check_release_overrides(
@@ -5815,18 +5869,11 @@ async fn run_plan() -> Unit {
     Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
     _ => println(out_text.trim_end())
   }
-  match release_audit_summary(overrides, ci, override_actor) {
+  match release_audit_summary(p, overrides, skip_authority, channel, ci) {
     Some(summary) => {
-      let extra = if attestation_id != "" {
-        "- Attestation ID: `\{attestation_id}` (verified against `origin/main:.config/mission-control-signers`)\n"
-      } else {
-        ""
-      }
-      let full_summary = summary + extra
-      println("⚠️ \{full_summary.trim_end()}")
+      println("⚠️ \{summary.trim_end()}")
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
-        Some(path) if path != "" =>
-          @fs.write_file(path, full_summary, append=true)
+        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
         _ => ()
       }
     }
@@ -6462,7 +6509,6 @@ async fn run_gate() -> Unit {
   let event = @env.get_env_var("GITHUB_EVENT_NAME").unwrap_or("")
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
   let trigger : RunTrigger = if is_release { Push } else { DryRun }
-  let mut override_actor = ""
   let mut actor_opt : String? = None
   let mut role_opt : ActorRole? = None
   let signed_waiver_only = attestation_id != "" &&
@@ -6470,6 +6516,11 @@ async fn run_gate() -> Unit {
     !input_ov.skip_linux_smoke &&
     !input_ov.skip_validate &&
     !input_ov.skip_browser
+  let mut skip_authority : SkipAuthority? = if signed_waiver_only {
+    Some(SignedWaiver(attestation_id~, signer=None))
+  } else {
+    None
+  }
   if input_ov.has_any_skip() && !signed_waiver_only {
     if version.major >= 1 && attestation_id == "" && input_ov.smoke.has_skip() {
       fail_with(InputError::ProductionUnsignedOverride(version).message())
@@ -6488,7 +6539,6 @@ async fn run_gate() -> Unit {
         return
       }
     }
-    override_actor = actor
     actor_opt = Some(actor)
     let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
     let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
@@ -6527,6 +6577,7 @@ async fn run_gate() -> Unit {
         return
       }
     }
+    skip_authority = Some(AdminOverride(actor~))
   } else if input_ov.reuse_run is Some(_) {
     let reuse_only : ReleaseOverrides = {
       smoke: { skip_macos: false, skip_windows: false, },
@@ -6596,7 +6647,9 @@ async fn run_gate() -> Unit {
       return
     }
   }
-  match release_audit_summary(plan_ov, ci, override_actor) {
+  let run : Plan = if is_release { Release(version) } else { DryRun(version) }
+  match
+    release_audit_summary(run, input_ov, skip_authority, resolved_channel, ci) {
     Some(summary) =>
       match @env.get_env_var("GITHUB_STEP_SUMMARY") {
         Some(path) if path != "" => @fs.write_file(path, summary, append=true)
@@ -8408,6 +8461,96 @@ test "verify_dist_contents checks asset list, checksums coverage, and desktop.js
         assets.filter(name => name != "checksums.txt").join(", "),
       ),
     )
+  })
+}
+
+///|
+test "the release audit record names who allowed each skipped check" {
+  let version : Version = { major: 0, minor: 20, patch: 0, }
+  let overrides = (
+    macos : String,
+    linux : String,
+    reason : String,
+    reuse : String,
+  ) => {
+    ReleaseOverrides::parse(
+      skip_macos=macos,
+      skip_windows="false",
+      skip_linux=linux,
+      skip_validate="false",
+      skip_browser="false",
+      attestation_reason=reason,
+      reuse_run_id=reuse,
+    )
+  }
+  let linux = overrides("false", "true", "Linux runner outage", "")
+  let macos = overrides("true", "false", "", "")
+  let none = overrides("false", "false", "", "")
+  let reuse = overrides("false", "false", "", "42")
+  let record = (
+    plan : Plan,
+    ov : ReleaseOverrides,
+    authority : SkipAuthority?,
+    channel : ReleaseChannel,
+  ) => {
+    release_audit_summary(plan, ov, authority, channel, CiQualification::none())
+  }
+  let signed = (signer : String?) => {
+    Some(SignedWaiver(attestation_id="att-1", signer~))
+  }
+  let release : Plan = Release(version)
+  let dry_run : Plan = DryRun(version)
+  let skip : Plan = Skip("already released")
+  let waiver = "### Signed smoke waiver\n\n- Attestation ID: `att-1` (verified against `origin/main:.config/mission-control-signers`)\n"
+  @expect.expect_all(s => {
+    s
+    .expect(record(release, linux, Some(AdminOverride(actor="alice")), Stable))
+    .to_equal(
+      Some(
+        "### Admin release attestation override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped checks: Linux smoke\n- Attestation reason: Linux runner outage\n",
+      ),
+    )
+    s
+    .expect(record(release, macos, signed(Some("github:alice")), Stable))
+    .to_equal(
+      Some(
+        waiver +
+        "- Signer: `github:alice` (verified `admin`)\n- Skipped checks: macOS smoke\n",
+      ),
+    )
+    s
+    .expect(record(release, macos, signed(None), Stable))
+    .to_equal(Some(waiver + "- Skipped checks: macOS smoke\n"))
+    s
+    .expect(record(release, macos, None, Stable))
+    .to_equal(
+      Some(
+        "### Skipped checks without a verified authority\n\n- Skipped checks: macOS smoke\n",
+      ),
+    )
+    s
+    .expect(record(release, none, None, Preview))
+    .to_equal(
+      Some(
+        "### Checks deferred to post-release verification\n\n- Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.\n",
+      ),
+    )
+    s
+    .expect(record(dry_run, none, None, Preview))
+    .to_equal(
+      Some(
+        "### Checks outside this dry run\n\n- Channel `preview` runs macOS smoke and Windows smoke after a release. A dry run does not start them.\n",
+      ),
+    )
+    s
+    .expect(record(release, reuse, None, Stable))
+    .to_equal(
+      Some(
+        "### Resumable artifact reuse\n\n- Reused `release.yml` run ID: `42` (verified same repo, workflow, and commit SHA)\n",
+      ),
+    )
+    s.expect(record(skip, reuse, None, Preview)).to_equal(None)
+    s.expect(record(release, none, None, Stable)).to_equal(None)
   })
 }
 

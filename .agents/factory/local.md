@@ -84,7 +84,7 @@ Verified against `.config/mise/config.toml`, `scripts/*.mbtx`, `lefthook.yml`, `
 | `tests/openspec-ext-fixtures` | Consumer repository fixture for `apps/openspec-ext` | `mise run openspec:check` |
 | `tests/bundle-fixtures/factory` | Consumer repository fixture for the factory bundle (`--agents all --profile scala3-sbt-kyo`) | `mise run factory:bundle:check` |
 | `scripts/*.mbtx` | Task script unit tests and `scripts/features/*.feature` (wasm backend) | `mise run test:scripts` |
-| `checks/baseline/*` | Baseline factory checks (`agent-routing`, `analysis-boundary`, `ci-runner-budget`) and fixtures | `mise run validate:factory` |
+| `checks/baseline/*` | Baseline factory checks (`agent-routing`, `analysis-boundary`, `ci-runner-budget`, `release-dependency-guards`, `release-environment`) and fixtures | `mise run validate:factory` |
 | `apps/site` | Docs site packages, Shiki highlight step, and `_site/` browser smoke test | `mise run test:site` |
 
 Helper packages (not standalone test suites): `tests/launch-program` (`native+wasm`), `tests/rego-wasm-host` (all 4), `tests/rego-wasm-program` (`js+native`).

@@ -1298,6 +1298,34 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
       true,
     )
   })
+  setup.then3("the job {string} of {string} limits {string} to two test jobs", fn(
+    name : String,
+    file : String,
+    command : String,
+  ) raise {
+    guard self.job(name, file).get("steps") is Some(Array(steps)) else {
+      fail("no steps in \{name}")
+    }
+    let limits : Array[String] = []
+    for step in steps {
+      guard step is Map(fields) &&
+        fields.get("run") is Some(String(run)) &&
+        run.trim() == command else {
+        continue
+      }
+      limits.push(
+        match fields.get("env") {
+          Some(Map(env)) =>
+            match env.get("MOON_TEST_JOBS") {
+              Some(String(limit)) => limit
+              _ => "none"
+            }
+          _ => "none"
+        },
+      )
+    }
+    @expect.expect(limits).to_equal(["2"])
+  })
   setup.then3("the job {string} of {string} runs on {string}", fn(
     name : String,
     file : String,
