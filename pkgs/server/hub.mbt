@@ -556,7 +556,11 @@ fn is_local_api_request_line(line : String) -> Bool {
   path == "/api/planning/create-github" ||
   (
     path.has_prefix("/api/campaigns/") &&
-    (path.has_suffix("/stage-preview") || path.has_suffix("/commit"))
+    (
+      path.has_suffix("/stage-preview") ||
+      path.has_suffix("/commit") ||
+      (parts[0] == "POST" && path.has_suffix("/explain-diff"))
+    )
   ) ||
   path == "/api/tools/list" ||
   path == "/api/tools/describe" ||

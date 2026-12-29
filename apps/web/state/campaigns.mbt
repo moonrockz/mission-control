@@ -119,6 +119,8 @@ pub(all) enum CampaignsRequest {
   FetchCampaignDetail(String)
   PreviewCampaignSession(String, @camp.StagePreviewRequest)
   CommitCampaignSession(String, @camp.CommitSessionRequest)
+  LookupExplainDiff(String, String)
+  GenerateExplainDiff(String, String, @camp.ExplainDiffRequest)
 }
 
 ///|
@@ -194,6 +196,39 @@ pub fn TriageDraft::of_item(
 }
 
 ///|
+/// Active per-item `/explain-diff-html` state (holds only the currently
+/// inspected item's report to keep TEA model equality cheap).
+#derive(Eq, Debug)
+pub(all) struct ExplainDiffState {
+  item_id : String
+  loading : Bool
+  mode : String
+  viewer_open : Bool
+  show_source : Bool
+  error : String
+  report : @camp.ExplainDiffReport?
+}
+
+///|
+pub extend ExplainDiffState with Eq::{equal, not_equal}
+
+///|
+pub extend ExplainDiffState with @debug.Debug::{to_repr}
+
+///|
+pub fn ExplainDiffState::empty() -> ExplainDiffState {
+  {
+    item_id: "",
+    loading: false,
+    mode: "deterministic",
+    viewer_open: false,
+    show_source: false,
+    error: "",
+    report: None,
+  }
+}
+
+///|
 /// Full isolated state for `Delivery > Campaigns`.
 #derive(Eq, Debug)
 pub(all) struct CampaignsState {
@@ -218,6 +253,7 @@ pub(all) struct CampaignsState {
   preview_loading : Bool
   committing : Bool
   last_commit : @camp.CommitSessionResult?
+  explain : ExplainDiffState
 }
 
 ///|
@@ -250,6 +286,7 @@ pub fn CampaignsState::initial() -> CampaignsState {
     preview_loading: false,
     committing: false,
     last_commit: None,
+    explain: ExplainDiffState::empty(),
   }
 }
 
@@ -288,6 +325,16 @@ pub(all) enum CampaignsMsg {
   CommitReplied(@camp.CommitSessionResult)
   CommitFailed(String)
   CopyCommitmentText(String, String)
+  ExplainDiffLookupLoaded(String, @camp.ExplainDiffReport)
+  ExplainDiffLookupFailed(String, String)
+  ExplainDiffRequested(String, String, Bool)
+  ExplainDiffLoaded(String, @camp.ExplainDiffReport)
+  ExplainDiffFailed(String, String)
+  OpenExplainViewer
+  CloseExplainViewer
+  ToggleExplainSource
+  ExplainModeChosen(String)
+  CopyExplainText(String, String)
 }
 
 ///|
@@ -522,6 +569,7 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
             staged: [],
             undo_stack: [],
             preview: None,
+            explain: ExplainDiffState::empty(),
           },
         },
         [CampaignsCall(FetchCampaignDetail(id))],
@@ -548,30 +596,77 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
       ({ ..model, campaigns: { ..c, search_query, }, }, [])
     GroupByChosen(group_by) => ({ ..model, campaigns: { ..c, group_by, }, }, [])
     SelectItem(opt_id) => {
-      let draft = match opt_id {
+      let (draft, next_explain, fx) = match opt_id {
         Some(id) =>
           match c.find_item(id) {
-            Some(item) => TriageDraft::of_item(item, c.staged_for(id))
-            None => TriageDraft::empty()
+            Some(item) => {
+              let same_item = c.explain.item_id == id
+              let ex = if same_item {
+                c.explain
+              } else {
+                { ..ExplainDiffState::empty(), item_id: id, }
+              }
+              let lookup_fx : Array[Effect] = if !item.redacted &&
+                !c.selected_campaign_id.is_empty() &&
+                !same_item {
+                [CampaignsCall(LookupExplainDiff(c.selected_campaign_id, id))]
+              } else {
+                []
+              }
+              (TriageDraft::of_item(item, c.staged_for(id)), ex, lookup_fx)
+            }
+            None => (TriageDraft::empty(), ExplainDiffState::empty(), [])
           }
-        None => TriageDraft::empty()
-      }
-      ({ ..model, campaigns: { ..c, selected_item_id: opt_id, draft, }, }, [])
-    }
-    OpenInboxModal => {
-      let queue = c.inbox_queue()
-      let idx = 0
-      let draft = if !queue.is_empty() {
-        TriageDraft::of_item(queue[0], c.staged_for(queue[0].id))
-      } else {
-        TriageDraft::empty()
+        None => (TriageDraft::empty(), ExplainDiffState::empty(), [])
       }
       (
         {
           ..model,
-          campaigns: { ..c, modal_open: true, inbox_index: idx, draft, },
+          campaigns: {
+            ..c,
+            selected_item_id: opt_id,
+            draft,
+            explain: next_explain,
+          },
         },
-        [ShowDialog(CampaignsModalElement)],
+        fx,
+      )
+    }
+    OpenInboxModal => {
+      let queue = c.inbox_queue()
+      let idx = 0
+      let (draft, next_explain, fx) = if !queue.is_empty() {
+        let first = queue[0]
+        let ex : ExplainDiffState = {
+          ..ExplainDiffState::empty(),
+          item_id: first.id,
+        }
+        let effects : Array[Effect] = [ShowDialog(CampaignsModalElement)]
+        if !first.redacted && !c.selected_campaign_id.is_empty() {
+          effects.push(
+            CampaignsCall(LookupExplainDiff(c.selected_campaign_id, first.id)),
+          )
+        }
+        (TriageDraft::of_item(first, c.staged_for(first.id)), ex, effects)
+      } else {
+        (
+          TriageDraft::empty(),
+          ExplainDiffState::empty(),
+          [ShowDialog(CampaignsModalElement)],
+        )
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            modal_open: true,
+            inbox_index: idx,
+            draft,
+            explain: next_explain,
+          },
+        },
+        fx,
       )
     }
     CloseInboxModal =>
@@ -586,11 +681,30 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         return (model, [])
       }
       let next_idx = if c.inbox_index + 1 < n { c.inbox_index + 1 } else { 0 }
-      let draft = TriageDraft::of_item(
-        queue[next_idx],
-        c.staged_for(queue[next_idx].id),
+      let next_item = queue[next_idx]
+      let draft = TriageDraft::of_item(next_item, c.staged_for(next_item.id))
+      let next_explain : ExplainDiffState = {
+        ..ExplainDiffState::empty(),
+        item_id: next_item.id,
+      }
+      let fx : Array[Effect] = if !next_item.redacted &&
+        !c.selected_campaign_id.is_empty() {
+        [CampaignsCall(LookupExplainDiff(c.selected_campaign_id, next_item.id))]
+      } else {
+        []
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            inbox_index: next_idx,
+            draft,
+            explain: next_explain,
+          },
+        },
+        fx,
       )
-      ({ ..model, campaigns: { ..c, inbox_index: next_idx, draft, }, }, [])
     }
     InboxPrev => {
       let queue = c.inbox_queue()
@@ -599,11 +713,30 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         return (model, [])
       }
       let prev_idx = if c.inbox_index > 0 { c.inbox_index - 1 } else { n - 1 }
-      let draft = TriageDraft::of_item(
-        queue[prev_idx],
-        c.staged_for(queue[prev_idx].id),
+      let prev_item = queue[prev_idx]
+      let draft = TriageDraft::of_item(prev_item, c.staged_for(prev_item.id))
+      let next_explain : ExplainDiffState = {
+        ..ExplainDiffState::empty(),
+        item_id: prev_item.id,
+      }
+      let fx : Array[Effect] = if !prev_item.redacted &&
+        !c.selected_campaign_id.is_empty() {
+        [CampaignsCall(LookupExplainDiff(c.selected_campaign_id, prev_item.id))]
+      } else {
+        []
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            inbox_index: prev_idx,
+            draft,
+            explain: next_explain,
+          },
+        },
+        fx,
       )
-      ({ ..model, campaigns: { ..c, inbox_index: prev_idx, draft, }, }, [])
     }
     InboxChooseAction(action) =>
       (
@@ -895,5 +1028,136 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
     CommitFailed(err) =>
       ({ ..model, campaigns: { ..c, committing: false, error: err, }, }, [])
     CopyCommitmentText(text, btn_id) => (model, [CopyText(text, btn_id)])
+    ExplainDiffLookupLoaded(item_id, report) => {
+      guard item_id == c.explain.item_id else { return (model, []) }
+      let next_mode = if !report.mode.is_empty() {
+        report.mode
+      } else {
+        c.explain.mode
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            explain: {
+              ..c.explain,
+              mode: next_mode,
+              report: Some(report),
+              error: "",
+            },
+          },
+        },
+        [],
+      )
+    }
+    ExplainDiffLookupFailed(item_id, _err) => {
+      guard item_id == c.explain.item_id else { return (model, []) }
+      (model, [])
+    }
+    ExplainDiffRequested(item_id, mode, force) => {
+      guard !c.selected_campaign_id.is_empty() else { return (model, []) }
+      guard c.find_item(item_id) is Some(item) else { return (model, []) }
+      // Client-side hard-lock: never request diff explanation for redacted items.
+      guard !item.redacted else { return (model, []) }
+      let staged_triage = c.staged_for(item_id).map(s => s.triage)
+      let req : @camp.ExplainDiffRequest = {
+        mode,
+        force,
+        allow_fallback: true,
+        expected_fingerprint: item.fingerprint,
+        staged_triage,
+      }
+      let prev_report = if c.explain.item_id == item_id {
+        c.explain.report
+      } else {
+        None
+      }
+      let next_explain : ExplainDiffState = {
+        item_id,
+        loading: true,
+        mode,
+        viewer_open: true,
+        show_source: false,
+        error: "",
+        report: prev_report,
+      }
+      (
+        { ..model, campaigns: { ..c, explain: next_explain, }, },
+        [
+          ShowDialog(CampaignsExplainModalElement),
+          CampaignsCall(
+            GenerateExplainDiff(c.selected_campaign_id, item_id, req),
+          ),
+        ],
+      )
+    }
+    ExplainDiffLoaded(item_id, report) => {
+      guard item_id == c.explain.item_id else { return (model, []) }
+      let next_mode = if !report.mode.is_empty() {
+        report.mode
+      } else {
+        c.explain.mode
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            explain: {
+              ..c.explain,
+              loading: false,
+              mode: next_mode,
+              error: "",
+              report: Some(report),
+            },
+          },
+        },
+        [],
+      )
+    }
+    ExplainDiffFailed(item_id, err) => {
+      guard item_id == c.explain.item_id else { return (model, []) }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            explain: { ..c.explain, loading: false, error: err, },
+          },
+        },
+        [],
+      )
+    }
+    OpenExplainViewer =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, explain: { ..c.explain, viewer_open: true, }, },
+        },
+        [ShowDialog(CampaignsExplainModalElement)],
+      )
+    CloseExplainViewer =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, explain: { ..c.explain, viewer_open: false, }, },
+        },
+        [HideDialog(CampaignsExplainModalElement)],
+      )
+    ToggleExplainSource =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            explain: { ..c.explain, show_source: !c.explain.show_source, },
+          },
+        },
+        [],
+      )
+    ExplainModeChosen(mode) =>
+      ({ ..model, campaigns: { ..c, explain: { ..c.explain, mode, }, }, }, [])
+    CopyExplainText(text, btn_id) => (model, [CopyText(text, btn_id)])
   }
 }

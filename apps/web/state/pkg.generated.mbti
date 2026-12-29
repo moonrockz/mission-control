@@ -1411,6 +1411,16 @@ pub(all) enum CampaignsMsg {
   CommitReplied(@campaigns.CommitSessionResult)
   CommitFailed(String)
   CopyCommitmentText(String, String)
+  ExplainDiffLookupLoaded(String, @campaigns.ExplainDiffReport)
+  ExplainDiffLookupFailed(String, String)
+  ExplainDiffRequested(String, String, Bool)
+  ExplainDiffLoaded(String, @campaigns.ExplainDiffReport)
+  ExplainDiffFailed(String, String)
+  OpenExplainViewer
+  CloseExplainViewer
+  ToggleExplainSource
+  ExplainModeChosen(String)
+  CopyExplainText(String, String)
 }
 pub fn CampaignsMsg::equal(Self, Self) -> Bool
 pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
@@ -1422,6 +1432,8 @@ pub(all) enum CampaignsRequest {
   FetchCampaignDetail(String)
   PreviewCampaignSession(String, @campaigns.StagePreviewRequest)
   CommitCampaignSession(String, @campaigns.CommitSessionRequest)
+  LookupExplainDiff(String, String)
+  GenerateExplainDiff(String, String, @campaigns.ExplainDiffRequest)
 }
 pub fn CampaignsRequest::equal(Self, Self) -> Bool
 pub fn CampaignsRequest::not_equal(Self, Self) -> Bool
@@ -1450,6 +1462,7 @@ pub(all) struct CampaignsState {
   preview_loading : Bool
   committing : Bool
   last_commit : @campaigns.CommitSessionResult?
+  explain : ExplainDiffState
 }
 pub fn CampaignsState::effective_triage(Self, @campaigns.CampaignItem) -> @campaigns.TriageState
 pub fn CampaignsState::equal(Self, Self) -> Bool
@@ -2019,6 +2032,7 @@ pub(all) enum DialogElement {
   ReconnectElement
   WorkspaceLifecycleElement
   CampaignsModalElement
+  CampaignsExplainModalElement
 }
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::id(Self) -> String
@@ -2267,6 +2281,21 @@ pub(all) enum ExampleField {
   RelativePath
   PreviousPath
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExplainDiffState {
+  item_id : String
+  loading : Bool
+  mode : String
+  viewer_open : Bool
+  show_source : Bool
+  error : String
+  report : @campaigns.ExplainDiffReport?
+}
+pub fn ExplainDiffState::empty() -> Self
+pub fn ExplainDiffState::equal(Self, Self) -> Bool
+pub fn ExplainDiffState::not_equal(Self, Self) -> Bool
+pub fn ExplainDiffState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ExtraArtifactInput {

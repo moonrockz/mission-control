@@ -2837,6 +2837,17 @@ let _embed_page_css : String =
   #|.mc-camp-diff-panel { border:1px solid var(--rui-border); border-radius:var(--rui-radius); overflow:hidden; }
   #|.mc-camp-diff-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.45rem .65rem; background:var(--rui-muted); font-size:.75rem; border-bottom:1px solid var(--rui-border); }
   #|.mc-camp-empty, .mc-camp-empty-row { text-align:center; padding:1.25rem; color:var(--rui-muted-foreground); font-size:.875rem; }
+  #|.mc-camp-explain-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; padding:.45rem .6rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius); background:var(--rui-muted); }
+  #|.mc-camp-explain-dialog { display:flex; flex-direction:column; height:100%; background:var(--rui-background); color:var(--rui-foreground); }
+  #|.mc-camp-explain-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.65rem 1rem; border-bottom:1px solid var(--rui-border); background:var(--rui-card); }
+  #|.mc-camp-explain-head-left { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; min-width:0; }
+  #|.mc-camp-explain-head-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.375rem; }
+  #|.mc-camp-explain-title { margin:0; font-size:.95rem; font-weight:650; }
+  #|.mc-camp-explain-badges { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; }
+  #|.mc-camp-explain-body { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #|.mc-camp-explain-frame { width:100%; height:100%; flex:1 1 auto; border:0; background:var(--rui-background); }
+  #|.mc-camp-explain-source { flex:1 1 auto; margin:0; padding:1rem; overflow:auto; background:var(--rui-muted); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.75rem; line-height:1.45; white-space:pre-wrap; word-break:break-word; }
+  #|.mc-camp-explain-foot { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.55rem 1rem; border-top:1px solid var(--rui-border); background:var(--rui-card); }
   #|
   #|
 

@@ -9,6 +9,8 @@ import {
 // Values
 pub fn format_id_only_commit_subject(Array[String]) -> String
 
+pub fn is_safe_route_id(String) -> Bool
+
 pub fn jira_prefill_url(String, CampaignItem) -> String
 
 pub let max_risk_extensions : Int32
@@ -141,6 +143,60 @@ pub fn EvidenceSnapshot::is_upgraded_by(Self, String, String, Int32) -> Bool
 pub fn EvidenceSnapshot::to_json(Self) -> @json.Json
 pub impl @json.FromJson for EvidenceSnapshot
 pub impl @json.ToJson for EvidenceSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExplainDiffReport {
+  campaign_id : String
+  item_id : String
+  status : String
+  mode : String
+  requested_mode : String
+  source_kind : String
+  source_label : String
+  diff_sha : String
+  item_fingerprint : String
+  cache_key : String
+  cache_hit : Bool
+  agent_available : Bool
+  fallback_reason : String
+  template_version : String
+  stats : ExplainDiffStats
+  html : String
+  skill_prompt : String
+}
+pub fn ExplainDiffReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ExplainDiffReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ExplainDiffReport
+pub impl @json.ToJson for ExplainDiffReport
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExplainDiffRequest {
+  mode : String
+  force : Bool
+  allow_fallback : Bool
+  expected_fingerprint : String
+  staged_triage : TriageState?
+}
+pub fn ExplainDiffRequest::default_deterministic(force? : Bool, expected_fingerprint? : String, staged_triage? : TriageState?) -> Self
+pub fn ExplainDiffRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ExplainDiffRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ExplainDiffRequest
+pub impl @json.ToJson for ExplainDiffRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExplainDiffStats {
+  files_changed : Int32
+  additions : Int32
+  deletions : Int32
+  hunks : Int32
+  risk_level : String
+  truncated : Bool
+}
+pub fn ExplainDiffStats::empty() -> Self
+pub fn ExplainDiffStats::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ExplainDiffStats::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ExplainDiffStats
+pub impl @json.ToJson for ExplainDiffStats
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FileDiffPreview {

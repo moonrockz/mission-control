@@ -14,13 +14,14 @@ extern "js" fn campaigns_fetch_js(
   http_method : String,
   bearer : String,
   body : String,
+  timeout_ms : Int32,
   signal : @js_async.AbortSignal,
 ) -> @js_async.Promise[String] =
-  #| async (url, httpMethod, bearer, body, signal) => {
+  #| async (url, httpMethod, bearer, body, timeoutMs, signal) => {
   #|   if (signal.aborted) return "";
   #|   const controller = new AbortController();
   #|   const abort = () => controller.abort();
-  #|   const timer = setTimeout(abort, 30000);
+  #|   const timer = setTimeout(abort, timeoutMs > 0 ? timeoutMs : 30000);
   #|   signal.addEventListener("abort", abort, { once: true });
   #|   try {
   #|     const headers = { Authorization: bearer };
@@ -53,12 +54,14 @@ async fn CampaignsChannel::request(
   http_method : String,
   path : String,
   body : String,
+  timeout_ms~ : Int32 = 30_000,
 ) -> Result[String, String] {
   let raw = campaigns_fetch_js(
     self.origin + path,
     http_method,
     "Bearer " + self.key.token.expose(),
     body,
+    timeout_ms,
     self.signal,
   ).wait()
   if raw.is_empty() {
@@ -85,6 +88,10 @@ pub fn start_campaigns_request(
       FetchCampaignDetail(_) => send(@state.Campaigns(DetailFailed(err)))
       PreviewCampaignSession(_, _) => send(@state.Campaigns(PreviewFailed(err)))
       CommitCampaignSession(_, _) => send(@state.Campaigns(CommitFailed(err)))
+      LookupExplainDiff(_, item_id) =>
+        send(@state.Campaigns(ExplainDiffLookupFailed(item_id, err)))
+      GenerateExplainDiff(_, item_id, _) =>
+        send(@state.Campaigns(ExplainDiffFailed(item_id, err)))
     }
     return
   }
@@ -181,6 +188,81 @@ pub fn start_campaigns_request(
             }
             Err(msg) => send(@state.Campaigns(CommitFailed(msg)))
           }
+        LookupExplainDiff(campaign_id, item_id) =>
+          match
+            channel.request(
+              "GET",
+              "/api/campaigns/" +
+              campaign_id +
+              "/items/" +
+              item_id +
+              "/explain-diff",
+              "",
+            ) {
+            Ok(text) => {
+              let parsed : Result[@camp.ExplainDiffReport, Error] = Ok(
+                @json.from_json(@json.parse(text)),
+              ) catch {
+                e => Err(e)
+              }
+              match parsed {
+                Ok(report) =>
+                  send(
+                    @state.Campaigns(ExplainDiffLookupLoaded(item_id, report)),
+                  )
+                Err(_) =>
+                  send(
+                    @state.Campaigns(
+                      ExplainDiffLookupFailed(
+                        item_id, "Could not decode visual diff lookup.",
+                      ),
+                    ),
+                  )
+              }
+            }
+            Err(msg) =>
+              send(@state.Campaigns(ExplainDiffLookupFailed(item_id, msg)))
+          }
+        GenerateExplainDiff(campaign_id, item_id, body) => {
+          let timeout_ms : Int32 = if body.mode == "agent" ||
+            body.mode == "auto" {
+            180_000
+          } else {
+            30_000
+          }
+          match
+            channel.request(
+              "POST",
+              "/api/campaigns/" +
+              campaign_id +
+              "/items/" +
+              item_id +
+              "/explain-diff",
+              body.to_json().stringify(),
+              timeout_ms~,
+            ) {
+            Ok(text) => {
+              let parsed : Result[@camp.ExplainDiffReport, Error] = Ok(
+                @json.from_json(@json.parse(text)),
+              ) catch {
+                e => Err(e)
+              }
+              match parsed {
+                Ok(report) =>
+                  send(@state.Campaigns(ExplainDiffLoaded(item_id, report)))
+                Err(_) =>
+                  send(
+                    @state.Campaigns(
+                      ExplainDiffFailed(
+                        item_id, "Could not decode visual diff report.",
+                      ),
+                    ),
+                  )
+              }
+            }
+            Err(msg) => send(@state.Campaigns(ExplainDiffFailed(item_id, msg)))
+          }
+        }
       }
     }),
   )

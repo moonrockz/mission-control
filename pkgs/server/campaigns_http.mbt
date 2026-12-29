@@ -21,7 +21,37 @@ fn Site::is_campaign_authorized(self : Site, request : Request) -> Bool {
 }
 
 ///|
-/// Handles `GET /api/campaigns` and `GET /api/campaigns/:id`.
+fn parse_explain_diff_subroute(rest : String) -> (String, String)? {
+  let parts : Array[String] = []
+  for p in rest.split("/") {
+    parts.push(p.to_owned())
+  }
+  if parts.length() == 4 &&
+    parts[1] == "items" &&
+    parts[3] == "explain-diff" &&
+    @camp.is_safe_route_id(parts[0]) &&
+    @camp.is_safe_route_id(parts[2]) {
+    Some((parts[0], parts[2]))
+  } else {
+    None
+  }
+}
+
+///|
+fn explain_diff_error_reply(err : @campaigns.ExplainDiffError) -> Reply {
+  match err {
+    BadRequest(msg) => Reply::error(BadInput, msg)
+    Forbidden(msg) => Reply::error(Forbidden, msg)
+    NotFound(msg) => Reply::error(NotFound, msg)
+    StaleItem(msg) => Reply::error(Refused, msg)
+    AgentFailed(msg) => Reply::error(Unavailable, msg)
+    Internal(msg) => Reply::error(InternalError, msg)
+  }
+}
+
+///|
+/// Handles `GET /api/campaigns`, `GET /api/campaigns/:id`, and
+/// `GET /api/campaigns/:id/items/:itemId/explain-diff`.
 async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
   guard @campaigns.is_hunt_campaigns_enabled() else {
     return Reply::error(NotFound, "Campaigns feature flag is disabled.")
@@ -33,10 +63,26 @@ async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
     let json = Json::array(summaries.iter().map(s => s.to_json()).collect())
     return Reply::json(Success, json)
   }
-  guard request.path.strip_prefix("/api/campaigns/") is Some(rest) else {
+  guard request.path.strip_prefix("/api/campaigns/") is Some(rest_view) else {
     return Reply(NotFound)
   }
-  let campaign_id = rest.to_owned()
+  let rest = rest_view.to_owned()
+  if parse_explain_diff_subroute(rest) is Some((campaign_id, item_id)) {
+    let root = match @campaigns.find_campaign_by_id(roots, campaign_id) {
+      Some(r) => r
+      None =>
+        return Reply::error(
+          NotFound,
+          "Campaign '\{campaign_id}' was not found.",
+        )
+    }
+    return match
+      @campaigns.lookup_item_explain_diff(root, roots, campaign_id, item_id) {
+      Ok(report) => Reply::json(Success, report.to_json())
+      Err(err) => explain_diff_error_reply(err)
+    }
+  }
+  let campaign_id = rest
   if campaign_id.is_empty() || campaign_id.contains("/") {
     return Reply(NotFound)
   }
@@ -51,7 +97,8 @@ async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
 }
 
 ///|
-/// Handles `POST /api/campaigns/:id/stage-preview` and `POST /api/campaigns/:id/commit`.
+/// Handles `POST /api/campaigns/:id/stage-preview`, `POST /api/campaigns/:id/commit`,
+/// and `POST /api/campaigns/:id/items/:itemId/explain-diff`.
 async fn Site::campaigns_post(
   self : Site,
   request : Request,
@@ -61,8 +108,38 @@ async fn Site::campaigns_post(
     return Reply::error(NotFound, "Campaigns feature flag is disabled.")
   }
   guard self.is_campaign_authorized(request) else { return Reply(Forbidden) }
-  guard request.path.strip_prefix("/api/campaigns/") is Some(rest) else {
+  guard request.path.strip_prefix("/api/campaigns/") is Some(rest_view) else {
     return Reply(NotFound)
+  }
+  let rest = rest_view.to_owned()
+  if parse_explain_diff_subroute(rest) is Some((campaign_id, item_id)) {
+    let bytes = match read() {
+      Ok(b) => b
+      Err(reply) => return reply
+    }
+    let text = @utf8.decode(bytes) catch { _ => return Reply(BadInput) }
+    let json = @json.parse(text, reject_duplicate_keys=true) catch {
+      _ => return Reply(BadInput)
+    }
+    let req : @camp.ExplainDiffRequest = @json.from_json(json) catch {
+      _ => return Reply(BadInput)
+    }
+    let roots = self.campaign_workspace_roots()
+    let root = match @campaigns.find_campaign_by_id(roots, campaign_id) {
+      Some(r) => r
+      None =>
+        return Reply::error(
+          NotFound,
+          "Campaign '\{campaign_id}' was not found.",
+        )
+    }
+    return match
+      @campaigns.generate_item_explain_diff(
+        root, roots, campaign_id, item_id, req,
+      ) {
+      Ok(report) => Reply::json(Success, report.to_json())
+      Err(err) => explain_diff_error_reply(err)
+    }
   }
   guard rest.split_once("/") is Some((id_view, action_view)) else {
     return Reply(NotFound)

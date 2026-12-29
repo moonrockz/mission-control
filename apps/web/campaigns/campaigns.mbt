@@ -116,6 +116,7 @@ pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
         }
     },
     inbox_triage_dialog(c, emit),
+    explain_report_dialog(c, emit),
   ])
 }
 
@@ -567,6 +568,7 @@ fn item_drawer(
           @assets.decorative_icon(Close),
         ),
       ]),
+      explain_diff_bar(c, item, "drawer", emit),
       if item.redacted {
         @html.div(class="mc-camp-redacted-box", [
           @html.strong("Restricted item (REDACTED)"),
@@ -863,6 +865,7 @@ fn inbox_triage_dialog(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html 
       .aria_label("Campaign Inbox Triage")
       .on_keydown(event => {
         guard c.modal_open &&
+          !c.explain.viewer_open &&
           !event.is_composing() &&
           !event.ctrl_key() &&
           !event.alt_key() &&
@@ -968,6 +971,7 @@ fn inbox_triage_dialog(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html 
                 } else {
                   @html.nothing
                 },
+                explain_diff_bar(c, item, "inbox", emit),
                 @html.div(class="mc-camp-form-compact", [
                   @html.input(
                     class="mc-camp-input",
@@ -1103,6 +1107,390 @@ fn inbox_triage_dialog(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html 
               "Commit \{c.staged.length()} Decisions"
             },
           ),
+        ]),
+      ])
+    },
+  )
+}
+
+///|
+/// Compact per-item `/explain-diff-html` action strip rendered in both the
+/// Register Item Drawer and the `<dialog>` Inbox Triage Modal.
+/// Hard-locks `redacted: true` items with a visible `aria-describedby` cue.
+fn explain_diff_bar(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+  scope : String,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  if item.redacted {
+    let lock_id = "mc-camp-explain-lock-\{scope}-\{item.id}"
+    return @html.div(class="mc-camp-explain-bar", [
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        disabled=true,
+        attrs=@html.Attrs::build().aria_describedby(lock_id),
+        "Explain Diff",
+      ),
+      @html.span(
+        id=lock_id,
+        class="mc-camp-muted",
+        "Disabled for redacted item",
+      ),
+    ])
+  }
+  let is_this = c.explain.item_id == item.id
+  let loading = is_this && c.explain.loading
+  let ready_report : @camp.ExplainDiffReport? = if is_this {
+    match c.explain.report {
+      Some(rep) if rep.status == "ready" => Some(rep)
+      _ => None
+    }
+  } else {
+    None
+  }
+  let mode = if c.explain.mode.is_empty() {
+    "deterministic"
+  } else {
+    c.explain.mode
+  }
+  let primary_btn = match (loading, ready_report) {
+    (true, _) =>
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        disabled=true,
+        attrs=@html.Attrs::build().aria_busy("true"),
+        "Generating…",
+      )
+    (false, Some(_)) =>
+      @html.button(
+        type_="button",
+        class="mc-camp-btn mc-camp-btn-primary",
+        on_click=emit_camp(emit, OpenExplainViewer),
+        "View Visual Diff",
+      )
+    (false, None) =>
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        on_click=emit_camp(emit, ExplainDiffRequested(item.id, mode, false)),
+        "Explain Diff",
+      )
+  }
+  let meta_chip : @html.Html = match ready_report {
+    Some(rep) => {
+      let short_sha = if rep.diff_sha.length() > 8 {
+        rep.diff_sha[:8].to_owned()
+      } else {
+        rep.diff_sha
+      }
+      let cache_lbl = if rep.cache_hit { "cached" } else { "fresh" }
+      let mode_lbl = if rep.mode == "agent" { "AI" } else { "det" }
+      @html.span(
+        class="mc-camp-chip mc-camp-mono",
+        "\{mode_lbl} · \{cache_lbl} · \{short_sha}",
+      )
+    }
+    None =>
+      if is_this && c.explain.report is Some(lookup) {
+        if !lookup.source_label.is_empty() {
+          @html.span(
+            class="mc-camp-chip mc-camp-mono",
+            "\{lookup.source_kind} · \{lookup.source_label}",
+          )
+        } else {
+          @html.nothing
+        }
+      } else {
+        @html.nothing
+      }
+  }
+  @html.div(class="mc-camp-explain-bar", [
+    primary_btn,
+    match (loading, ready_report) {
+      (false, Some(_)) =>
+        @html.button(
+          type_="button",
+          class="mc-camp-btn",
+          on_click=emit_camp(emit, ExplainDiffRequested(item.id, mode, true)),
+          "Regenerate",
+        )
+      _ => @html.nothing
+    },
+    meta_chip,
+  ])
+}
+
+///|
+/// Spacious sibling `<dialog>` viewer for `/explain-diff-html` reports.
+/// Mounts strictly as a sibling of `inbox_triage_dialog` so `Esc` closes only
+/// the viewer while preserving Inbox Triage queue position & drafts.
+/// Renders HTML strictly inside an opaque-origin `<iframe sandbox=""
+/// referrerpolicy="no-referrer" srcdoc="...">` (`sandbox` placed before `srcdoc`).
+fn explain_report_dialog(
+  c : CampaignsState,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let ex = c.explain
+  let item = if ex.item_id.is_empty() { None } else { c.find_item(ex.item_id) }
+  let item_title = match item {
+    Some(it) if !it.redacted => it.title
+    _ => ex.item_id
+  }
+  let agent_available = match ex.report {
+    Some(rep) => rep.agent_available
+    None => false
+  }
+  let current_mode = if ex.mode.is_empty() { "deterministic" } else { ex.mode }
+  @rui.dialog(
+    id=@state.DialogElement::CampaignsExplainModalElement.id(),
+    closedby="any",
+    show_close=false,
+    on_close=@cmd.Emit(_ => emit(DialogClosed(CampaignsExplainModalElement))),
+    attrs=@html.Attrs::build()
+      .aria_label("Visual Diff Explainer for \{ex.item_id}")
+      .on_keydown(ev => {
+        ev.stop_propagation()
+        @cmd.none
+      }),
+    style=[
+      "width:min(calc(100% - 2rem),74rem);max-width:none;height:min(calc(100dvh - 3rem),56rem);max-height:none;padding:0",
+    ],
+    if !ex.viewer_open {
+      @html.nothing
+    } else {
+      @html.div(class="mc-camp-explain-dialog", [
+        @html.header(class="mc-camp-explain-head", [
+          @html.div(class="mc-camp-explain-head-left", [
+            @html.code(ex.item_id),
+            @html.h2(class="mc-camp-explain-title", item_title),
+            match ex.report {
+              Some(rep) if rep.status == "ready" => {
+                let short_sha = if rep.diff_sha.length() > 8 {
+                  rep.diff_sha[:8].to_owned()
+                } else {
+                  rep.diff_sha
+                }
+                @html.div(class="mc-camp-explain-badges", [
+                  @html.span(
+                    class="mc-camp-chip",
+                    if rep.mode == "agent" {
+                      "AI Skill"
+                    } else {
+                      "Deterministic"
+                    },
+                  ),
+                  @html.span(
+                    class="mc-camp-chip mc-camp-mono",
+                    if rep.source_label.is_empty() {
+                      rep.source_kind
+                    } else {
+                      "\{rep.source_kind} · \{rep.source_label}"
+                    },
+                  ),
+                  @html.span(class="mc-camp-chip mc-camp-mono", short_sha),
+                  @html.span(
+                    class="mc-camp-chip",
+                    if rep.cache_hit {
+                      "Cached"
+                    } else {
+                      "Fresh"
+                    },
+                  ),
+                  if rep.stats.truncated {
+                    @html.span(
+                      class="mc-camp-chip mc-camp-chip-warn",
+                      "Truncated 256 KiB",
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                ])
+              }
+              _ => @html.nothing
+            },
+          ]),
+          @html.div(class="mc-camp-explain-head-actions", [
+            if agent_available {
+              @html.div(
+                class="mc-camp-pills",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label("Explainer mode"),
+                [
+                  @html.button(
+                    type_="button",
+                    class=if current_mode != "agent" {
+                      "mc-camp-pill active"
+                    } else {
+                      "mc-camp-pill"
+                    },
+                    disabled=ex.loading,
+                    on_click=emit_camp(
+                      emit,
+                      ExplainDiffRequested(ex.item_id, "deterministic", false),
+                    ),
+                    "Built-in",
+                  ),
+                  @html.button(
+                    type_="button",
+                    class=if current_mode == "agent" {
+                      "mc-camp-pill active"
+                    } else {
+                      "mc-camp-pill"
+                    },
+                    disabled=ex.loading,
+                    on_click=emit_camp(
+                      emit,
+                      ExplainDiffRequested(ex.item_id, "agent", false),
+                    ),
+                    "AI Skill",
+                  ),
+                ],
+              )
+            } else {
+              @html.nothing
+            },
+            @html.button(
+              type_="button",
+              class="mc-camp-btn",
+              disabled=ex.loading || ex.item_id.is_empty(),
+              on_click=emit_camp(
+                emit,
+                ExplainDiffRequested(ex.item_id, current_mode, true),
+              ),
+              "Regenerate",
+            ),
+            match ex.report {
+              Some(rep) if rep.status == "ready" =>
+                @html.fragment([
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(emit, ToggleExplainSource),
+                    if ex.show_source {
+                      "Rendered"
+                    } else {
+                      "Inspect HTML Source"
+                    },
+                  ),
+                  if !rep.skill_prompt.is_empty() {
+                    @html.button(
+                      type_="button",
+                      id="mc-camp-copy-skill-prompt",
+                      class="mc-camp-btn",
+                      on_click=emit_camp(
+                        emit,
+                        CopyExplainText(
+                          rep.skill_prompt,
+                          "mc-camp-copy-skill-prompt",
+                        ),
+                      ),
+                      "Copy Skill Prompt",
+                    )
+                  } else {
+                    @html.nothing
+                  },
+                ])
+              _ => @html.nothing
+            },
+            @html.button(
+              type_="button",
+              class="mc-camp-btn",
+              attrs=@html.Attrs::build().aria_label("Close visual diff viewer"),
+              on_click=emit_camp(emit, CloseExplainViewer),
+              "Close",
+            ),
+          ]),
+        ]),
+        match ex.report {
+          Some(rep) if !rep.fallback_reason.is_empty() =>
+            @html.div(
+              class="mc-camp-banner mc-camp-banner-ok",
+              attrs=@html.Attrs::build().role("status"),
+              [
+                @html.text(
+                  "AI skill fallback (\{rep.fallback_reason}): rendered built-in deterministic visual diff.",
+                ),
+              ],
+            )
+          _ => @html.nothing
+        },
+        if !ex.error.is_empty() {
+          @html.div(
+            class="mc-camp-banner mc-camp-banner-error",
+            attrs=@html.Attrs::build().role("alert"),
+            [@html.text(ex.error)],
+          )
+        } else {
+          @html.nothing
+        },
+        @html.div(class="mc-camp-explain-body", [
+          if ex.loading {
+            @html.div(
+              class="mc-camp-empty",
+              attrs=@html.Attrs::build().role("status"),
+              [@html.p("Synthesizing visual HTML diff explainer…")],
+            )
+          } else {
+            match ex.report {
+              Some(rep) if rep.status == "ready" =>
+                if ex.show_source {
+                  @html.pre(class="mc-camp-explain-source", [
+                    @html.code(rep.html),
+                  ])
+                } else {
+                  let frame_key = if rep.cache_key.length() > 8 {
+                    rep.cache_key[:8].to_owned()
+                  } else {
+                    rep.item_id
+                  }
+                  // CRITICAL: set `sandbox=""` strictly BEFORE `srcdoc` on Attrs::build()!
+                  @html.iframe(
+                    id="mc-camp-explain-frame-\{frame_key}",
+                    class="mc-camp-explain-frame",
+                    title="Visual diff explainer for \{rep.item_id}",
+                    attrs=@html.Attrs::build()
+                      .sandbox("")
+                      .referrerpolicy("no-referrer")
+                      .srcdoc(rep.html),
+                  )
+                }
+              _ =>
+                @html.p(
+                  class="mc-camp-empty",
+                  "Click Regenerate to build a visual HTML diff report for this item.",
+                )
+            }
+          },
+        ]),
+        @html.footer(class="mc-camp-explain-foot", [
+          match ex.report {
+            Some(rep) if rep.status == "ready" =>
+              @html.fragment([
+                @html.span(
+                  class="mc-camp-muted mc-camp-num",
+                  "\{rep.stats.files_changed} files · +\{rep.stats.additions} / -\{rep.stats.deletions} · risk: \{rep.stats.risk_level} · sandboxed (no scripts)",
+                ),
+                @html.button(
+                  type_="button",
+                  id="mc-camp-copy-explain-html",
+                  class="mc-camp-btn",
+                  on_click=emit_camp(
+                    emit,
+                    CopyExplainText(rep.html, "mc-camp-copy-explain-html"),
+                  ),
+                  "Copy HTML",
+                ),
+              ])
+            _ =>
+              @html.span(
+                class="mc-camp-muted",
+                "Sandboxed HTML preview (opaque origin, scripts disabled)",
+              )
+          },
         ]),
       ])
     },

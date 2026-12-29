@@ -108,6 +108,7 @@ pub(all) enum DialogElement {
   ReconnectElement
   WorkspaceLifecycleElement
   CampaignsModalElement
+  CampaignsExplainModalElement
 }
 
 ///|
@@ -128,6 +129,7 @@ pub fn DialogElement::id(self : DialogElement) -> String {
     ReconnectElement => "reconnect-dialog"
     WorkspaceLifecycleElement => "workspace-lifecycle-dialog"
     CampaignsModalElement => "mc-campaigns-triage-dialog"
+    CampaignsExplainModalElement => "mc-campaigns-explain-dialog"
   }
 }
 
@@ -7405,6 +7407,17 @@ fn step_alone(
     DialogClosed(element) =>
       if element is CampaignsModalElement {
         ({ ..model, campaigns: { ..model.campaigns, modal_open: false, }, }, [])
+      } else if element is CampaignsExplainModalElement {
+        (
+          {
+            ..model,
+            campaigns: {
+              ..model.campaigns,
+              explain: { ..model.campaigns.explain, viewer_open: false, },
+            },
+          },
+          [],
+        )
       } else if model.dialog.element() == Some(element) {
         model.close_dialog()
       } else {
