@@ -19,12 +19,16 @@ WHEN the release script plans a release or a dry run, the release script SHALL r
 - **WHEN** an administrator starts a `preview` release with `skip_macos_smoke=true` and a valid `attestation_reason`
 - **THEN** the decision for macOS smoke is deferred, and the audit record also names the waiver as requested and not necessary
 
+#### Scenario: Browser waiver after a CI pass
+- **WHEN** an administrator starts a release with `skip_browser=true` and a valid `attestation_reason`, and CI passed the three browsers for the same commit
+- **THEN** the decision for browser checks names the CI run, and the audit record also names the waiver as requested and not necessary
+
 #### Scenario: Waiver that is not necessary and not permitted
 - **WHEN** a person with the permission `write` starts a `preview` release with `skip_macos_smoke=true`
 - **THEN** the release script stops with a typed error, and no build starts
 
 ### Requirement: Release jobs follow the plan
-The Release workflow SHALL run a job after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not have the form for its job, or a job reads an output that `plan` does not declare, THEN the factory check of the release conditions SHALL fail and SHALL name the job.
+The Release workflow SHALL run a job other than `release-ok` after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not have the form for its job, or a job reads an output that `plan` does not declare, THEN the factory check of the release conditions SHALL fail and SHALL name the job.
 
 #### Scenario: Reused files are verified
 - **WHEN** a run with `reuse_run_id` skips the builders, and `build` succeeds
@@ -114,6 +118,14 @@ The Release workflow SHALL gate `publish` and `release` through `release-ok` (`i
 #### Scenario: Plan and inputs disagree
 - **WHEN** the plan has a waiver for Windows smoke, and the dispatch inputs do not have `skip_windows_smoke=true`
 - **THEN** `release-ok` fails and names the check, and neither `publish` nor `release` runs
+
+#### Scenario: Value for the jobs is not the value of the plan
+- **WHEN** the plan is for `preview`, and the output `channel-grade` is `Production`
+- **THEN** `release-ok` fails and names the output, and no GitHub release is created
+
+#### Scenario: Failed job that the gate does not need
+- **WHEN** the plan selects `verify-windows`, and `release-ok` does not need `verify-windows`
+- **THEN** `release-ok` fails and names the job
 
 #### Scenario: Job that the plan does not know
 - **WHEN** `release-ok` needs a job that the plan does not name

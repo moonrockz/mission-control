@@ -6,7 +6,7 @@ This text describes the code after pull request #315. `scripts/release.mbtx` par
 
 | Step | What happens to the reason of a skip |
 | --- | --- |
-| `run_plan`, waiver | The authority is a separate value (`SkipAuthority`) for the audit text. It is not in the overrides or the outputs |
+| `run_plan`, waiver | The authority is a separate value (`SkipAuthority`) for the audit text. It is not in the overrides. Only `attestation-actor` has the name of a signer, and no job reads it |
 | `run_plan`, `preview` channel | The overrides get `skip_macos: true`, equal to a waiver |
 | `run_plan`, promotion | The overrides get all five skips, with no waiver |
 | `GITHUB_OUTPUT` | 22 text outputs |
@@ -48,6 +48,8 @@ struct Candidate {
   channel : ReleaseChannel
   source : ArtifactSource
   checks : ReleaseChecks
+  validated_by : CiRunId?
+  unused_waivers : Array[(Check, Waiver)]
 }
 
 enum ArtifactSource {
@@ -136,13 +138,13 @@ In the conditions below, `RUN` is short for `fromJSON(needs.plan.outputs.run)`, 
 | `build` | `!cancelled() && needs.plan.result == 'success' && RUN.build == 'run'`, and for each builder: result `success`, or result `skipped` and `RUN.<builder> == 'skip'` |
 | The seven smoke and verify jobs | `!cancelled() && needs.build.result == 'success' && RUN.<job> == 'run'` |
 | `release-ok` | `always()` and the test for the first push, as today. It reads no entry |
-| `publish` | `!cancelled() && needs.release-ok.result == 'success' && RUN.publish == 'run'` |
+| `publish` | `!cancelled() && needs.release-ok.result == 'success' && RUN.publish == 'run'`, and `verify-promotion`: result `success`, or result `skipped` and `RUN.verify-promotion == 'skip'` |
 | `release` | `!cancelled() && needs.build.result == 'success' && needs.release-ok.result == 'success' && RUN.release == 'run'`, and `publish`: result `success`, or result `skipped` and `RUN.publish == 'skip'` |
 | `record-release` | `!cancelled() && needs.release.result == 'success' && RUN.record-release == 'run'` |
 | `promote` | `!cancelled() && needs.publish.result == 'success' && RUN.promote == 'run'` |
 
 - **Text and not Booleans.** GitHub compares values loosely: a missing key and `false` are both 0, so `RUN.publish == false` accepts a missing key. A missing key is not equal to `'run'` or `'skip'`. So a missing entry never starts a job and never excuses a skipped one.
-- **The entry of another job** has one use: to accept that a job in `needs` was skipped by the plan.
+- **The entry of another job** has two uses: a job condition accepts that a job in `needs` was skipped by the plan, and two `build` steps make the extension project only for a job that uses it.
 - `needs.<job>.result` or the implicit `success()` comes before `fromJSON`. After a failed `plan` the output is empty, and GitHub stops at the first false part.
 - GitHub removes an output that contains the text of a secret. Without `run` no job starts. Without `plan` the builds start, and then the gate fails and nothing is published.
 
@@ -156,10 +158,11 @@ The gate does these steps:
 
 1. Read the `plan` document strictly. An unknown format, an unknown field or a missing field is an error.
 2. Parse the dispatch inputs into a `ReleaseRequest`, and verify each authority again: the permission of the actor, the signed waiver and the reuse run. The gate verifies a signed waiver on each channel. Today it does this only for `Production`.
-3. Compare the source, the channel, the promotion request and each decision with the plan. A difference is an error.
-4. Compare the result of each job with the expected result of the plan. A job that the plan does not know is an error. Today it must only be `success`.
+3. Compare the source, the channel, the promotion request, each decision and each waiver in `unused_waivers` with the plan. A difference is an error.
+4. Calculate `run` and the ten text outputs from the plan, and compare each one with the value that the jobs got. A difference, a missing entry or an unknown entry is an error. So a wrong `channel-grade` or a wrong entry for `publish`, `record-release` or `promote` stops the run before the publication.
+5. Compare the result of each job with the expected result of the plan. A job that the plan does not know is an error. Today it must only be `success`.
 
-`release-ok` also needs `binaries`, `build-desktop` and `verify-promotion`, so step 4 covers each job before the publication. For a promotion, `verify-promotion` must be `success`. That job verifies the promotion attestation in the protected environment, and the gate does not repeat it. For `NoRelease` and `Promote` the gate today stops with success before the comparison.
+`release-ok` also needs `binaries`, `build-desktop` and `verify-promotion`, so step 5 covers each job before the publication. The gate also fails when a job before it is in `run` and is not in `needs`, because the failure of such a job is not visible to it. For a promotion, `verify-promotion` must be `success`. That job verifies the promotion attestation in the protected environment, and the gate does not repeat it. For `NoRelease` and `Promote` the gate today stops with success before the comparison.
 
 `publish` needs the gate in each mode, and `release` and `promote` need `publish` or the gate. So nothing is published after a failed gate.
 
@@ -168,16 +171,25 @@ Two values can be different from the plan:
 - **The admin actor.** "Re-run failed jobs" does not run `plan` again, and a different administrator can start it. The gate verifies the permission of the person who started this attempt, as it does today. The audit record names both persons.
 - **The CI pass and the purpose.** The gate takes them from the plan, as it does today. A release state can change between the two jobs, so a second calculation can give a false difference.
 
-The gate cannot find a wrong entry for a job after it. The laws of PLAN-5 and the model of PLAN-6 test these entries.
-
 ### PLAN-5. Prove that the behavior is the same
 
-Today the decisions are in `run_plan` and `run_gate`, between the calls of `git` and `gh`. So the first step moves them into pure functions, with no other change, in its own commit. The parity test then calls the old and the new functions in one process, for each combination of these values:
+Today the decisions are in `run_plan` and `run_gate`, between the calls of `git` and `gh`. So the first step moves them into pure functions, with no other change, in its own commit. The parity test then calls the old and the new functions in one process.
+
+The old functions give outputs and not jobs. `expected_gate_outcome` is not a source for the jobs, because it gives `success` for each job that it does not name. So the test gives the old outputs to the model of PLAN-6 with the conditions of `release.yml` from before this change, and the new outputs to the model with the new conditions. It compares the jobs that run.
+
+The test has each combination of these values:
 
 - the five skips; reuse: none, accepted, refused; the channel; the event; a dry run; major version 0 and 1
-- the reason: none, invalid, valid; the permission: `admin`, other, lookup failure; a signed waiver: none, accepted, refused
+- the reason: none, valid; the permission: `admin`, other; a signed waiver: none, accepted, refused
 - a CI pass: none, without browsers, with browsers
-- the release state: missing, incomplete, complete, not on `main`; a promotion: none, accepted, refused
+
+These values change one at a time from a run that passes, because the script refuses them before it looks at the others:
+
+- an invalid flag, reason, run ID or channel; an empty actor; a permission lookup that fails
+- a tag that is not the version, a missing changelog section, a commit that is not on `main`
+- a release that is missing, incomplete or complete; a promotion that is accepted or refused
+
+Many combinations give the same outputs. The test runs the model one time for each different set of outputs. If it takes more than one minute, make the values of the first list pairwise, and record this limit in the test.
 
 The two functions must give the same refusal, or the same decision to run for each job. For the gate, the test also changes one plan value at a time, and the new gate must refuse each case that the old gate refuses.
 
@@ -186,19 +198,19 @@ The expected differences are a list in the test: the audit text, the comparison 
 These laws stay too:
 
 - For each plan and each job before the gate, `run` has the expected result `success`, and `skip` has `skipped`.
-- `publish`, `release` and `record-release` have `run` only for a publication, and `promote` only for a promotion.
+- `release` and `record-release` have `run` only for a publication, `verify-promotion` and `promote` only for a promotion, and `publish` for a promotion and for a publication on `stable`.
 - Reading a written plan gives the same plan.
-- A plan that is different in one decision fails the gate.
+- A change of one decision, one entry of `run`, one text output or one member of `needs` fails the gate.
 
 ### PLAN-6. Test the conditions as GitHub evaluates them
 
 The dry runs do not start `publish`, `release`, `record-release`, `promote` or `verify-promotion`. A fixed text of a condition does not show what the condition does. So a test reads the real conditions of `release.yml`, evaluates them with a small model of the GitHub scheduler, and gives the jobs that run.
 
-The model has `&&`, `||`, `!`, `==`, `!=`, text, `needs.*.result`, `fromJSON` with one property, `cancelled()`, `always()` and the implicit `success()` for the whole chain. A condition with another function is an error in the test.
+The model has `&&`, `||`, `!`, `==`, `!=`, text, `needs.*.result`, `needs.*.outputs.*`, the `github` values that the workflow uses, `fromJSON` with one property, `cancelled()`, `always()` and the implicit `success()` for the whole chain. Another function, or a value that the test does not give, is an error in the test and not an empty text.
 
-- **Evidence for the model:** it must give the recorded results of real runs with the conditions of their commit: [reuse before #315](https://github.com/moonrockz/mission-control/actions/runs/52362337995), [a cancelled builder](https://github.com/moonrockz/mission-control/actions/runs/52363103104/attempts/1) and the dry runs of #315.
+- **Evidence for the model:** it must give the recorded results of real runs with the conditions of their commit: [reuse before #315](https://github.com/moonrockz/mission-control/actions/runs/52362337995), [a cancelled builder](https://github.com/moonrockz/mission-control/actions/runs/52363103104/attempts/1), [the publication of v0.20.0](https://github.com/moonrockz/mission-control/actions/runs/52363103104/attempts/3) and the dry runs of #315.
 - **Cases:** a release, a dry run, reuse, `preview`, a promotion and nothing to release. For each one: all jobs pass, and each single job fails, is cancelled, or has no entry in `run`.
-- **Rule:** after a failed gate no publication job runs, and a production release without `publish` creates no GitHub release.
+- **Rule:** after a failed gate, or a failed job before the gate, no publication job runs. A production release without `publish` creates no GitHub release.
 
 The model replaces the fixed texts for `release.yml` in `ci_scope.feature`. It is evidence for the wiring, but it is not GitHub. The dry runs stay necessary.
 
