@@ -1066,7 +1066,7 @@ test("the page opens on Home, and Delivery lists the runs of the open project", 
   await expect(roadmaps).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("combobox", { name: "Delivery scope" })).toHaveValue("");
   await roadmaps.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "Switch to Review" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Campaigns" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(roadmaps).toBeFocused();
   await page.keyboard.press("3");
