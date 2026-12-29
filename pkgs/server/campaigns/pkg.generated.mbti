@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/mission-control-server/campaigns"
+
+// Values
+pub async fn commit_campaign_session(String, @moonrockz/mission-control-contracts/campaigns.CommitSessionRequest, isolate_global_config? : Bool) -> @moonrockz/mission-control-contracts/campaigns.CommitSessionResult noraise
+
+pub async fn discover_campaigns(Array[String]) -> Array[@moonrockz/mission-control-contracts/campaigns.CampaignSummary] noraise
+
+pub fn evaluate_item_rules(String, Bool, String, String, Int32, @moonrockz/mission-control-contracts/campaigns.TriageState) -> (Array[@moonrockz/mission-control-contracts/campaigns.RuleFinding], Bool)
+
+pub fn extract_h2_sections(String) -> (String, String, String)
+
+pub async fn find_campaign_by_id(Array[String], String) -> String? noraise
+
+pub async fn find_campaign_roots(Array[String]) -> Array[String] noraise
+
+pub fn is_hunt_campaigns_enabled() -> Bool
+
+pub async fn load_campaign_detail(String) -> Result[@moonrockz/mission-control-contracts/campaigns.CampaignDetail, String] noraise
+
+pub fn parse_campaign_item(String, String) -> @moonrockz/mission-control-contracts/campaigns.CampaignItem
+
+pub fn patch_triage_frontmatter(String, @moonrockz/mission-control-contracts/campaigns.TriageState) -> Result[String, String]
+
+pub async fn preview_campaign_session(String, @moonrockz/mission-control-contracts/campaigns.StagePreviewRequest) -> Result[@moonrockz/mission-control-contracts/campaigns.StagePreviewResponse, String] noraise
+
+pub fn render_triage_yaml_block(@moonrockz/mission-control-contracts/campaigns.TriageState, String) -> String
+
+pub fn sha256_hex(String) -> String
+
+pub fn split_frontmatter(String) -> (String, String, String, String)?
+
+pub fn unified_diff_preview(String, String, String) -> String
+
+pub async fn verify_confined_item_path(String, String) -> Result[String, String] noraise
+
+pub async fn verify_real_git_identity(String, isolate_global_config? : Bool) -> Result[(String, String), String] noraise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

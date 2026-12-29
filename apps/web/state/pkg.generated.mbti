@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/campaigns",
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
@@ -283,6 +284,8 @@ pub fn parked_reason_text(@app.ParkedReason) -> String
 pub fn parse_repair_reason(String) -> Result[@app.WireRationale, RepairReasonError]
 
 pub fn parse_route(String) -> Route
+
+pub fn parse_route_query(String) -> Map[String, String]
 
 pub let perspective_panel_id : String
 
@@ -1351,6 +1354,127 @@ pub fn BrandTitle::parse(String) -> Self?
 pub fn BrandTitle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CampaignsFilter {
+  NeedsDecisionFilter
+  AllActiveFilter
+  RedactedFilter
+  AcceptedRiskFilter
+  DeferredFilter
+  SupersededFilter
+}
+pub fn CampaignsFilter::all() -> ReadOnlyArray[Self]
+pub fn CampaignsFilter::equal(Self, Self) -> Bool
+pub fn CampaignsFilter::label(Self) -> String
+pub fn CampaignsFilter::not_equal(Self, Self) -> Bool
+pub fn CampaignsFilter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CampaignsGroupBy {
+  GroupNone
+  GroupByGroup
+  GroupByRepo
+}
+pub fn CampaignsGroupBy::equal(Self, Self) -> Bool
+pub fn CampaignsGroupBy::not_equal(Self, Self) -> Bool
+pub fn CampaignsGroupBy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CampaignsMsg {
+  LoadList
+  ListLoaded(Array[@campaigns.CampaignSummary])
+  ListFailed(String)
+  SelectCampaign(String)
+  DetailLoaded(@campaigns.CampaignDetail)
+  DetailFailed(String)
+  SubTabChosen(CampaignsSubTab)
+  FilterChosen(CampaignsFilter)
+  SearchTyped(String)
+  GroupByChosen(CampaignsGroupBy)
+  SelectItem(String?)
+  OpenInboxModal
+  CloseInboxModal
+  InboxNext
+  InboxPrev
+  InboxChooseAction(String)
+  DraftOwnerTyped(String)
+  DraftJiraKeyTyped(String)
+  DraftDuplicateOfTyped(String)
+  DraftReasonTyped(String)
+  DraftExpiresOnTyped(String)
+  StageDecision(String, String)
+  ExtendCommitment(String)
+  UndoLastDecision
+  ClearStaged
+  PreviewLoaded(@campaigns.StagePreviewResponse)
+  PreviewFailed(String)
+  CommitRequested
+  CommitReplied(@campaigns.CommitSessionResult)
+  CommitFailed(String)
+  CopyCommitmentText(String, String)
+}
+pub fn CampaignsMsg::equal(Self, Self) -> Bool
+pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
+pub fn CampaignsMsg::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CampaignsRequest {
+  FetchCampaigns
+  FetchCampaignDetail(String)
+  PreviewCampaignSession(String, @campaigns.StagePreviewRequest)
+  CommitCampaignSession(String, @campaigns.CommitSessionRequest)
+}
+pub fn CampaignsRequest::equal(Self, Self) -> Bool
+pub fn CampaignsRequest::not_equal(Self, Self) -> Bool
+pub fn CampaignsRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CampaignsState {
+  flag_enabled : Bool
+  active_tab : Bool
+  sub_tab : CampaignsSubTab
+  loading : Bool
+  error : String
+  summaries : Array[@campaigns.CampaignSummary]
+  selected_campaign_id : String
+  detail : @campaigns.CampaignDetail?
+  filter : CampaignsFilter
+  search_query : String
+  group_by : CampaignsGroupBy
+  selected_item_id : String?
+  modal_open : Bool
+  inbox_index : Int32
+  draft : TriageDraft
+  staged : Array[@campaigns.StagedDecision]
+  undo_stack : Array[UndoEntry]
+  preview : @campaigns.StagePreviewResponse?
+  preview_loading : Bool
+  committing : Bool
+  last_commit : @campaigns.CommitSessionResult?
+}
+pub fn CampaignsState::effective_triage(Self, @campaigns.CampaignItem) -> @campaigns.TriageState
+pub fn CampaignsState::equal(Self, Self) -> Bool
+pub fn CampaignsState::filtered_items(Self) -> Array[@campaigns.CampaignItem]
+pub fn CampaignsState::find_item(Self, String) -> @campaigns.CampaignItem?
+pub fn CampaignsState::inbox_queue(Self) -> Array[@campaigns.CampaignItem]
+pub fn CampaignsState::initial() -> Self
+pub fn CampaignsState::not_equal(Self, Self) -> Bool
+pub fn CampaignsState::staged_for(Self, String) -> @campaigns.StagedDecision?
+pub fn CampaignsState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CampaignsSubTab {
+  RegisterSubTab
+  CommitmentsSubTab
+}
+pub fn CampaignsSubTab::all() -> ReadOnlyArray[Self]
+pub fn CampaignsSubTab::equal(Self, Self) -> Bool
+pub fn CampaignsSubTab::id(Self) -> String
+pub fn CampaignsSubTab::label(Self) -> String
+pub fn CampaignsSubTab::move_tab(Self, String) -> Self?
+pub fn CampaignsSubTab::not_equal(Self, Self) -> Bool
+pub fn CampaignsSubTab::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ClaudeEvent {
   Read
   Edit(ConnectionScope)
@@ -1709,6 +1833,7 @@ pub fn DecisionSubject::to_repr(Self) -> @debug.Repr
 pub(all) enum DeliveryTab {
   RoadmapsTab
   MilestonesTab
+  CampaignsTab
   BuildTab
   ReviewTab
 }
@@ -1893,6 +2018,7 @@ pub(all) enum DialogElement {
   PaletteElement
   ReconnectElement
   WorkspaceLifecycleElement
+  CampaignsModalElement
 }
 pub fn DialogElement::equal(Self, Self) -> Bool
 pub fn DialogElement::id(Self) -> String
@@ -2065,6 +2191,7 @@ pub fn EditableRulePackOption::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   Call(ServerCall)
+  CampaignsCall(CampaignsRequest)
   ScheduleProcessRefresh(Int32)
   ChooseFolder
   ShowDialog(DialogElement)
@@ -3356,6 +3483,7 @@ pub struct Model {
   feedback_return : FeedbackReturn?
   products_mode : ProductsMode
   roadmap : RoadmapState
+  campaigns : CampaignsState
   ledger_repair : LedgerRepairState
   products_selection : ProductsSelection
   setup : Setup
@@ -3810,6 +3938,7 @@ pub(all) enum Msg {
   ReviewOpenLinkedProduct(@app.ProjectId, @app.WorkspaceId, String, Bool)
   ProductsModeTabMoved(ProductsMode)
   Roadmap(RoadmapMsg)
+  Campaigns(CampaignsMsg)
   LedgerRepair(LedgerRepairMsg)
   LedgerCheckChanged(@app.WireLedgerCheck)
   ProductsSelectionChosen(ProductsSelection)
@@ -6451,6 +6580,22 @@ pub fn TodayKey::not_equal(Self, Self) -> Bool
 pub fn TodayKey::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct TriageDraft {
+  pending_action : String
+  owner : String
+  jira_key : String
+  duplicate_of : String
+  reason : String
+  expires_on : String
+  validation_error : String
+}
+pub fn TriageDraft::empty() -> Self
+pub fn TriageDraft::equal(Self, Self) -> Bool
+pub fn TriageDraft::not_equal(Self, Self) -> Bool
+pub fn TriageDraft::of_item(@campaigns.CampaignItem, @campaigns.StagedDecision?) -> Self
+pub fn TriageDraft::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UiConfigLoad {
   Idle
   Loading
@@ -6471,6 +6616,15 @@ pub(all) enum UiConfigSaveState {
 pub fn UiConfigSaveState::equal(Self, Self) -> Bool
 pub fn UiConfigSaveState::not_equal(Self, Self) -> Bool
 pub fn UiConfigSaveState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UndoEntry {
+  item_id : String
+  previous : @campaigns.StagedDecision?
+}
+pub fn UndoEntry::equal(Self, Self) -> Bool
+pub fn UndoEntry::not_equal(Self, Self) -> Bool
+pub fn UndoEntry::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct UtcOffset {

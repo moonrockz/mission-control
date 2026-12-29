@@ -27,6 +27,8 @@ pub fn run_connection_cmd(Connection, @cmd.Emit[@state.Msg]) -> @cmd.Cmd
 
 pub fn server_subscriptions(Connection, @cmd.Emit[@state.Msg]) -> @sub.Sub
 
+pub fn start_campaigns_request(@state.CampaignsRequest, Connection, (@state.Msg) -> Unit) -> Unit
+
 pub fn start_server_call(@state.ServerCall, Connection, (@state.Msg) -> Unit) -> Unit
 
 // Errors
