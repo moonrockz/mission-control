@@ -206,8 +206,11 @@ pass the `channel` input on `workflow_dispatch`.
   `Build` and `Build site asset` jobs succeeded with unexpired `dist` and
   `site-asset` artifacts. `build` downloads those artifacts, verifies
   `sha256sum --strict -c checksums.txt`, asset completeness, and `desktop.json`
-  version alignment (`verify-dist`), and re-uploads them so `release-ok -> publish -> release`
-  can finish in ~4 minutes without rebuilding Wave 1 binaries or desktop apps.
+  version alignment (`verify-dist`), and re-uploads them. The Wave 2 smoke and
+  verify jobs then test the reused files before `release-ok -> publish -> release`,
+  without rebuilding Wave 1 binaries or desktop apps.
+  `checks/baseline/release-dependency-guards/` checks that each job after `build`
+  has the conditions that let it run when reuse skips the builders.
 - Runs on `main`, manual runs and releases are never cancelled by new pushes.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
   the run. `publish` skips a version that is already published. `release`

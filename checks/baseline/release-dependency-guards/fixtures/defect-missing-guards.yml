@@ -1,0 +1,38 @@
+name: Release
+on:
+  workflow_dispatch:
+jobs:
+  binaries:
+    if: inputs.reuse_run_id == ''
+    runs-on: ubuntu-latest
+  build:
+    needs: binaries
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+  implicit-success:
+    needs: build
+    if: inputs.skip_macos_smoke != 'true'
+    runs-on: ubuntu-latest
+  only-not-cancelled:
+    needs: build
+    if: "!cancelled() && inputs.skip_macos_smoke != 'true'"
+    runs-on: ubuntu-latest
+  only-build-guard:
+    needs: build
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+  optional-guards:
+    needs: build
+    if: "!cancelled() && needs.build.result == 'success' || inputs.force"
+    runs-on: ubuntu-latest
+  always-runs:
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+  release-ok:
+    needs: [build, implicit-success]
+    if: always()
+    runs-on: ubuntu-latest
+  no-condition-after-the-gate:
+    needs: release-ok
+    runs-on: ubuntu-latest
