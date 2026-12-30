@@ -1,0 +1,1134 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x@0.5.5/crypto",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Runs the commands `plan` and `gate` of `scripts/release.mbtx` as processes, in the order and with the
+/// values that `.github/workflows/release.yml` uses. `git`, `gh`, `date` and `ssh-keygen` are one small
+/// program with prepared answers. The test compares the exit code, the output, the audit record and each
+/// call with `scripts/fixtures/release-commands.txt`.
+///
+/// A change of the recorded file is a change of what a release does. Read its diff, and never record it
+/// only to make the test pass.
+///
+/// Usage: `moonx scripts/test-release-commands.mbtx record`, or `mise run release:record-commands`, writes
+/// the file again. `mise run test:scripts` runs the test.
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: moonx scripts/test-release-commands.mbtx record"
+
+///|
+let recorded_file : String = "fixtures/release-commands.txt"
+
+///|
+let repo : String = "moonrockz/mission-control"
+
+///|
+/// The commit of the run, the commit of the release to promote, and one more commit.
+let head_sha : String = "a".repeat(40)
+
+///|
+let promoted_sha : String = "b".repeat(40)
+
+///|
+let other_sha : String = "c".repeat(40)
+
+///|
+/// `date +%s` of each case.
+let now_s : String = "1800000000"
+
+///|
+/// The program that is `git`, `gh`, `date` and `ssh-keygen`. It writes each call to `calls`, and prints
+/// the prepared answer of the case, or else the common one. A path in the temporary folder has a random
+/// name, so the call has a fixed name for it. `ssh-keygen` accepts a signature with the line `GOOD`, and
+/// its call has the signed text.
+let stand_in : String =
+  #|#!/bin/sh
+  #|name="${0##*/}"
+  #|call="$name"
+  #|download=""
+  #|last=""
+  #|for arg in "$@"; do
+  #|  last="$arg"
+  #|  case "$arg" in
+  #|    "$TMPDIR"/mc-promote-*) download="$arg"; arg="<tmp>/download" ;;
+  #|    "$TMPDIR"/*) arg="<tmp>/${arg##*/}" ;;
+  #|  esac
+  #|  call="$call $arg"
+  #|done
+  #|if [ "$name" = "ssh-keygen" ]; then
+  #|  printf '%s < %s\n' "$call" "$(cat)" >> "$CASE_DIR/calls"
+  #|  grep -qx GOOD "$last"
+  #|  exit $?
+  #|fi
+  #|printf '%s\n' "$call" >> "$CASE_DIR/calls"
+  #|for answers in "$CASE_DIR/answers" "$COMMON_DIR/answers"; do
+  #|  line="$(grep -nxF -e "$call" "$answers/keys" | head -n 1)"
+  #|  [ -n "$line" ] || continue
+  #|  n="${line%%:*}"
+  #|  [ -z "$download" ] || cp "$COMMON_DIR/download/"* "$download/"
+  #|  cat "$answers/$n.out"
+  #|  cat "$answers/$n.err" >&2
+  #|  exit "$(cat "$answers/$n.code")"
+  #|done
+  #|printf '%s\n' "$call" >> "$CASE_DIR/unanswered"
+  #|exit 97
+  #|
+
+///|
+/// A prepared answer for one call.
+struct Answer {
+  call : String
+  code : Int32
+  out : String
+  err : String
+}
+
+///|
+fn answer(
+  call : String,
+  code~ : Int32 = 0,
+  out~ : String = "",
+  err~ : String = "",
+) -> Answer {
+  { call, code, out, err, }
+}
+
+///|
+fn sha256_hex(text : String) -> String {
+  let digits = "0123456789abcdef"
+  let out = StringBuilder()
+  for byte in @crypto.sha256(@utf8.encode(text)) {
+    let value = byte.to_int()
+    out.write_view(digits[value / 16:value / 16 + 1])
+    out.write_view(digits[value % 16:value % 16 + 1])
+  }
+  out.to_string()
+}
+
+///|
+/// One record of `attest/2026`. `body` is canonical JSON: its keys are in order, without white space.
+fn record(body : String, signature : String) -> String {
+  let digest = sha256_hex("mc-attest-v1\n" + body)
+  "\{body[:body.length() - 1]},\"canonical_digest\":\"sha256:\{digest}\",\"signature\":\{signature}}"
+}
+
+///|
+fn ssh_signature(actor : String, good~ : Bool) -> String {
+  let mark = if good { "GOOD" } else { "BAD" }
+  "{\"SshSig\":{\"armored_sig\":\"\{mark}\",\"key_fingerprint\":\"sha256:key\",\"namespace\":\"mission-control-attestation\",\"principal\":\"\{actor}\"}}"
+}
+
+///|
+/// A record that a person signed.
+fn signed(
+  id : String,
+  target~ : String,
+  scope~ : String,
+  disposition~ : String = "\"Waived\"",
+  actor~ : String = "github:ada",
+  expires_at_ms~ : String = "1900000000000",
+  good~ : Bool = true,
+) -> String {
+  record(
+    "{\"actor\":\"\{actor}\",\"authority_role\":\"RepoAdmin\",\"disposition\":\{disposition},\"evidence_refs\":[],\"expires_at_ms\":\"\{expires_at_ms}\",\"id\":\"\{id}\",\"issued_at_ms\":\"1700000000000\",\"policy_context\":\"Pre1_0\",\"rationale\":\"case\",\"schema_version\":1,\"scope\":\{scope},\"target\":\{target}}",
+    ssh_signature(actor, good~),
+  )
+}
+
+///|
+fn commit_target(sha : String, version : String) -> String {
+  "{\"Commit\":{\"commit_sha\":\"\{sha}\",\"version\":\"\{version}\"}}"
+}
+
+///|
+fn platform_scope(platform : String) -> String {
+  "{\"SmokePlatform\":{\"platform\":\"\{platform}\"}}"
+}
+
+///|
+/// The record that a job of `post-release-verify.yml` passed for the release to promote.
+fn verified_by_job(platform : String, job : Int32) -> String {
+  record(
+    "{\"actor\":\"github-actions:\{repo}\",\"authority_role\":\"CiVerifier\",\"disposition\":\"Verified\",\"evidence_refs\":[],\"id\":\"ci-\{platform}\",\"issued_at_ms\":\"1700000000000\",\"policy_context\":\"Pre1_0\",\"rationale\":\"case\",\"schema_version\":1,\"scope\":\{platform_scope(platform)},\"target\":\{commit_target(promoted_sha, "0.20.0")}}",
+    "{\"CiRunJobRef\":{\"expected_platform\":\"\{platform}\",\"job_id\":\"\{job}\",\"job_name\":\"job\",\"workflow_ref\":\".github/workflows/post-release-verify.yml\",\"workflow_run_id\":\"900\"}}",
+  )
+}
+
+///|
+/// The asset of the release to promote, and its `checksums.txt`.
+let promoted_asset : String = "the released command\n"
+
+///|
+let promoted_checksums : String = "\{sha256_hex(promoted_asset)}  mission-control.wasm\n"
+
+///|
+/// The records of the state branch.
+fn state_records() -> Array[String] {
+  let waiver = commit_target(head_sha, "0.21.0")
+  let release = "{\"Release\":{\"artifact_digest\":\"sha256:\{sha256_hex(promoted_checksums)}\",\"commit_sha\":\"\{promoted_sha}\",\"version\":\"0.20.0\"}}"
+  let to_stable = "{\"ChannelPromotion\":{\"from\":\"Preview\",\"to\":\"Stable\"}}"
+  let macos = platform_scope("Macos")
+  [
+    signed("waive-macos", target=waiver, scope=macos),
+    signed("waive-windows", target=waiver, scope=platform_scope("Windows")),
+    signed(
+      "waive-expired",
+      target=waiver,
+      scope=macos,
+      expires_at_ms="1750000000000",
+    ),
+    signed(
+      "waive-other-commit",
+      target=commit_target(other_sha, "0.21.0"),
+      scope=macos,
+    ),
+    signed("waive-bad-signature", target=waiver, scope=macos, good=false),
+    signed("waive-not-admin", target=waiver, scope=macos, actor="github:wim"),
+    signed(
+      "promote-stable",
+      target=release,
+      scope=to_stable,
+      disposition="\"Approved\"",
+    ),
+    verified_by_job("Macos", 901),
+    verified_by_job("Windows", 902),
+  ]
+}
+
+///|
+/// The answer for the stream of the state branch.
+fn state_stream(records : Array[String]) -> Answer {
+  let events = records.mapi((i, text) => {
+    "[\"e\{i}\",\"\{@base64.encode(@utf8.encode(text))}\"]"
+  })
+  answer(
+    "git show origin/__mission-control__:s-\{sha256_hex("attest/2026")}.json",
+    out="{\"format\":1,\"batches\":[{\"events\":[\{events.join(",")}]}]}",
+  )
+}
+
+///|
+/// The state branch after `ada` revokes the waiver for macOS.
+fn revoked_macos() -> Answer {
+  let records = state_records()
+  records.push(
+    signed(
+      "revoke-macos",
+      target=commit_target(head_sha, "0.21.0"),
+      scope=platform_scope("Macos"),
+      disposition="{\"Revoked\":{\"replaces\":\"waive-macos\"}}",
+    ),
+  )
+  state_stream(records)
+}
+
+///|
+let api : String = "gh api repos/\{repo}"
+
+///|
+fn permission(login : String, role : String) -> Answer {
+  answer(
+    "\{api}/collaborators/\{login}/permission --jq .permission",
+    out="\{role}\n",
+  )
+}
+
+///|
+let release_view : String = "gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)"
+
+///|
+let ci_runs : String = "\{api}/actions/workflows/ci.yml/runs?head_sha=\{head_sha}&status=completed&per_page=20"
+
+///|
+/// The answers for a run of `release.yml` whose files a later run can use.
+fn reusable_run(
+  id : String,
+  sha~ : String = head_sha,
+  build~ : String = "success",
+) -> Array[Answer] {
+  [
+    answer(
+      "\{api}/actions/runs/\{id}",
+      out="{\"path\":\".github/workflows/release.yml\",\"head_sha\":\"\{sha}\",\"repository\":{\"full_name\":\"\{repo}\"},\"head_repository\":{\"full_name\":\"\{repo}\"}}",
+    ),
+    answer(
+      "\{api}/actions/runs/\{id}/jobs?per_page=100",
+      out="{\"jobs\":[{\"name\":\"Build\",\"conclusion\":\"\{build}\"},{\"name\":\"Site asset / Build site asset\",\"conclusion\":\"success\"}]}",
+    ),
+    answer(
+      "\{api}/actions/runs/\{id}/artifacts?per_page=100",
+      out="{\"artifacts\":[{\"name\":\"dist\",\"expired\":false},{\"name\":\"site-asset\",\"expired\":false},{\"name\":\"extension-smoke\",\"expired\":false}]}",
+    ),
+  ]
+}
+
+///|
+/// The answers for a complete run of `ci.yml` on the commit, with or without its browser job.
+fn ci_passed(browser~ : Bool) -> Array[Answer] {
+  let jobs = [
+    "ci-ok", "Lint and validate", "Build (native)", "Build (portable)", "Test (native)",
+    "Test (portable)", "Test task scripts", "Test Rego policy modules", "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+  ]
+  if browser {
+    jobs.push("Test browser (chromium, webkit, firefox)")
+  }
+  let jobs = jobs.map(name => {
+    "{\"name\":\"\{name}\",\"conclusion\":\"success\"}"
+  })
+  [
+    answer(
+      ci_runs,
+      out="{\"workflow_runs\":[{\"id\":600,\"event\":\"push\",\"conclusion\":\"success\",\"head_sha\":\"\{head_sha}\",\"head_repository\":{\"full_name\":\"\{repo}\"},\"repository\":{\"full_name\":\"\{repo}\"}}]}",
+    ),
+    answer(
+      "\{api}/actions/runs/600/jobs?per_page=100",
+      out="{\"jobs\":[\{jobs.join(",")}]}",
+    ),
+  ]
+}
+
+///|
+/// The answers that each case has: a commit on `main`, a version without a release, and no run of CI.
+fn common_answers() -> Array[Answer] {
+  let verify_jobs = [
+    (901, "Verify macOS (darwin-arm64)"),
+    (902, "Verify Windows (windows-x64)"),
+  ].map(job => {
+    "{\"id\":\{job.0},\"run_id\":900,\"name\":\"\{job.1}\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-12-01T10:00:00Z\"}"
+  })
+  [
+    answer("date +%s", out="\{now_s}\n"),
+    answer("git rev-parse HEAD", out="\{head_sha}\n"),
+    answer("git fetch --quiet origin main"),
+    answer("git fetch --quiet origin __mission-control__"),
+    answer("git merge-base --is-ancestor HEAD origin/main"),
+    answer("git rev-list -n 1 v0.20.0", out="\{promoted_sha}\n"),
+    answer(
+      "git show origin/main:.config/mission-control-signers",
+      out="github:ada ssh-ed25519 AAAA\ngithub:wim ssh-ed25519 BBBB\n",
+    ),
+    answer(
+      "git show origin/__mission-control__:manifest.json",
+      out="{\"streams\":[[\"attest/2026\",1]]}",
+    ),
+    state_stream(state_records()),
+    permission("ada", "admin"),
+    permission("grace", "admin"),
+    permission("wim", "write"),
+    answer(release_view, code=1, err="release not found\n"),
+    answer("gh release download v0.20.0 --dir <tmp>/download"),
+    answer(ci_runs, out="{\"workflow_runs\":[]}"),
+    ..reusable_run("700"),
+    answer(
+      "\{api}/actions/runs/900",
+      out="{\"id\":900,\"head_sha\":\"\{promoted_sha}\",\"path\":\".github/workflows/post-release-verify.yml\"}",
+    ),
+    answer(
+      "\{api}/actions/runs/900/jobs?per_page=100",
+      out="{\"jobs\":[\{verify_jobs.join(",")}]}",
+    ),
+  ]
+}
+
+///|
+/// The output of `gh release view` for a release with these files.
+fn release_with(assets : Array[String]) -> Answer {
+  answer(release_view, out="false\nfalse\n\{assets.join("\n")}\n")
+}
+
+///|
+/// The files of a complete release. The test of `release_assets` in `release.mbtx` protects the list.
+let complete_assets : Array[String] = [
+  "mission-control-linux-x64.tar.gz", "mission-control-linux-x64-musl.tar.gz", "mission-control-linux-arm64.tar.gz",
+  "mission-control-darwin-arm64.tar.gz", "mission-control-darwin-x64.tar.gz", "mission-control-windows-x64.zip",
+  "mission-control-windows-arm64.zip", "mission-control.wasm", "checksums.txt", "desktop.json",
+  "mission-control-desktop-darwin-arm64.tar.gz", "mission-control-desktop-engine-darwin-arm64.tar.gz",
+  "mission-control-desktop-linux-x64.tar.gz", "mission-control-desktop-engine-linux-x64.tar.gz",
+  "mission-control-desktop-windows-x64.tar.gz", "mission-control-desktop-engine-windows-x64.tar.gz",
+  "rego-engine-v0.21.0.wasm",
+]
+
+///|
+/// What the gate gets after `plan`.
+struct Gate {
+  /// The jobs that did not have the result `success`. Each other job of `needs` has it.
+  results : Array[(String, String)]
+  /// The outputs of `plan` that are different for the gate.
+  outputs : Array[(String, String)]
+  /// The person who started this attempt, when it is not the person who started the run.
+  actor : String?
+  /// The answers that changed after `plan`.
+  answers : Array[Answer]
+}
+
+///|
+fn gate(
+  skipped~ : Array[String] = [],
+  results~ : Array[(String, String)] = [],
+  outputs~ : Array[(String, String)] = [],
+  actor? : String,
+  answers~ : Array[Answer] = [],
+) -> Gate {
+  let all = skipped.map(job => (job, "skipped"))
+  { results: [..all, ..results], outputs, actor, answers, }
+}
+
+///|
+/// One run of the workflow: the dispatch inputs, and the gate when `plan` passes.
+struct Case {
+  name : String
+  /// `workflow_dispatch` or `push`.
+  event : String
+  git_ref : (String, String)
+  version : String
+  /// The dispatch inputs, with the names in `release.yml`.
+  inputs : Array[(String, String)]
+  actor : String
+  changelog : String?
+  answers : Array[Answer]
+  gate : Gate?
+}
+
+///|
+fn case(
+  name : String,
+  inputs~ : Array[(String, String)] = [],
+  event~ : String = "workflow_dispatch",
+  git_ref~ : (String, String) = ("branch", "main"),
+  version~ : String = "0.21.0",
+  actor~ : String = "ada",
+  changelog? : String,
+  answers~ : Array[Answer] = [],
+  gate? : Gate,
+) -> Case {
+  { name, event, git_ref, version, inputs, actor, changelog, answers, gate, }
+}
+
+///|
+/// The jobs that `release-ok` needs, without `plan`.
+let gate_jobs : Array[String] = [
+  "validate", "test-browser", "build", "site", "smoke-linux", "smoke-desktop-linux",
+  "smoke-engine", "verify-macos", "smoke-darwin-x64", "verify-windows", "smoke-windows-arm64",
+]
+
+///|
+let macos_jobs : Array[String] = ["verify-macos", "smoke-darwin-x64"]
+
+///|
+let windows_jobs : Array[String] = ["verify-windows", "smoke-windows-arm64"]
+
+///|
+let linux_jobs : Array[String] = [
+  "smoke-linux", "smoke-desktop-linux", "smoke-engine",
+]
+
+///|
+let reason : (String, String) = (
+  "attestation_reason", "runners are not available",
+)
+
+///|
+fn cases() -> Array[Case] {
+  let macos = ("skip_macos_smoke", "true")
+  let windows = ("skip_windows_smoke", "true")
+  let browser = ("skip_browser", "true")
+  let dry_run = ("dry_run", "true")
+  let preview = ("channel", "preview")
+  let reuse = ("reuse_run_id", "700")
+  let id = (value : String) => ("attestation_id", value)
+  let deferred = [..macos_jobs, ..windows_jobs]
+  let promotion = [("promote_version", "0.20.0"), id("promote-stable")]
+  [
+    // A release with every check.
+    case("push of a new version", event="push", gate=gate()),
+    case(
+      "push of the tag of the version",
+      event="push",
+      git_ref=("tag", "v0.21.0"),
+      gate=gate(),
+    ),
+    case(
+      "push of a released version",
+      event="push",
+      answers=[release_with(complete_assets)],
+      gate=gate(skipped=gate_jobs),
+    ),
+    case(
+      "push of a version whose release lacks files",
+      event="push",
+      answers=[release_with(["checksums.txt"])],
+      gate=gate(),
+    ),
+    case("dispatch without inputs", gate=gate()),
+    case("dry run", inputs=[dry_run], gate=gate()),
+    case(
+      "release with a failed job",
+      gate=gate(results=[("verify-macos", "failure")]),
+    ),
+    case(
+      "release with a cancelled job",
+      gate=gate(results=[("smoke-engine", "cancelled")]),
+    ),
+    case(
+      "release with a job that was skipped without a reason",
+      gate=gate(skipped=["validate"]),
+    ),
+    case("release with a failed plan", gate=gate(results=[("plan", "failure")])),
+    // A CI pass.
+    case(
+      "release after CI without browsers",
+      answers=ci_passed(browser=false),
+      gate=gate(),
+    ),
+    case(
+      "release after CI with browsers",
+      answers=ci_passed(browser=true),
+      gate=gate(skipped=["test-browser"]),
+    ),
+    case(
+      "release after CI with browsers and a browser waiver",
+      inputs=[browser, reason],
+      answers=ci_passed(browser=true),
+      gate=gate(skipped=["test-browser"]),
+    ),
+    case(
+      "release without an answer for the CI runs",
+      answers=[answer(ci_runs, code=1, err="HTTP 500\n")],
+      gate=gate(),
+    ),
+    // An administrator waives a check.
+    case(
+      "admin waives macOS",
+      inputs=[macos, reason],
+      gate=gate(skipped=macos_jobs),
+    ),
+    case(
+      "admin waives each check",
+      inputs=[
+        macos,
+        windows,
+        browser,
+        reason,
+        ("skip_linux_smoke", "true"),
+        ("skip_validate", "true"),
+      ],
+      gate=gate(
+        skipped=[
+          ..linux_jobs, ..macos_jobs, ..windows_jobs, "validate", "test-browser",
+        ],
+      ),
+    ),
+    case(
+      "admin waives Windows in a dry run",
+      inputs=[dry_run, windows, reason],
+      gate=gate(skipped=windows_jobs),
+    ),
+    case(
+      "a second admin runs the failed jobs again",
+      inputs=[macos, reason],
+      gate=gate(skipped=macos_jobs, actor="grace"),
+    ),
+    case(
+      "a person without the permission runs the failed jobs again",
+      inputs=[macos, reason],
+      gate=gate(skipped=macos_jobs, actor="wim"),
+    ),
+    case(
+      "the admin loses the permission during the run",
+      inputs=[macos, reason],
+      gate=gate(skipped=macos_jobs, answers=[permission("ada", "write")]),
+    ),
+    case(
+      "a person without the permission waives macOS",
+      inputs=[macos, reason],
+      actor="wim",
+    ),
+    case("the permission has no answer", inputs=[macos, reason], answers=[
+      answer(
+        "\{api}/collaborators/ada/permission --jq .permission",
+        code=1,
+        err="HTTP 500\n",
+      ),
+    ]),
+    case("a waiver without an actor", inputs=[macos, reason], actor=""),
+    case("a waiver without a reason", inputs=[macos]),
+    case("a waiver on a push", event="push", inputs=[macos, reason]),
+    case("admin waives macOS for 1.0.0", version="1.0.0", inputs=[macos, reason]),
+    case("admin waives browsers for 1.0.0", version="1.0.0", inputs=[
+      browser, reason,
+    ]),
+    // A signed waiver.
+    case(
+      "signed waiver for macOS",
+      inputs=[macos, reason, id("waive-macos")],
+      gate=gate(skipped=macos_jobs),
+    ),
+    case(
+      "signed waiver for Windows",
+      inputs=[windows, reason, id("waive-windows")],
+      gate=gate(skipped=windows_jobs),
+    ),
+    case(
+      "signed waiver that is revoked during the run",
+      inputs=[macos, reason, id("waive-macos")],
+      gate=gate(skipped=macos_jobs, answers=[revoked_macos()]),
+    ),
+    case(
+      "signed waiver that is revoked",
+      inputs=[macos, reason, id("waive-macos")],
+      answers=[revoked_macos()],
+    ),
+    case("signed waiver that is expired", inputs=[
+      macos,
+      reason,
+      id("waive-expired"),
+    ]),
+    case("signed waiver for a different commit", inputs=[
+      macos,
+      reason,
+      id("waive-other-commit"),
+    ]),
+    case("signed waiver for a different check", inputs=[
+      macos,
+      reason,
+      id("waive-windows"),
+    ]),
+    case("signed waiver with a bad signature", inputs=[
+      macos,
+      reason,
+      id("waive-bad-signature"),
+    ]),
+    case("signed waiver of a person without the permission", inputs=[
+      macos,
+      reason,
+      id("waive-not-admin"),
+    ]),
+    case("signed waiver that does not exist", inputs=[
+      macos,
+      reason,
+      id("waive-nothing"),
+    ]),
+    case(
+      "signed waiver for macOS and a browser waiver",
+      inputs=[macos, browser, reason, id("waive-macos")],
+      gate=gate(skipped=[..macos_jobs, "test-browser"]),
+    ),
+    case(
+      "bad signed waiver for macOS and a browser waiver",
+      inputs=[macos, browser, reason, id("waive-expired")],
+      gate=gate(skipped=[..macos_jobs, "test-browser"]),
+    ),
+    case(
+      "attestation that no check uses",
+      inputs=[id("waive-expired")],
+      gate=gate(),
+    ),
+    // A channel that is not `stable`.
+    case("preview", inputs=[preview], gate=gate(skipped=deferred)),
+    case(
+      "nightly dry run",
+      inputs=[("channel", "nightly"), dry_run],
+      gate=gate(skipped=deferred),
+    ),
+    case(
+      "preview with an admin waiver for macOS",
+      inputs=[preview, macos, reason],
+      gate=gate(skipped=deferred),
+    ),
+    case(
+      "preview with a waiver of a person without the permission",
+      inputs=[preview, macos, reason],
+      actor="wim",
+    ),
+    case(
+      "preview with a signed waiver that is revoked during the run",
+      inputs=[preview, macos, reason, id("waive-macos")],
+      gate=gate(skipped=deferred, answers=[revoked_macos()]),
+    ),
+    case("insiders", inputs=[("channel", "insiders")]),
+    // The files of an earlier run.
+    case("reuse", inputs=[reuse], gate=gate(skipped=["site"])),
+    case(
+      "reuse with an admin waiver for macOS",
+      inputs=[reuse, macos, reason],
+      gate=gate(skipped=["site", ..macos_jobs]),
+    ),
+    case(
+      "reuse of a run of a different commit",
+      inputs=[reuse],
+      answers=reusable_run("700", sha=other_sha),
+    ),
+    case(
+      "reuse of a run without a build",
+      inputs=[reuse],
+      answers=reusable_run("700", build="failure"),
+    ),
+    case(
+      "reuse of a run that is different for the gate",
+      inputs=[reuse],
+      gate=gate(skipped=["site"], answers=reusable_run("700", build="failure")),
+    ),
+    case("reuse on a push", event="push", inputs=[reuse]),
+    // A promotion.
+    case("promotion", inputs=promotion, gate=gate(skipped=gate_jobs)),
+    case(
+      "promotion with a job that ran",
+      inputs=promotion,
+      gate=gate(skipped=gate_jobs.filter(job => job != "validate"), results=[
+        ("validate", "failure"),
+      ]),
+    ),
+    case("promotion with an attestation for a different purpose", inputs=[
+      ("promote_version", "0.20.0"),
+      id("waive-macos"),
+    ]),
+    case("promotion without a verified platform", inputs=promotion, answers=[
+      answer("\{api}/actions/runs/900/jobs?per_page=100", out="{\"jobs\":[]}"),
+    ]),
+    case("promotion without an attestation", inputs=[
+      ("promote_version", "0.20.0"),
+    ]),
+    case("promotion as a dry run", inputs=[..promotion, dry_run]),
+    // The gate compares the outputs of `plan` with the inputs.
+    case(
+      "output that skips Windows without an input",
+      gate=gate(skipped=windows_jobs, outputs=[("skip-windows-smoke", "true")]),
+    ),
+    case(
+      "output with a different channel grade",
+      inputs=[preview],
+      gate=gate(skipped=deferred, outputs=[("channel-grade", "Production")]),
+    ),
+    // The state of the repository.
+    case("commit that is not on main", answers=[
+      answer("git merge-base --is-ancestor HEAD origin/main", code=1),
+    ]),
+    case("main has no answer", answers=[
+      answer("git fetch --quiet origin main", code=128, err="no route\n"),
+    ]),
+    case("the release has no answer", answers=[
+      answer(release_view, code=1, err="HTTP 403: forbidden\n"),
+    ]),
+    case("tag of a different version", event="push", git_ref=("tag", "v0.20.0")),
+    case("changelog without the version", changelog="# Changelog\n"),
+    case(
+      "changelog without highlights",
+      changelog="## [0.21.0]\n\n<!-- Highlights: write them here -->\n",
+    ),
+    // Inputs that are not valid.
+    case("skip flag that is not valid", inputs=[
+      ("skip_macos_smoke", "yes"),
+      reason,
+    ]),
+    case("run ID that is not valid", inputs=[("reuse_run_id", "7/00")]),
+    case("reason that is not valid", inputs=[
+      macos,
+      ("attestation_reason", "short"),
+    ]),
+    case("channel that is not valid", inputs=[("channel", "beta")]),
+    case("event that is not valid", event="schedule"),
+  ]
+}
+
+///|
+/// The names that `release.mbtx` reads and a CI job can also have. No case gets them from the machine.
+fn is_release_variable(name : String) -> Bool {
+  let prefixes = ["GITHUB_", "GH_", "INPUT_", "SKIP_", "IS_", "CI_"]
+  let names = [
+    "NEEDS", "VERSION", "CHANNEL", "CHANNEL_GRADE", "ATTESTATION_ID", "ATTESTATION_REASON",
+    "REUSE_RUN_ID", "DRY_RUN", "PROMOTE_VERSION", "STATE_STORE_BRANCH",
+  ]
+  prefixes.any(prefix => name.has_prefix(prefix)) || names.contains(name)
+}
+
+///|
+/// Writes the answers into a folder that the stand-in program reads.
+async fn write_answers(folder : String, answers : Array[Answer]) -> Unit {
+  if @fs.exists(folder) {
+    @fs.rmdir(folder, recursive=true)
+  }
+  @fs.mkdir(folder)
+  let keys = StringBuilder()
+  for i, item in answers {
+    keys.write_string("\{item.call}\n")
+    let file = "\{folder}/\{i + 1}"
+    @fs.write_file("\{file}.out", item.out, create_mode=CreateNew)
+    @fs.write_file("\{file}.err", item.err, create_mode=CreateNew)
+    @fs.write_file("\{file}.code", "\{item.code}", create_mode=CreateNew)
+  }
+  @fs.write_file("\{folder}/keys", keys.to_string(), create_mode=CreateNew)
+}
+
+///|
+/// Takes the text of a file that a command can write, and removes the file.
+async fn take(path : String) -> String {
+  guard @fs.exists(path) else { return "" }
+  let text = @fs.read_file(path).text()
+  @fs.remove(path)
+  text
+}
+
+///|
+/// The folders of the cases, and the environment of each command.
+struct World {
+  root : String
+  script : String
+  env : Map[String, String]
+  /// The calls that have no prepared answer.
+  unanswered : Array[String]
+}
+
+///|
+/// Runs one command of `release.mbtx` in the folder of a case. It writes the result into `out`, and returns
+/// the exit code and the text of `GITHUB_OUTPUT`.
+async fn World::command(
+  self : World,
+  dir : String,
+  args : Array[String],
+  env : Map[String, String],
+  out : StringBuilder,
+) -> (Int32, String) {
+  let all = self.env.copy()
+  for name, value in env {
+    all[name] = value
+  }
+  all["CASE_DIR"] = dir
+  all["GITHUB_OUTPUT"] = "\{dir}/output"
+  all["GITHUB_STEP_SUMMARY"] = "\{dir}/summary"
+  let (code, stdout, stderr) = @process.collect_output(
+    "moonx",
+    [self.script, ..args],
+    inherit_env=false,
+    extra_env=all,
+    cwd="\{dir}/work",
+  )
+  let outputs = take("\{dir}/output")
+  out.write_string("$ \{args.join(" ")}\nexit: \{code}\n")
+  let part = (name : String, text : String) => {
+    guard !text.trim().is_empty() else { return }
+    out.write_string("\{name}:\n")
+    for line in text.trim_end().split("\n") {
+      let line = "  \{line}".trim_end()
+      out.write_string("\{line}\n")
+    }
+  }
+  part("stdout", stdout.text())
+  part("stderr", stderr.text())
+  part("outputs", outputs)
+  part("summary", take("\{dir}/summary"))
+  part("calls", take("\{dir}/calls"))
+  for call in take("\{dir}/unanswered").split("\n") {
+    if call != "" {
+      self.unanswered.push("\{args.join(" ")}: \{call}")
+    }
+  }
+  (code, outputs)
+}
+
+///|
+/// The environment that GitHub gives to each job of the run.
+fn github_env(c : Case, actor : String) -> Map[String, String] {
+  {
+    "GITHUB_EVENT_NAME": c.event,
+    "GITHUB_REF_TYPE": c.git_ref.0,
+    "GITHUB_REF_NAME": c.git_ref.1,
+    "GITHUB_REPOSITORY": repo,
+    "GITHUB_SHA": head_sha,
+    "GITHUB_RUN_ID": "800",
+    "GITHUB_ACTOR": c.actor,
+    "GITHUB_TRIGGERING_ACTOR": actor,
+  }
+}
+
+///|
+/// The environment of the step `Decide what this run does` in `release.yml`.
+fn plan_env(c : Case) -> Map[String, String] {
+  let input = values_of(c.inputs)
+  let env = github_env(c, c.actor)
+  let flag = (name : String) => {
+    if input(name) == "" {
+      "false"
+    } else {
+      input(name)
+    }
+  }
+  env["DRY_RUN"] = flag("dry_run")
+  env["SKIP_MACOS_SMOKE"] = flag("skip_macos_smoke")
+  env["SKIP_WINDOWS_SMOKE"] = flag("skip_windows_smoke")
+  env["SKIP_LINUX_SMOKE"] = flag("skip_linux_smoke")
+  env["SKIP_VALIDATE"] = flag("skip_validate")
+  env["SKIP_BROWSER"] = flag("skip_browser")
+  env["ATTESTATION_REASON"] = input("attestation_reason")
+  env["REUSE_RUN_ID"] = input("reuse_run_id")
+  env["CHANNEL"] = input("channel")
+  env["PROMOTE_VERSION"] = input("promote_version")
+  env["ATTESTATION_ID"] = input("attestation_id")
+  env
+}
+
+///|
+/// Reads a value by its name. A name without a value gives empty text, as an expression of GitHub does.
+fn values_of(pairs : Array[(String, String)]) -> (String) -> String {
+  let map = Map(pairs)
+  name => map.get(name).unwrap_or("")
+}
+
+///|
+/// The outputs that `plan` wrote, with the changes of the case.
+fn outputs_of(
+  text : String,
+  changes : Array[(String, String)],
+) -> (String) -> String {
+  let pairs = []
+  for line in text.split("\n") {
+    if line.find("=") is Some(i) {
+      pairs.push((line[:i].to_owned(), line[i + 1:].to_owned()))
+    }
+  }
+  values_of([..pairs, ..changes])
+}
+
+///|
+/// The environment of the step `Check all required release verification jobs` in `release.yml`.
+fn gate_env(
+  c : Case,
+  g : Gate,
+  output : (String) -> String,
+) -> Map[String, String] {
+  let input = values_of(c.inputs)
+  let env = github_env(c, g.actor.unwrap_or(c.actor))
+  let flag = (name : String) => {
+    if input(name) == "" {
+      "false"
+    } else {
+      input(name)
+    }
+  }
+  let results = Map(g.results)
+  let needs = ["plan", ..gate_jobs].map(job => {
+    let result = results.get(job).unwrap_or("success")
+    "\"\{job}\":{\"result\":\"\{result}\"}"
+  })
+  env["NEEDS"] = "{\{needs.join(",")}}"
+  for
+    name, from in {
+      "IS_RELEASE": "release",
+      "IS_DRY_RUN": "dry_run",
+      "IS_PROMOTE": "promote",
+      "CHANNEL_GRADE": "channel-grade",
+      "ATTESTATION_ID": "attestation-id",
+      "VERSION": "version",
+      "SKIP_MACOS_SMOKE": "skip-macos-smoke",
+      "SKIP_WINDOWS_SMOKE": "skip-windows-smoke",
+      "SKIP_LINUX_SMOKE": "skip-linux-smoke",
+      "SKIP_VALIDATE": "skip-validate",
+      "SKIP_BROWSER": "skip-browser",
+      "REUSE_RUN_ID": "reuse-run-id",
+      "CI_OK_PASSED": "ci-ok-passed",
+      "CI_OK_RUN_ID": "ci-ok-run-id",
+      "CI_BROWSER_PASSED": "ci-browser-passed",
+      "CI_BROWSER_RUN_ID": "ci-browser-run-id",
+    } {
+    env[name] = output(from)
+  }
+  env["INPUT_CHANNEL"] = input("channel")
+  env["INPUT_SKIP_MACOS_SMOKE"] = flag("skip_macos_smoke")
+  env["INPUT_SKIP_WINDOWS_SMOKE"] = flag("skip_windows_smoke")
+  env["INPUT_SKIP_LINUX_SMOKE"] = flag("skip_linux_smoke")
+  env["INPUT_SKIP_VALIDATE"] = flag("skip_validate")
+  env["INPUT_SKIP_BROWSER"] = flag("skip_browser")
+  env["INPUT_REUSE_RUN_ID"] = input("reuse_run_id")
+  env["ATTESTATION_REASON"] = input("attestation_reason")
+  env
+}
+
+///|
+/// Runs `plan`, and then the steps of `release-ok` when `plan` passes and the case has a gate.
+async fn World::run(self : World, index : Int32, c : Case) -> String {
+  let dir = "\{self.root}/case-\{index}"
+  @fs.mkdir("\{dir}/work", recursive=true)
+  @fs.write_file(
+    "\{dir}/work/moon.mod",
+    "version = \"\{c.version}\"\n",
+    create_mode=CreateNew,
+  )
+  let changelog = c.changelog.unwrap_or("## [\{c.version}]\n\nWhat is new.\n")
+  @fs.write_file("\{dir}/work/CHANGELOG.md", changelog, create_mode=CreateNew)
+  write_answers("\{dir}/answers", c.answers)
+  let out = StringBuilder()
+  out.write_string("== \{c.name}\n")
+  let inputs = c.inputs.map(input => " \{input.0}=\{input.1}").join("")
+  out.write_string(
+    "\{c.event} \{c.git_ref.0} \{c.git_ref.1} \{c.version} by \{c.actor}\{inputs}\n",
+  )
+  let (code, outputs) = self.command(dir, ["plan"], plan_env(c), out)
+  guard code == 0 && c.gate is Some(g) else {
+    // A case whose plan must pass has a gate, so the record shows a plan that stops too early.
+    if c.gate is Some(_) {
+      out.write_string("the gate did not run\n")
+    }
+    return out.to_string()
+  }
+  let changed = [..g.results, ..g.outputs].map(pair => " \{pair.0}=\{pair.1}")
+  let actor = match g.actor {
+    Some(name) => " by \{name}"
+    None => ""
+  }
+  out.write_string("release-ok\{actor}\{changed.join("")}\n")
+  write_answers("\{dir}/answers", [..g.answers, ..c.answers])
+  let output = outputs_of(outputs, g.outputs)
+  let env = gate_env(c, g, output)
+  // The step `Re-verify active Commit-targeted smoke waiver attestation`.
+  let id = output("attestation-id")
+  if output("promote") != "true" &&
+    output("channel-grade") == "Production" &&
+    id != "" {
+    for platform in ["macos", "windows"] {
+      if output("skip-\{platform}-smoke") == "true" {
+        let (code, _) = self.command(
+          dir,
+          ["verify-waiver", platform, id],
+          github_env(c, g.actor.unwrap_or(c.actor)),
+          out,
+        )
+        if code != 0 {
+          return out.to_string()
+        }
+      }
+    }
+  }
+  ignore(self.command(dir, ["gate"], env, out))
+  out.to_string()
+}
+
+///|
+/// Runs each case, and returns the records and the calls without an answer. `scripts` is the path of the
+/// folder with `release.mbtx`.
+async fn run_cases(scripts : String) -> (Array[String], Array[String]) {
+  let root = @fs.realpath(@fs.tmpdir(prefix="mc-release-commands-"))
+  defer @fs.rmdir(root, recursive=true)
+  for folder in ["bin", "tmp", "download"] {
+    @fs.mkdir("\{root}/\{folder}")
+  }
+  for name in ["git", "gh", "date", "ssh-keygen"] {
+    let program = "\{root}/bin/\{name}"
+    @fs.write_file(program, stand_in, create_mode=CreateNew)
+    @fs.chmod(program, 0o755)
+  }
+  write_answers("\{root}/answers", common_answers())
+  @fs.write_file(
+    "\{root}/download/mission-control.wasm",
+    promoted_asset,
+    create_mode=CreateNew,
+  )
+  @fs.write_file(
+    "\{root}/download/checksums.txt",
+    promoted_checksums,
+    create_mode=CreateNew,
+  )
+  let env : Map[String, String] = Map([])
+  for name, value in @env.get_env_vars() {
+    if !is_release_variable(name) {
+      env[name] = value
+    }
+  }
+  env["PATH"] = "\{root}/bin:\{env.get("PATH").unwrap_or("")}"
+  env["TMPDIR"] = "\{root}/tmp"
+  env["COMMON_DIR"] = root
+  let world : World = {
+    root,
+    script: @fs.realpath("\{scripts}/release.mbtx"),
+    env,
+    unanswered: [],
+  }
+  let all = cases()
+  // The first case also builds the script. The others then run at the same time.
+  let records = Array::make(all.length(), "")
+  records[0] = world.run(0, all[0])
+  let mut next = 1
+  @async.with_task_group(group => {
+    for _ in 0..<4 {
+      group.spawn_bg(() => {
+        while next < all.length() {
+          let i = next
+          next += 1
+          records[i] = world.run(i, all[i])
+        }
+      })
+    }
+  })
+  (records, world.unanswered)
+}
+
+///|
+async fn main {
+  guard @env.args()[1:] is ["record"] else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  let (records, unanswered) = run_cases("scripts")
+  if !unanswered.is_empty() {
+    eprintln("❌ Calls without a prepared answer:\n\{unanswered.join("\n")}")
+    ExitCode::Failure.exit()
+    return
+  }
+  @fs.mkdir("scripts/fixtures", allow_exist=true)
+  @fs.write_file(
+    "scripts/\{recorded_file}",
+    records.join("\n"),
+    create_mode=CreateOrTruncate,
+  )
+  println("✅ Recorded \{records.length()} cases in scripts/\{recorded_file}")
+}
+
+///|
+async test "the release commands do what the record says" {
+  let (records, unanswered) = run_cases(".")
+  let recorded = @fs.read_file(recorded_file).text().split("\n== ").to_array()
+  @expect.expect_all(s => {
+    s.expect(unanswered).to_equal([])
+    s.expect(recorded.length()).to_equal(records.length())
+    for i, text in recorded {
+      guard i < records.length() else { break }
+      // The split removes the start of each record after the first one.
+      let text = if i == 0 { text.to_owned() } else { "== \{text}" }
+      s
+      .expect(records[i].trim_end().to_owned())
+      .to_equal(text.trim_end().to_owned())
+    }
+  })
+}
