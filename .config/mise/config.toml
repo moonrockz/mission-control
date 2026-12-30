@@ -370,8 +370,12 @@ description = "Decide what the Release workflow does (reads GITHUB_EVENT_NAME, G
 run = "moonx scripts/release.mbtx plan"
 
 [tasks."release:gate"]
-description = "Verify release-ok job outcomes, admin attestation overrides, and reuse_run_id provenance (CI only)"
+description = "Verify a release run against its plan before it publishes (CI only; reads NEEDS and the inputs of release:plan)"
 run = "moonx scripts/release.mbtx gate"
+
+[tasks."release:record-commands"]
+description = "Record again what the commands plan and gate do in each case (writes scripts/fixtures/release-commands.txt; read the diff)"
+run = "moonx scripts/test-release-commands.mbtx record"
 
 [tasks."release:verify-dist"]
 description = "Verify dist/ assets, checksums coverage, and desktop.json version alignment (args: X.Y.Z)"

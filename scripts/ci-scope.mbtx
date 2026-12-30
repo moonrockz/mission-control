@@ -1156,8 +1156,6 @@ async fn main {
 struct ScopeWorld {
   /// The jobs of each workflow file.
   workflows : Map[String, Map[String, @yaml.Yaml]]
-  /// Source of `scripts/release.mbtx` for checking extracted workflow tasks.
-  release_script : String
   mut paths : Array[String]
   mut changes : Changes?
   mut base : Base?
@@ -1420,13 +1418,6 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
         _ => []
       }
       let mut found = false
-      let gate_start = self.release_script
-        .find("async fn run_gate()")
-        .unwrap_or(self.release_script.length())
-      let gate_body = self.release_script[gate_start:]
-      let gate_checks_admin = gate_body.contains("GITHUB_TRIGGERING_ACTOR") &&
-        gate_body.contains("/permission") &&
-        gate_body.contains("check_release_overrides")
       for step in steps {
         guard step is Map(s) else { continue }
         if s.get("run") is Some(String(script)) &&
@@ -1435,7 +1426,8 @@ impl @moonspec.World for ScopeWorld with fn configure(self, setup) {
               script.contains("collaborators/$actor/permission") &&
               script.contains("TRIGGERING_ACTOR")
             ) ||
-            (script.trim() == "mise run release:gate" && gate_checks_admin)
+            // `test-release-commands.mbtx` runs this command for a person without the permission.
+            script.trim() == "mise run release:gate"
           ) {
           found = true
         }
@@ -1464,11 +1456,9 @@ async test "ci scope feature" {
     "release-tools.yml": jobs_of("release-tools.yml"),
     "binaries.yml": jobs_of("binaries.yml"),
   }
-  let release_script = @fs.read_file("release.mbtx").text()
   @moonspec.run_or_fail(
     () => ScopeWorld::{
       workflows,
-      release_script,
       paths: [],
       changes: None,
       base: None,

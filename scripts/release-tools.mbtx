@@ -379,16 +379,8 @@ fn RunTrigger::parse(
 }
 
 ///|
-/// Smoke-override selection for `workflow_dispatch` runs of release workflows.
-/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy.
-#derive(Eq, Debug)
-struct SmokeOverride {
-  skip_macos : Bool
-  skip_windows : Bool
-}
-
-///|
 /// Repository permission role of the actor that started or re-ran a release workflow.
+/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy of the administrator check.
 #derive(Eq, Debug)
 enum ActorRole {
   Admin
@@ -434,22 +426,6 @@ fn parse_skip_bool(
 }
 
 ///|
-fn SmokeOverride::parse(
-  skip_macos : String,
-  skip_windows : String,
-) -> SmokeOverride raise SmokeOverrideError {
-  {
-    skip_macos: parse_skip_bool("skip_macos_smoke", skip_macos),
-    skip_windows: parse_skip_bool("skip_windows_smoke", skip_windows),
-  }
-}
-
-///|
-fn SmokeOverride::has_skip(self : SmokeOverride) -> Bool {
-  self.skip_macos || self.skip_windows
-}
-
-///|
 fn resolve_triggering_actor(
   triggering_actor : String,
   actor : String,
@@ -473,6 +449,31 @@ fn ActorRole::parse_permission(text : String) -> ActorRole {
   } else {
     NonAdmin(perm)
   }
+}
+// End of the administrator check.
+
+///|
+/// Smoke-override selection for `workflow_dispatch` runs of release workflows.
+#derive(Eq, Debug)
+struct SmokeOverride {
+  skip_macos : Bool
+  skip_windows : Bool
+}
+
+///|
+fn SmokeOverride::parse(
+  skip_macos : String,
+  skip_windows : String,
+) -> SmokeOverride raise SmokeOverrideError {
+  {
+    skip_macos: parse_skip_bool("skip_macos_smoke", skip_macos),
+    skip_windows: parse_skip_bool("skip_windows_smoke", skip_windows),
+  }
+}
+
+///|
+fn SmokeOverride::has_skip(self : SmokeOverride) -> Bool {
+  self.skip_macos || self.skip_windows
 }
 
 ///|
@@ -522,7 +523,6 @@ fn override_summary(override_ : SmokeOverride, actor : String) -> String? {
     "- Skipped smoke checks: \{skipped.join(", ")}\n",
   )
 }
-// End of the smoke override.
 
 ///|
 /// The ref of a run: a branch, or a tools tag such as `tools-v0.1.0`.
@@ -1183,9 +1183,9 @@ impl @moonspec.World for ReleaseToolsWorld with fn configure(self, setup) {
       shared_block(self.release_source, start, end),
     )
   })
-  setup.then0("the smoke override block is the one in release.mbtx", fn() raise {
-    let start = "/// Smoke-override selection for `workflow_dispatch` runs of release workflows."
-    let end = "// End of the smoke override."
+  setup.then0("the administrator check is the one in release.mbtx", fn() raise {
+    let start = "/// Repository permission role of the actor that started or re-ran a release workflow."
+    let end = "// End of the administrator check."
     let own = shared_block(self.own_source, start, end)
     @expect.expect(own is Some(_)).to_equal(true)
     @expect.expect(own).to_equal(shared_block(self.release_source, start, end))
