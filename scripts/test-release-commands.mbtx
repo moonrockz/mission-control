@@ -814,9 +814,7 @@ fn cases() -> Array[Case] {
     case(
       "plan that defers Windows without an input",
       gate=gate(skipped=windows_jobs, outputs=[
-        (
-          "plan", "\"windows\":{\"decision\":\"run\"}", "\"windows\":{\"decision\":\"deferred\"}",
-        ),
+        ("plan", "\"windows\":\"Run\"", "\"windows\":\"Deferred\""),
         ("run", "\"verify-windows\":\"run\"", "\"verify-windows\":\"skip\""),
         (
           "run", "\"smoke-windows-arm64\":\"run\"", "\"smoke-windows-arm64\":\"skip\"",
@@ -826,7 +824,7 @@ fn cases() -> Array[Case] {
     case(
       "plan that publishes in a dry run",
       inputs=[dry_run],
-      gate=gate(outputs=[("plan", "dry-run", "publish")]),
+      gate=gate(outputs=[("plan", "DryRun", "Publish")]),
     ),
     case(
       "plan for a different commit",
@@ -1248,6 +1246,12 @@ async fn main {
 
 ///|
 async test "the release commands do what the record says" {
+  // The stand-in for `git` and `gh` is a program for `sh`. The commands run only on Linux in CI and in the
+  // Release workflow, so the owner of `release.mbtx` runs this test there.
+  if @env.get_env_var("OS") is Some("Windows_NT") {
+    println("Skipped on Windows: the stand-in for git and gh needs sh.")
+    return
+  }
   let (records, unanswered) = run_cases(".")
   let recorded = @fs.read_file(recorded_file).text().split("\n== ").to_array()
   @expect.expect_all(s => {

@@ -42,6 +42,10 @@ let usage : String = "Usage: moonx checks/baseline/release-dependency-guards/che
 let workflow_path : String = ".github/workflows/release.yml"
 
 ///|
+/// The command that verifies the run. Without it, `release-ok` passes and verifies nothing.
+let gate_command : String = "mise run release:gate"
+
+///|
 /// The jobs that a job waits for, other than `plan`.
 struct JobPlace {
   /// Each of these must have the result `success`.
@@ -114,8 +118,12 @@ enum GuardViolation {
   WrongCondition(job~ : String, expected~ : Array[String])
   /// A job reads an output that `plan` does not declare, so its value is always empty.
   UndeclaredOutput(job~ : String, output~ : String)
-  /// A job reads the entry of a job that does not exist, so its value is always empty.
+  /// A job reads an entry that the plan does not have, so its value is always empty.
   UnknownEntry(job~ : String, entry~ : String)
+  /// A job reads an output of `plan` with `[...]`, and this check cannot find its name.
+  IndexedOutput(String)
+  /// The step that runs the gate does not exist, can be skipped, or cannot fail the job.
+  OptionalGate(String)
 }
 
 ///|
@@ -133,7 +141,11 @@ fn GuardViolation::describe(self : GuardViolation) -> String {
     UndeclaredOutput(job~, output~) =>
       "\{workflow_path}: job `\{job}` reads `needs.plan.outputs.\{output}`, and `plan` does not declare it"
     UnknownEntry(job~, entry~) =>
-      "\{workflow_path}: job `\{job}` reads the entry `\{entry}` of the plan, and no job has this name"
+      "\{workflow_path}: job `\{job}` reads the entry `\{entry}`, and the plan does not have it"
+    IndexedOutput(job) =>
+      "\{workflow_path}: job `\{job}` must read an output of `plan` with its name after a dot, and not with `[...]`"
+    OptionalGate(problem) =>
+      "\{workflow_path}: `release-ok` must always run `\{gate_command}` and fail with it: \{problem}"
   }
 }
 
@@ -203,6 +215,38 @@ fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
       })
     _ => []
   }
+}
+
+///|
+/// The reasons why `release-ok` can pass without its verification.
+fn gate_problems(job : Map[String, @yaml.Yaml]) -> Array[String] {
+  let problems = []
+  if job.contains("continue-on-error") {
+    problems.push("the job has `continue-on-error`")
+  }
+  let steps = match job.get("steps") {
+    Some(Array(steps)) => steps
+    _ => []
+  }
+  let gates = steps.filter_map(step => {
+    if step is Map(fields) &&
+      fields.get("run") is Some(String(command)) &&
+      command.trim() == gate_command {
+      Some(fields)
+    } else {
+      None
+    }
+  })
+  guard gates is [gate] else {
+    problems.push("the job must have one step with only this command")
+    return problems
+  }
+  for field in ["if", "continue-on-error", "shell"] {
+    if gate.contains(field) {
+      problems.push("the step has `\{field}`")
+    }
+  }
+  problems
 }
 
 ///|
@@ -277,6 +321,9 @@ fn check_release_workflow(yaml_text : String) -> Array[GuardViolation] {
         if mandatory_parts(condition) != expected {
           violations.push(WrongCondition(job=name, expected~))
         }
+        for problem in gate_problems(job) {
+          violations.push(OptionalGate(problem))
+        }
       }
       (_, None) => violations.push(UnknownJob(name))
       (_, Some(place)) => {
@@ -302,13 +349,17 @@ fn check_release_workflow(yaml_text : String) -> Array[GuardViolation] {
       }
     }
     for text in texts {
+      if text.contains("needs.plan.outputs[") ||
+        text.contains("needs.plan.outputs.run)[") {
+        report(IndexedOutput(name))
+      }
       for output in names_after(text, "needs.plan.outputs.") {
         if !declared.contains(output) {
           report(UndeclaredOutput(job=name, output~))
         }
       }
       for entry in names_after(text, "fromJSON(needs.plan.outputs.run).") {
-        if !jobs.contains(entry) {
+        if !places.contains(entry) {
           report(UnknownEntry(job=name, entry~))
         }
       }
@@ -393,6 +444,8 @@ async test "wrong needs, an unknown job and values that are always empty fail" {
   @expect.expect(check_release_workflow(text)).to_equal([
     MissingJob("site"),
     UndeclaredOutput(job="validate", output="skip-validate"),
+    IndexedOutput("test-browser"),
+    UnknownEntry(job="binaries", entry="release-ok"),
     UnknownEntry(job="build", entry="smoke-macos"),
     WrongNeeds(job="smoke-linux", expected=["plan", "build"]),
     WrongNeeds(job="publish", expected=[
@@ -400,6 +453,38 @@ async test "wrong needs, an unknown job and values that are always empty fail" {
     ]),
     UnknownJob("deploy"),
   ])
+}
+
+///|
+async test "a gate that can pass without its verification fails" {
+  let text = @fs.read_file("fixtures/valid-release.yml").text()
+  let step = "      - run: mise run release:gate\n"
+  let problems = (old : String, new : String) => {
+    @expect.expect(text.contains(old)).to_equal(true)
+    check_release_workflow(text.replace(old~, new~))
+  }
+  @expect.expect_all(s => {
+    for field in ["if: false", "continue-on-error: true", "shell: 'true {0}'"] {
+      let name = field.split(":").collect()[0].to_owned()
+      s
+      .expect(problems(step, "\{step}        \{field}\n"))
+      .to_equal([OptionalGate("the step has `\{name}`")])
+    }
+    let missing = OptionalGate(
+      "the job must have one step with only this command",
+    )
+    s
+    .expect(problems(step, "      - run: mise run release:gate || true\n"))
+    .to_equal([missing])
+    s.expect(problems(step, "      - run: echo passed\n")).to_equal([missing])
+    s
+    .expect(
+      problems(
+        "  release-ok:\n", "  release-ok:\n    continue-on-error: true\n",
+      ),
+    )
+    .to_equal([OptionalGate("the job has `continue-on-error`")])
+  })
 }
 
 ///|

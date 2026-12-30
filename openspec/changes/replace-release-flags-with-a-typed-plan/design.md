@@ -125,7 +125,7 @@ This is the only step with a typestate idea. More states do not help, because `p
 
 ### PLAN-3. Two documents and ten values for the workflow
 
-`plan` writes the document `plan`, which is the plan as compact JSON with the format name `mc-release-plan/1`. Only the gate reads it. It also writes the document `run`, a JSON object with the text `run` or `skip` for each job of the workflow. The key is the job ID. These outputs replace or keep the old ones:
+`plan` writes the document `plan`, which is the plan as compact JSON with the format name `mc-release-plan/1`. A union has the name of its constructor as its one key, as `CODING_STANDARDS.md` says. Only the gate reads it. It also writes the document `run`, a JSON object with the text `run` or `skip` for each job of the workflow. The key is the job ID. These outputs replace or keep the old ones:
 
 | Old output | Consumers | New source |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ This is the only step with a typestate idea. More states do not help, because `p
 | `ci-browser-passed`, `ci-browser-run-id` | `test-browser`, gate | `run`, `plan` |
 | `attestation-actor` | None | Goes away |
 
-The step in `release-ok` that verifies the signed waiver moves into the gate script (PLAN-4).
+The step in `release-ok` that verifies the signed waiver moves into the gate script (PLAN-4). Each document repeats the reason of a waiver, and Linux limits one environment variable to 128 KiB. So `attestation_reason` has a maximum of 1000 characters.
 
 In the conditions below, `RUN` is short for `fromJSON(needs.plan.outputs.run)`, and each job condition after `plan` starts with `!cancelled()` when it needs more than `plan`:
 
@@ -178,6 +178,8 @@ The gate does these steps:
 `release-ok` also needs `binaries`, `build-desktop` and `verify-promotion`, so step 5 covers each job before the publication. The gate also fails when a job before it is in `run` and is not in `needs`, because the failure of such a job is not visible to it. For a promotion, `verify-promotion` must be `success`. That job verifies the promotion attestation in the protected environment, and the gate does not repeat it.
 
 `publish` needs the gate in each mode, and `release` and `promote` need `publish` or the gate. So nothing is published after a failed gate.
+
+When there is nothing to release, the gate does not verify the waivers of the request again, because no check is left out and no job runs. The gate step itself must always run: `release-dependency-guards` refuses a condition or `continue-on-error` on it.
 
 Two values can be different from the plan:
 

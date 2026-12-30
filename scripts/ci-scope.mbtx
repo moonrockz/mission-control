@@ -1156,7 +1156,6 @@ async fn main {
 struct ScopeWorld {
   /// The jobs of each workflow file.
   workflows : Map[String, Map[String, @yaml.Yaml]]
-  /// Source of `scripts/release.mbtx` for checking extracted workflow tasks.
   mut paths : Array[String]
   mut changes : Changes?
   mut base : Base?

@@ -121,7 +121,7 @@ jobs:
       '0000000000000000000000000000000000000000')
     runs-on: ubuntu-latest
     steps:
-      - run: echo ${{ needs.plan.outputs.version }}
+      - run: mise run release:gate
   verify-promotion:
     needs: [plan]
     if: >-

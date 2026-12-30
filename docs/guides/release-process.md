@@ -225,7 +225,7 @@ If `release-ok` fails, its log names the first value that is wrong:
   via `workflow_dispatch` with granular skip flags (`skip_macos_smoke`,
   `skip_windows_smoke`, and — for pre-1.0 `0.x.y` releases — `skip_linux_smoke`,
   `skip_validate`, `skip_browser`) paired with a mandatory `attestation_reason`
-  (at least 8 single-line characters). Both `plan` and `release-ok` verify via
+  (one line of 8 to 1000 characters). Both `plan` and `release-ok` verify via
   the GitHub collaborator permission API that `GITHUB_TRIGGERING_ACTOR` holds
   `admin`, reject missing/invalid reasons or post-1.0 unsigned overrides, and
   record the actor, skipped checks, and reason in the step summary audit trail.

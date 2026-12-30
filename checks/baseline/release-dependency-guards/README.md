@@ -21,9 +21,13 @@ The check also fails for:
 
 - a job without a line in the table, or with different `needs`;
 - an output of `plan` that a job reads and `plan` does not declare;
-- an entry of the plan that a job reads and that is not the name of a job.
+- an entry that a job reads and the plan does not have;
+- an output of `plan` that a job reads with `[...]`;
+- a `release-ok` that can pass without `mise run release:gate`: the step is
+  missing, has `if`, `continue-on-error` or `shell`, or the job has
+  `continue-on-error`.
 
-GitHub gives an empty value for the last two, and not an error.
+GitHub gives an empty value for an unknown output or entry, and not an error.
 
 The comparison is exact. A guard inside other parentheses, a top-level `||`, or
 `${{ }}` around only a part of the condition is a different form. To change a

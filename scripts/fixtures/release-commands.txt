@@ -5,7 +5,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -36,7 +36,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -67,7 +67,7 @@ exit: 0
 stdout:
   v0.21.0 is already released
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"no-release","reason":"v0.21.0 is already released"}
+  plan={"format":"mc-release-plan/1","plan":{"NoRelease":"v0.21.0 is already released"}}
   run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=
   tag=
@@ -97,7 +97,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -128,7 +128,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -159,7 +159,7 @@ exit: 0
 stdout:
   Dry run of 0.21.0: nothing is published
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"DryRun","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -187,7 +187,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -219,7 +219,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -251,7 +251,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -283,7 +283,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -317,7 +317,7 @@ stdout:
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":"600","unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -364,7 +364,7 @@ stdout:
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"covered-by-ci","run":"600"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":{"CoveredByCi":"600"},"linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":"600","unused_waivers":[]}}}
   run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -423,7 +423,7 @@ stdout:
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"covered-by-ci","run":"600"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[{"check":"browser","waiver":{"authority":"admin","actor":"ada","reason":"runners are not available"}}]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":{"CoveredByCi":"600"},"linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":"600","unused_waivers":[{"check":"browser","waiver":{"Admin":{"actor":"ada","reason":"runners are not available"}}}]}}}
   run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -482,7 +482,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -516,7 +516,7 @@ stdout:
 
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -565,7 +565,7 @@ stdout:
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
   - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"browser":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"linux":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"browser":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"linux":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}}},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"skip","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -617,7 +617,7 @@ stdout:
 
   - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"DryRun","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}}},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -659,7 +659,7 @@ stdout:
 
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -708,7 +708,7 @@ stdout:
 
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -749,7 +749,7 @@ stdout:
 
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -858,7 +858,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -921,7 +921,7 @@ stdout:
 
   - Windows smoke: waived by the attestation `waive-windows` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"waived","by":{"authority":"signed","attestation":"waive-windows","signer":"github:ada","reason":"runners are not available"}}},"attestation":"waive-windows","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":{"Waived":{"Signed":{"attestation":"waive-windows","signer":"github:ada","reason":"runners are not available"}}}},"attestation":"waive-windows","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -984,7 +984,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1042,7 +1042,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1096,7 +1096,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1150,7 +1150,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1204,7 +1204,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1261,7 +1261,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1429,7 +1429,7 @@ stdout:
   - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"linux":"Run","macos":{"Waived":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1508,7 +1508,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":"waive-expired","validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":"waive-expired","validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1543,7 +1543,7 @@ stdout:
   - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
   - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1588,7 +1588,7 @@ stdout:
   - macOS smoke: not in this dry run. Channel `nightly` runs it after a release.
   - Windows smoke: not in this dry run. Channel `nightly` runs it after a release.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"nightly","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"DryRun","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"nightly","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1634,7 +1634,7 @@ stdout:
 
   - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[{"check":"macos","waiver":{"authority":"admin","actor":"ada","reason":"runners are not available"}}]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":null,"validated_by":null,"unused_waivers":[{"check":"macos","waiver":{"Admin":{"actor":"ada","reason":"runners are not available"}}}]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1705,7 +1705,7 @@ stdout:
 
   - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[{"check":"macos","waiver":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":"waive-macos","validated_by":null,"unused_waivers":[{"check":"macos","waiver":{"Signed":{"attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}}]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1774,7 +1774,7 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":{"Reuse":"700"},"checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1827,7 +1827,7 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":{"Reuse":"700"},"checks":{"validate":"Run","browser":"Run","linux":"Run","macos":{"Waived":{"Admin":{"actor":"ada","reason":"runners are not available"}}},"windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1916,7 +1916,7 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":{"Reuse":"700"},"checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -1968,7 +1968,7 @@ stdout:
   Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
   Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  plan={"format":"mc-release-plan/1","plan":{"Promotion":{"version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}}}
   run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
   version=0.20.0
   tag=v0.20.0
@@ -2010,7 +2010,7 @@ stdout:
   Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
   Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  plan={"format":"mc-release-plan/1","plan":{"Promotion":{"version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}}}
   run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
   version=0.20.0
   tag=v0.20.0
@@ -2053,7 +2053,7 @@ stdout:
   Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
   Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  plan={"format":"mc-release-plan/1","plan":{"Promotion":{"version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}}}
   run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
   version=0.20.0
   tag=v0.20.0
@@ -2147,7 +2147,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2165,7 +2165,7 @@ calls:
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok verify-windows=skipped smoke-windows-arm64=skipped plan: "windows":{"decision":"run"} -> "windows":{"decision":"deferred"} run: "verify-windows":"run" -> "verify-windows":"skip" run: "smoke-windows-arm64":"run" -> "smoke-windows-arm64":"skip"
+release-ok verify-windows=skipped smoke-windows-arm64=skipped plan: "windows":"Run" -> "windows":"Deferred" run: "verify-windows":"run" -> "verify-windows":"skip" run: "smoke-windows-arm64":"run" -> "smoke-windows-arm64":"skip"
 $ gate
 exit: 1
 stderr:
@@ -2178,7 +2178,7 @@ exit: 0
 stdout:
   Dry run of 0.21.0: nothing is published
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"DryRun","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2193,7 +2193,7 @@ outputs:
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok plan: dry-run -> publish
+release-ok plan: DryRun -> Publish
 $ gate
 exit: 1
 stderr:
@@ -2206,7 +2206,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2237,7 +2237,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2268,7 +2268,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2303,7 +2303,7 @@ stdout:
   - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
   - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2342,7 +2342,7 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":{"Reuse":"700"},"checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2392,7 +2392,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2588,7 +2588,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2619,7 +2619,7 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
@@ -2654,7 +2654,7 @@ stdout:
   - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
   - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  plan={"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","source":"Build","checks":{"validate":"Run","browser":"Run","linux":"Run","macos":"Deferred","windows":"Deferred"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0

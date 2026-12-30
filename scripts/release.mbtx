@@ -2175,6 +2175,10 @@ fn AttestationReason::AttestationReason(
   guard trimmed.length() >= 8 else {
     raise InvalidAttestationReason("must be at least 8 characters")
   }
+  // The plan document repeats the reason for each check, and the gate gets it in one variable.
+  guard trimmed.length() <= 1000 else {
+    raise InvalidAttestationReason("must be at most 1000 characters")
+  }
   { text: trimmed, }
 }
 
@@ -5704,11 +5708,9 @@ struct OverrideTexts {
 }
 
 ///|
-/// Reads the texts from the environment. The names of the dispatch inputs in the gate start with `INPUT_`.
-fn OverrideTexts::from_env(prefix : String) -> OverrideTexts {
-  let text = (name : String) => {
-    @env.get_env_var("\{prefix}\{name}").unwrap_or("")
-  }
+/// Reads the dispatch inputs from the environment.
+fn OverrideTexts::from_env() -> OverrideTexts {
+  let text = (name : String) => @env.get_env_var(name).unwrap_or("")
   {
     skip_macos: text("SKIP_MACOS_SMOKE"),
     skip_windows: text("SKIP_WINDOWS_SMOKE"),
@@ -5851,7 +5853,7 @@ async fn PlanInputs::from_env() -> PlanInputs {
   {
     run: RunContext::from_env(),
     dry_run: text("DRY_RUN"),
-    overrides: OverrideTexts::from_env(""),
+    overrides: OverrideTexts::from_env(),
     attestation_reason: text("ATTESTATION_REASON"),
     channel: text("CHANNEL"),
     promote_version: text("PROMOTE_VERSION"),
@@ -6060,14 +6062,14 @@ fn Check::name(self : Check) -> String {
 }
 
 ///|
-/// The jobs of `release.yml` that do the check.
-fn Check::jobs(self : Check) -> Array[String] {
+/// The jobs that do the check.
+fn Check::jobs(self : Check) -> Array[Job] {
   match self {
-    Validation => ["validate"]
-    Browser => ["test-browser"]
-    LinuxSmoke => ["smoke-linux", "smoke-desktop-linux", "smoke-engine"]
-    MacosSmoke => ["verify-macos", "smoke-darwin-x64"]
-    WindowsSmoke => ["verify-windows", "smoke-windows-arm64"]
+    Validation => [Validate]
+    Browser => [TestBrowser]
+    LinuxSmoke => [SmokeLinux, SmokeDesktopLinux, SmokeEngine]
+    MacosSmoke => [VerifyMacos, SmokeDarwinX64]
+    WindowsSmoke => [VerifyWindows, SmokeWindowsArm64]
   }
 }
 
@@ -6099,7 +6101,7 @@ struct CommitSha {
 
 ///|
 /// Refuses text that is not 40 lowercase hexadecimal digits.
-fn CommitSha::parse(raw : String) -> CommitSha raise ReleaseRefusal {
+fn CommitSha::CommitSha(raw : String) -> CommitSha raise ReleaseRefusal {
   let hex = raw.trim().to_owned()
   guard hex.length() == 40 &&
     hex.iter().all(c => c is ('0'..<='9' | 'a'..<='f')) else {
@@ -6116,7 +6118,17 @@ struct CiRunId {
 }
 
 ///|
-/// Who allowed a run to leave out a check. The script verified the authority before it makes a value.
+/// Refuses text that is not a number.
+fn CiRunId::CiRunId(digits : String) -> CiRunId raise ReleaseRefusal {
+  guard digits != "" && digits.iter().all(c => c is ('0'..<='9')) else {
+    raise RefusedLookup("`\{digits}` is not a run ID")
+  }
+  { digits, }
+}
+
+///|
+/// Who allows a run to leave out a check. `CandidateRequest::waivers` verifies the authority first. A waiver
+/// that `ReleasePlan::read` gives is only a claim, until the gate compares it with a verified one.
 #derive(Eq, Debug)
 enum Waiver {
   Admin(actor~ : String, reason~ : AttestationReason)
@@ -6495,18 +6507,18 @@ async fn CandidateRequest::release_facts(
 }
 
 ///|
-/// Makes the plan of a run from its request. This is the only step that makes a waiver, and it verifies
-/// the authority first. A fact then wins over a waiver that is not necessary.
+/// Makes the plan of a run from its request. It verifies each waiver before it uses one, and then a fact
+/// wins over a waiver that is not necessary.
 async fn authorize(
   inputs : PlanInputs,
   lookups : ReleaseLookups,
 ) -> ReleasePlan {
   let run = inputs.run
   let request = ReleaseRequest::parse(inputs)
-  let commit = CommitSha::parse((lookups.head)())
+  let commit = CommitSha((lookups.head)())
   let request = match request {
     PromotionRequest(version~, attestation~) => {
-      let commit = CommitSha::parse(
+      let commit = CommitSha(
         (lookups.promotion)("\{version}", attestation.text),
       )
       return Promotion({ version, commit, attestation, })
@@ -6545,7 +6557,7 @@ async fn authorize(
   } else {
     (lookups.ci)(run.sha)
   }
-  let covered = ci.browser_run_id.map(id => CiRunId::{ digits: id, })
+  let covered = ci.browser_run_id.map(id => CiRunId(id))
   let (checks, unused_waivers) = request.decide(waivers, covered)
   Candidate({
     purpose,
@@ -6555,30 +6567,97 @@ async fn authorize(
     source,
     checks,
     attestation: request.attestation,
-    validated_by: ci.ci_ok_run_id.map(id => { digits: id, }),
+    validated_by: ci.ci_ok_run_id.map(id => CiRunId(id)),
     unused_waivers,
   })
 }
 
 ///|
 /// The jobs of `release.yml` that the plan can select. `plan` and `release-ok` always run.
-let planned_jobs : Array[String] = [
-  "validate", "test-browser", "binaries", "build-desktop", "site", "build", "smoke-linux",
-  "smoke-desktop-linux", "smoke-engine", "verify-macos", "smoke-darwin-x64", "verify-windows",
-  "smoke-windows-arm64", "verify-promotion", "publish", "release", "record-release",
-  "promote",
+#derive(Eq)
+enum Job {
+  Validate
+  TestBrowser
+  Binaries
+  BuildDesktop
+  Site
+  PackFiles
+  SmokeLinux
+  SmokeDesktopLinux
+  SmokeEngine
+  VerifyMacos
+  SmokeDarwinX64
+  VerifyWindows
+  SmokeWindowsArm64
+  VerifyPromotion
+  PublishModules
+  CreateRelease
+  RecordRelease
+  Promote
+}
+
+///|
+/// Each job. A test compares their IDs with the workflow.
+let all_jobs : Array[Job] = [
+  Validate,
+  TestBrowser,
+  Binaries,
+  BuildDesktop,
+  Site,
+  PackFiles,
+  SmokeLinux,
+  SmokeDesktopLinux,
+  SmokeEngine,
+  VerifyMacos,
+  SmokeDarwinX64,
+  VerifyWindows,
+  SmokeWindowsArm64,
+  VerifyPromotion,
+  PublishModules,
+  CreateRelease,
+  RecordRelease,
+  Promote,
 ]
 
 ///|
-/// The jobs that the plan selects, in the order of `planned_jobs`.
+/// The job ID in the workflow.
+fn Job::id(self : Job) -> String {
+  match self {
+    Validate => "validate"
+    TestBrowser => "test-browser"
+    Binaries => "binaries"
+    BuildDesktop => "build-desktop"
+    Site => "site"
+    PackFiles => "build"
+    SmokeLinux => "smoke-linux"
+    SmokeDesktopLinux => "smoke-desktop-linux"
+    SmokeEngine => "smoke-engine"
+    VerifyMacos => "verify-macos"
+    SmokeDarwinX64 => "smoke-darwin-x64"
+    VerifyWindows => "verify-windows"
+    SmokeWindowsArm64 => "smoke-windows-arm64"
+    VerifyPromotion => "verify-promotion"
+    PublishModules => "publish"
+    CreateRelease => "release"
+    RecordRelease => "record-release"
+    Promote => "promote"
+  }
+}
+
+///|
+/// The IDs of the jobs that the plan can select.
+let planned_jobs : Array[String] = all_jobs.map(job => job.id())
+
+///|
+/// The IDs of the jobs that the plan selects, in the order of `planned_jobs`.
 fn ReleasePlan::jobs(self : ReleasePlan) -> Array[String] {
-  let selected = match self {
+  let selected : Array[Job] = match self {
     NoRelease(_) => []
-    Promotion(_) => ["verify-promotion", "publish", "promote"]
+    Promotion(_) => [VerifyPromotion, PublishModules, Promote]
     Candidate(candidate) => {
-      let jobs = ["build"]
+      let jobs = [Job::PackFiles]
       if candidate.source is Build {
-        jobs.append(["binaries", "build-desktop", "site"])
+        jobs.append([Binaries, BuildDesktop, Site])
       }
       for check in all_checks {
         if candidate.checks.of(check) is Run {
@@ -6586,15 +6665,15 @@ fn ReleasePlan::jobs(self : ReleasePlan) -> Array[String] {
         }
       }
       if candidate.purpose is Publish {
-        jobs.append(["release", "record-release"])
+        jobs.append([CreateRelease, RecordRelease])
         if candidate.channel.is_production() {
-          jobs.push("publish")
+          jobs.push(PublishModules)
         }
       }
       jobs
     }
   }
-  planned_jobs.filter(job => selected.contains(job))
+  all_jobs.filter(job => selected.contains(job)).map(job => job.id())
 }
 
 ///|
@@ -6693,27 +6772,32 @@ fn text_or_null(text : String?) -> Json {
 }
 
 ///|
+/// Encodes a case of a union with its payload: the name of the constructor is the one key.
+fn case_document(name : String, payload : Json) -> Json {
+  Json::object(Map([(name, payload)]))
+}
+
+///|
 fn Waiver::to_document(self : Waiver) -> Json {
   match self {
     Admin(actor~, reason~) =>
-      { "authority": "admin", "actor": actor, "reason": reason.text }
+      case_document("Admin", { "actor": actor, "reason": reason.text })
     Signed(attestation~, signer~, reason~) =>
-      {
-        "authority": "signed",
+      case_document("Signed", {
         "attestation": attestation.text,
         "signer": signer,
         "reason": text_or_null(reason.map(reason => reason.text)),
-      }
+      })
   }
 }
 
 ///|
 fn CheckDecision::to_document(self : CheckDecision) -> Json {
   match self {
-    Run => { "decision": "run" }
-    CoveredByCi(run) => { "decision": "covered-by-ci", "run": run.digits }
-    Waived(waiver) => { "decision": "waived", "by": waiver.to_document() }
-    Deferred => { "decision": "deferred" }
+    Run => "Run"
+    CoveredByCi(run) => case_document("CoveredByCi", Json::string(run.digits))
+    Waived(waiver) => case_document("Waived", waiver.to_document())
+    Deferred => "Deferred"
   }
 }
 
@@ -6730,52 +6814,52 @@ fn Check::key(self : Check) -> String {
 }
 
 ///|
+fn Candidate::to_document(self : Candidate) -> Json {
+  let checks : Map[String, Json] = Map([])
+  for check in all_checks {
+    checks[check.key()] = self.checks.of(check).to_document()
+  }
+  {
+    "purpose": match self.purpose {
+      Publish => "Publish"
+      DryRun => "DryRun"
+    },
+    "version": "\{self.version}",
+    "commit": self.commit.hex,
+    "channel": self.channel.name(),
+    "source": match self.source {
+      Build => "Build"
+      Reuse(run) => case_document("Reuse", Json::string(run.digits))
+    },
+    "checks": Json::object(checks),
+    "attestation": text_or_null(self.attestation.map(id => id.text)),
+    "validated_by": text_or_null(self.validated_by.map(run => run.digits)),
+    "unused_waivers": Json::array(
+      self.unused_waivers.map(unused => {
+        let entry : Json = {
+          "check": unused.0.key(),
+          "waiver": unused.1.to_document(),
+        }
+        entry
+      }),
+    ),
+  }
+}
+
+///|
 /// Writes the plan as one line of JSON.
 fn ReleasePlan::to_document(self : ReleasePlan) -> String {
-  let document : Json = match self {
-    NoRelease(reason) =>
-      { "format": plan_format, "plan": "no-release", "reason": reason }
+  let plan = match self {
+    NoRelease(reason) => case_document("NoRelease", Json::string(reason))
     Promotion({ version, commit, attestation, }) =>
-      {
-        "format": plan_format,
-        "plan": "promotion",
+      case_document("Promotion", {
         "version": "\{version}",
         "commit": commit.hex,
         "attestation": attestation.text,
-      }
-    Candidate(candidate) => {
-      let checks : Map[String, Json] = Map([])
-      for check in all_checks {
-        checks[check.key()] = candidate.checks.of(check).to_document()
-      }
-      {
-        "format": plan_format,
-        "plan": "candidate",
-        "purpose": candidate.purpose.name(),
-        "version": "\{candidate.version}",
-        "commit": candidate.commit.hex,
-        "channel": candidate.channel.name(),
-        "reuse-run": match candidate.source {
-          Build => Json::null()
-          Reuse(run) => Json::string(run.digits)
-        },
-        "checks": Json::object(checks),
-        "attestation": text_or_null(candidate.attestation.map(id => id.text)),
-        "validated-by": text_or_null(
-          candidate.validated_by.map(run => run.digits),
-        ),
-        "unused-waivers": Json::array(
-          candidate.unused_waivers.map(unused => {
-            let entry : Json = {
-              "check": unused.0.key(),
-              "waiver": unused.1.to_document(),
-            }
-            entry
-          }),
-        ),
-      }
-    }
+      })
+    Candidate(candidate) => case_document("Candidate", candidate.to_document())
   }
+  let document : Json = { "format": plan_format, "plan": plan }
   document.stringify()
 }
 
@@ -6861,11 +6945,34 @@ fn DocumentFields::end(self : DocumentFields) -> Unit raise PlanDocumentError {
 }
 
 ///|
-fn CiRunId::parse(raw : String) -> CiRunId raise PlanDocumentError {
-  guard raw != "" && raw.iter().all(c => c is ('0'..<='9')) else {
-    raise InvalidField(raw)
+/// Reads one case of a union: the name of its constructor, and its payload when it has one.
+fn read_case(
+  path : String,
+  json : Json,
+) -> (String, Json?) raise PlanDocumentError {
+  match json {
+    String(name) => (name, None)
+    Object(fields) if fields.length() == 1 => {
+      for name, payload in fields {
+        return (name, Some(payload))
+      }
+      raise InvalidField(path)
+    }
+    _ => raise InvalidField(path)
   }
-  { digits: raw, }
+}
+
+///|
+/// Reads a text that has a type, with the constructor of the type.
+fn[T] read_text(
+  path : String,
+  json : Json,
+  parse : (String) -> T raise,
+) -> T raise PlanDocumentError {
+  guard json is String(text) else { raise InvalidField(path) }
+  parse(text) catch {
+    _ => raise InvalidField(path)
+  }
 }
 
 ///|
@@ -6877,24 +6984,37 @@ fn required_attestation(raw : String) -> AttestationId raise {
 }
 
 ///|
+fn required_text(raw : String) -> String raise {
+  guard raw.trim() != "" else { raise InvalidField("text") }
+  raw
+}
+
+///|
+/// Reads a waiver that the document claims. It has no authority until the gate verified the waiver again and
+/// compared the two.
 fn Waiver::read(path : String, json : Json) -> Waiver raise PlanDocumentError {
-  let fields = DocumentFields::of(path, json)
-  let waiver : Waiver = match fields.text("authority") {
-    "admin" =>
-      Admin(
-        actor=fields.text("actor"),
+  match read_case(path, json) {
+    ("Admin", Some(payload)) => {
+      let fields = DocumentFields::of("\{path}.Admin", payload)
+      let waiver : Waiver = Admin(
+        actor=fields.parsed("actor", required_text),
         reason=fields.parsed("reason", raw => AttestationReason(raw)),
       )
-    "signed" =>
-      Signed(
+      fields.end()
+      waiver
+    }
+    ("Signed", Some(payload)) => {
+      let fields = DocumentFields::of("\{path}.Signed", payload)
+      let waiver : Waiver = Signed(
         attestation=fields.parsed("attestation", required_attestation),
-        signer=fields.text("signer"),
+        signer=fields.parsed("signer", required_text),
         reason=fields.optional("reason", raw => AttestationReason(raw)),
       )
-    _ => raise InvalidField("\{path}.authority")
+      fields.end()
+      waiver
+    }
+    _ => raise InvalidField(path)
   }
-  fields.end()
-  waiver
 }
 
 ///|
@@ -6902,17 +7022,86 @@ fn CheckDecision::read(
   path : String,
   json : Json,
 ) -> CheckDecision raise PlanDocumentError {
+  match read_case(path, json) {
+    ("Run", None) => Run
+    ("Deferred", None) => Deferred
+    ("CoveredByCi", Some(run)) =>
+      CoveredByCi(read_text(path, run, raw => CiRunId(raw)))
+    ("Waived", Some(waiver)) => Waived(Waiver::read("\{path}.Waived", waiver))
+    _ => raise InvalidField(path)
+  }
+}
+
+///|
+fn read_version(raw : String) -> Version raise {
+  match parse_version(raw) {
+    Ok(version) => version
+    Err(_) => raise InvalidField("version")
+  }
+}
+
+///|
+fn Candidate::read(json : Json) -> Candidate raise PlanDocumentError {
+  let path = "plan.Candidate"
   let fields = DocumentFields::of(path, json)
-  let decision : CheckDecision = match fields.text("decision") {
-    "run" => Run
-    "covered-by-ci" =>
-      CoveredByCi(fields.parsed("run", raw => CiRunId::parse(raw)))
-    "waived" => Waived(Waiver::read("\{path}.by", fields.take("by")))
-    "deferred" => Deferred
-    _ => raise InvalidField("\{path}.decision")
+  let purpose : Purpose = match fields.text("purpose") {
+    "Publish" => Publish
+    "DryRun" => DryRun
+    _ => raise InvalidField("\{path}.purpose")
+  }
+  let source : ArtifactSource = match
+    read_case("\{path}.source", fields.take("source")) {
+    ("Build", None) => Build
+    ("Reuse", Some(run)) =>
+      Reuse(read_text("\{path}.source", run, raw => ReuseRunId(raw)))
+    _ => raise InvalidField("\{path}.source")
+  }
+  let decisions = DocumentFields::of("\{path}.checks", fields.take("checks"))
+  let decision = (check : Check) => {
+    CheckDecision::read(
+      "\{path}.checks.\{check.key()}",
+      decisions.take(check.key()),
+    )
+  }
+  let validate = decision(Validation)
+  let browser = decision(Browser)
+  let linux = decision(LinuxSmoke)
+  let macos = decision(MacosSmoke)
+  let windows = decision(WindowsSmoke)
+  decisions.end()
+  let checks = ReleaseChecks(validate~, browser~, linux~, macos~, windows~) catch {
+    RefusedDecision(check, _) =>
+      raise InvalidField("\{path}.checks.\{check.key()}")
+    _ => raise InvalidField("\{path}.checks")
+  }
+  guard fields.take("unused_waivers") is Array(entries) else {
+    raise InvalidField("\{path}.unused_waivers")
+  }
+  let unused_waivers = entries.mapi((i, entry) => {
+    let path = "\{path}.unused_waivers.\{i}"
+    let entry = DocumentFields::of(path, entry)
+    let key = entry.text("check")
+    guard all_checks.iter().find_first(check => check.key() == key)
+      is Some(check) else {
+      raise InvalidField("\{path}.check")
+    }
+    let waiver = Waiver::read("\{path}.waiver", entry.take("waiver"))
+    entry.end()
+    (check, waiver)
+  })
+  let candidate = {
+    purpose,
+    version: fields.parsed("version", read_version),
+    commit: fields.parsed("commit", raw => CommitSha(raw)),
+    channel: fields.parsed("channel", raw => ReleaseChannel::parse(raw)),
+    source,
+    checks,
+    attestation: fields.optional("attestation", required_attestation),
+    validated_by: fields.optional("validated_by", raw => CiRunId(raw)),
+    unused_waivers,
   }
   fields.end()
-  decision
+  candidate
 }
 
 ///|
@@ -6920,85 +7109,26 @@ fn CheckDecision::read(
 /// check does not permit are errors.
 fn ReleasePlan::read(text : String) -> ReleasePlan raise PlanDocumentError {
   let json = @json.parse(text) catch { _ => raise NotAnObject("plan") }
-  let fields = DocumentFields::of("plan", json)
-  let format = fields.text("format")
+  let document = DocumentFields::of("plan", json)
+  let format = document.text("format")
   guard format == plan_format else { raise UnknownFormat(format) }
-  let version = (raw : String) => {
-    match parse_version(raw) {
-      Ok(version) => version
-      Err(_) => raise PlanDocumentError::InvalidField("version")
-    }
-  }
-  let plan : ReleasePlan = match fields.text("plan") {
-    "no-release" => NoRelease(fields.text("reason"))
-    "promotion" =>
-      Promotion({
-        version: fields.parsed("version", raw => version(raw)),
-        commit: fields.parsed("commit", raw => CommitSha::parse(raw)),
+  let plan : ReleasePlan = match read_case("plan", document.take("plan")) {
+    ("NoRelease", Some(reason)) =>
+      NoRelease(read_text("plan.NoRelease", reason, required_text))
+    ("Promotion", Some(payload)) => {
+      let fields = DocumentFields::of("plan.Promotion", payload)
+      let promotion = {
+        version: fields.parsed("version", read_version),
+        commit: fields.parsed("commit", raw => CommitSha(raw)),
         attestation: fields.parsed("attestation", required_attestation),
-      })
-    "candidate" => {
-      let purpose : Purpose = match fields.text("purpose") {
-        "publish" => Publish
-        "dry-run" => DryRun
-        _ => raise InvalidField("plan.purpose")
       }
-      let decisions = DocumentFields::of("plan.checks", fields.take("checks"))
-      let decision = (check : Check) => {
-        CheckDecision::read(
-          "plan.checks.\{check.key()}",
-          decisions.take(check.key()),
-        )
-      }
-      let checks = ReleaseChecks(
-        validate=decision(Validation),
-        browser=decision(Browser),
-        linux=decision(LinuxSmoke),
-        macos=decision(MacosSmoke),
-        windows=decision(WindowsSmoke),
-      ) catch {
-        RefusedDecision(check, _) =>
-          raise InvalidField("plan.checks.\{check.key()}")
-        MissingField(path) => raise MissingField(path)
-        UnknownField(path) => raise UnknownField(path)
-        NotAnObject(path) => raise NotAnObject(path)
-        InvalidField(path) => raise InvalidField(path)
-        _ => raise InvalidField("plan.checks")
-      }
-      decisions.end()
-      guard fields.take("unused-waivers") is Array(entries) else {
-        raise InvalidField("plan.unused-waivers")
-      }
-      let unused_waivers = entries.mapi((i, entry) => {
-        let path = "plan.unused-waivers.\{i}"
-        let entry = DocumentFields::of(path, entry)
-        let key = entry.text("check")
-        guard all_checks.iter().find_first(check => check.key() == key)
-          is Some(check) else {
-          raise InvalidField("\{path}.check")
-        }
-        let waiver = Waiver::read("\{path}.waiver", entry.take("waiver"))
-        entry.end()
-        (check, waiver)
-      })
-      Candidate({
-        purpose,
-        version: fields.parsed("version", raw => version(raw)),
-        commit: fields.parsed("commit", raw => CommitSha::parse(raw)),
-        channel: fields.parsed("channel", raw => ReleaseChannel::parse(raw)),
-        source: match fields.optional("reuse-run", raw => ReuseRunId(raw)) {
-          Some(run) => Reuse(run)
-          None => Build
-        },
-        checks,
-        attestation: fields.optional("attestation", required_attestation),
-        validated_by: fields.optional("validated-by", raw => CiRunId::parse(raw)),
-        unused_waivers,
-      })
+      fields.end()
+      Promotion(promotion)
     }
-    _ => raise InvalidField("plan.plan")
+    ("Candidate", Some(payload)) => Candidate(Candidate::read(payload))
+    _ => raise InvalidField("plan")
   }
-  fields.end()
+  document.end()
   plan
 }
 
@@ -7034,9 +7164,15 @@ fn ReleasePlan::outputs(self : ReleasePlan) -> String {
 
 ///|
 /// The jobs that start after `release-ok`. The gate cannot see their results.
-let jobs_after_gate : Array[String] = [
-  "publish", "release", "record-release", "promote",
-]
+let jobs_after_gate : Array[String] = {
+  let jobs : Array[Job] = [
+    PublishModules,
+    CreateRelease,
+    RecordRelease,
+    Promote,
+  ]
+  jobs.map(job => job.id())
+}
 
 ///|
 /// The results of the jobs that `release-ok` needs, and the outputs of `plan` that they got.
@@ -7266,7 +7402,7 @@ async fn verify_run(
           DryRun => DryRun
         },
         version: request.version,
-        commit: CommitSha::parse(run.sha),
+        commit: CommitSha(run.sha),
         channel: request.channel,
         source: match request.reuse_run {
           Some(run_id) => Reuse(run_id)
@@ -7304,6 +7440,12 @@ async fn verify_run(
 }
 
 ///|
+/// Text for the summary, which can have HTML. A person can write a reason with a tag.
+fn escaped(text : String) -> String {
+  text.replace_all(old="&", new="&amp;").replace_all(old="<", new="&lt;")
+}
+
+///|
 /// The administrators that the plan names, each one time.
 fn Candidate::administrators(self : Candidate) -> Array[String] {
   let found = []
@@ -7338,7 +7480,7 @@ fn Candidate::audit_record(self : Candidate, attempt~ : Candidate) -> String? {
         "deferred. Channel `\{self.channel.name()}` runs it after the release. This is not a waiver."
       (Deferred, DryRun) =>
         "not in this dry run. Channel `\{self.channel.name()}` runs it after a release."
-      _ => decision.describe()
+      _ => escaped(decision.describe())
     }
     not_run.push("- \{check.name()}: \{detail}")
   }
@@ -7346,7 +7488,7 @@ fn Candidate::audit_record(self : Candidate, attempt~ : Candidate) -> String? {
   section(
     "Waivers that were requested and are not necessary",
     self.unused_waivers.map(unused => {
-      "- \{unused.0.name()}: \{CheckDecision::Waived(unused.1).describe()}"
+      "- \{unused.0.name()}: \{escaped(CheckDecision::Waived(unused.1).describe())}"
     }),
   )
   let planned = self.administrators()
@@ -12674,7 +12816,7 @@ test "a written plan reads as the same plan" {
     Deferred,
   ]
   guard parse_version("0.20.0") is Ok(version) else { fail("version") }
-  let commit = CommitSha::parse(given_commit)
+  let commit = CommitSha(given_commit)
   let plans : Array[ReleasePlan] = [
     NoRelease("v0.20.0 is already released"),
     Promotion({ version, commit, attestation: { text: "promote-1", }, }),
@@ -12812,9 +12954,9 @@ async test "the reader refuses a plan document that is not complete and exact" {
   @expect.expect(read("")).to_equal(Err("`plan` is not a JSON object"))
   // The document cannot have a decision that its check does not permit.
   let deferred =
-    #|{"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.20.0","commit":"abc123abc123abc123abc123abc123abc123abcd","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"deferred"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+    #|{"format":"mc-release-plan/1","plan":{"Candidate":{"purpose":"Publish","version":"0.20.0","commit":"abc123abc123abc123abc123abc123abc123abcd","channel":"preview","source":"Build","checks":{"validate":"Deferred","browser":"Run","linux":"Run","macos":"Run","windows":"Run"},"attestation":null,"validated_by":null,"unused_waivers":[]}}}
   @expect.expect(read(deferred)).to_equal(
-    Err("`plan.checks.validate` has a value that is not valid"),
+    Err("`plan.Candidate.checks.validate` has a value that is not valid"),
   )
 }
 
@@ -13461,9 +13603,10 @@ async test "the workflow publishes nothing after a job that did not pass" {
         )
         // A smoke job needs the files, so it does not start after a failed build.
         if ["plan", "binaries", "build-desktop", "build"].contains(job) {
-          let smoke = [LinuxSmoke, MacosSmoke, WindowsSmoke]
+          let smoke = [Check::LinuxSmoke, MacosSmoke, WindowsSmoke]
             .map(check => check.jobs())
             .flatten()
+            .map(job => job.id())
             .filter(job => !(results.get(job) is Some(Skipped)))
           @expect.expect((name, smoke)).to_equal((name, []))
         }
@@ -13499,4 +13642,175 @@ async test "a job without its entry does not start and does not excuse a skipped
       }
     }
   }
+}
+
+///|
+test "a commit ID and a run ID have their exact form" {
+  let commit = (text : String) => {
+    let result : Result[CommitSha, Error] = Ok(CommitSha(text)) catch {
+      e => Err(e)
+    }
+    result is Ok(_)
+  }
+  let run = (text : String) => {
+    let result : Result[CiRunId, Error] = Ok(CiRunId(text)) catch {
+      e => Err(e)
+    }
+    result is Ok(_)
+  }
+  @expect.expect_all(s => {
+    for
+      given in [
+        ("a".repeat(39), false),
+        ("a".repeat(40), true),
+        ("a".repeat(41), false),
+        ("A".repeat(40), false),
+        ("g".repeat(40), false),
+      ] {
+      s.expect((given.0, commit(given.0))).to_equal(given)
+    }
+    for given in [("", false), ("7", true), ("7a", false)] {
+      s.expect((given.0, run(given.0))).to_equal(given)
+    }
+  })
+}
+
+///|
+test "an attestation reason has a maximum length" {
+  let reason = (length : Int32) => {
+    let result : Result[Int32, String] = Ok(
+      AttestationReason("r".repeat(length)).text.length(),
+    ) catch {
+      e => Err(e.message())
+    }
+    result
+  }
+  @expect.expect(reason(1000)).to_equal(Ok(1000))
+  @expect.expect(reason(1001)).to_equal(
+    Err("invalid attestation_reason: must be at most 1000 characters"),
+  )
+}
+
+///|
+async test "a version from 1.0.0 limits what an administrator can waive" {
+  let flags = PlanInputs::passing().overrides
+  let stable = {
+    ..PlanInputs::passing(),
+    version: "1.2.0",
+    attestation_reason: "runner outage",
+  }
+  let answer = (overrides : OverrideTexts, dry_run : String) => {
+    match
+      candidate_of({ ..stable, overrides, dry_run, }, GivenFacts::passing()) {
+      Ok(_) => "accepted"
+      Err(message) => message
+    }
+  }
+  let unsigned = RefusedInput(
+    ProductionUnsignedOverride({ major: 1, minor: 2, patch: 0, }),
+  )
+  for
+    given in [
+      ("macOS", { ..flags, skip_macos: "true", }, "", true),
+      ("Windows", { ..flags, skip_windows: "true", }, "", true),
+      ("Linux", { ..flags, skip_linux: "true", }, "skip_linux_smoke", false),
+      ("validate", { ..flags, skip_validate: "true", }, "skip_validate", false),
+      ("browser", { ..flags, skip_browser: "true", }, "skip_browser", false),
+    ] {
+    let (name, overrides, flag, smoke) = given
+    let (release, dry_run) = if smoke {
+      let message = refusal_message(unsigned).unwrap_or("")
+      (message, message)
+    } else {
+      let error : ReleaseOverrideError = Pre10OnlySkip(flag~, version={
+        major: 1,
+        minor: 2,
+        patch: 0,
+      })
+      (error.message(), "accepted")
+    }
+    @expect.expect((name, answer(overrides, ""))).to_equal((name, release))
+    @expect.expect((name, answer(overrides, "true"))).to_equal((name, dry_run))
+  }
+}
+
+///|
+async test "a reused run needs the extension project only for a smoke job that runs" {
+  let flags = { ..PlanInputs::passing().overrides, reuse_run_id: "1001", }
+  let base = { ..PlanInputs::passing(), overrides: flags, }
+  let facts = GivenFacts::passing()
+  guard facts.reuse_run is Ok(run) else { fail("no run to reuse") }
+  let without = {
+    ..facts,
+    reuse_run: Ok({ ..run, has_extension_smoke_artifact: false, }),
+  }
+  let no_smoke = {
+    ..base,
+    attestation_reason: "runner outage",
+    overrides: {
+      ..flags,
+      skip_linux: "true",
+      skip_macos: "true",
+      skip_windows: "true",
+    },
+  }
+  let refused = (message : String?) => {
+    message is Some(message) && message.contains("`extension-smoke` artifact")
+  }
+  let plan = (inputs : PlanInputs) => {
+    match candidate_of(inputs, without) {
+      Ok(_) => None
+      Err(message) => Some(message)
+    }
+  }
+  @expect.expect(refused(plan(base))).to_equal(true)
+  @expect.expect(plan(no_smoke)).to_equal(None)
+  // The artifact expires between `plan` and the gate.
+  let gate = (inputs : PlanInputs) => {
+    let plan = authorize(inputs, facts.lookups([]))
+    let needs = needs_json(
+      plan.passing_results(),
+      output_values(plan.outputs()),
+    )
+    new_gate(inputs, needs, without)
+  }
+  @expect.expect(refused(gate(base))).to_equal(true)
+  @expect.expect(gate(no_smoke)).to_equal(None)
+}
+
+///|
+async test "the gate refuses a run to reuse on a push and an output that is not text" {
+  let base = PlanInputs::passing()
+  let reused = {
+    ..base,
+    overrides: { ..base.overrides, reuse_run_id: "1001", },
+  }
+  let facts = GivenFacts::passing()
+  let plan = authorize(reused, facts.lookups([]))
+  let needs = needs_json(plan.passing_results(), output_values(plan.outputs()))
+  let pushed = { ..reused, run: { ..reused.run, event: "push", }, }
+  let refusal : ReleaseRefusal = RefusedOverride(ReuseNotDispatch("push"))
+  @expect.expect(new_gate(pushed, needs, facts)).to_equal(
+    refusal_message(refusal),
+  )
+  let number = needs.replace(old="\"version\":\"0.20.0\"", new="\"version\":20")
+  @expect.expect(new_gate(reused, number, facts)).to_equal(
+    Some("cannot parse NEEDS JSON: the output `version` of `plan` is not text"),
+  )
+}
+
+///|
+async test "a reason cannot write HTML into the audit record" {
+  let base = PlanInputs::passing()
+  let inputs = {
+    ..base,
+    overrides: { ..base.overrides, skip_macos: "true", },
+    attestation_reason: "outage </li><h3>Forged</h3>",
+  }
+  guard candidate_of(inputs, GivenFacts::passing()) is Ok(candidate) else {
+    fail("refused")
+  }
+  let record = candidate.audit_record(attempt=candidate).unwrap_or("")
+  @expect.expect(record.contains("<")).to_equal(false)
+  @expect.expect(record.contains("outage &lt;/li>&lt;h3>Forged")).to_equal(true)
 }

@@ -28,7 +28,7 @@ WHEN the release script plans a release or a dry run, the release script SHALL r
 - **THEN** the release script stops with a typed error, and no build starts
 
 ### Requirement: Release jobs follow the plan
-The Release workflow SHALL run a job other than `release-ok` after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not have the form for its job, or a job reads an output that `plan` does not declare, THEN the factory check of the release conditions SHALL fail and SHALL name the job.
+The Release workflow SHALL run a job other than `release-ok` after `plan` only when the plan selects that job, and a job that needs the release files SHALL also require the result `success` of `build`. IF a job condition does not have the form for its job, or a job reads an output that `plan` does not declare, THEN the factory check of the release conditions SHALL fail and SHALL name the job. IF `release-ok` can pass without its verification command, THEN the factory check SHALL fail.
 
 #### Scenario: Reused files are verified
 - **WHEN** a run with `reuse_run_id` skips the builders, and `build` succeeds
@@ -41,6 +41,10 @@ The Release workflow SHALL run a job other than `release-ok` after `plan` only w
 #### Scenario: Condition of another job
 - **WHEN** the condition of `verify-macos` reads the entry of `verify-windows`
 - **THEN** `mise run validate:factory` fails and names `verify-macos`
+
+#### Scenario: Gate that verifies nothing
+- **WHEN** the step of `release-ok` that runs the gate has `continue-on-error: true`
+- **THEN** `mise run validate:factory` fails and names `release-ok`
 
 #### Scenario: Missing entry
 - **WHEN** the plan has no entry for `publish` in a `stable` release
@@ -71,7 +75,7 @@ The Release workflow SHALL start `publish` only after `release-ok` has the resul
 ## MODIFIED Requirements
 
 ### Requirement: Admin smoke override
-WHERE a `workflow_dispatch` release enables an unsigned skip flag without a verified signed attestation, the release script SHALL require a single-line `attestation_reason` (>= 8 chars), verify via GitHub API that `GITHUB_TRIGGERING_ACTOR` holds `admin`, and restrict unsigned overrides on `>= 1.0.0` releases and `skip_linux_smoke`, `skip_validate`, and `skip_browser` to pre-1.0 releases. IF any guard fails, THEN the script SHALL fail with a typed error before building.
+WHERE a `workflow_dispatch` release enables an unsigned skip flag without a verified signed attestation, the release script SHALL require a single-line `attestation_reason` (8 to 1000 characters), verify via GitHub API that `GITHUB_TRIGGERING_ACTOR` holds `admin`, and restrict unsigned overrides on `>= 1.0.0` releases and `skip_linux_smoke`, `skip_validate`, and `skip_browser` to pre-1.0 releases. IF any guard fails, THEN the script SHALL fail with a typed error before building.
 
 #### Scenario: Administrator skips macOS smoke
 - **WHEN** a triggering actor with repository permission `admin` starts `release.yml` via `workflow_dispatch` on `main` with `skip_macos_smoke=true` and a valid `attestation_reason`

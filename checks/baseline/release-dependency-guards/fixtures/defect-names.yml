@@ -20,20 +20,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo ${{ needs.plan.outputs.skip-validate }}
+  # Hides the name of an output in brackets.
   test-browser:
     needs: [plan]
     if: >-
       fromJSON(needs.plan.outputs.run).test-browser == 'run'
     runs-on: ubuntu-latest
     steps:
-      - run: echo ${{ needs.plan.outputs.version }}
+      - run: echo ${{ needs.plan.outputs['reuse-run'] }}
+  # Reads the entry of the gate, which the plan does not have.
   binaries:
     needs: [plan]
     if: >-
       fromJSON(needs.plan.outputs.run).binaries == 'run'
     runs-on: ubuntu-latest
     steps:
-      - run: echo ${{ needs.plan.outputs.version }}
+      - if: fromJSON(needs.plan.outputs.run).release-ok == 'run'
+        run: echo binaries
   build-desktop:
     needs: [plan]
     if: >-
@@ -118,7 +121,7 @@ jobs:
       '0000000000000000000000000000000000000000')
     runs-on: ubuntu-latest
     steps:
-      - run: echo ${{ needs.plan.outputs.version }}
+      - run: mise run release:gate
   verify-promotion:
     needs: [plan]
     if: >-
