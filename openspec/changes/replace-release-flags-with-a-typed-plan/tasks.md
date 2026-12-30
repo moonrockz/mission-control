@@ -41,4 +41,9 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
   - a release that reuses files: [52651468311](https://github.com/moonrockz/mission-control/actions/runs/52651468311)
   - nothing to release: [52651468263](https://github.com/moonrockz/mission-control/actions/runs/52651468263)
   - a release with a failed builder: [52651468256](https://github.com/moonrockz/mission-control/actions/runs/52651468256)
-- [ ] 5.4 Run four dry runs of the final script on the branch: all checks, `reuse_run_id`, `channel=preview`, and the skip flags with an `attestation_reason`. Compare the jobs that ran with the model, and record each audit record.
+- [x] 5.4 Run four dry runs of the final script on the branch: all checks, `reuse_run_id`, `channel=preview`, and the skip flags with an `attestation_reason`. Compare the jobs that ran with the model, and record each audit record.
+  The script was that of commit `12e27a09`. The results of all 72 jobs were equal to the plan of their run, and each gate passed:
+  - all checks: [52656865917](https://github.com/moonrockz/mission-control/actions/runs/52656865917). It has no audit record, because each check ran
+  - `reuse_run_id`: [52665322381](https://github.com/moonrockz/mission-control/actions/runs/52665322381). The audit record has the run that made the files. The first attempt had no macOS machine
+  - `channel=preview`: [52656884220](https://github.com/moonrockz/mission-control/actions/runs/52656884220). The audit record says that `preview` runs the macOS and Windows smoke checks after a release. The first attempt lost a build machine
+  - skip flags: [52682937381](https://github.com/moonrockz/mission-control/actions/runs/52682937381). The audit record has the administrator and the reason for the browser, Linux, macOS and Windows checks. In the first attempt, a build passed its time limit
