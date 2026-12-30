@@ -213,13 +213,16 @@ const test = base.extend({
       }
     }
   },
-  // A page that has no error of its script.
-  page: async ({ page }, use, testInfo) => {
+  // A page that has no error of its script. It needs `machine`, so that the report comes before
+  // the stop of the server, which changes the page.
+  page: async ({ page, machine: _ }, use, testInfo) => {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     await page.addInitScript(recorder.install);
     await use(page);
-    if (testInfo.status !== testInfo.expectedStatus) console.log(await recorder.report(page, hideSecrets));
+    if (errors.length > 0 || testInfo.status !== testInfo.expectedStatus) {
+      console.log(await recorder.report(page));
+    }
     expect(errors).toEqual([]);
   },
 });
@@ -1323,6 +1326,34 @@ test("Today scopes repository activity and keeps the picker in sync with the pal
   await picker.press("Escape");
   await scope.selectOption({ label: "Entire suite" });
   await expect(page.locator(".mc-home-project")).toHaveCount(2);
+});
+
+test("the report of a failed test has the events of the page and none of its text", async ({ page }) => {
+  const token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdEfGhIj";
+  const address = `http://127.0.0.1:3090/?access_token=${token}`;
+  await page.route("http://record.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: `<main><button id="${token}" class="mc-open ${token}">${token}</button>
+      <a href="#x" id="mc-link" aria-label="${address}">${address}</a>
+      <input id="mc-field" oninput="document.querySelector('#mc-copy').textContent = this.value">
+      <button id="mc-copy"></button></main>`,
+  }));
+  await page.goto("http://record.test/");
+  await page.locator("button").first().click();
+  await page.locator("#mc-link").click();
+  await page.locator("#mc-field").pressSequentially("zebra");
+  await page.locator("#mc-copy").press("Enter");
+  const text = await recorder.report(page);
+  expect(text).toContain("click");
+  expect(text).toContain("button#other.mc-open.other:1");
+  expect(text).toContain("a#mc-link:2");
+  expect(text).toContain("keydown character input#mc-field:3");
+  expect(text).toContain("keydown Enter button#mc-copy:4");
+  for (const secret of [token.slice(0, 8), "127.0.0.1", "record.test", "zebra", "access"]) {
+    expect(text).not.toContain(secret);
+  }
+  await page.close();
+  expect(await recorder.report(page)).toBe("No events of the page: it is closed or does not answer.");
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {

@@ -631,6 +631,8 @@ async test "WorkerPool ends a hung worker after the call timeout" {
     assert_eq(driver.requests.length(), 1)
     // The pool still runs, so the timeout ends the worker and not the shutdown.
     driver.sessions[0].wait_retired()
+    // A hung process does not have to react to a closed input.
+    assert_true(driver.sessions[0].killed.val)
     pool.shutdown()
   })
 }

@@ -1,8 +1,9 @@
 // The last events that a page got, for the report of a test that failed. A press that has no
 // effect leaves no other trace: the page has no error, and the server gets no request.
 //
-// The record has no address, no typed character and no secret, because the log of a CI run is
-// public and a link gives access to a server.
+// The log of a CI run is public, and a link gives access to a server. So the record has no
+// text of the page: no label, no address and no typed character. It names an element by its tag,
+// its place under its parent, and the parts of its ID and classes that are only small words.
 
 // Runs in the page, before its own script.
 const install = () => {
@@ -12,10 +13,15 @@ const install = () => {
     events.push(entry);
     if (events.length > 80) events.shift();
   };
+  // Only short words in small letters. A token has capitals or digits, and an address has colons.
+  const words = /^[a-z]{1,16}(-[a-z]{1,16})*$/;
+  const fixed = text => (words.test(text) ? text : "other");
   const name = node => {
     if (!(node instanceof Element)) return "document";
-    const label = node.getAttribute("aria-label") || (node.closest("button, a") ? node.textContent : "") || "";
-    return node.tagName.toLowerCase() + (node.id ? "#" + node.id : "") + (label ? ` "${label.trim().slice(0, 30)}"` : "");
+    const id = node.id ? "#" + fixed(node.id) : "";
+    const classes = [...node.classList].slice(0, 3).map(part => "." + fixed(part)).join("");
+    const place = node.parentElement ? `:${[...node.parentElement.children].indexOf(node) + 1}` : "";
+    return node.localName + id + classes + place;
   };
   for (const type of ["mousedown", "mouseup", "click", "focusin", "scroll", "keydown", "keyup"]) {
     document.addEventListener(type, event => {
@@ -49,21 +55,21 @@ const install = () => {
   };
 };
 
-// The report of one page. A page that is closed or does not answer gives the reason.
-async function report(page, hideSecrets) {
+// The report of one page. A page that is closed or does not answer has no events, and the text
+// of its error can have an address, so the report does not show it.
+async function report(page) {
   let timer;
   const late = new Promise((_, fail) => {
-    timer = setTimeout(() => fail(new Error("the page does not answer")), 5000);
+    timer = setTimeout(() => fail(new Error("late")), 5000);
   });
   try {
-    const record = await Promise.race([page.evaluate(() => window.mcTestRecord()), late]);
-    const { events, ...state } = record;
-    return hideSecrets([
+    const { events, ...state } = await Promise.race([page.evaluate(() => window.mcTestRecord()), late]);
+    return [
       "The last events of the page: " + JSON.stringify(state),
       ...events.map(([time, what, target, end]) => `  ${time}${end ? "-" + end : ""} ms ${what} ${target}`),
-    ].join("\n"));
-  } catch (error) {
-    return hideSecrets("No events of the page: " + String(error.message).split("\n")[0]);
+    ].join("\n");
+  } catch {
+    return "No events of the page: it is closed or does not answer.";
   } finally {
     clearTimeout(timer);
   }
