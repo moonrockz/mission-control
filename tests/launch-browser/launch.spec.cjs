@@ -5,6 +5,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const recorder = require("./recorder.cjs");
 
 const cli = process.env.MISSION_CONTROL_TEST_CLI;
 if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run test:browser'.");
@@ -129,8 +130,15 @@ const test = base.extend({
         `Git does not read the configuration file of the test. Use Git 2.32 or later.\n${identity.stdout}${identity.stderr}`,
       );
     }
+    let stopped = false;
     const machine = {
       root,
+      // Stops the server at the end of a test, one time.
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        run("stop");
+      },
       env,
       fixtureTools: () => fixtureTools(runGit, root),
       isolateProviderHome: home => isolateProviderHome(machine, home),
@@ -202,7 +210,7 @@ const test = base.extend({
       await use(machine);
     } finally {
       try {
-        run("stop");
+        machine.stop();
       } finally {
         if (testInfo.status !== testInfo.expectedStatus) {
           const log = path.join(instance, "server.log");
@@ -212,11 +220,19 @@ const test = base.extend({
       }
     }
   },
-  // A page that has no error of its script.
-  page: async ({ page }, use) => {
+  // A page that has no error of its script, also when the server stops. The report comes before
+  // the stop, because the stop changes the page.
+  page: async ({ page, machine }, use, testInfo) => {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
+    await page.addInitScript(recorder.install);
     await use(page);
+    if (errors.length > 0 || testInfo.status !== testInfo.expectedStatus) {
+      console.log(await recorder.report(page));
+    }
+    machine.stop();
+    // The errors that the page sent before this answer are here now.
+    if (!page.isClosed()) await page.evaluate(() => 0).catch(() => {});
     expect(errors).toEqual([]);
   },
 });
@@ -1320,6 +1336,40 @@ test("Today scopes repository activity and keeps the picker in sync with the pal
   await picker.press("Escape");
   await scope.selectOption({ label: "Entire suite" });
   await expect(page.locator(".mc-home-project")).toHaveCount(2);
+});
+
+test("the report of a failed test has the events of the page and none of its text", async ({ page }) => {
+  const token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdEfGhIj";
+  const address = `http://127.0.0.1:3090/?access_token=${token}`;
+  await page.route("http://record.test/**", route => route.fulfill({
+    contentType: "text/html",
+    body: `<main class="mc-page"><button id="${token}" class="mc-open ${token} jane">${token}</button>
+      <a href="#x" id="mc-select-walrus" aria-label="${address}">${address}</a>
+      <input class="mc-field" oninput="document.querySelector('.mc-copy').textContent = this.value">
+      <button class="mc-copy"></button>
+      <form class="mc-form"><input name="classList"><input name="children"></form>
+      <walrus-tag>tag</walrus-tag></main>`,
+  }));
+  await page.goto("http://record.test/");
+  await page.locator(".mc-open").click();
+  await page.locator("a").click();
+  await page.locator(".mc-field").pressSequentially("zebra");
+  await page.locator(".mc-copy").press("Enter");
+  await page.locator(".mc-form").dispatchEvent("click");
+  await page.locator("walrus-tag").click();
+  await page.locator(".mc-copy").dispatchEvent("keydown", { key: "zebra crossing" });
+  const text = await recorder.report(page);
+  for (const event of [
+    "body:2 > main.mc-page:1 > button.mc-open:1", "main.mc-page:1 > a:2",
+    "keydown character body:2 > main.mc-page:1 > input.mc-field:3",
+    "keydown Enter body:2 > main.mc-page:1 > button.mc-copy:4",
+    "> form.mc-form:5", "> other:6",
+  ]) expect(text).toContain(event);
+  for (const secret of [token.slice(0, 8), "127.0.0.1", "record.test", "zebra", "access", "walrus", "jane"]) {
+    expect(text).not.toContain(secret);
+  }
+  await page.close();
+  expect(await recorder.report(page)).toBe(recorder.noEvents);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {

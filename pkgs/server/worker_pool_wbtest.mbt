@@ -571,11 +571,19 @@ async test "WorkerPool rejects version mismatch during Hello handshake" {
 }
 
 ///|
-async test "WorkerPool retires idle workers and kills hung workers after call timeout" {
+/// Waits until the pool ends this worker. The limit is only a guard against a worker that
+/// never ends.
+async fn FakeWorkerSession::wait_retired(self : FakeWorkerSession) -> Unit {
+  @async.with_timeout(30_000, () => ignore((self as &WorkerSession).wait_exit()))
+}
+
+///|
+async test "WorkerPool retires idle workers and starts a new one for the next call" {
   let driver = FakeWorkerDriver::new(EchoOk)
+  // The calls keep the usual limit, because both of them must have success also on a
+  // busy machine.
   let spec = @core.WorkerSpec(
     restart_policy=Transient,
-    call_timeout=try! @lander_core.TimeLimit::millis(80),
     idle_timeout=try! @lander_core.TimeLimit::millis(60),
     stop_grace=try! @lander_core.TimeLimit::millis(50),
   )
@@ -589,17 +597,42 @@ async test "WorkerPool retires idle workers and kills hung workers after call ti
     let r1 = pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent))
     assert_true(r1 is Ok(_))
     assert_eq(driver.spawn_count.val, 1)
-    @async.sleep(120)
+    driver.sessions[0].wait_retired()
     let r2 = pool.call(Batch, pool_test_request("ws-1", ListWorkspaceIntent))
     assert_true(r2 is Ok(_))
     assert_eq(driver.spawn_count.val, 2)
-    driver.behavior.val = SlowEcho(500)
-    let r3 = Ok(
+    pool.shutdown()
+  })
+}
+
+///|
+async test "WorkerPool ends a hung worker after the call timeout" {
+  // The worker answers the handshake and then hangs for longer than each limit here.
+  let driver = FakeWorkerDriver::new(SlowEcho(120_000))
+  let spec = @core.WorkerSpec(
+    restart_policy=Transient,
+    // Time for a busy machine to start the worker and to give it the call.
+    call_timeout=try! @lander_core.TimeLimit::millis(2000),
+    stop_grace=try! @lander_core.TimeLimit::millis(50),
+  )
+  @async.with_task_group(group => {
+    let pool = WorkerPool(
+      group,
+      driver as &WorkerDriver,
+      app_version="0.12.0",
+      spec~,
+    )
+    let result = Ok(
       pool.call(Batch, pool_test_request("ws-1", EvaluateWorkspaceSdlc)),
     ) catch {
       e => Err(e)
     }
-    assert_true(r3 is Err(TimedOut(_)))
+    assert_true(result is Err(TimedOut(_)))
+    assert_eq(driver.requests.length(), 1)
+    // The pool still runs, so the timeout ends the worker and not the shutdown.
+    driver.sessions[0].wait_retired()
+    // A hung process does not have to react to a closed input.
+    assert_true(driver.sessions[0].killed.val)
     pool.shutdown()
   })
 }
