@@ -981,8 +981,9 @@ jobs:
 
   # Explicit release gate: allows `skipped` ONLY for jobs skipped by a verified admin override,
   # verified ci.yml browser qualification, or verified `reuse_run_id` artifact reuse, and fails on
-  # any failure, cancellation, or unexpected skip. Downstream `publish` and `release` check
-  # `!cancelled()` and the result of `release-ok`, so intentional skips never skip `release`.
+  # any failure, cancellation, or unexpected skip. In promotion mode it expects each verification
+  # job to be skipped. Downstream `publish` and `release` check `!cancelled()` and the result of
+  # `release-ok`, so intentional skips never skip `release`.
   release-ok:
     name: Release gate
     runs-on: ubuntu-latest
@@ -1101,9 +1102,9 @@ jobs:
     needs: [plan, release-ok, verify-promotion]
     if: >-
       !cancelled() && needs.plan.result == 'success'
+      && needs.release-ok.result == 'success'
       && ((needs.plan.outputs.release == 'true'
-      && needs.plan.outputs.publish-mooncakes == 'true'
-      && needs.release-ok.result == 'success')
+      && needs.plan.outputs.publish-mooncakes == 'true')
       || (needs.plan.outputs.promote == 'true'
       && needs.verify-promotion.result == 'success'))
     timeout-minutes: 30
