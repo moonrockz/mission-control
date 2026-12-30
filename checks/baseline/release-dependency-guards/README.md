@@ -13,6 +13,9 @@ Checks the `if:` condition of each job that runs after `build` in
    result of `release-ok` is not enough, because the gate also passes when a run
    builds nothing. `release-ok` does not need this guard, because it reads the
    result of each job itself.
+4. A job that needs `release-ok` directly also has
+   `needs.release-ok.result == 'success'`. So each publication, also the
+   publication of a promotion, stops when the gate fails.
 
 Each guard must be a top-level part of an `&&` chain. A guard inside
 parentheses, or in a condition with a top-level `||`, does not count, because

@@ -164,7 +164,7 @@ Feature: Scope of a CI run
     And the job "release-ok" of "release.yml" needs "smoke-windows-arm64"
     And the job "publish" of "release.yml" needs "release-ok"
     And the job "publish" of "release.yml" needs "verify-promotion"
-    And the job "publish" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && ((needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true' && needs.release-ok.result == 'success') || (needs.plan.outputs.promote == 'true' && needs.verify-promotion.result == 'success'))"
+    And the job "publish" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' && ((needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true') || (needs.plan.outputs.promote == 'true' && needs.verify-promotion.result == 'success'))"
     And the job "release" of "release.yml" needs "publish"
     And the job "release" of "release.yml" needs "release-ok"
     And the job "release" of "release.yml" has the condition "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.release-ok.result == 'success' && (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')) && needs.plan.outputs.release == 'true' && needs.plan.outputs.promote != 'true'"
