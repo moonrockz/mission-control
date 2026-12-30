@@ -30,7 +30,7 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
 ## 5. The change is safe to release with
 
 - [x] 5.1 Complete a code review and an adversarial review of the waiver path, the promotion path and the gate, with the parity test in the diff. Fix the findings.
-- [ ] 5.2 Remove `ReleaseOverrides`, the old plan types, the old outputs and the parity comparison. Keep the test of the commands, the small fixture, the laws and the model. Review this removal.
+- [x] 5.2 Remove `ReleaseOverrides`, the old plan types, the old outputs and the parity comparison. Keep the test of the commands, the small fixture, the laws and the model. Review this removal.
 - [x] 5.3 Do the stub run of PLAN-6 on a temporary branch. Record the jobs that ran, and remove the branch.
   The conditions were those of commit `39de053f`. The results of all 160 jobs were equal to the results of the model:
   - a `stable` release: [52651468291](https://github.com/moonrockz/mission-control/actions/runs/52651468291)

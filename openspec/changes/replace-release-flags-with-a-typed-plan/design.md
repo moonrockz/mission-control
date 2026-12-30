@@ -215,7 +215,7 @@ The two functions must give the same refusal, or the same decision to run for ea
 The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the empty text outputs of a run that releases nothing, the skip flags that `plan` reads before the commit, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. These tests stay in their place:
 
 - a table with one case for each refusal and each kind of plan. It has the answer and the questions to `git`, `gh` and the attestation record as text. Before the removal, the old functions gave the same table, with the listed differences only
-- a test of each combination of the five skips with the event, the channel, the attestation, the reason, the permission, the CI pass and a dry run. It has the rules a second time, for each check on its own
+- a test of each combination of the five skips with the event, the channel, the attestation, the reason, the permission, the CI pass, a dry run, the reuse run and the major version. It has the rules a second time, for each check on its own. The gate must permit each accepted request, and refuse it when its authority goes away
 
 These laws stay too:
 

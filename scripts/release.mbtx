@@ -5331,7 +5331,7 @@ fn RunContext::from_env() -> RunContext {
 }
 
 ///|
-/// The skip flags and the run to reuse, as text. The dispatch inputs and the outputs of `plan` have them.
+/// The skip flags and the run to reuse, as text. They are dispatch inputs.
 #derive(Eq)
 struct OverrideTexts {
   skip_macos : String
@@ -5412,7 +5412,7 @@ async fn verify_reuse(
 }
 
 ///|
-/// What `plan` reads before its lookups.
+/// What `plan` and `gate` read before their lookups.
 #derive(Eq)
 struct PlanInputs {
   run : RunContext
@@ -11517,6 +11517,20 @@ async test "each change of a request has its own answer and its own questions" {
       "",
     ),
     (
+      "reused run of a different repository",
+      { ..reused, run: { ..run, repo: "octo/fork", }, },
+      facts,
+      "cannot reuse workflow run: run 1001 belongs to `moonrockz/mission-control`, expected `octo/fork`",
+      "\{release}, run 1001",
+    ),
+    (
+      "complete release of a commit that is not on main",
+      base,
+      { ..facts, on_main: (1, ""), release: Complete, },
+      "main is not on main",
+      release,
+    ),
+    (
       "current run to reuse",
       reused,
       { ..facts, reuse_run: Ok({ ..reusable, run_id: "1002", }), },
@@ -11549,9 +11563,14 @@ async test "each change of a request has its own answer and its own questions" {
 async test "for each request, a check does not run only with an authority" {
   let base = PlanInputs::passing()
   let passing = GivenFacts::passing()
+  // Only a run that needs the extension project refuses this one.
+  let reuse_run = passing.reuse_run.map(run => {
+    ..run,
+    has_extension_smoke_artifact: false,
+  })
   let mut accepted = 0
   for skips in 0..<32 {
-    for others in 0..<256 {
+    for others in 0..<1024 {
       let on = (bit : Int32) => (others & (1 << bit)) != 0
       let (pushed, preview, attested, with_reason) = (
         on(0),
@@ -11560,6 +11579,7 @@ async test "for each request, a check does not run only with an authority" {
         on(3),
       )
       let (admin, signer_valid, in_ci, dry_run) = (on(4), on(5), on(6), on(7))
+      let (from_1_0, reused) = (on(8), on(9))
       let flagged = (check : Check) => {
         let bit = all_checks.search(check).unwrap_or(0)
         (skips & (1 << bit)) != 0
@@ -11567,6 +11587,11 @@ async test "for each request, a check does not run only with an authority" {
       let flag = (check : Check) => if flagged(check) { "true" } else { "" }
       let inputs = {
         ..base,
+        version: if from_1_0 {
+          "1.2.0"
+        } else {
+          "0.20.0"
+        },
         run: {
           ..base.run,
           event: if pushed {
@@ -11597,11 +11622,16 @@ async test "for each request, a check does not run only with an authority" {
           skip_linux: flag(LinuxSmoke),
           skip_validate: flag(Validation),
           skip_browser: flag(Browser),
-          reuse_run_id: "",
+          reuse_run_id: if reused {
+            "1001"
+          } else {
+            ""
+          },
         },
       }
       let facts = {
         ..passing,
+        reuse_run,
         permission: Some((0, if admin { "admin" } else { "write" }, "")),
         signer: if signer_valid {
           Some("signer")
@@ -11621,23 +11651,50 @@ async test "for each request, a check does not run only with an authority" {
           },
         },
       }
-      let by_signer = (check : Check) => {
-        attested && check is (MacosSmoke | WindowsSmoke)
-      }
+      let smoke = (check : Check) => check is (MacosSmoke | WindowsSmoke)
+      let by_signer = (check : Check) => attested && smoke(check)
       // Without the two checks that a CI run can help, nobody asks for one.
       let covered = in_ci && !(flagged(Validation) && flagged(Browser))
       let needs_signer = all_checks.any(c => flagged(c) && by_signer(c))
       let needs_admin = all_checks.any(c => flagged(c) && !by_signer(c))
+      let admin_permits = admin &&
+        with_reason &&
+        !pushed &&
+        (!from_1_0 || attested || !all_checks.any(c => flagged(c) && smoke(c))) &&
+        (!from_1_0 || dry_run || !all_checks.any(c => flagged(c) && !smoke(c)))
+      let smoke_runs = !flagged(LinuxSmoke) ||
+        (!preview && !(flagged(MacosSmoke) && flagged(WindowsSmoke)))
       let permitted = (!needs_signer || signer_valid) &&
-        (!needs_admin || (admin && with_reason && !pushed))
+        (!needs_admin || admin_permits) &&
+        (!reused || (!pushed && !smoke_runs))
       let name = "skips \{skips}, others \{others}"
       let candidate = candidate_of(inputs, facts)
       @expect.expect((name, candidate is Ok(_))).to_equal((name, permitted))
       guard candidate is Ok(candidate) else { continue }
       accepted += 1
+      @expect.expect((name, candidate.validated_by is Some(_))).to_equal(
+        (name, in_ci && !(flagged(Validation) && flagged(Browser))),
+      )
+      // The gate permits the same request, and it verifies each authority again.
+      let plan : ReleasePlan = Candidate(candidate)
+      let needs = needs_json(
+        plan.passing_results(),
+        output_values(plan.outputs()),
+      )
+      let refuses = (facts : GivenFacts) => {
+        gate_answer(inputs, needs, facts) is Some(_)
+      }
+      let refusals = [
+        refuses(facts),
+        refuses({ ..facts, permission: Some((0, "write", "")), }),
+        refuses({ ..facts, signer: None, }),
+        refuses({ ..facts, reuse_run: Err("no run"), }),
+      ]
+      @expect.expect((name, refusals)).to_equal(
+        (name, [false, needs_admin, needs_signer, reused]),
+      )
       for check in all_checks {
-        let smoke = check is (MacosSmoke | WindowsSmoke)
-        let expected = if smoke && preview {
+        let expected = if smoke(check) && preview {
           "deferred"
         } else if check is Browser && covered {
           "ci 8"
@@ -12105,6 +12162,13 @@ async test "the gate refuses a changed decision with values that agree with it" 
     CoveredByCi({ digits: "9", }),
     Waived(Admin(actor="octocat", reason={ text: "a different reason", })),
     Waived(signed),
+    Waived(
+      Signed(
+        attestation={ text: "waive-1", },
+        signer="other",
+        reason=Some({ text: "runner outage", }),
+      ),
+    ),
     Deferred,
   ]
   let mut changes = 0
@@ -12558,21 +12622,24 @@ test "an attestation reason has a maximum length" {
 ///|
 async test "a version from 1.0.0 limits what an administrator can waive" {
   let flags = PlanInputs::passing().overrides
-  let stable = {
-    ..PlanInputs::passing(),
-    version: "1.2.0",
-    attestation_reason: "runner outage",
-  }
-  let answer = (overrides : OverrideTexts, dry_run : String) => {
-    match
-      candidate_of({ ..stable, overrides, dry_run, }, GivenFacts::passing()) {
+  let versions : Array[Version] = [
+    { major: 1, minor: 0, patch: 0, },
+    { major: 1, minor: 2, patch: 0, },
+    { major: 2, minor: 0, patch: 0, },
+  ]
+  let answer = (version : Version, overrides : OverrideTexts, dry_run : String) => {
+    let inputs = {
+      ..PlanInputs::passing(),
+      version: "\{version}",
+      attestation_reason: "runner outage",
+      overrides,
+      dry_run,
+    }
+    match candidate_of(inputs, GivenFacts::passing()) {
       Ok(_) => "accepted"
       Err(message) => message
     }
   }
-  let unsigned = RefusedInput(
-    ProductionUnsignedOverride({ major: 1, minor: 2, patch: 0, }),
-  )
   for
     given in [
       ("macOS", { ..flags, skip_macos: "true", }, "", true),
@@ -12582,19 +12649,23 @@ async test "a version from 1.0.0 limits what an administrator can waive" {
       ("browser", { ..flags, skip_browser: "true", }, "skip_browser", false),
     ] {
     let (name, overrides, flag, smoke) = given
-    let (release, dry_run) = if smoke {
-      let message = refusal_message(unsigned).unwrap_or("")
-      (message, message)
-    } else {
-      let error : ReleaseOverrideError = Pre10OnlySkip(flag~, version={
-        major: 1,
-        minor: 2,
-        patch: 0,
-      })
-      (error.message(), "accepted")
+    for version in versions {
+      let (release, dry_run) = if smoke {
+        let message = refusal_message(
+          RefusedInput(ProductionUnsignedOverride(version)),
+        ).unwrap_or("")
+        (message, message)
+      } else {
+        let error : ReleaseOverrideError = Pre10OnlySkip(flag~, version~)
+        (error.message(), "accepted")
+      }
+      @expect.expect((name, answer(version, overrides, ""))).to_equal(
+        (name, release),
+      )
+      @expect.expect((name, answer(version, overrides, "true"))).to_equal(
+        (name, dry_run),
+      )
     }
-    @expect.expect((name, answer(overrides, ""))).to_equal((name, release))
-    @expect.expect((name, answer(overrides, "true"))).to_equal((name, dry_run))
   }
 }
 
