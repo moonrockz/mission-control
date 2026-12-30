@@ -6,7 +6,7 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
 
 - [x] 1.1 Add the test of the commands of PLAN-5. It runs `plan` and `gate` as processes with a prepared `gh` and `git`, and records the exit code, the outputs, the audit record and each call. Show that it fails when one lookup is removed.
 - [x] 1.2 Move the decisions of `run_plan` and `run_gate` into functions that get each fact through a parameter, with no other change. The test of 1.1 passes without a change. Remove the step in `ci-scope.mbtx` that looks for names in the text of the gate. Test that each refusal type of the script occurs at least one time.
-- [ ] 1.3 Add the model of PLAN-6 as a test. Show that it gives the recorded results of the reuse run, the cancelled builder and the publication of v0.20.0, and that it finds the faults that #315 and #317 corrected.
+- [x] 1.3 Add the model of PLAN-6 as a test. Show that it gives the recorded results of the reuse run, the cancelled builder and the publication of v0.20.0, and that it finds the faults that #315 and #317 corrected.
 
 ## 2. A maintainer sees each decision and its reason in one plan
 

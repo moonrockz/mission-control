@@ -1,0 +1,43 @@
+{
+  "title": "A dry run with a cancelled builder",
+  "url": "https://github.com/moonrockz/mission-control/actions/runs/52598818148/attempts/1",
+  "event": "workflow_dispatch",
+  "workflow": "23bf3288.yml",
+  "outputs": {
+    "release": "false",
+    "dry_run": "true",
+    "promote": "false",
+    "channel-grade": "Production",
+    "version": "0.20.0",
+    "skip-macos-smoke": "false",
+    "skip-windows-smoke": "false",
+    "skip-linux-smoke": "false",
+    "skip-validate": "false",
+    "skip-browser": "false",
+    "ci-ok-passed": "false",
+    "ci-browser-passed": "false",
+    "publish-mooncakes": "true"
+  },
+  "results": {
+    "plan": "success",
+    "validate": "cancelled",
+    "test-browser": "success",
+    "binaries": "success",
+    "build-desktop": "cancelled",
+    "build": "skipped",
+    "smoke-linux": "skipped",
+    "smoke-desktop-linux": "skipped",
+    "smoke-engine": "skipped",
+    "verify-macos": "skipped",
+    "smoke-darwin-x64": "skipped",
+    "verify-windows": "skipped",
+    "smoke-windows-arm64": "skipped",
+    "site": "success",
+    "release-ok": "failure",
+    "verify-promotion": "skipped",
+    "publish": "skipped",
+    "release": "skipped",
+    "record-release": "skipped",
+    "promote": "skipped"
+  }
+}

@@ -1,5 +1,6 @@
 ----
 import {
+  "moonbit-community/yaml@0.0.10",
   "moonbitlang/async@0.22.10",
   "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/http",
@@ -9,6 +10,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
   "moonbitlang/x@0.5.5/crypto",
   "moonrockz/eventing@0.6.1",
   "moonrockz/eventing-git@0.6.1/core" @journal,
@@ -9800,4 +9802,622 @@ test "Insiders targets the next stable version only with complete release histor
     ] {
     assert_true(insiders_target(full, tags, bad) is Err(_))
   }
+}
+
+///|
+/// A model of how GitHub decides which jobs of a workflow run. It evaluates the real `if:` conditions of
+/// `release.yml`. It has only what that workflow uses, and each other function or name is an error, so a
+/// new part of a condition cannot get a wrong meaning without notice.
+///
+/// It is evidence for the conditions, but it is not GitHub. `fixtures/release-runs/` has real runs that
+/// it must reproduce.
+suberror ModelError {
+  UnknownSyntax(String)
+  UnknownName(String)
+  UnknownFunction(String)
+  InvalidWorkflow(String)
+}
+
+///|
+/// A value of a GitHub expression. The workflow has no numbers, so a number in a condition is an unknown name.
+#derive(Eq, Debug)
+enum GithubValue {
+  Null
+  Bool(Bool)
+  Text(String)
+  Object(Map[String, Json])
+}
+
+///|
+fn GithubValue::is_true(self : GithubValue) -> Bool {
+  match self {
+    Null | Bool(false) | Text("") => false
+    _ => true
+  }
+}
+
+///|
+/// GitHub compares values of different types as numbers. Empty text and a missing value are 0, and other
+/// text is not a number.
+fn GithubValue::to_number(self : GithubValue) -> Double? {
+  match self {
+    Null | Bool(false) | Text("") => Some(0.0)
+    Bool(true) => Some(1.0)
+    Text(text) => Some(@string.parse_double(text.trim())) catch { _ => None }
+    Object(_) => None
+  }
+}
+
+///|
+fn GithubValue::is_equal(self : GithubValue, other : GithubValue) -> Bool {
+  match (self, other) {
+    (Text(a), Text(b)) => a.to_lower() == b.to_lower()
+    (Object(_), _) | (_, Object(_)) => false
+    _ =>
+      match (self.to_number(), other.to_number()) {
+        (Some(a), Some(b)) => a == b
+        _ => false
+      }
+  }
+}
+
+///|
+enum GithubExpression {
+  Literal(GithubValue)
+  /// A name with its parts, such as `needs.plan.result`.
+  Name(Array[String])
+  Call(String, Array[GithubExpression])
+  Property(GithubExpression, String)
+  Not(GithubExpression)
+  And(GithubExpression, GithubExpression)
+  Or(GithubExpression, GithubExpression)
+  Compare(GithubExpression, GithubExpression, equal~ : Bool)
+}
+
+///|
+struct ExpressionReader {
+  chars : Array[Char]
+  mut at : Int32
+}
+
+///|
+/// Reads a condition. `${{ }}` around the complete text has no meaning. Around a part of the text, it makes
+/// a text that is not empty, and GitHub reads that as true.
+fn GithubExpression::parse(text : String) -> GithubExpression raise ModelError {
+  let trimmed = text.trim()
+  let body = if trimmed.has_prefix("${{") && trimmed.has_suffix("}}") {
+    trimmed[3:trimmed.length() - 2].to_owned()
+  } else {
+    trimmed.to_owned()
+  }
+  if body.contains("${{") || body.contains("}}") {
+    return Literal(Text(text))
+  }
+  let reader : ExpressionReader = { chars: body.iter().to_array(), at: 0, }
+  let expression = reader.any_of()
+  reader.space()
+  guard reader.at == reader.chars.length() else {
+    raise UnknownSyntax("`\{text}` at \{reader.at}")
+  }
+  expression
+}
+
+///|
+fn ExpressionReader::space(self : ExpressionReader) -> Unit {
+  while self.at < self.chars.length() &&
+        self.chars[self.at] is (' ' | '\n' | '\t' | '\r') {
+    self.at += 1
+  }
+}
+
+///|
+/// Reads the operator when it is next.
+fn ExpressionReader::takes(self : ExpressionReader, operator : String) -> Bool {
+  self.space()
+  let wanted = operator.iter().to_array()
+  guard self.at + wanted.length() <= self.chars.length() else { return false }
+  for i, c in wanted {
+    guard self.chars[self.at + i] == c else { return false }
+  }
+  self.at += wanted.length()
+  true
+}
+
+///|
+fn ExpressionReader::any_of(
+  self : ExpressionReader,
+) -> GithubExpression raise ModelError {
+  let mut left = self.all_of()
+  while self.takes("||") {
+    left = Or(left, self.all_of())
+  }
+  left
+}
+
+///|
+fn ExpressionReader::all_of(
+  self : ExpressionReader,
+) -> GithubExpression raise ModelError {
+  let mut left = self.comparison()
+  while self.takes("&&") {
+    left = And(left, self.comparison())
+  }
+  left
+}
+
+///|
+fn ExpressionReader::comparison(
+  self : ExpressionReader,
+) -> GithubExpression raise ModelError {
+  let left = self.operand()
+  if self.takes("==") {
+    Compare(left, self.operand(), equal=true)
+  } else if self.takes("!=") {
+    Compare(left, self.operand(), equal=false)
+  } else {
+    left
+  }
+}
+
+///|
+fn ExpressionReader::word(self : ExpressionReader) -> String raise ModelError {
+  let word = StringBuilder()
+  while self.at < self.chars.length() &&
+        self.chars[self.at]
+        is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '-') {
+    word.write_char(self.chars[self.at])
+    self.at += 1
+  }
+  let word = word.to_string()
+  guard word != "" else { raise UnknownSyntax("no name at \{self.at}") }
+  word
+}
+
+///|
+fn ExpressionReader::operand(
+  self : ExpressionReader,
+) -> GithubExpression raise ModelError {
+  if self.takes("!") {
+    return Not(self.operand())
+  }
+  let mut value = if self.takes("(") {
+    let inner = self.any_of()
+    guard self.takes(")") else { raise UnknownSyntax("`(` without `)`") }
+    inner
+  } else if self.takes("'") {
+    let text = StringBuilder()
+    while self.at < self.chars.length() && self.chars[self.at] != '\'' {
+      text.write_char(self.chars[self.at])
+      self.at += 1
+    }
+    guard self.takes("'") else { raise UnknownSyntax("text without an end") }
+    GithubExpression::Literal(Text(text.to_string()))
+  } else {
+    let word = self.word()
+    match word {
+      "true" => Literal(Bool(true))
+      "false" => Literal(Bool(false))
+      "null" => Literal(Null)
+      _ =>
+        if self.takes("(") {
+          let arguments = []
+          while !self.takes(")") {
+            arguments.push(self.any_of())
+            ignore(self.takes(","))
+          }
+          Call(word, arguments)
+        } else {
+          Name([word])
+        }
+    }
+  }
+  while self.at < self.chars.length() && self.chars[self.at] == '.' {
+    self.at += 1
+    let part = self.word()
+    value = match value {
+      Name(parts) => Name([..parts, part])
+      other => Property(other, part)
+    }
+  }
+  value
+}
+
+///|
+/// A condition without one of these functions gets `success() &&` in front.
+fn GithubExpression::has_status_function(self : GithubExpression) -> Bool {
+  match self {
+    Literal(_) | Name(_) => false
+    Call(name, arguments) =>
+      name is ("always" | "cancelled" | "success" | "failure") ||
+      arguments.any(argument => argument.has_status_function())
+    Property(inner, _) | Not(inner) => inner.has_status_function()
+    And(a, b) | Or(a, b) | Compare(a, b, ..) =>
+      a.has_status_function() || b.has_status_function()
+  }
+}
+
+///|
+/// What a condition can read.
+struct ConditionScope {
+  /// The results of the jobs in `needs`.
+  results : Map[String, JobOutcome]
+  /// The outputs that `plan` declares, with their values. A value is empty when `plan` did not give it.
+  outputs : Map[String, String]
+  /// The names of the context `github`, such as `event_name`.
+  github : Map[String, String]
+  /// Each job before this one has the result `success`, not only the jobs in `needs`.
+  chain_passed : Bool
+}
+
+///|
+fn GithubExpression::evaluate(
+  self : GithubExpression,
+  scope : ConditionScope,
+) -> GithubValue raise ModelError {
+  match self {
+    Literal(value) => value
+    Not(inner) => Bool(!inner.evaluate(scope).is_true())
+    And(a, b) => {
+      let left = a.evaluate(scope)
+      if left.is_true() {
+        b.evaluate(scope)
+      } else {
+        left
+      }
+    }
+    Or(a, b) => {
+      let left = a.evaluate(scope)
+      if left.is_true() {
+        left
+      } else {
+        b.evaluate(scope)
+      }
+    }
+    Compare(a, b, equal~) =>
+      Bool(a.evaluate(scope).is_equal(b.evaluate(scope)) == equal)
+    Call("always", []) => Bool(true)
+    // The model has no run that a person cancels. A cancelled job does not cancel the run.
+    Call("cancelled", []) => Bool(false)
+    Call("success", []) => Bool(scope.chain_passed)
+    Call("fromJSON", [text]) =>
+      match text.evaluate(scope) {
+        Text(text) =>
+          match (@json.parse(text) catch { _ => Json::null() }) {
+            Object(members) => Object(members)
+            _ => raise UnknownSyntax("fromJSON of `\{text}`")
+          }
+        _ => raise UnknownSyntax("fromJSON of a value that is not text")
+      }
+    Call(name, _) => raise UnknownFunction(name)
+    Property(inner, name) =>
+      match inner.evaluate(scope) {
+        Object(members) =>
+          match members.get(name) {
+            Some(String(text)) => Text(text)
+            Some(True) => Bool(true)
+            Some(False) => Bool(false)
+            None | Some(Null) => Null
+            Some(_) => raise UnknownName(name)
+          }
+        _ => raise UnknownName(name)
+      }
+    Name(["needs", job, "result"]) =>
+      match scope.results.get(job) {
+        Some(outcome) => Text(outcome.label())
+        None => raise UnknownName("needs.\{job}.result")
+      }
+    Name(["needs", "plan", "outputs", name]) => {
+      guard scope.results.contains("plan") &&
+        scope.outputs.get(name) is Some(value) else {
+        raise UnknownName("needs.plan.outputs.\{name}")
+      }
+      // GitHub does not keep an empty output, so it is a missing value.
+      if value == "" {
+        Null
+      } else {
+        Text(value)
+      }
+    }
+    Name(["github", .. parts]) => {
+      let name = parts.to_owned().join(".")
+      match scope.github.get(name) {
+        Some(value) => Text(value)
+        None => raise UnknownName("github.\{name}")
+      }
+    }
+    Name(parts) => raise UnknownName(parts.join("."))
+  }
+}
+
+///|
+/// A job of the workflow: the jobs that it needs, and its condition.
+struct ModelJob {
+  needs : Array[String]
+  condition : GithubExpression
+}
+
+///|
+/// The jobs of a workflow, and the names of the outputs that `plan` declares.
+struct ModelWorkflow {
+  jobs : Map[String, ModelJob]
+  outputs : Array[String]
+}
+
+///|
+fn ModelWorkflow::parse(text : String) -> ModelWorkflow raise ModelError {
+  let documents = @yaml.Yaml::load_from_string(text) catch {
+    _ => raise InvalidWorkflow("it is not YAML")
+  }
+  guard documents is [Map({ "jobs": Map(entries), .. })] else {
+    raise InvalidWorkflow("it has no jobs")
+  }
+  let jobs : Map[String, ModelJob] = Map([])
+  let mut outputs = []
+  for name, entry in entries {
+    guard entry is Map(job) else {
+      raise InvalidWorkflow("the job `\{name}` is not a mapping")
+    }
+    let needs = match job.get("needs") {
+      None => []
+      Some(String(need)) => [need]
+      Some(Array(items)) =>
+        items.filter_map(item => {
+          if item is String(need) {
+            Some(need)
+          } else {
+            None
+          }
+        })
+      Some(_) => raise InvalidWorkflow("`needs` of `\{name}`")
+    }
+    let condition = match job.get("if") {
+      None => GithubExpression::Call("success", [])
+      Some(String(text)) => {
+        let condition = GithubExpression::parse(text)
+        if condition.has_status_function() {
+          condition
+        } else {
+          And(Call("success", []), condition)
+        }
+      }
+      Some(_) => raise InvalidWorkflow("`if` of `\{name}`")
+    }
+    if name == "plan" && job.get("outputs") is Some(Map(declared)) {
+      outputs = declared.keys().collect()
+    }
+    jobs[name] = { needs, condition, }
+  }
+  { jobs, outputs, }
+}
+
+///|
+/// The jobs before `job`: the ones in `needs`, and the ones before those.
+fn ModelWorkflow::before(self : ModelWorkflow, job : String) -> Array[String] {
+  let found : Array[String] = []
+  let next = match self.jobs.get(job) {
+    Some(entry) => entry.needs.copy()
+    None => []
+  }
+  while next.pop() is Some(name) {
+    if !found.contains(name) {
+      found.push(name)
+      if self.jobs.get(name) is Some(entry) {
+        next.append(entry.needs)
+      }
+    }
+  }
+  found
+}
+
+///|
+/// Gives the result of each job. `outcomes` has the result of a job when it runs, and `success` is the
+/// result of each other job that runs. A job whose condition is false is `Skipped`.
+fn ModelWorkflow::simulate(
+  self : ModelWorkflow,
+  outputs : Map[String, String],
+  github : Map[String, String],
+  outcomes : Map[String, JobOutcome],
+) -> Map[String, JobOutcome] raise ModelError {
+  let results : Map[String, JobOutcome] = Map([])
+  while results.length() < self.jobs.length() {
+    let before = results.length()
+    for name, job in self.jobs {
+      guard !results.contains(name) &&
+        job.needs.all(need => results.contains(need)) else {
+        continue
+      }
+      let needed : Map[String, JobOutcome] = Map([])
+      for need in job.needs {
+        needed[need] = results.get_or_default(need, Skipped)
+      }
+      let given : Map[String, String] = Map([])
+      let plan_passed = results.get("plan") is Some(Success)
+      for output in self.outputs {
+        given[output] = if plan_passed {
+          outputs.get(output).unwrap_or("")
+        } else {
+          ""
+        }
+      }
+      let scope : ConditionScope = {
+        results: needed,
+        outputs: given,
+        github,
+        chain_passed: self
+        .before(name)
+        .all(other => results.get(other) is Some(Success)),
+      }
+      results[name] = if job.condition.evaluate(scope).is_true() {
+        outcomes.get(name).unwrap_or(Success)
+      } else {
+        Skipped
+      }
+    }
+    guard results.length() > before else {
+      raise InvalidWorkflow("a job needs a job that does not exist, or itself")
+    }
+  }
+  results
+}
+
+///|
+/// The names of the context `github` for a run that a person starts.
+fn dispatch_context() -> Map[String, String] {
+  { "event_name": "workflow_dispatch", "event.before": "" }
+}
+
+///|
+/// The jobs with one of these results, in the order of the workflow.
+fn jobs_with(
+  results : Map[String, JobOutcome],
+  outcome : JobOutcome,
+) -> Array[String] {
+  results.keys().filter(job => results.get(job) == Some(outcome)).collect()
+}
+
+///|
+async test "the scheduler model reproduces the recorded runs" {
+  let folder = "fixtures/release-runs"
+  let mut runs = 0
+  for file in @fs.readdir(folder, sort=true) {
+    guard file.has_suffix(".json") else { continue }
+    guard @json.parse(@fs.read_file("\{folder}/\{file}").text())
+      is {
+        "title": String(title),
+        "workflow": String(workflow),
+        "outputs": Object(outputs),
+        "results": Object(results),
+        ..
+      } else {
+      fail("\{file} is not a recorded run")
+    }
+    let texts = (values : Map[String, Json]) => {
+      let map : Map[String, String] = Map([])
+      for name, value in values {
+        if value is String(text) {
+          map[name] = text
+        }
+      }
+      map
+    }
+    let recorded = texts(results).map((_, text) => JobOutcome::parse(text))
+    // The model gets the result of each job that ran, and must find the jobs that did not run.
+    let ran = recorded.copy()
+    ran.retain((_, outcome) => !(outcome is Skipped))
+    let model = ModelWorkflow::parse(
+      @fs.read_file("\{folder}/\{workflow}").text(),
+    )
+    let simulated = model.simulate(texts(outputs), dispatch_context(), ran)
+    @expect.expect((title, simulated)).to_equal((title, recorded))
+    runs += 1
+  }
+  @expect.expect(runs).to_equal(6)
+}
+
+///|
+async test "the scheduler model finds the faults that the corrected conditions remove" {
+  let before = ModelWorkflow::parse(
+    @fs.read_file("fixtures/release-runs/e945a873.yml").text(),
+  )
+  let now = ModelWorkflow::parse(
+    @fs.read_file("../.github/workflows/release.yml").text(),
+  )
+  let verification = [
+    "smoke-linux", "smoke-desktop-linux", "smoke-engine", "verify-macos", "smoke-darwin-x64",
+    "verify-windows", "smoke-windows-arm64",
+  ]
+  let reuse : Map[String, String] = {
+    "release": "true",
+    "publish-mooncakes": "true",
+    "reuse-run-id": "1",
+  }
+  let skipped_verification = (model : ModelWorkflow) => {
+    let results = model.simulate(reuse, dispatch_context(), {})
+    verification.filter(job => results.get(job) is Some(Skipped))
+  }
+  let promotion : Map[String, String] = {
+    "promote": "true",
+    "publish-mooncakes": "true",
+  }
+  let after_failed_gate = (model : ModelWorkflow) => {
+    let results = model.simulate(promotion, dispatch_context(), {
+      "release-ok": JobOutcome::Failure,
+    })
+    jobs_with(results, Success)
+  }
+  @expect.expect_all(s => {
+    s.expect(skipped_verification(before)).to_equal(verification)
+    s.expect(skipped_verification(now)).to_equal([])
+    s
+    .expect(after_failed_gate(before))
+    .to_equal(["plan", "verify-promotion", "publish", "promote"])
+    s.expect(after_failed_gate(now)).to_equal(["plan", "verify-promotion"])
+  })
+}
+
+///|
+test "the scheduler model reads a condition as GitHub does" {
+  let run = "fromJSON(needs.plan.outputs.run)"
+  let holds = (condition : String, plan : JobOutcome, document : String) => {
+    let result : Result[Bool, String] = Ok(
+      {
+        let scope : ConditionScope = {
+          results: { "plan": plan },
+          outputs: { "run": document, "empty": "", "flag": "false" },
+          github: Map([]),
+          chain_passed: plan is Success,
+        }
+        GithubExpression::parse(condition).evaluate(scope).is_true()
+      },
+    ) catch {
+      UnknownSyntax(_) => Err("syntax")
+      UnknownName(name) => Err("name \{name}")
+      UnknownFunction(name) => Err("function \{name}")
+      InvalidWorkflow(_) => Err("workflow")
+    }
+    result
+  }
+  let document = "{\"publish\":\"run\",\"verify-macos\":\"skip\",\"old\":false}"
+  @expect.expect_all(s => {
+    let check = (condition : String, expected : Result[Bool, String]) => {
+      s
+      .expect((condition, holds(condition, Success, document)))
+      .to_equal((condition, expected))
+    }
+    check("\{run}.publish == 'run'", Ok(true))
+    check("\{run}.verify-macos == 'run'", Ok(false))
+    // A missing entry is not text, but it is equal to `false` and to empty text.
+    check("\{run}.missing == 'run'", Ok(false))
+    check("\{run}.missing != 'skip'", Ok(true))
+    check("\{run}.missing == false", Ok(true))
+    check("needs.plan.outputs.empty == ''", Ok(true))
+    // The text `false` is true, and text has no case.
+    check("needs.plan.outputs.flag", Ok(true))
+    check("needs.plan.result == 'SUCCESS'", Ok(true))
+    check("true || false && false", Ok(true))
+    check("!(true && 'a && b' == 'c')", Ok(true))
+    check("${{ needs.plan.result == 'failure' }}", Ok(false))
+    check("${{ needs.plan.result == 'failure' }} && false", Ok(true))
+    check(
+      "needs.plan.outputs.unknown == ''",
+      Err("name needs.plan.outputs.unknown"),
+    )
+    check("needs.build.result == 'success'", Err("name needs.build.result"))
+    check("inputs.dry_run", Err("name inputs.dry_run"))
+    check("contains('a', 'a')", Err("function contains"))
+    check("true && ", Err("syntax"))
+    // After a failed `plan`, the first false part stops the evaluation before `fromJSON`.
+    s
+    .expect(
+      holds(
+        "needs.plan.result == 'success' && \{run}.publish == 'run'",
+        Failure,
+        "",
+      ),
+    )
+    .to_equal(Ok(false))
+    s
+    .expect(holds("\{run}.publish == 'run'", Failure, ""))
+    .to_equal(Err("syntax"))
+  })
 }
