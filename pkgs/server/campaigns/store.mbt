@@ -215,6 +215,7 @@ pub async fn load_campaign_detail(
   let mut needs_decision_count = 0
   let mut expiring_soon_count = 0
   let mut redacted_count = 0
+  let mut resurfaced_count = 0
   for name in names {
     if !name.has_suffix(".md") {
       continue
@@ -237,6 +238,9 @@ pub async fn load_campaign_detail(
     }
     if item.redacted {
       redacted_count = redacted_count + 1
+    }
+    if item.resurfaced {
+      resurfaced_count = resurfaced_count + 1
     }
     if item.triage.status == "accepted_risk" ||
       !item.triage.expires_on.trim().is_empty() {
@@ -298,12 +302,20 @@ pub async fn load_campaign_detail(
     expiring_soon_count,
     redacted_count,
     unmatched_support_reports,
+    resurfaced_count,
   }
   let overview = load_campaign_overview(
     campaign_root, id, items, commitments, redacted_count, today,
   )
-  let detail : @camp.CampaignDetail = { summary, items, commitments, overview, }
-  Ok(enrich_detail_with_cached_pr_statuses(campaign_root, detail))
+  let detail : @camp.CampaignDetail = {
+    summary,
+    items,
+    commitments,
+    overview,
+    history: @camp.CampaignHistoryIndex::empty(),
+  }
+  let with_pr = enrich_detail_with_cached_pr_statuses(campaign_root, detail)
+  Ok(enrich_detail_with_history(campaign_root, with_pr, today))
 }
 
 ///|

@@ -142,6 +142,11 @@ fn synthetic_191_campaign() -> CampaignDetail {
       needs_decision: is_needs_decision,
       fix_launch_allowed: !is_redacted,
       pr_status: None,
+      resurfaced: false,
+      resurfaced_reason: "",
+      locations: [],
+      aging: None,
+      live_runs: [],
     }
     items.push(item)
     if is_expiring {
@@ -173,10 +178,12 @@ fn synthetic_191_campaign() -> CampaignDetail {
       expiring_soon_count,
       redacted_count,
       unmatched_support_reports: 75,
+      resurfaced_count: 0,
     },
     items,
     commitments,
     overview: CampaignOverview::empty(),
+    history: CampaignHistoryIndex::empty(),
   }
 }
 

@@ -171,6 +171,11 @@ pub(all) struct CampaignItem {
   needs_decision : Bool
   fix_launch_allowed : Bool
   pr_status : PrStatusSnapshot?
+  resurfaced : Bool
+  resurfaced_reason : String
+  locations : Array[CodeLocation]
+  aging : ItemAging?
+  live_runs : Array[ItemLiveRunLink]
 }
 
 ///|
@@ -205,6 +210,7 @@ pub(all) struct CampaignSummary {
   expiring_soon_count : Int32
   redacted_count : Int32
   unmatched_support_reports : Int32
+  resurfaced_count : Int32
 }
 
 ///|
@@ -215,6 +221,7 @@ pub(all) struct CampaignDetail {
   items : Array[CampaignItem]
   commitments : Array[CommitmentRow]
   overview : CampaignOverview
+  history : CampaignHistoryIndex
 }
 
 ///|
@@ -552,6 +559,25 @@ pub impl ToJson for CampaignItem with fn to_json(self) {
   if self.pr_status is Some(ps) {
     obj["pr_status"] = ps.to_json()
   }
+  if self.resurfaced {
+    obj["resurfaced"] = Json::boolean(true)
+  }
+  if !self.resurfaced_reason.is_empty() {
+    obj["resurfaced_reason"] = Json::string(self.resurfaced_reason)
+  }
+  if !self.locations.is_empty() {
+    obj["locations"] = Json::array(
+      self.locations.iter().map(l => l.to_json()).collect(),
+    )
+  }
+  if self.aging is Some(ag) {
+    obj["aging"] = ag.to_json()
+  }
+  if !self.live_runs.is_empty() {
+    obj["live_runs"] = Json::array(
+      self.live_runs.iter().map(r => r.to_json()).collect(),
+    )
+  }
   Json::object(obj)
 }
 
@@ -571,6 +597,18 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
   let pr_status : PrStatusSnapshot? = match obj.get("pr_status") {
     Some(Null) | None => None
     Some(v) => Some(@json.from_json(v, path=path.add_key("pr_status")))
+  }
+  let locations : Array[CodeLocation] = match obj.get("locations") {
+    Some(v) => @json.from_json(v, path=path.add_key("locations"))
+    None => []
+  }
+  let aging : ItemAging? = match obj.get("aging") {
+    Some(Null) | None => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("aging")))
+  }
+  let live_runs : Array[ItemLiveRunLink] = match obj.get("live_runs") {
+    Some(v) => @json.from_json(v, path=path.add_key("live_runs"))
+    None => []
   }
   let redacted = json_bool_field(obj, "redacted", false)
   let state = json_str_field(obj, "state", "needs_decision")
@@ -602,6 +640,11 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
     needs_decision: json_bool_field(obj, "needs_decision", false),
     fix_launch_allowed: json_bool_field(obj, "fix_launch_allowed", !redacted),
     pr_status,
+    resurfaced: json_bool_field(obj, "resurfaced", false),
+    resurfaced_reason: json_str_field(obj, "resurfaced_reason", ""),
+    locations,
+    aging,
+    live_runs,
   }
 }
 
@@ -668,6 +711,7 @@ pub impl ToJson for CampaignSummary with fn to_json(self) {
     "expiring_soon_count": @json.to_json(self.expiring_soon_count),
     "redacted_count": @json.to_json(self.redacted_count),
     "unmatched_support_reports": @json.to_json(self.unmatched_support_reports),
+    "resurfaced_count": @json.to_json(self.resurfaced_count),
   })
 }
 
@@ -690,6 +734,7 @@ pub impl @json.FromJson for CampaignSummary with fn from_json(json, path) {
     unmatched_support_reports: json_int_field(
       obj, "unmatched_support_reports", 0,
     ),
+    resurfaced_count: json_int_field(obj, "resurfaced_count", 0),
   }
 }
 
@@ -702,6 +747,7 @@ pub impl ToJson for CampaignDetail with fn to_json(self) {
       self.commitments.iter().map(c => c.to_json()).collect(),
     ),
     "overview": self.overview.to_json(),
+    "history": self.history.to_json(),
   })
 }
 
@@ -726,7 +772,11 @@ pub impl @json.FromJson for CampaignDetail with fn from_json(json, path) {
     Some(Null) | None => CampaignOverview::empty()
     Some(v) => @json.from_json(v, path=path.add_key("overview"))
   }
-  { summary, items, commitments, overview, }
+  let history : CampaignHistoryIndex = match obj.get("history") {
+    Some(Null) | None => CampaignHistoryIndex::empty()
+    Some(v) => @json.from_json(v, path=path.add_key("history"))
+  }
+  { summary, items, commitments, overview, history, }
 }
 
 ///|

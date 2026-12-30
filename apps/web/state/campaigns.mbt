@@ -2,12 +2,13 @@
 // Zero `extern "js"`, zero DOM, zero transport — all I/O flows via `Effect::CampaignsCall`.
 
 ///|
-/// Sub-tabs inside `Delivery > Campaigns` (Orient -> Act -> Track: Overview, Register, Commitments).
+/// Sub-tabs inside `Delivery > Campaigns` (Orient -> Act -> Track -> History).
 #derive(Eq, Debug)
 pub(all) enum CampaignsSubTab {
   OverviewSubTab
   RegisterSubTab
   CommitmentsSubTab
+  JournalSubTab
 }
 
 ///|
@@ -18,7 +19,7 @@ pub extend CampaignsSubTab with @debug.Debug::{to_repr}
 
 ///|
 pub fn CampaignsSubTab::all() -> ReadOnlyArray[CampaignsSubTab] {
-  [OverviewSubTab, RegisterSubTab, CommitmentsSubTab]
+  [OverviewSubTab, RegisterSubTab, CommitmentsSubTab, JournalSubTab]
 }
 
 ///|
@@ -27,6 +28,7 @@ pub fn CampaignsSubTab::label(self : CampaignsSubTab) -> String {
     OverviewSubTab => "Overview"
     RegisterSubTab => "Register"
     CommitmentsSubTab => "Commitments"
+    JournalSubTab => "Journal"
   }
 }
 
@@ -36,6 +38,7 @@ pub fn CampaignsSubTab::id(self : CampaignsSubTab) -> String {
     OverviewSubTab => "mc-campaigns-tab-overview"
     RegisterSubTab => "mc-campaigns-tab-register"
     CommitmentsSubTab => "mc-campaigns-tab-commitments"
+    JournalSubTab => "mc-campaigns-tab-journal"
   }
 }
 
@@ -62,6 +65,7 @@ pub fn CampaignsSubTab::move_tab(
 #derive(Eq, Debug)
 pub(all) enum CampaignsFilter {
   NeedsDecisionFilter
+  ResurfacedFilter
   AllActiveFilter
   RedactedFilter
   AcceptedRiskFilter
@@ -79,6 +83,7 @@ pub extend CampaignsFilter with @debug.Debug::{to_repr}
 pub fn CampaignsFilter::all() -> ReadOnlyArray[CampaignsFilter] {
   [
     NeedsDecisionFilter,
+    ResurfacedFilter,
     AllActiveFilter,
     RedactedFilter,
     AcceptedRiskFilter,
@@ -91,6 +96,7 @@ pub fn CampaignsFilter::all() -> ReadOnlyArray[CampaignsFilter] {
 pub fn CampaignsFilter::label(self : CampaignsFilter) -> String {
   match self {
     NeedsDecisionFilter => "Needs decision"
+    ResurfacedFilter => "Resurfaced"
     AllActiveFilter => "All active"
     RedactedFilter => "Redacted"
     AcceptedRiskFilter => "Accepted risk"
@@ -125,6 +131,8 @@ pub(all) enum CampaignsRequest {
   LookupExplainDiff(String, String)
   GenerateExplainDiff(String, String, @camp.ExplainDiffRequest)
   RefreshPrStatuses(String, @camp.PrStatusRefreshRequest)
+  UpdateCursor(String, @camp.CursorUpdateRequest)
+  LaunchFixRun(String, String, @camp.FixRunLaunchRequest)
 }
 
 ///|
@@ -264,6 +272,12 @@ pub(all) struct CampaignsState {
   selected_bulk_ids : Array[String]
   bulk_confirm_action : String
   bulk_error : String
+  journal_kind_filter : String
+  journal_search : String
+  cursor_saving : Bool
+  fix_run_confirm_item : String
+  fix_run_launching : Bool
+  fix_run_notice : String
 }
 
 ///|
@@ -303,6 +317,12 @@ pub fn CampaignsState::initial() -> CampaignsState {
     selected_bulk_ids: [],
     bulk_confirm_action: "",
     bulk_error: "",
+    journal_kind_filter: "all",
+    journal_search: "",
+    cursor_saving: false,
+    fix_run_confirm_item: "",
+    fix_run_launching: false,
+    fix_run_notice: "",
   }
 }
 
@@ -365,6 +385,18 @@ pub(all) enum CampaignsMsg {
   BulkActionRequested(String)
   BulkActionConfirmed(String)
   BulkActionCancelled
+  JournalFilterChosen(String)
+  JournalSearchTyped(String)
+  MarkCursorCaughtUp
+  ToggleCursorCompareMode
+  CursorUpdated(@camp.CursorUpdateResponse)
+  CursorUpdateFailed(String)
+  RequestFixRunConfirm(String)
+  CancelFixRunConfirm
+  ConfirmFixRunLaunch(String)
+  FixRunLaunchReplied(String, @camp.FixRunLaunchResult)
+  FixRunLaunchFailed(String, String)
+  JumpToItemInRegister(String)
 }
 
 ///|
@@ -473,6 +505,7 @@ pub fn CampaignsState::filtered_items(
     let matches_filter = match self.filter {
       NeedsDecisionFilter =>
         !is_superseded && (eff_stage == "needs_decision" || item.needs_decision)
+      ResurfacedFilter => !is_superseded && item.resurfaced
       AllActiveFilter => !is_superseded
       RedactedFilter => item.redacted
       AcceptedRiskFilter =>
@@ -606,6 +639,9 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
             selected_bulk_ids: [],
             bulk_confirm_action: "",
             bulk_error: "",
+            fix_run_confirm_item: "",
+            fix_run_launching: false,
+            fix_run_notice: "",
           },
         },
         [CampaignsCall(FetchCampaignDetail(id))],
@@ -1382,6 +1418,9 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
             selected_bulk_ids: [],
             bulk_confirm_action: "",
             bulk_error: "",
+            fix_run_confirm_item: "",
+            fix_run_launching: false,
+            fix_run_notice: "",
           },
         },
         [],
@@ -1409,6 +1448,179 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         },
         [],
       )
+    JournalFilterChosen(kind) =>
+      ({ ..model, campaigns: { ..c, journal_kind_filter: kind, }, }, [])
+    JournalSearchTyped(q) =>
+      ({ ..model, campaigns: { ..c, journal_search: q, }, }, [])
+    MarkCursorCaughtUp => {
+      guard !c.selected_campaign_id.is_empty() && !c.cursor_saving else {
+        return (model, [])
+      }
+      let (head_sha, mode) = match c.detail {
+        Some(d) => (d.history.head_sha, d.history.delta.compare_mode)
+        None => ("", "cursor")
+      }
+      (
+        { ..model, campaigns: { ..c, cursor_saving: true, }, },
+        [
+          CampaignsCall(
+            UpdateCursor(c.selected_campaign_id, {
+              head_sha,
+              compare_mode: mode,
+            }),
+          ),
+        ],
+      )
+    }
+    ToggleCursorCompareMode => {
+      guard !c.selected_campaign_id.is_empty() && !c.cursor_saving else {
+        return (model, [])
+      }
+      let (cursor_sha, next_mode) = match c.detail {
+        Some(d) =>
+          (
+            d.history.delta.cursor_sha,
+            if d.history.delta.compare_mode == "last_export" {
+              "cursor"
+            } else {
+              "last_export"
+            },
+          )
+        None => ("", "last_export")
+      }
+      (
+        { ..model, campaigns: { ..c, cursor_saving: true, }, },
+        [
+          CampaignsCall(
+            UpdateCursor(c.selected_campaign_id, {
+              head_sha: cursor_sha,
+              compare_mode: next_mode,
+            }),
+          ),
+        ],
+      )
+    }
+    CursorUpdated(resp) => {
+      let next_detail = match c.detail {
+        Some(d) => Some({ ..d, history: { ..d.history, delta: resp.delta, }, })
+        None => None
+      }
+      (
+        {
+          ..model,
+          campaigns: { ..c, cursor_saving: false, detail: next_detail, },
+        },
+        [],
+      )
+    }
+    CursorUpdateFailed(err) =>
+      ({ ..model, campaigns: { ..c, cursor_saving: false, error: err, }, }, [])
+    RequestFixRunConfirm(item_id) => {
+      guard c.find_item(item_id) is Some(item) && !item.redacted else {
+        return (model, [])
+      }
+      (
+        {
+          ..model,
+          campaigns: { ..c, fix_run_confirm_item: item_id, fix_run_notice: "", },
+        },
+        [],
+      )
+    }
+    CancelFixRunConfirm =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, fix_run_confirm_item: "", fix_run_notice: "", },
+        },
+        [],
+      )
+    ConfirmFixRunLaunch(item_id) => {
+      guard !c.selected_campaign_id.is_empty() && !c.fix_run_launching else {
+        return (model, [])
+      }
+      guard c.find_item(item_id) is Some(item) && !item.redacted else {
+        return (model, [])
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            fix_run_confirm_item: "",
+            fix_run_launching: true,
+            fix_run_notice: "",
+          },
+        },
+        [
+          CampaignsCall(
+            LaunchFixRun(c.selected_campaign_id, item_id, {
+              confirmed: true,
+              workflow: "",
+            }),
+          ),
+        ],
+      )
+    }
+    FixRunLaunchReplied(item_id, res) =>
+      if res.ok {
+        let fx : Array[Effect] = if !c.selected_campaign_id.is_empty() {
+          [CampaignsCall(FetchCampaignDetail(c.selected_campaign_id))]
+        } else {
+          []
+        }
+        (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              fix_run_launching: false,
+              fix_run_notice: "Launched live run \{res.run_id} (\{res.workflow} · \{res.stage}) for \{item_id}.",
+            },
+          },
+          fx,
+        )
+      } else {
+        (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              fix_run_launching: false,
+              fix_run_notice: res.error,
+            },
+          },
+          [],
+        )
+      }
+    FixRunLaunchFailed(_item_id, err) =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, fix_run_launching: false, fix_run_notice: err, },
+        },
+        [],
+      )
+    JumpToItemInRegister(item_id) => {
+      let draft = match c.find_item(item_id) {
+        Some(it) => TriageDraft::of_item(it, c.staged_for(item_id))
+        None => TriageDraft::empty()
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            sub_tab: RegisterSubTab,
+            filter: AllActiveFilter,
+            search_query: "",
+            selected_item_id: Some(item_id),
+            draft,
+          },
+        },
+        [FocusElementId(RegisterSubTab.id())],
+      )
+    }
   }
 }
 

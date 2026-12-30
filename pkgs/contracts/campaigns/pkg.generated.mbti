@@ -75,11 +75,29 @@ pub(all) struct CampaignDetail {
   items : Array[CampaignItem]
   commitments : Array[CommitmentRow]
   overview : CampaignOverview
+  history : CampaignHistoryIndex
 }
 pub fn CampaignDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignDetail::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CampaignDetail
 pub impl @json.ToJson for CampaignDetail
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CampaignHistoryIndex {
+  head_sha : String
+  generated_at : String
+  events : Array[CampaignJournalEvent]
+  delta : SinceLastLookedDelta
+  stale_limits : StaleLimits
+  rank_rubric : RankRubric
+  stalled_prs : Array[StalledPrRow]
+  stuck_clusters : Array[StuckClusterRow]
+}
+pub fn CampaignHistoryIndex::empty() -> Self
+pub fn CampaignHistoryIndex::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CampaignHistoryIndex::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CampaignHistoryIndex
+pub impl @json.ToJson for CampaignHistoryIndex
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CampaignItem {
@@ -110,11 +128,34 @@ pub(all) struct CampaignItem {
   needs_decision : Bool
   fix_launch_allowed : Bool
   pr_status : PrStatusSnapshot?
+  resurfaced : Bool
+  resurfaced_reason : String
+  locations : Array[CodeLocation]
+  aging : ItemAging?
+  live_runs : Array[ItemLiveRunLink]
 }
 pub fn CampaignItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignItem::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CampaignItem
 pub impl @json.ToJson for CampaignItem
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CampaignJournalEvent {
+  commit_sha : String
+  short_sha : String
+  committed_at : String
+  author : String
+  item_id : String
+  kind : String
+  from_stage : String
+  to_stage : String
+  summary : String
+  redacted : Bool
+}
+pub fn CampaignJournalEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CampaignJournalEvent::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CampaignJournalEvent
+pub impl @json.ToJson for CampaignJournalEvent
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CampaignLiveMatch {
@@ -232,6 +273,7 @@ pub(all) struct CampaignSummary {
   expiring_soon_count : Int32
   redacted_count : Int32
   unmatched_support_reports : Int32
+  resurfaced_count : Int32
 }
 pub fn CampaignSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignSummary::to_json(Self) -> @json.Json
@@ -250,6 +292,19 @@ pub fn CampaignWindow::is_empty(Self) -> Bool
 pub fn CampaignWindow::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CampaignWindow
 pub impl @json.ToJson for CampaignWindow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CodeLocation {
+  file : String
+  line : Int32
+  commit : String
+  repo : String
+  url : String
+}
+pub fn CodeLocation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CodeLocation::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CodeLocation
+pub impl @json.ToJson for CodeLocation
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CommitSessionRequest {
@@ -294,6 +349,28 @@ pub fn CommitmentRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @
 pub fn CommitmentRow::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CommitmentRow
 pub impl @json.ToJson for CommitmentRow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CursorUpdateRequest {
+  head_sha : String
+  compare_mode : String
+}
+pub fn CursorUpdateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CursorUpdateRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CursorUpdateRequest
+pub impl @json.ToJson for CursorUpdateRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CursorUpdateResponse {
+  ok : Bool
+  cursor_sha : String
+  compare_mode : String
+  delta : SinceLastLookedDelta
+}
+pub fn CursorUpdateResponse::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CursorUpdateResponse::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CursorUpdateResponse
+pub impl @json.ToJson for CursorUpdateResponse
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EvidenceSnapshot {
@@ -375,6 +452,58 @@ pub impl @json.FromJson for FileDiffPreview
 pub impl @json.ToJson for FileDiffPreview
 
 #derive(Eq, @debug.Debug)
+pub(all) struct FixRunLaunchRequest {
+  confirmed : Bool
+  workflow : String
+}
+pub fn FixRunLaunchRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn FixRunLaunchRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for FixRunLaunchRequest
+pub impl @json.ToJson for FixRunLaunchRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FixRunLaunchResult {
+  ok : Bool
+  run_id : String
+  workflow : String
+  stage : String
+  status : String
+  error : String
+}
+pub fn FixRunLaunchResult::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn FixRunLaunchResult::to_json(Self) -> @json.Json
+pub impl @json.FromJson for FixRunLaunchResult
+pub impl @json.ToJson for FixRunLaunchResult
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ItemAging {
+  days_in_state : Int32
+  since_date : String
+  limit_days : Int32
+  level : String
+  reason : String
+}
+pub fn ItemAging::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ItemAging::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ItemAging
+pub impl @json.ToJson for ItemAging
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ItemLiveRunLink {
+  run_id : String
+  workflow : String
+  stage : String
+  status : String
+  branch : String
+  open_blocked_count : Int32
+  updated_at : String
+}
+pub fn ItemLiveRunLink::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ItemLiveRunLink::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ItemLiveRunLink
+pub impl @json.ToJson for ItemLiveRunLink
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PrStatusRefreshRequest {
   force : Bool
   pr_urls : Array[String]
@@ -418,6 +547,17 @@ pub fn PrStatusSnapshot::state_label(Self) -> String
 pub fn PrStatusSnapshot::to_json(Self) -> @json.Json
 pub impl @json.FromJson for PrStatusSnapshot
 pub impl @json.ToJson for PrStatusSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RankRubric {
+  formula : String
+  weights : Array[(String, String)]
+}
+pub fn RankRubric::empty() -> Self
+pub fn RankRubric::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RankRubric::to_json(Self) -> @json.Json
+pub impl @json.FromJson for RankRubric
+pub impl @json.ToJson for RankRubric
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResolvedCampaignLink {
@@ -475,6 +615,23 @@ pub impl @json.FromJson for SeveritySlaPolicy
 pub impl @json.ToJson for SeveritySlaPolicy
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SinceLastLookedDelta {
+  cursor_sha : String
+  head_sha : String
+  compare_mode : String
+  new_items : Int32
+  stage_transitions : Int32
+  resurfaced_items : Int32
+  triage_commits : Int32
+  has_changes : Bool
+}
+pub fn SinceLastLookedDelta::empty() -> Self
+pub fn SinceLastLookedDelta::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn SinceLastLookedDelta::to_json(Self) -> @json.Json
+pub impl @json.FromJson for SinceLastLookedDelta
+pub impl @json.ToJson for SinceLastLookedDelta
+
+#derive(Eq, @debug.Debug)
 pub(all) struct StageCount {
   stage : String
   label : String
@@ -516,6 +673,50 @@ pub fn StagedDecision::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub fn StagedDecision::to_json(Self) -> @json.Json
 pub impl @json.FromJson for StagedDecision
 pub impl @json.ToJson for StagedDecision
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StaleLimits {
+  needs_decision : Int32
+  approved : Int32
+  in_progress : Int32
+  accepted_risk : Int32
+  deferred : Int32
+}
+pub fn StaleLimits::defaults() -> Self
+pub fn StaleLimits::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StaleLimits::limit_for(Self, String) -> Int32
+pub fn StaleLimits::to_json(Self) -> @json.Json
+pub impl @json.FromJson for StaleLimits
+pub impl @json.ToJson for StaleLimits
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StalledPrRow {
+  item_id : String
+  title : String
+  redacted : Bool
+  pr_url : String
+  days_idle : Int32
+  owner : String
+  pr_status : PrStatusSnapshot?
+}
+pub fn StalledPrRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StalledPrRow::to_json(Self) -> @json.Json
+pub impl @json.FromJson for StalledPrRow
+pub impl @json.ToJson for StalledPrRow
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StuckClusterRow {
+  bucket_kind : String
+  bucket_name : String
+  stale_count : Int32
+  red_count : Int32
+  amber_count : Int32
+  item_ids : Array[String]
+}
+pub fn StuckClusterRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn StuckClusterRow::to_json(Self) -> @json.Json
+pub impl @json.FromJson for StuckClusterRow
+pub impl @json.ToJson for StuckClusterRow
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TriageState {

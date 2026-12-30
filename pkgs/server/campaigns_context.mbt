@@ -725,8 +725,234 @@ async fn Site::resolve_campaign_context(
       }
     }
   }
+  let mut items_with_runs = detail.items
+  if owning is Some(ow) {
+    if self.app.live_runs.list_project_summaries(ow.ws_ref.project)
+      is Known(live_summaries) {
+      if !live_summaries.is_empty() {
+        let joined : Array[@camp.CampaignItem] = []
+        for item in detail.items {
+          if item.redacted {
+            joined.push(item)
+            continue
+          }
+          let id_low = item.id.to_lower()
+          let matched_runs : Array[@camp.ItemLiveRunLink] = []
+          for lr in live_summaries {
+            let run_id_s = lr.run_id.to_string()
+            let wi_s = lr.binding
+              .work_item()
+              .map(w => w.to_string())
+              .unwrap_or("")
+            let br_s = lr.binding.branch().map(b => b.to_string()).unwrap_or("")
+            let ch_s = lr.binding.change().map(c => c.to_string()).unwrap_or("")
+            let hit = wi_s.to_lower() == id_low ||
+              run_id_s.to_lower().contains(id_low) ||
+              br_s.to_lower().contains(id_low) ||
+              ch_s.to_lower().contains(id_low)
+            if hit {
+              matched_runs.push({
+                run_id: run_id_s,
+                workflow: lr.workflow.to_string(),
+                stage: lr.stage.to_string(),
+                status: lr.status.label(),
+                branch: br_s,
+                open_blocked_count: lr.open_blocked_count,
+                updated_at: iso_timestamp_from_unix_millis(lr.updated_at),
+              })
+            }
+          }
+          if matched_runs.is_empty() {
+            joined.push(item)
+          } else {
+            joined.push({ ..item, live_runs: matched_runs, })
+          }
+        }
+        items_with_runs = joined
+      }
+    }
+  }
   {
     ..detail,
+    items: items_with_runs,
     overview: { ..ov, links: resolved_links, live_matches, problems, },
+  }
+}
+
+///|
+/// Launches a confirmed D18 fix workflow run via `LiveRunService` for a
+/// non-redacted campaign item, broadcasting `live_run_changed` via SignalR.
+/// Hard-blocks `redacted: true` items with `Forbidden`.
+async fn Site::launch_campaign_item_fix_run(
+  self : Site,
+  campaign_root : String,
+  item_id : String,
+  req : @camp.FixRunLaunchRequest,
+) -> Reply noraise {
+  if !req.confirmed {
+    return Reply::error(
+      BadInput,
+      "Fix run launch requires explicit confirmation (confirmed: true).",
+    )
+  }
+  let today = iso_date_from_unix_millis((self.app.now)())
+  let detail = match @campaigns.load_campaign_detail(campaign_root, today~) {
+    Ok(d) => d
+    Err(msg) => return Reply::error(InternalError, msg)
+  }
+  let mut found : @camp.CampaignItem? = None
+  for it in detail.items {
+    if it.id == item_id {
+      found = Some(it)
+      break
+    }
+  }
+  guard found is Some(item) else {
+    return Reply::error(NotFound, "Campaign item '\{item_id}' was not found.")
+  }
+  if item.redacted || !item.fix_launch_allowed {
+    return Reply::error(
+      Forbidden,
+      "Fix-agent launch is hard-blocked on redacted item '\{item_id}'.",
+    )
+  }
+  let all_ws = self.app.all_registered_workspaces()
+  let mut owning : ResolvedWorkspace? = None
+  for ws in all_ws {
+    if workspace_matches_campaign(ws.root.to_string(), campaign_root) {
+      owning = Some(ws)
+      break
+    }
+  }
+  guard owning is Some(ow) else {
+    let res : @camp.FixRunLaunchResult = {
+      ok: false,
+      run_id: "",
+      workflow: "",
+      stage: "",
+      status: "unavailable",
+      error: "No registered Mission Control workspace owns this campaign root; register the project workspace to link LiveRunService.",
+    }
+    return Reply::json(Success, res.to_json())
+  }
+  let wf_files = read_project_workflow_files(ow.root)
+  let ws_wf = @core.WorkspaceWorkflow::of_files(wf_files)
+  let effective_wf = ws_wf.effective
+  let chosen_wf_name = if req.workflow.trim().is_empty() {
+    effective_wf.name.to_string()
+  } else {
+    req.workflow.trim().to_owned()
+  }
+  let chosen_stage = if !effective_wf.stages.is_empty() {
+    effective_wf.stages[0].id.to_string()
+  } else {
+    ""
+  }
+  if chosen_wf_name.is_empty() || chosen_stage.is_empty() {
+    let res : @camp.FixRunLaunchResult = {
+      ok: false,
+      run_id: "",
+      workflow: chosen_wf_name,
+      stage: "",
+      status: "unavailable",
+      error: "No workflow definition with stages is configured in this workspace (.mission-control/workflows/*.yaml).",
+    }
+    return Reply::json(Success, res.to_json())
+  }
+  let wi_ref = @app.WorkItemRef(item.id) catch {
+    _ => {
+      let res : @camp.FixRunLaunchResult = {
+        ok: false,
+        run_id: "",
+        workflow: chosen_wf_name,
+        stage: chosen_stage,
+        status: "invalid",
+        error: "Item ID '\{item.id}' is not a valid LiveRun WorkItemRef.",
+      }
+      return Reply::json(Success, res.to_json())
+    }
+  }
+  let wf_name = @app.WireWorkflowName(chosen_wf_name) catch {
+    _ =>
+      return Reply::json(
+        Success,
+        (
+          {
+            ok: false,
+            run_id: "",
+            workflow: chosen_wf_name,
+            stage: chosen_stage,
+            status: "invalid",
+            error: "Invalid workflow name.",
+          } : @camp.FixRunLaunchResult).to_json(),
+      )
+  }
+  let stage_id = @app.WireStageId(chosen_stage) catch {
+    _ =>
+      return Reply::json(
+        Success,
+        (
+          {
+            ok: false,
+            run_id: "",
+            workflow: chosen_wf_name,
+            stage: chosen_stage,
+            status: "invalid",
+            error: "Invalid workflow stage ID.",
+          } : @camp.FixRunLaunchResult).to_json(),
+      )
+  }
+  let binding = @app.LiveRunBinding(level=Change, work_item=wi_ref) catch {
+    err =>
+      return Reply::json(
+        Success,
+        (
+          {
+            ok: false,
+            run_id: "",
+            workflow: chosen_wf_name,
+            stage: chosen_stage,
+            status: "invalid",
+            error: err.message(),
+          } : @camp.FixRunLaunchResult).to_json(),
+      )
+  }
+  let start_req : @app.StartLiveRunRequest = {
+    project: ow.ws_ref.project,
+    run_id: None,
+    binding,
+    workflow: wf_name,
+    stage: stage_id,
+    step: None,
+    policy: None,
+  }
+  let launched : Result[@app.LiveRunDetail, String] = Ok(
+    self.app.live_runs.start_live_run(start_req, ow.root),
+  ) catch {
+    Refusal(reason) => Err(reason)
+  }
+  match launched {
+    Ok(run_detail) => {
+      let res : @camp.FixRunLaunchResult = {
+        ok: true,
+        run_id: run_detail.summary.run_id.to_string(),
+        workflow: run_detail.summary.workflow.to_string(),
+        stage: run_detail.summary.stage.to_string(),
+        status: run_detail.summary.status.label(),
+        error: "",
+      }
+      Reply::json(Success, res.to_json())
+    }
+    Err(reason) => {
+      let res : @camp.FixRunLaunchResult = {
+        ok: false,
+        run_id: "",
+        workflow: chosen_wf_name,
+        stage: chosen_stage,
+        status: "refused",
+        error: reason,
+      }
+      Reply::json(Success, res.to_json())
+    }
   }
 }

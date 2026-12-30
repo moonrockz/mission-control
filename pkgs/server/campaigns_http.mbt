@@ -22,13 +22,26 @@ fn Site::is_campaign_authorized(self : Site, request : Request) -> Bool {
 
 ///|
 fn parse_explain_diff_subroute(rest : String) -> (String, String)? {
+  parse_item_action_subroute(rest, "explain-diff")
+}
+
+///|
+fn parse_fix_run_subroute(rest : String) -> (String, String)? {
+  parse_item_action_subroute(rest, "fix-run")
+}
+
+///|
+fn parse_item_action_subroute(
+  rest : String,
+  action_name : String,
+) -> (String, String)? {
   let parts : Array[String] = []
   for p in rest.split("/") {
     parts.push(p.to_owned())
   }
   if parts.length() == 4 &&
     parts[1] == "items" &&
-    parts[3] == "explain-diff" &&
+    parts[3] == action_name &&
     @camp.is_safe_route_id(parts[0]) &&
     @camp.is_safe_route_id(parts[2]) {
     Some((parts[0], parts[2]))
@@ -146,13 +159,41 @@ async fn Site::campaigns_post(
       Err(err) => explain_diff_error_reply(err)
     }
   }
+  if parse_fix_run_subroute(rest) is Some((campaign_id, item_id)) {
+    let bytes = match read() {
+      Ok(b) => b
+      Err(reply) => return reply
+    }
+    let text = @utf8.decode(bytes) catch { _ => return Reply(BadInput) }
+    let json = @json.parse(text, reject_duplicate_keys=true) catch {
+      _ => return Reply(BadInput)
+    }
+    let req : @camp.FixRunLaunchRequest = @json.from_json(json) catch {
+      _ => return Reply(BadInput)
+    }
+    let roots = self.campaign_workspace_roots()
+    let root = match @campaigns.find_campaign_by_id(roots, campaign_id) {
+      Some(r) => r
+      None =>
+        return Reply::error(
+          NotFound,
+          "Campaign '\{campaign_id}' was not found.",
+        )
+    }
+    return self.launch_campaign_item_fix_run(root, item_id, req)
+  }
   guard rest.split_once("/") is Some((id_view, action_view)) else {
     return Reply(NotFound)
   }
   let campaign_id = id_view.to_owned()
   let action = action_view.to_owned()
   if campaign_id.is_empty() ||
-    (action != "stage-preview" && action != "commit" && action != "pr-status") {
+    (
+      action != "stage-preview" &&
+      action != "commit" &&
+      action != "pr-status" &&
+      action != "cursor"
+    ) {
     return Reply(NotFound)
   }
   let bytes = match read() {
@@ -189,6 +230,18 @@ async fn Site::campaigns_post(
         let resp = @campaigns.refresh_campaign_pr_statuses(
           root, detail, req, observed_at,
         )
+        Reply::json(Success, resp.to_json())
+      }
+      Err(msg) => Reply::error(InternalError, msg)
+    }
+  } else if action == "cursor" {
+    let req : @camp.CursorUpdateRequest = @json.from_json(json) catch {
+      _ => return Reply(BadInput)
+    }
+    let today = iso_date_from_unix_millis((self.app.now)())
+    match @campaigns.load_campaign_detail(root, today~) {
+      Ok(detail) => {
+        let resp = @campaigns.save_campaign_cursor(root, req, detail)
         Reply::json(Success, resp.to_json())
       }
       Err(msg) => Reply::error(InternalError, msg)

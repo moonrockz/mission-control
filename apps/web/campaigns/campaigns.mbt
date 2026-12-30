@@ -118,6 +118,7 @@ pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           OverviewSubTab => overview_view(detail, emit)
           RegisterSubTab => register_view(c, detail, emit)
           CommitmentsSubTab => commitments_view(c, detail, emit)
+          JournalSubTab => journal_view(c, detail, emit)
         }
     },
     inbox_triage_dialog(c, emit),
@@ -183,15 +184,92 @@ fn resume_header(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
         "Start deciding · \{waiting}",
       ),
     ]),
+    match c.detail {
+      Some(d) => since_last_looked_bar(c, d.history.delta, emit)
+      None => @html.nothing
+    },
   ])
 }
 
 ///|
-/// 3-tab ARIA tablist (Overview | Register | Commitments) with arrow-key roving.
+/// Compact "Since you last looked" delta pills with cursor mark & mode toggle.
+fn since_last_looked_bar(
+  c : CampaignsState,
+  delta : @camp.SinceLastLookedDelta,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  if delta.head_sha.is_empty() {
+    return @html.nothing
+  }
+  let mode_lbl = if delta.compare_mode == "last_export" {
+    "Since last export"
+  } else {
+    "Since you last looked"
+  }
+  let toggle_lbl = if delta.compare_mode == "last_export" {
+    "Use cursor"
+  } else {
+    "Since last export"
+  }
+  @html.div(class="mc-camp-delta-bar", [
+    @html.span(class="mc-camp-muted", mode_lbl + ":"),
+    if delta.has_changes {
+      @html.fragment([
+        if delta.new_items > 0 {
+          @html.span(class="mc-camp-chip", "+\{delta.new_items} new")
+        } else {
+          @html.nothing
+        },
+        if delta.stage_transitions > 0 {
+          @html.span(
+            class="mc-camp-chip",
+            "\{delta.stage_transitions} transitions",
+          )
+        } else {
+          @html.nothing
+        },
+        if delta.resurfaced_items > 0 {
+          @html.button(
+            type_="button",
+            class="mc-camp-chip mc-camp-chip-warn mc-camp-chip-btn",
+            on_click=emit_camp(emit, JumpToRegisterFilter(ResurfacedFilter)),
+            "\{delta.resurfaced_items} resurfaced",
+          )
+        } else {
+          @html.nothing
+        },
+      ])
+    } else {
+      @html.span(class="mc-camp-chip mc-camp-chip-ok", "Caught up")
+    },
+    @html.button(
+      type_="button",
+      class="mc-camp-btn",
+      disabled=c.cursor_saving || !delta.has_changes,
+      on_click=emit_camp(emit, MarkCursorCaughtUp),
+      "Mark caught up",
+    ),
+    @html.button(
+      type_="button",
+      class="mc-camp-btn",
+      disabled=c.cursor_saving,
+      on_click=emit_camp(emit, ToggleCursorCompareMode),
+      toggle_lbl,
+    ),
+  ])
+}
+
+///|
+/// 4-tab ARIA tablist (Overview | Register | Commitments | Journal) with arrow-key roving.
 fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
-  let (active_count, commit_count) = match c.detail {
-    Some(d) => (d.summary.active_items, d.commitments.length())
-    None => (0, 0)
+  let (active_count, commit_count, journal_count) = match c.detail {
+    Some(d) =>
+      (
+        d.summary.active_items,
+        d.commitments.length() + d.history.stalled_prs.length(),
+        d.history.events.length(),
+      )
+    None => (0, 0, 0)
   }
   let tabs = CampaignsSubTab::all()
     .iter()
@@ -201,6 +279,7 @@ fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
         OverviewSubTab => tab.label()
         RegisterSubTab => "\{tab.label()} (\{active_count})"
         CommitmentsSubTab => "\{tab.label()} (\{commit_count})"
+        JournalSubTab => "\{tab.label()} (\{journal_count})"
       }
       @html.button(
         type_="button",
@@ -296,6 +375,7 @@ fn register_view(
       let active = c.filter == f
       let badge = match f {
         NeedsDecisionFilter => " (\{detail.summary.needs_decision_count})"
+        ResurfacedFilter => " (\{detail.summary.resurfaced_count})"
         AllActiveFilter => " (\{detail.summary.active_items})"
         RedactedFilter => " (\{detail.summary.redacted_count})"
         SupersededFilter => " (\{detail.summary.superseded_items})"
@@ -549,7 +629,32 @@ fn register_row(
         if item.redacted {
           @html.span(class="mc-camp-chip mc-camp-chip-redacted", "REDACTED")
         } else {
-          @html.text(item.title)
+          @html.fragment([
+            @html.text(item.title),
+            if item.resurfaced {
+              @html.span(
+                class="mc-camp-chip mc-camp-chip-warn",
+                attrs=@html.Attrs::build().title(item.resurfaced_reason),
+                "Resurfaced",
+              )
+            } else {
+              @html.nothing
+            },
+            if !item.live_runs.is_empty() {
+              let first_run = item.live_runs[0]
+              @html.span(
+                class=if first_run.open_blocked_count > 0 ||
+                  first_run.status == "Blocked" {
+                  "mc-camp-chip mc-camp-chip-redacted"
+                } else {
+                  "mc-camp-chip mc-camp-chip-action"
+                },
+                "Run: \{first_run.status}",
+              )
+            } else {
+              @html.nothing
+            },
+          ])
         },
       ]),
       @html.td([
@@ -574,7 +679,29 @@ fn register_row(
       ),
       @html.td(class="mc-camp-muted", "\{item.group} / \{item.repo}"),
       @html.td(if eff.owner.is_empty() { "—" } else { eff.owner }),
-      @html.td(class="mc-camp-num", "\{item.age_days}d"),
+      @html.td(class="mc-camp-num", [
+        match item.aging {
+          Some(ag) =>
+            @html.span(
+              class="mc-camp-aging-cell",
+              attrs=@html.Attrs::build().title(ag.reason),
+              [
+                @html.text("\{ag.days_in_state}d"),
+                if ag.level == "red" {
+                  @html.span(
+                    class="mc-camp-chip mc-camp-chip-redacted",
+                    "Overdue",
+                  )
+                } else if ag.level == "amber" {
+                  @html.span(class="mc-camp-chip mc-camp-chip-warn", "Stale")
+                } else {
+                  @html.nothing
+                },
+              ],
+            )
+          None => @html.text("\{item.age_days}d")
+        },
+      ]),
       @html.td([
         if item.findings.is_empty() {
           @html.span(class="mc-camp-muted", "0")
@@ -906,6 +1033,18 @@ fn item_drawer(
         ),
       ]),
       explain_diff_bar(c, item, "drawer", emit),
+      if item.resurfaced && !item.resurfaced_reason.is_empty() {
+        @html.div(
+          class="mc-camp-resurfaced-box",
+          attrs=@html.Attrs::build().role("status"),
+          [
+            @html.strong("Resurfaced into Needs decision"),
+            @html.p(item.resurfaced_reason),
+          ],
+        )
+      } else {
+        @html.nothing
+      },
       if !item.redacted && !item.fix_pr.trim().is_empty() {
         @html.div(class="mc-camp-drawer-pr", [
           pr_status_chip(item.fix_pr, item.pr_status, false),
@@ -913,6 +1052,8 @@ fn item_drawer(
       } else {
         @html.nothing
       },
+      drawer_live_runs_section(c, item, emit),
+      drawer_locations_and_rubric(c, item),
       if item.redacted {
         @html.div(class="mc-camp-redacted-box", [
           @html.strong("Restricted item (REDACTED)"),
@@ -1066,17 +1207,201 @@ fn item_drawer(
 }
 
 ///|
-/// Commitments tab: chronological sorted expiry list (NO 6-week mini-calendar,
-/// NO fake Nudge/Unblock buttons; `Open PR` / `Copy text` + `extended_count <= 2`).
+/// D18 LiveRunService links + explicitly confirmed Fix Run launch control
+/// (hard-disabled on redacted items, never single-keystroke `f`).
+fn drawer_live_runs_section(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  if item.redacted {
+    return @html.div(class="mc-camp-drawer-runs", [
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        disabled=true,
+        attrs=@html.Attrs::build().aria_describedby(
+          "mc-camp-fixrun-lock-\{item.id}",
+        ),
+        "Launch Fix Run…",
+      ),
+      @html.span(
+        id="mc-camp-fixrun-lock-\{item.id}",
+        class="mc-camp-muted",
+        "Disabled for redacted item",
+      ),
+    ])
+  }
+  let confirming = c.fix_run_confirm_item == item.id
+  @html.div(class="mc-camp-drawer-runs", [
+    if !item.live_runs.is_empty() {
+      @html.div(class="mc-camp-run-list", [
+        @html.h3("Linked live runs (\{item.live_runs.length()})"),
+        @html.ul(
+          item.live_runs
+          .iter()
+          .map(lr => {
+            let blocked_txt = if lr.open_blocked_count > 0 {
+              " · \{lr.open_blocked_count} blockers"
+            } else {
+              ""
+            }
+            @html.li([
+              @html.code(lr.run_id),
+              @html.text(" · \{lr.workflow} (\{lr.stage}) — "),
+              @html.strong(lr.status + blocked_txt),
+            ])
+          })
+          .collect(),
+        ),
+      ])
+    } else {
+      @html.nothing
+    },
+    if confirming {
+      @html.div(
+        class="mc-camp-bulk-confirm",
+        attrs=@html.Attrs::build().role("alert"),
+        [
+          @html.strong("Start fix workflow run for \{item.id}?"),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn mc-camp-btn-primary",
+            disabled=c.fix_run_launching,
+            on_click=emit_camp(emit, ConfirmFixRunLaunch(item.id)),
+            if c.fix_run_launching {
+              "Starting…"
+            } else {
+              "Confirm Launch"
+            },
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, CancelFixRunConfirm),
+            "Cancel",
+          ),
+        ],
+      )
+    } else {
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        disabled=c.fix_run_launching,
+        on_click=emit_camp(emit, RequestFixRunConfirm(item.id)),
+        "Launch Fix Run…",
+      )
+    },
+    if !c.fix_run_notice.is_empty() {
+      @html.p(
+        class="mc-camp-muted",
+        attrs=@html.Attrs::build().role("status"),
+        c.fix_run_notice,
+      )
+    } else {
+      @html.nothing
+    },
+  ])
+}
+
+///|
+/// D9 commit-pinned code locations and D14 rank rubric provenance disclosure.
+fn drawer_locations_and_rubric(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+) -> @html.Html {
+  let rubric = match c.detail {
+    Some(d) => d.history.rank_rubric
+    None => @camp.RankRubric::empty()
+  }
+  let has_locs = !item.redacted && !item.locations.is_empty()
+  let has_rubric = !rubric.formula.is_empty() || !rubric.weights.is_empty()
+  if !has_locs && !has_rubric {
+    return @html.nothing
+  }
+  @html.div(class="mc-camp-provenance", [
+    if has_locs {
+      @html.div([
+        @html.h3("Pinned code locations"),
+        @html.ul(
+          item.locations
+          .iter()
+          .map(loc => {
+            let short_sha = if loc.commit.length() > 8 {
+              loc.commit[:8].to_owned()
+            } else {
+              loc.commit
+            }
+            let loc_lbl = if loc.line > 0 {
+              "\{loc.file}:\{loc.line}"
+            } else {
+              loc.file
+            }
+            let sha_suffix = if short_sha.is_empty() {
+              ""
+            } else {
+              " @ \{short_sha}"
+            }
+            @html.li([
+              if !loc.url.is_empty() {
+                @html.a(
+                  href=loc.url,
+                  target=Blank,
+                  class="mc-camp-link mc-camp-mono",
+                  "\{loc_lbl}\{sha_suffix} ↗",
+                )
+              } else {
+                @html.code("\{loc_lbl}\{sha_suffix}")
+              },
+            ])
+          })
+          .collect(),
+        ),
+      ])
+    } else {
+      @html.nothing
+    },
+    if has_rubric {
+      @html.details(class="mc-camp-rubric", [
+        @html.summary("Why rank #\{item.rank}?"),
+        if !rubric.formula.is_empty() {
+          @html.p([@html.code(rubric.formula)])
+        } else {
+          @html.nothing
+        },
+        if !rubric.weights.is_empty() {
+          @html.ul(
+            rubric.weights
+            .iter()
+            .map(pair => @html.li("\{pair.0}: \{pair.1}"))
+            .collect(),
+          )
+        } else {
+          @html.nothing
+        },
+      ])
+    } else {
+      @html.nothing
+    },
+  ])
+}
+
+///|
+/// Commitments tab: chronological sorted expiry list, stalled open PRs (7d+)
+/// with Open PR / Copy nudge text, and "Where work is stuck" clusters.
 fn commitments_view(
   c : CampaignsState,
   detail : @camp.CampaignDetail,
   emit : @cmd.Emit[Msg],
 ) -> @html.Html {
-  if detail.commitments.is_empty() {
+  let stalled_prs = detail.history.stalled_prs
+  let stuck_clusters = detail.history.stuck_clusters
+  if detail.commitments.is_empty() &&
+    stalled_prs.is_empty() &&
+    stuck_clusters.is_empty() {
     return @html.p(
       class="mc-camp-empty",
-      "No active accepted-risk or deferred expiries in this campaign.",
+      "No active accepted-risk expiries, stalled PRs, or stuck clusters in this campaign.",
     )
   }
   let rows = detail.commitments
@@ -1177,6 +1502,124 @@ fn commitments_view(
         @html.tbody(rows),
       ]),
     ]),
+    if !stalled_prs.is_empty() {
+      @html.section(class="mc-camp-comm-section", [
+        @html.h3(
+          class="mc-camp-ov-title",
+          "Stalled open PRs (7d+ idle · \{stalled_prs.length()})",
+        ),
+        @html.div(class="mc-camp-table-wrap", [
+          @html.table(class="mc-camp-table", [
+            @html.thead([
+              @html.tr([
+                @html.th("Idle"),
+                @html.th("ID"),
+                @html.th("Item"),
+                @html.th("Owner"),
+                @html.th("PR & Actions"),
+              ]),
+            ]),
+            @html.tbody(
+              stalled_prs
+              .iter()
+              .map(sp => {
+                let copy_id = "mc-camp-nudge-" + sp.item_id
+                let nudge_txt = "[\{sp.item_id}] Fix PR has been idle \{sp.days_idle}d: \{sp.pr_url}"
+                @html.tr([
+                  @html.td(class="mc-camp-num", "\{sp.days_idle}d"),
+                  @html.td(class="mc-camp-mono", sp.item_id),
+                  @html.td(sp.title),
+                  @html.td(if sp.owner.is_empty() { "—" } else { sp.owner }),
+                  @html.td(class="mc-camp-action-cell", [
+                    pr_status_chip(sp.pr_url, sp.pr_status, false),
+                    @html.button(
+                      type_="button",
+                      id=copy_id,
+                      class="mc-camp-btn",
+                      on_click=emit_camp(
+                        emit,
+                        CopyCommitmentText(nudge_txt, copy_id),
+                      ),
+                      "Copy nudge",
+                    ),
+                  ]),
+                ])
+              })
+              .collect(),
+            ),
+          ]),
+        ]),
+      ])
+    } else {
+      @html.nothing
+    },
+    if !stuck_clusters.is_empty() {
+      @html.section(class="mc-camp-comm-section", [
+        @html.h3(
+          class="mc-camp-ov-title",
+          "Where work is stuck (\{stuck_clusters.length()} clusters)",
+        ),
+        @html.div(class="mc-camp-table-wrap", [
+          @html.table(class="mc-camp-table", [
+            @html.thead([
+              @html.tr([
+                @html.th("Cluster"),
+                @html.th("Stale"),
+                @html.th("Overdue / Stale breakdown"),
+                @html.th("Action"),
+              ]),
+            ]),
+            @html.tbody(
+              stuck_clusters
+              .iter()
+              .map(cl => {
+                let gmode : CampaignsGroupBy = if cl.bucket_kind == "repo" {
+                  GroupByRepo
+                } else {
+                  GroupByGroup
+                }
+                @html.tr([
+                  @html.td("\{cl.bucket_kind}: \{cl.bucket_name}"),
+                  @html.td(class="mc-camp-num", "\{cl.stale_count}"),
+                  @html.td([
+                    if cl.red_count > 0 {
+                      @html.span(
+                        class="mc-camp-chip mc-camp-chip-redacted",
+                        "\{cl.red_count} overdue",
+                      )
+                    } else {
+                      @html.nothing
+                    },
+                    if cl.amber_count > 0 {
+                      @html.span(
+                        class="mc-camp-chip mc-camp-chip-warn",
+                        "\{cl.amber_count} stale",
+                      )
+                    } else {
+                      @html.nothing
+                    },
+                  ]),
+                  @html.td([
+                    @html.button(
+                      type_="button",
+                      class="mc-camp-btn",
+                      on_click=emit_camp(
+                        emit,
+                        JumpToRegisterBucket(gmode, cl.bucket_name),
+                      ),
+                      "Inspect",
+                    ),
+                  ]),
+                ])
+              })
+              .collect(),
+            ),
+          ]),
+        ]),
+      ])
+    } else {
+      @html.nothing
+    },
   ])
 }
 

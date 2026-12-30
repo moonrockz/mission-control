@@ -214,9 +214,10 @@ pub fn evaluate_item_rules(
   severity : String,
   support_weight : Int32,
   triage : @camp.TriageState,
-) -> (Array[@camp.RuleFinding], Bool) {
+) -> (Array[@camp.RuleFinding], Bool, String) {
   let findings : Array[@camp.RuleFinding] = []
   let mut evidence_upgraded = false
+  let mut resurfaced_reason = ""
   if redacted {
     findings.push({
       rule_id: "security/redacted-lock",
@@ -264,15 +265,33 @@ pub fn evaluate_item_rules(
     triage.decided_on is Some(snap) {
     if snap.is_upgraded_by(tier, severity, support_weight) {
       evidence_upgraded = true
+      let changes : Array[String] = []
+      if tier.trim().to_upper() != snap.tier.trim().to_upper() &&
+        !snap.tier.trim().is_empty() {
+        changes.push("tier \{snap.tier} → \{tier}")
+      }
+      if severity.trim().to_upper() != snap.severity.trim().to_upper() &&
+        !snap.severity.trim().is_empty() {
+        changes.push("severity \{snap.severity} → \{severity}")
+      }
+      if support_weight > snap.support_weight {
+        changes.push("support \{snap.support_weight} → \{support_weight}")
+      }
+      resurfaced_reason = if changes.is_empty() {
+        "Evidence upgraded since prior \{status} decision."
+      } else {
+        "Evidence upgraded since prior \{status} decision: " +
+        changes.join(", ")
+      }
       findings.push({
         rule_id: "hardening/evidence-upgraded",
         severity: "warning",
-        message: "New evidence upgraded this item since prior decision; resurfaced into Needs decision.",
+        message: resurfaced_reason,
         blocking: false,
       })
     }
   }
-  (findings, evidence_upgraded)
+  (findings, evidence_upgraded, resurfaced_reason)
 }
 
 ///|
@@ -376,9 +395,35 @@ pub fn parse_campaign_item(
     extended_count: yaml_int(triage_map, "extended_count", 0),
     decided_on,
   }
-  let (findings, evidence_upgraded) = evaluate_item_rules(
+  let (findings, evidence_upgraded, resurfaced_reason) = evaluate_item_rules(
     id, redacted, tier, severity, support_weight, triage,
   )
+  let locations : Array[@camp.CodeLocation] = []
+  if !redacted {
+    if hunt.get("locations") is Some(Array(loc_arr)) {
+      for entry in loc_arr {
+        if entry is Map(lm) {
+          let file = yaml_str(lm, "file")
+          if !file.is_empty() {
+            locations.push({
+              file,
+              line: yaml_int(lm, "line", 0),
+              commit: yaml_str(lm, "commit"),
+              repo: {
+                let r = yaml_str(lm, "repo")
+                if r.is_empty() {
+                  repo
+                } else {
+                  r
+                }
+              },
+              url: yaml_str(lm, "url"),
+            })
+          }
+        }
+      }
+    }
+  }
   let effective_state = if !triage.status.trim().is_empty() {
     triage.status.trim().to_owned()
   } else {
@@ -433,6 +478,15 @@ pub fn parse_campaign_item(
     needs_decision,
     fix_launch_allowed: !redacted,
     pr_status: None,
+    resurfaced: !is_superseded && evidence_upgraded,
+    resurfaced_reason: if !is_superseded && evidence_upgraded {
+      resurfaced_reason
+    } else {
+      ""
+    },
+    locations,
+    aging: None,
+    live_runs: [],
   }
 }
 

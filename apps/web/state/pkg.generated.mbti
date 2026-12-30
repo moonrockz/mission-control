@@ -1356,6 +1356,7 @@ pub fn BrandTitle::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum CampaignsFilter {
   NeedsDecisionFilter
+  ResurfacedFilter
   AllActiveFilter
   RedactedFilter
   AcceptedRiskFilter
@@ -1435,6 +1436,18 @@ pub(all) enum CampaignsMsg {
   BulkActionRequested(String)
   BulkActionConfirmed(String)
   BulkActionCancelled
+  JournalFilterChosen(String)
+  JournalSearchTyped(String)
+  MarkCursorCaughtUp
+  ToggleCursorCompareMode
+  CursorUpdated(@campaigns.CursorUpdateResponse)
+  CursorUpdateFailed(String)
+  RequestFixRunConfirm(String)
+  CancelFixRunConfirm
+  ConfirmFixRunLaunch(String)
+  FixRunLaunchReplied(String, @campaigns.FixRunLaunchResult)
+  FixRunLaunchFailed(String, String)
+  JumpToItemInRegister(String)
 }
 pub fn CampaignsMsg::equal(Self, Self) -> Bool
 pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
@@ -1449,6 +1462,8 @@ pub(all) enum CampaignsRequest {
   LookupExplainDiff(String, String)
   GenerateExplainDiff(String, String, @campaigns.ExplainDiffRequest)
   RefreshPrStatuses(String, @campaigns.PrStatusRefreshRequest)
+  UpdateCursor(String, @campaigns.CursorUpdateRequest)
+  LaunchFixRun(String, String, @campaigns.FixRunLaunchRequest)
 }
 pub fn CampaignsRequest::equal(Self, Self) -> Bool
 pub fn CampaignsRequest::not_equal(Self, Self) -> Bool
@@ -1484,6 +1499,12 @@ pub(all) struct CampaignsState {
   selected_bulk_ids : Array[String]
   bulk_confirm_action : String
   bulk_error : String
+  journal_kind_filter : String
+  journal_search : String
+  cursor_saving : Bool
+  fix_run_confirm_item : String
+  fix_run_launching : Bool
+  fix_run_notice : String
 }
 pub fn CampaignsState::effective_triage(Self, @campaigns.CampaignItem) -> @campaigns.TriageState
 pub fn CampaignsState::equal(Self, Self) -> Bool
@@ -1500,6 +1521,7 @@ pub(all) enum CampaignsSubTab {
   OverviewSubTab
   RegisterSubTab
   CommitmentsSubTab
+  JournalSubTab
 }
 pub fn CampaignsSubTab::all() -> ReadOnlyArray[Self]
 pub fn CampaignsSubTab::equal(Self, Self) -> Bool

@@ -12,7 +12,7 @@ test "parse_route strips ?query without breaking URN routes and parse_route_quer
 }
 
 ///|
-test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, and Commitments" {
+test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, Commitments, and Journal" {
   assert_eq(
     @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowRight"),
     Some(@state.CampaignsSubTab::RegisterSubTab),
@@ -23,11 +23,15 @@ test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, 
   )
   assert_eq(
     @state.CampaignsSubTab::CommitmentsSubTab.move_tab("ArrowRight"),
+    Some(@state.CampaignsSubTab::JournalSubTab),
+  )
+  assert_eq(
+    @state.CampaignsSubTab::JournalSubTab.move_tab("ArrowRight"),
     Some(@state.CampaignsSubTab::OverviewSubTab),
   )
   assert_eq(
     @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowLeft"),
-    Some(@state.CampaignsSubTab::CommitmentsSubTab),
+    Some(@state.CampaignsSubTab::JournalSubTab),
   )
 }
 
@@ -85,6 +89,11 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
     needs_decision: true,
     fix_launch_allowed: false,
     pr_status: None,
+    resurfaced: false,
+    resurfaced_reason: "",
+    locations: [],
+    aging: None,
+    live_runs: [],
   }
   let detail : @camp.CampaignDetail = {
     summary: {
@@ -99,6 +108,7 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
       expiring_soon_count: 1,
       redacted_count: 1,
       unmatched_support_reports: 75,
+      resurfaced_count: 0,
     },
     items: [item1],
     commitments: [
@@ -117,6 +127,7 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
       },
     ],
     overview: @camp.CampaignOverview::empty(),
+    history: @camp.CampaignHistoryIndex::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   let (m2, fx_open) = @state.step(m1, Campaigns(OpenInboxModal))
@@ -188,6 +199,11 @@ test "explain-diff hard-locks redacted items, renders sandbox-before-srcdoc ifra
     needs_decision: true,
     fix_launch_allowed: false,
     pr_status: None,
+    resurfaced: false,
+    resurfaced_reason: "",
+    locations: [],
+    aging: None,
+    live_runs: [],
   }
   let normal_item : @camp.CampaignItem = {
     ..redacted_item,
@@ -211,10 +227,12 @@ test "explain-diff hard-locks redacted items, renders sandbox-before-srcdoc ifra
       expiring_soon_count: 0,
       redacted_count: 1,
       unmatched_support_reports: 0,
+      resurfaced_count: 0,
     },
     items: [redacted_item, normal_item],
     commitments: [],
     overview: @camp.CampaignOverview::empty(),
+    history: @camp.CampaignHistoryIndex::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   // 1. Selecting redacted item renders disabled Explain Diff with visible lock cue
@@ -340,6 +358,11 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
       needs_decision: true,
       fix_launch_allowed: !redacted,
       pr_status: None,
+      resurfaced: false,
+      resurfaced_reason: "",
+      locations: [],
+      aging: None,
+      live_runs: [],
     }
   }
   let detail : @camp.CampaignDetail = {
@@ -355,6 +378,7 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
       expiring_soon_count: 0,
       redacted_count: 1,
       unmatched_support_reports: 0,
+      resurfaced_count: 0,
     },
     items: [
       mk_item("HUNT-001", "https://github.com/acme/api/pull/42", false),
@@ -364,6 +388,7 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
     ],
     commitments: [],
     overview: @camp.CampaignOverview::empty(),
+    history: @camp.CampaignHistoryIndex::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   // 1. Live & stale PR status response updates non-redacted items only
@@ -449,4 +474,186 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
   // 4. Single Undo (`z`) reverts all 4 items atomically!
   let (m6, _) = @state.step(m5, Campaigns(UndoLastDecision))
   assert_eq(m6.campaigns.staged.length(), 0)
+}
+
+///|
+test "Phase 2: Journal feed, Since-you-last-looked deltas, Resurfaced view, D9/D14 provenance, and D18 confirmed fix run" {
+  let base = @state.Model(
+    surface=Browser,
+    instance=try! @app.InstanceName("test"),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let item : @camp.CampaignItem = {
+    id: "HUNT-010",
+    rel_path: "items/HUNT-010.md",
+    title: "Payment webhook retry loop",
+    redacted: false,
+    access_request_url: "",
+    kind: "bug",
+    severity: "MAJOR",
+    tier: "CONFIRMED",
+    state: "needs_decision",
+    stage: "needs_decision",
+    group: "billing",
+    repo: "payments-api",
+    rank: 2,
+    support_weight: 5,
+    age_days: 16,
+    fix_pr: "https://github.com/acme/payments/pull/88",
+    merged_into: "",
+    symptom: "Webhook retried indefinitely.",
+    impact: "Duplicate charges.",
+    proposed_fix: "Add idempotency key check.",
+    raw_body: "",
+    fingerprint: "fp-010",
+    triage: {
+      ..@camp.TriageState::empty(),
+      status: "deferred",
+      decided_on: Some({
+        tier: "PLAUSIBLE",
+        severity: "MINOR",
+        support_weight: 1,
+      }),
+    },
+    findings: [],
+    needs_decision: true,
+    fix_launch_allowed: true,
+    pr_status: None,
+    resurfaced: true,
+    resurfaced_reason: "Evidence upgraded since prior deferred decision: tier PLAUSIBLE → CONFIRMED, support 1 → 5",
+    locations: [
+      {
+        file: "src/webhooks/retry.ts",
+        line: 142,
+        commit: "a1b2c3d4e5f6",
+        repo: "payments-api",
+        url: "https://github.com/acme/payments/blob/a1b2c3d4e5f6/src/webhooks/retry.ts#L142",
+      },
+    ],
+    aging: Some({
+      days_in_state: 16,
+      since_date: "2026-12-14",
+      limit_days: 7,
+      level: "red",
+      reason: "Overdue 16d in Needs decision (>= 2× 7d limit)",
+    }),
+    live_runs: [
+      {
+        run_id: "lr-100",
+        workflow: "bugfix-flow",
+        stage: "implement",
+        status: "Active",
+        branch: "fix/HUNT-010",
+        open_blocked_count: 0,
+        updated_at: "2026-12-30T15:00:00Z",
+      },
+    ],
+  }
+  let history : @camp.CampaignHistoryIndex = {
+    head_sha: "deadbeef12345678",
+    generated_at: "2026-12-30",
+    events: [
+      {
+        commit_sha: "deadbeef12345678",
+        short_sha: "deadbee",
+        committed_at: "2026-12-29T12:00:00Z",
+        author: "Alex",
+        item_id: "HUNT-010",
+        kind: "triage_changed",
+        from_stage: "needs_decision",
+        to_stage: "deferred",
+        summary: "Triaged HUNT-010: Needs decision → Deferred",
+        redacted: false,
+      },
+    ],
+    delta: {
+      cursor_sha: "oldsha00",
+      head_sha: "deadbeef12345678",
+      compare_mode: "cursor",
+      new_items: 2,
+      stage_transitions: 1,
+      resurfaced_items: 1,
+      triage_commits: 1,
+      has_changes: true,
+    },
+    stale_limits: @camp.StaleLimits::defaults(),
+    rank_rubric: {
+      formula: "severity*40 + tier*30 + support_weight*10",
+      weights: [("severity", "40%"), ("tier", "30%")],
+    },
+    stalled_prs: [
+      {
+        item_id: "HUNT-010",
+        title: "Payment webhook retry loop",
+        redacted: false,
+        pr_url: "https://github.com/acme/payments/pull/88",
+        days_idle: 9,
+        owner: "alex",
+        pr_status: None,
+      },
+    ],
+    stuck_clusters: [
+      {
+        bucket_kind: "group",
+        bucket_name: "billing",
+        stale_count: 3,
+        red_count: 2,
+        amber_count: 1,
+        item_ids: ["HUNT-010", "HUNT-011", "HUNT-012"],
+      },
+    ],
+  }
+  let detail : @camp.CampaignDetail = {
+    summary: {
+      id: "q4-hunt",
+      title: "Q4 Bug Hunt",
+      root_path: "/tmp/q4-hunt",
+      write_mode: "local-commit",
+      total_items: 1,
+      active_items: 1,
+      superseded_items: 0,
+      needs_decision_count: 1,
+      expiring_soon_count: 0,
+      redacted_count: 0,
+      unmatched_support_reports: 0,
+      resurfaced_count: 1,
+    },
+    items: [item],
+    commitments: [],
+    overview: @camp.CampaignOverview::empty(),
+    history,
+  }
+  let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
+  let (m2, _) = @state.step(m1, Campaigns(SelectItem(Some("HUNT-010"))))
+  let html = view(m2, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(html.contains("Since you last looked:"))
+  assert_true(html.contains("+2 new"))
+  assert_true(html.contains("1 resurfaced"))
+  assert_true(html.contains("Overdue"))
+  assert_true(html.contains("Resurfaced into Needs decision"))
+  assert_true(html.contains("src/webhooks/retry.ts:142"))
+  assert_true(html.contains("Why rank #2?"))
+  assert_true(html.contains("lr-100"))
+  assert_true(html.contains("Launch Fix Run"))
+  // Explicit confirmation required before firing LaunchFixRun effect
+  let (m3, fx_req) = @state.step(
+    m2,
+    Campaigns(RequestFixRunConfirm("HUNT-010")),
+  )
+  assert_eq(m3.campaigns.fix_run_confirm_item, "HUNT-010")
+  assert_eq(fx_req.length(), 0)
+  let (_, fx_go) = @state.step(m3, Campaigns(ConfirmFixRunLaunch("HUNT-010")))
+  assert_eq(fx_go.length(), 1)
+  // Commitments tab renders Stalled PRs and Where work is stuck
+  let (m_comm, _) = @state.step(m2, Campaigns(SubTabChosen(CommitmentsSubTab)))
+  let comm_html = view(m_comm, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(comm_html.contains("Stalled open PRs"))
+  assert_true(comm_html.contains("Copy nudge"))
+  assert_true(comm_html.contains("Where work is stuck"))
+  // Journal tab renders git transition events
+  let (m_jour, _) = @state.step(m2, Campaigns(SubTabChosen(JournalSubTab)))
+  let jour_html = view(m_jour, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(jour_html.contains("deadbee"))
+  assert_true(jour_html.contains("Triaged HUNT-010"))
 }

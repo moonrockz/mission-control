@@ -93,6 +93,9 @@ pub fn start_campaigns_request(
       GenerateExplainDiff(_, item_id, _) =>
         send(@state.Campaigns(ExplainDiffFailed(item_id, err)))
       RefreshPrStatuses(_, _) => send(@state.Campaigns(PrStatusesFailed(err)))
+      UpdateCursor(_, _) => send(@state.Campaigns(CursorUpdateFailed(err)))
+      LaunchFixRun(_, item_id, _) =>
+        send(@state.Campaigns(FixRunLaunchFailed(item_id, err)))
     }
     return
   }
@@ -289,6 +292,59 @@ pub fn start_campaigns_request(
               }
             }
             Err(msg) => send(@state.Campaigns(PrStatusesFailed(msg)))
+          }
+        UpdateCursor(campaign_id, body) =>
+          match
+            channel.request(
+              "POST",
+              "/api/campaigns/" + campaign_id + "/cursor",
+              body.to_json().stringify(),
+            ) {
+            Ok(text) => {
+              let parsed : Result[@camp.CursorUpdateResponse, Error] = Ok(
+                @json.from_json(@json.parse(text)),
+              ) catch {
+                e => Err(e)
+              }
+              match parsed {
+                Ok(resp) => send(@state.Campaigns(CursorUpdated(resp)))
+                Err(_) =>
+                  send(
+                    @state.Campaigns(
+                      CursorUpdateFailed("Could not decode cursor response."),
+                    ),
+                  )
+              }
+            }
+            Err(msg) => send(@state.Campaigns(CursorUpdateFailed(msg)))
+          }
+        LaunchFixRun(campaign_id, item_id, body) =>
+          match
+            channel.request(
+              "POST",
+              "/api/campaigns/" + campaign_id + "/items/" + item_id + "/fix-run",
+              body.to_json().stringify(),
+            ) {
+            Ok(text) => {
+              let parsed : Result[@camp.FixRunLaunchResult, Error] = Ok(
+                @json.from_json(@json.parse(text)),
+              ) catch {
+                e => Err(e)
+              }
+              match parsed {
+                Ok(res) =>
+                  send(@state.Campaigns(FixRunLaunchReplied(item_id, res)))
+                Err(_) =>
+                  send(
+                    @state.Campaigns(
+                      FixRunLaunchFailed(
+                        item_id, "Could not decode fix-run launch response.",
+                      ),
+                    ),
+                  )
+              }
+            }
+            Err(msg) => send(@state.Campaigns(FixRunLaunchFailed(item_id, msg)))
           }
       }
     }),

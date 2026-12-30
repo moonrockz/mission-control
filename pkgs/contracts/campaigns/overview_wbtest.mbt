@@ -153,6 +153,11 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     needs_decision: true,
     fix_launch_allowed: false,
     pr_status: None,
+    resurfaced: false,
+    resurfaced_reason: "",
+    locations: [],
+    aging: None,
+    live_runs: [],
   }
   let normal_item : CampaignItem = {
     id: "HUNT-002",
@@ -189,6 +194,11 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     needs_decision: true,
     fix_launch_allowed: true,
     pr_status: None,
+    resurfaced: false,
+    resurfaced_reason: "",
+    locations: [],
+    aging: None,
+    live_runs: [],
   }
   let commitments : Array[CommitmentRow] = [
     {
