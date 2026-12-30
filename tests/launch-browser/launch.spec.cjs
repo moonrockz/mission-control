@@ -130,8 +130,15 @@ const test = base.extend({
         `Git does not read the configuration file of the test. Use Git 2.32 or later.\n${identity.stdout}${identity.stderr}`,
       );
     }
+    let stopped = false;
     const machine = {
       root,
+      // Stops the server at the end of a test, one time.
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        run("stop");
+      },
       env,
       fixtureTools: () => fixtureTools(runGit, root),
       isolateProviderHome: home => isolateProviderHome(machine, home),
@@ -203,7 +210,7 @@ const test = base.extend({
       await use(machine);
     } finally {
       try {
-        run("stop");
+        machine.stop();
       } finally {
         if (testInfo.status !== testInfo.expectedStatus) {
           const log = path.join(instance, "server.log");
@@ -213,9 +220,9 @@ const test = base.extend({
       }
     }
   },
-  // A page that has no error of its script. It needs `machine`, so that the report comes before
-  // the stop of the server, which changes the page.
-  page: async ({ page, machine: _ }, use, testInfo) => {
+  // A page that has no error of its script, also when the server stops. The report comes before
+  // the stop, because the stop changes the page.
+  page: async ({ page, machine }, use, testInfo) => {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     await page.addInitScript(recorder.install);
@@ -223,6 +230,9 @@ const test = base.extend({
     if (errors.length > 0 || testInfo.status !== testInfo.expectedStatus) {
       console.log(await recorder.report(page));
     }
+    machine.stop();
+    // The errors that the page sent before this answer are here now.
+    if (!page.isClosed()) await page.evaluate(() => 0).catch(() => {});
     expect(errors).toEqual([]);
   },
 });
@@ -1333,27 +1343,33 @@ test("the report of a failed test has the events of the page and none of its tex
   const address = `http://127.0.0.1:3090/?access_token=${token}`;
   await page.route("http://record.test/**", route => route.fulfill({
     contentType: "text/html",
-    body: `<main><button id="${token}" class="mc-open ${token}">${token}</button>
-      <a href="#x" id="mc-link" aria-label="${address}">${address}</a>
-      <input id="mc-field" oninput="document.querySelector('#mc-copy').textContent = this.value">
-      <button id="mc-copy"></button></main>`,
+    body: `<main class="mc-page"><button id="${token}" class="mc-open ${token} jane">${token}</button>
+      <a href="#x" id="mc-select-walrus" aria-label="${address}">${address}</a>
+      <input class="mc-field" oninput="document.querySelector('.mc-copy').textContent = this.value">
+      <button class="mc-copy"></button>
+      <form class="mc-form"><input name="classList"><input name="children"></form>
+      <walrus-tag>tag</walrus-tag></main>`,
   }));
   await page.goto("http://record.test/");
-  await page.locator("button").first().click();
-  await page.locator("#mc-link").click();
-  await page.locator("#mc-field").pressSequentially("zebra");
-  await page.locator("#mc-copy").press("Enter");
+  await page.locator(".mc-open").click();
+  await page.locator("a").click();
+  await page.locator(".mc-field").pressSequentially("zebra");
+  await page.locator(".mc-copy").press("Enter");
+  await page.locator(".mc-form").dispatchEvent("click");
+  await page.locator("walrus-tag").click();
+  await page.locator(".mc-copy").dispatchEvent("keydown", { key: "zebra crossing" });
   const text = await recorder.report(page);
-  expect(text).toContain("click");
-  expect(text).toContain("button#other.mc-open.other:1");
-  expect(text).toContain("a#mc-link:2");
-  expect(text).toContain("keydown character input#mc-field:3");
-  expect(text).toContain("keydown Enter button#mc-copy:4");
-  for (const secret of [token.slice(0, 8), "127.0.0.1", "record.test", "zebra", "access"]) {
+  for (const event of [
+    "body:2 > main.mc-page:1 > button.mc-open:1", "main.mc-page:1 > a:2",
+    "keydown character body:2 > main.mc-page:1 > input.mc-field:3",
+    "keydown Enter body:2 > main.mc-page:1 > button.mc-copy:4",
+    "> form.mc-form:5", "> other:6",
+  ]) expect(text).toContain(event);
+  for (const secret of [token.slice(0, 8), "127.0.0.1", "record.test", "zebra", "access", "walrus", "jane"]) {
     expect(text).not.toContain(secret);
   }
   await page.close();
-  expect(await recorder.report(page)).toBe("No events of the page: it is closed or does not answer.");
+  expect(await recorder.report(page)).toBe(recorder.noEvents);
 });
 
 test("the account item shows the profiles of the test and none of the machine", async ({ page, machine }) => {

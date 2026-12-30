@@ -2,8 +2,9 @@
 // effect leaves no other trace: the page has no error, and the server gets no request.
 //
 // The log of a CI run is public, and a link gives access to a server. So the record has no
-// text of the page: no label, no address and no typed character. It names an element by its tag,
-// its place under its parent, and the parts of its ID and classes that are only small words.
+// text of the page: no label, no address, no typed character, and no ID, because the page makes
+// some IDs from typed words. It names an element by its tag, by the classes of the style sheet of
+// the page (`mc-...`), and by its place under its parents.
 
 // Runs in the page, before its own script.
 const install = () => {
@@ -13,21 +14,28 @@ const install = () => {
     events.push(entry);
     if (events.length > 80) events.shift();
   };
-  // Only short words in small letters. A token has capitals or digits, and an address has colons.
-  const words = /^[a-z]{1,16}(-[a-z]{1,16})*$/;
-  const fixed = text => (words.test(text) ? text : "other");
   const name = node => {
     if (!(node instanceof Element)) return "document";
-    const id = node.id ? "#" + fixed(node.id) : "";
-    const classes = [...node.classList].slice(0, 3).map(part => "." + fixed(part)).join("");
-    const place = node.parentElement ? `:${[...node.parentElement.children].indexOf(node) + 1}` : "";
-    return node.localName + id + classes + place;
+    const parts = [];
+    for (let at = node; at && at !== document.documentElement && parts.length < 4; at = at.parentElement) {
+      const tag = /^[a-z][a-z0-9]{0,11}$/.test(at.localName) ? at.localName : "other";
+      const classes = (at.getAttribute("class") || "").split(/\s+/).filter(part => /^mc(-[a-z]{1,16}){1,5}$/.test(part));
+      const place = at.parentElement ? ":" + (Array.prototype.indexOf.call(at.parentElement.children, at) + 1) : "";
+      parts.unshift(tag + classes.slice(0, 2).map(part => "." + part).join("") + place);
+    }
+    return parts.join(" > ");
   };
+  const keyName = key => (/^[A-Z][A-Za-z0-9]{1,20}$/.test(key) ? key : "character");
   for (const type of ["mousedown", "mouseup", "click", "focusin", "scroll", "keydown", "keyup"]) {
     document.addEventListener(type, event => {
-      const key = event.key === undefined ? "" : " " + (event.key.length > 1 ? event.key : "character");
-      const point = event.clientY === undefined ? "" : ` (${Math.round(event.clientX)}, ${Math.round(event.clientY)})`;
-      add([at(), type + key + point, name(event.target)]);
+      // An error here would be an error of the page, and a test would fail because of the record.
+      try {
+        const key = event.key === undefined ? "" : " " + keyName(event.key);
+        const point = event.clientY === undefined ? "" : ` (${Math.round(event.clientX)}, ${Math.round(event.clientY)})`;
+        add([at(), type + key + point, name(event.target)]);
+      } catch {
+        add([at(), type, "unknown"]);
+      }
     }, true);
   }
   for (const type of ["blur", "focus", "hashchange", "resize"]) {
@@ -55,8 +63,9 @@ const install = () => {
   };
 };
 
-// The report of one page. A page that is closed or does not answer has no events, and the text
-// of its error can have an address, so the report does not show it.
+const noEvents = "No events of the page: it is closed, has no record, or does not answer.";
+
+// The report of one page. The text of an error can have an address, so the report does not show it.
 async function report(page) {
   let timer;
   const late = new Promise((_, fail) => {
@@ -69,10 +78,10 @@ async function report(page) {
       ...events.map(([time, what, target, end]) => `  ${time}${end ? "-" + end : ""} ms ${what} ${target}`),
     ].join("\n");
   } catch {
-    return "No events of the page: it is closed or does not answer.";
+    return noEvents;
   } finally {
     clearTimeout(timer);
   }
 }
 
-module.exports = { install, report };
+module.exports = { install, noEvents, report };
