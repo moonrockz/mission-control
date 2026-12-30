@@ -410,15 +410,6 @@ fn has_highlights(section : String) -> Bool {
 }
 
 ///|
-/// What the Release workflow does for one run.
-#derive(Eq, Debug)
-enum Plan {
-  Release(Version)
-  DryRun(Version)
-  Skip(String)
-}
-
-///|
 /// Raised when the inputs of a Release run name a value that the script does
 /// not know.
 suberror InputError {
@@ -589,23 +580,24 @@ fn resolve_release_channel(
 }
 
 ///|
-/// Promotion request parsed from `PROMOTE_VERSION` and `ATTESTATION_ID`.
+/// A promotion that the inputs `promote_version` and `attestation_id` ask for.
 #derive(Eq, Debug)
-enum PromotionRequest {
-  NoPromotion
-  Promote(version~ : Version, attestation_id~ : String)
+struct PromotionRequest {
+  version : Version
+  attestation : AttestationId
 }
 
 ///|
+/// Gives `None` when the run asks for no promotion.
 fn PromotionRequest::parse(
   event : String,
   dry_run : Bool,
   promote_version : String,
-  attestation_id : String,
-) -> PromotionRequest raise InputError {
+  attestation : AttestationId?,
+) -> PromotionRequest? raise InputError {
   let pv = promote_version.trim().to_owned()
   if pv == "" {
-    return NoPromotion
+    return None
   }
   if event != "workflow_dispatch" {
     raise PromoteNotDispatch("got event `\{event}`")
@@ -620,27 +612,10 @@ fn PromotionRequest::parse(
     Ok(v) => v
     Err(_) => raise InvalidPromoteVersion(pv)
   }
-  let att = attestation_id.trim().to_owned()
-  if att == "" {
+  guard attestation is Some(attestation) else {
     raise PromoteMissingAttestation
   }
-  Promote(version~, attestation_id=att)
-}
-
-///|
-/// Additional `GITHUB_OUTPUT` lines describing channel, mooncakes publication,
-/// promotion mode, and verified attestation bindings.
-fn channel_outputs(
-  channel : ReleaseChannel,
-  publish_mooncakes~ : Bool,
-  promote~ : Bool,
-  commit_sha~ : String,
-  attestation_id~ : String,
-  attestation_actor~ : String,
-) -> String {
-  let pm = if publish_mooncakes { "true" } else { "false" }
-  let pr = if promote { "true" } else { "false" }
-  "channel=\{channel.name()}\nchannel-grade=\{channel.grade_name()}\npublish-mooncakes=\{pm}\npromote=\{pr}\ncommit-sha=\{commit_sha}\nattestation-id=\{attestation_id}\nattestation-actor=\{attestation_actor}\n"
+  Some({ version, attestation, })
 }
 
 ///|
@@ -1948,16 +1923,8 @@ fn RunTrigger::parse(
 }
 
 ///|
-/// Smoke-override selection for `workflow_dispatch` runs of release workflows.
-/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy.
-#derive(Eq, Debug)
-struct SmokeOverride {
-  skip_macos : Bool
-  skip_windows : Bool
-}
-
-///|
 /// Repository permission role of the actor that started or re-ran a release workflow.
+/// `scripts/release.mbtx` and `scripts/release-tools.mbtx` keep the same copy of the administrator check.
 #derive(Eq, Debug)
 enum ActorRole {
   Admin
@@ -2003,22 +1970,6 @@ fn parse_skip_bool(
 }
 
 ///|
-fn SmokeOverride::parse(
-  skip_macos : String,
-  skip_windows : String,
-) -> SmokeOverride raise SmokeOverrideError {
-  {
-    skip_macos: parse_skip_bool("skip_macos_smoke", skip_macos),
-    skip_windows: parse_skip_bool("skip_windows_smoke", skip_windows),
-  }
-}
-
-///|
-fn SmokeOverride::has_skip(self : SmokeOverride) -> Bool {
-  self.skip_macos || self.skip_windows
-}
-
-///|
 fn resolve_triggering_actor(
   triggering_actor : String,
   actor : String,
@@ -2043,55 +1994,7 @@ fn ActorRole::parse_permission(text : String) -> ActorRole {
     NonAdmin(perm)
   }
 }
-
-///|
-fn check_smoke_override(
-  event : String,
-  override_ : SmokeOverride,
-  actor : String?,
-  role : ActorRole?,
-) -> Unit raise SmokeOverrideError {
-  guard override_.has_skip() else { return }
-  guard event == "workflow_dispatch" else { raise OverrideNotDispatch(event) }
-  let name = match actor {
-    Some(value) if value.trim() != "" => value.trim().to_owned()
-    _ => raise OverrideActorMissing
-  }
-  match role {
-    Some(Admin) => ()
-    Some(NonAdmin(permission)) =>
-      raise OverrideNotAdmin(actor=name, permission~)
-    None =>
-      raise OverrideLookupFailed(
-        "collaborator permission lookup returned no role",
-      )
-  }
-}
-
-///|
-fn override_outputs(override_ : SmokeOverride) -> String {
-  let m = if override_.skip_macos { "true" } else { "false" }
-  let w = if override_.skip_windows { "true" } else { "false" }
-  "skip-macos-smoke=\{m}\nskip-windows-smoke=\{w}\n"
-}
-
-///|
-fn override_summary(override_ : SmokeOverride, actor : String) -> String? {
-  guard override_.has_skip() else { return None }
-  let skipped : Array[String] = []
-  if override_.skip_macos {
-    skipped.push("macOS")
-  }
-  if override_.skip_windows {
-    skipped.push("Windows")
-  }
-  Some(
-    "### Admin smoke override\n\n" +
-    "- Triggering actor: `\{actor}` (verified `admin`)\n" +
-    "- Skipped smoke checks: \{skipped.join(", ")}\n",
-  )
-}
-// End of the smoke override.
+// End of the administrator check.
 
 ///|
 /// Audited reason supplied by an administrator whenever any release skip flag is enabled.
@@ -2110,21 +2013,8 @@ struct ReuseRunId {
 }
 
 ///|
-/// Full override and resume controls for `release.yml` `workflow_dispatch` runs.
-#derive(Eq, Debug)
-struct ReleaseOverrides {
-  smoke : SmokeOverride
-  skip_linux_smoke : Bool
-  skip_validate : Bool
-  skip_browser : Bool
-  attestation : AttestationReason?
-  reuse_run : ReuseRunId?
-}
-
-///|
 /// Raised when extended release overrides, attestation reasons, or reuse run checks fail.
 suberror ReleaseOverrideError {
-  Smoke(SmokeOverrideError)
   InvalidAttestationReason(String)
   MissingAttestationReason
   InvalidReuseRunId(String)
@@ -2136,7 +2026,6 @@ suberror ReleaseOverrideError {
 ///|
 fn ReleaseOverrideError::message(self : ReleaseOverrideError) -> String {
   match self {
-    Smoke(e) => e.message()
     InvalidAttestationReason(reason) => "invalid attestation_reason: \{reason}"
     MissingAttestationReason =>
       "attestation_reason is required (at least 8 single-line characters) whenever any skip flag is enabled"
@@ -2199,123 +2088,6 @@ fn ReuseRunId::ReuseRunId(
     guard c >= '0' && c <= '9' else { raise InvalidReuseRunId(raw) }
   }
   { digits: trimmed, }
-}
-
-///|
-fn ReleaseOverrides::parse(
-  skip_macos~ : String,
-  skip_windows~ : String,
-  skip_linux~ : String,
-  skip_validate~ : String,
-  skip_browser~ : String,
-  attestation_reason~ : String,
-  reuse_run_id~ : String,
-) -> ReleaseOverrides raise ReleaseOverrideError {
-  let smoke = SmokeOverride::parse(skip_macos, skip_windows) catch {
-    e => raise Smoke(e)
-  }
-  let skip_linux_smoke = parse_skip_bool("skip_linux_smoke", skip_linux) catch {
-    e => raise Smoke(e)
-  }
-  let skip_validate = parse_skip_bool("skip_validate", skip_validate) catch {
-    e => raise Smoke(e)
-  }
-  let skip_browser = parse_skip_bool("skip_browser", skip_browser) catch {
-    e => raise Smoke(e)
-  }
-  let attestation = if attestation_reason.trim(chars=" ").is_empty() &&
-    !attestation_reason.iter().any(is_forbidden_control) {
-    None
-  } else {
-    Some(AttestationReason(attestation_reason))
-  }
-  let reuse_run = if reuse_run_id.trim(chars=" ").is_empty() &&
-    !reuse_run_id.iter().any(is_forbidden_control) {
-    None
-  } else {
-    Some(ReuseRunId(reuse_run_id))
-  }
-  {
-    smoke,
-    skip_linux_smoke,
-    skip_validate,
-    skip_browser,
-    attestation,
-    reuse_run,
-  }
-}
-
-///|
-fn ReleaseOverrides::has_any_skip(self : ReleaseOverrides) -> Bool {
-  self.smoke.has_skip() ||
-  self.skip_linux_smoke ||
-  self.skip_validate ||
-  self.skip_browser
-}
-
-///|
-fn ReleaseOverrides::needs_extension_smoke(self : ReleaseOverrides) -> Bool {
-  !self.skip_linux_smoke || !self.smoke.skip_macos || !self.smoke.skip_windows
-}
-
-///|
-fn ReleaseOverrides::skipped_labels(self : ReleaseOverrides) -> Array[String] {
-  let skipped : Array[String] = []
-  if self.skip_validate {
-    skipped.push("validate")
-  }
-  if self.skip_browser {
-    skipped.push("test-browser")
-  }
-  if self.skip_linux_smoke {
-    skipped.push("Linux smoke")
-  }
-  if self.smoke.skip_macos {
-    skipped.push("macOS smoke")
-  }
-  if self.smoke.skip_windows {
-    skipped.push("Windows smoke")
-  }
-  skipped
-}
-
-///|
-fn check_release_overrides(
-  event : String,
-  overrides : ReleaseOverrides,
-  version : Version,
-  trigger : RunTrigger,
-  actor : String?,
-  role : ActorRole?,
-) -> Unit raise ReleaseOverrideError {
-  if overrides.reuse_run is Some(_) {
-    guard event == "workflow_dispatch" else { raise ReuseNotDispatch(event) }
-  }
-  guard overrides.has_any_skip() else { return }
-  guard event == "workflow_dispatch" else {
-    raise Smoke(SmokeOverrideError::OverrideNotDispatch(event))
-  }
-  guard overrides.attestation is Some(_) else { raise MissingAttestationReason }
-  if trigger is Push && version.major >= 1 {
-    if overrides.skip_linux_smoke {
-      raise Pre10OnlySkip(flag="skip_linux_smoke", version~)
-    }
-    if overrides.skip_validate {
-      raise Pre10OnlySkip(flag="skip_validate", version~)
-    }
-    if overrides.skip_browser {
-      raise Pre10OnlySkip(flag="skip_browser", version~)
-    }
-  }
-  // Delegate actor/admin role check to the shared guard using an active marker.
-  check_smoke_override(
-    event,
-    { skip_macos: true, skip_windows: false, },
-    actor,
-    role,
-  ) catch {
-    e => raise Smoke(e)
-  }
 }
 
 ///|
@@ -2529,131 +2301,6 @@ fn site_asset_name(version : Version) -> String {
 }
 
 ///|
-fn release_override_outputs(
-  overrides : ReleaseOverrides,
-  ci : CiQualification,
-  version : Version,
-) -> String {
-  let b = (flag : Bool) => if flag { "true" } else { "false" }
-  let ci_ok_passed = ci.ci_ok_run_id is Some(_)
-  let ci_browser_passed = ci.browser_run_id is Some(_)
-  let ci_ok_run_id = ci.ci_ok_run_id.unwrap_or("")
-  let ci_browser_run_id = ci.browser_run_id.unwrap_or("")
-  let reuse = match overrides.reuse_run {
-    Some(id) => id.digits
-    None => ""
-  }
-  override_outputs(overrides.smoke) +
-  "skip-linux-smoke=\{b(overrides.skip_linux_smoke)}\n" +
-  "skip-validate=\{b(overrides.skip_validate)}\n" +
-  "skip-browser=\{b(overrides.skip_browser)}\n" +
-  "reuse-run-id=\{reuse}\n" +
-  "ci-ok-passed=\{b(ci_ok_passed)}\n" +
-  "ci-ok-run-id=\{ci_ok_run_id}\n" +
-  "ci-browser-passed=\{b(ci_browser_passed)}\n" +
-  "ci-browser-run-id=\{ci_browser_run_id}\n" +
-  "site-asset=\{site_asset_name(version)}\n"
-}
-
-///|
-/// Who allowed the checks that a dispatch input skips. The audit record names it, so construct a
-/// value only after its verification passed. The gate relies on the verification of a signed waiver
-/// in `plan`, which must succeed first.
-#derive(Eq, Debug)
-enum SkipAuthority {
-  AdminOverride(actor~ : String)
-  SignedWaiver(attestation_id~ : String, signer~ : String?)
-}
-
-///|
-/// The audit record of a run. `overrides` holds the checks that a dispatch input skips, without the
-/// checks that the channel defers: nobody waives a deferred check. A run that does nothing has no
-/// record, because it skips, defers and reuses nothing.
-fn release_audit_summary(
-  plan : Plan,
-  overrides : ReleaseOverrides,
-  authority : SkipAuthority?,
-  channel : ReleaseChannel,
-  ci : CiQualification,
-) -> String? {
-  guard !(plan is Skip(_)) else { return None }
-  let lines : Array[String] = []
-  if overrides.has_any_skip() {
-    match authority {
-      Some(AdminOverride(actor~)) => {
-        lines.push("### Admin release attestation override")
-        lines.push("")
-        lines.push("- Triggering actor: `\{actor}` (verified `admin`)")
-      }
-      Some(SignedWaiver(attestation_id~, signer~)) => {
-        lines.push("### Signed smoke waiver")
-        lines.push("")
-        lines.push(
-          "- Attestation ID: `\{attestation_id}` (verified against `origin/main:.config/mission-control-signers`)",
-        )
-        if signer is Some(name) {
-          lines.push("- Signer: `\{name}` (verified `admin`)")
-        }
-      }
-      None => {
-        lines.push("### Skipped checks without a verified authority")
-        lines.push("")
-      }
-    }
-    lines.push("- Skipped checks: \{overrides.skipped_labels().join(", ")}")
-    if overrides.attestation is Some(reason) {
-      lines.push("- Attestation reason: \{reason.text}")
-    }
-  }
-  if !channel.is_production() {
-    if !lines.is_empty() {
-      lines.push("")
-    }
-    if plan is DryRun(_) {
-      lines.push("### Checks outside this dry run")
-      lines.push("")
-      lines.push(
-        "- Channel `\{channel.name()}` runs macOS smoke and Windows smoke after a release. A dry run does not start them.",
-      )
-    } else {
-      lines.push("### Checks deferred to post-release verification")
-      lines.push("")
-      lines.push(
-        "- Channel `\{channel.name()}` defers macOS smoke and Windows smoke. This is not a waiver.",
-      )
-    }
-  }
-  if overrides.reuse_run is Some(run_id) {
-    if !lines.is_empty() {
-      lines.push("")
-    }
-    lines.push("### Resumable artifact reuse")
-    lines.push("")
-    lines.push(
-      "- Reused `release.yml` run ID: `\{run_id.digits}` (verified same repo, workflow, and commit SHA)",
-    )
-  }
-  if ci.ci_ok_run_id is Some(run_id) {
-    if !lines.is_empty() {
-      lines.push("")
-    }
-    lines.push("### Verified CI qualification")
-    lines.push("")
-    lines.push("- Reused passing `ci.yml` (`ci-ok`) run ID: `\{run_id}`")
-    if ci.browser_run_id is Some(browser_id) {
-      lines.push(
-        "- Reused passing 3-engine `test-browser` run ID: `\{browser_id}`",
-      )
-    }
-  }
-  if lines.is_empty() {
-    None
-  } else {
-    Some(lines.join("\n") + "\n")
-  }
-}
-
-///|
 /// The ref of a Release run: a branch with its name, or a version tag such
 /// as `v0.0.2`.
 #derive(Eq, Debug)
@@ -2751,40 +2398,28 @@ struct ReleaseFacts {
 }
 
 ///|
-/// Decide whether a Release run releases. A run with `dry_run` only checks:
-/// it never releases, whatever the tags and the changelog say. Any other run must be on main. A tag
-/// push must name the version in moon.mod. The version is released when its GitHub release does not
-/// exist with every asset: a tag that a failed run left behind does not block a re-run. A release needs its section in
-/// CHANGELOG.md, with the highlights written.
-fn plan(
+/// Gives the purpose of a run, or `None` when the version is already released. A run with `dry_run` only
+/// checks: it never releases, whatever the tags and the changelog say. Any other run must be on main. A tag
+/// push must name the version in moon.mod. The version is released when its GitHub release has every asset:
+/// a tag that a failed run left behind does not block a re-run. A release needs its section in CHANGELOG.md,
+/// with the highlights written.
+fn Purpose::of(
   trigger : RunTrigger,
   git_ref : GitRef,
   version : Version,
   facts : ReleaseFacts,
-) -> Plan raise PlanError {
-  guard trigger is Push else { return DryRun(version) }
+) -> Purpose? raise PlanError {
+  guard trigger is Push else { return Some(DryRun) }
   match git_ref {
     Tag(tag) if tag != version => raise TagMismatch(tag~, version~)
     _ => ()
   }
   guard facts.main is OnMain else { raise NotOnMain(git_ref.name()) }
-  if facts.release is Complete {
-    return Skip("v\{version} is already released")
-  }
+  guard !(facts.release is Complete) else { return None }
   match facts.changelog {
     NoSection => raise NoChangelogSection(version)
     Placeholder => raise HighlightsPlaceholder(version)
-    Ready => Release(version)
-  }
-}
-
-///|
-/// Lines for $GITHUB_OUTPUT.
-fn plan_outputs(p : Plan) -> String {
-  match p {
-    Release(v) => "release=true\ndry_run=false\nversion=\{v}\ntag=v\{v}\n"
-    DryRun(v) => "release=false\ndry_run=true\nversion=\{v}\ntag=v\{v}\n"
-    Skip(_) => "release=false\ndry_run=false\n"
+    Ready => Some(Publish)
   }
 }
 
@@ -5722,78 +5357,35 @@ fn OverrideTexts::from_env() -> OverrideTexts {
 }
 
 ///|
-fn OverrideTexts::parse(
+/// Gives the checks that a skip flag names.
+fn OverrideTexts::skips(
   self : OverrideTexts,
-  attestation_reason : String,
-) -> ReleaseOverrides raise ReleaseRefusal {
-  ReleaseOverrides::parse(
-    skip_macos=self.skip_macos,
-    skip_windows=self.skip_windows,
-    skip_linux=self.skip_linux,
-    skip_validate=self.skip_validate,
-    skip_browser=self.skip_browser,
-    attestation_reason~,
-    reuse_run_id=self.reuse_run_id,
-  ) catch {
-    e => raise RefusedOverride(e)
+) -> Array[Check] raise SmokeOverrideError {
+  let texts = [
+    (Check::MacosSmoke, self.skip_macos),
+    (WindowsSmoke, self.skip_windows),
+    (LinuxSmoke, self.skip_linux),
+    (Validation, self.skip_validate),
+    (Browser, self.skip_browser),
+  ]
+  let skips = []
+  for entry in texts {
+    let (check, text) = entry
+    if parse_skip_bool(check.skip_flag(), text) {
+      skips.push(check)
+    }
   }
+  skips
 }
 
 ///|
-/// Whether a signed waiver is the only authority of the skip flags. A different flag needs an administrator.
-fn ReleaseOverrides::only_signed_waiver(
-  self : ReleaseOverrides,
-  attestation_id : String,
-) -> Bool {
-  attestation_id != "" &&
-  self.smoke.has_skip() &&
-  !self.skip_linux_smoke &&
-  !self.skip_validate &&
-  !self.skip_browser
-}
-
-///|
-/// Verifies that the person who started this attempt can waive the checks, and returns the login.
-async fn verify_admin_waiver(
-  run : RunContext,
-  overrides : ReleaseOverrides,
-  attestation_id : String,
-  version : Version,
-  trigger : RunTrigger,
-  lookups : ReleaseLookups,
-) -> String raise ReleaseRefusal {
-  if version.major >= 1 && attestation_id == "" && overrides.smoke.has_skip() {
-    raise RefusedInput(ProductionUnsignedOverride(version))
+/// Gives `None` for an input that is empty or that has only spaces.
+fn given_text(raw : String) -> String? {
+  if raw.trim(chars=" ").is_empty() {
+    None
+  } else {
+    Some(raw)
   }
-  guard run.event == "workflow_dispatch" else {
-    raise RefusedSmoke(OverrideNotDispatch(run.event))
-  }
-  let actor = resolve_triggering_actor(run.triggering_actor, run.actor) catch {
-    e => raise RefusedSmoke(e)
-  }
-  let command = "`gh api repos/\{run.repo}/collaborators/\{actor}/permission`"
-  let answer = (lookups.permission)(actor) catch { _ => None }
-  guard answer is Some((code, out, err)) else {
-    raise RefusedSmoke(
-      OverrideLookupFailed("\{command} failed: cannot start gh"),
-    )
-  }
-  if code != 0 {
-    let detail = err.trim()
-    let detail = if detail.is_empty() { out.trim() } else { detail }
-    raise RefusedSmoke(OverrideLookupFailed("\{command} failed: \{detail}"))
-  }
-  check_release_overrides(
-    run.event,
-    overrides,
-    version,
-    trigger,
-    Some(actor),
-    Some(ActorRole::parse_permission(out)),
-  ) catch {
-    e => raise RefusedOverride(e)
-  }
-  actor
 }
 
 ///|
@@ -5865,172 +5457,6 @@ async fn PlanInputs::from_env() -> PlanInputs {
 }
 
 ///|
-/// What a run does: a message for the log, the lines for `GITHUB_OUTPUT`, and the audit record.
-#derive(Eq, Debug)
-struct PlanDecision {
-  message : String
-  outputs : String
-  summary : String?
-}
-
-///|
-/// Decides what a Release run does. It asks for a fact only when the decision needs it.
-async fn decide_plan(
-  inputs : PlanInputs,
-  lookups : ReleaseLookups,
-) -> PlanDecision {
-  let version = match parse_version(inputs.version) {
-    Ok(v) => v
-    Err(message) => raise RefusedVersion(message)
-  }
-  let run = inputs.run
-  let attestation_id = inputs.attestation_id
-  let (trigger, git_ref) = (
-    RunTrigger::parse(run.event, inputs.dry_run),
-    GitRef::parse(run.ref_type, run.ref_name),
-  ) catch {
-    e => raise RefusedInput(e)
-  }
-  let channel = resolve_release_channel(inputs.channel, inputs.config) catch {
-    e => raise RefusedInput(e)
-  }
-  let promotion = PromotionRequest::parse(
-    run.event,
-    trigger is DryRun,
-    inputs.promote_version,
-    attestation_id,
-  ) catch {
-    e => raise RefusedInput(e)
-  }
-  let head_sha = (lookups.head)().trim().to_owned()
-  if promotion is Promote(version~, attestation_id~) {
-    return decide_promotion(version, attestation_id, lookups)
-  }
-  let overrides = inputs.overrides.parse(inputs.attestation_reason)
-  let mut authority : SkipAuthority? = None
-  let mut attestation_actor = ""
-  if overrides.only_signed_waiver(attestation_id) {
-    if overrides.smoke.skip_macos {
-      attestation_actor = (lookups.signed_waiver)("macos", attestation_id)
-    }
-    if overrides.smoke.skip_windows {
-      attestation_actor = (lookups.signed_waiver)("windows", attestation_id)
-    }
-    authority = Some(
-      SignedWaiver(attestation_id~, signer=Some(attestation_actor)),
-    )
-    if overrides.reuse_run is Some(_) && run.event != "workflow_dispatch" {
-      raise RefusedOverride(ReuseNotDispatch(run.event))
-    }
-  } else if overrides.has_any_skip() {
-    let actor = verify_admin_waiver(
-      run, overrides, attestation_id, version, trigger, lookups,
-    )
-    authority = Some(AdminOverride(actor~))
-  } else {
-    check_release_overrides(run.event, overrides, version, trigger, None, None) catch {
-      e => raise RefusedOverride(e)
-    }
-  }
-  // NonProduction channels defer cross-OS smoke to async `post-release-verify.yml`
-  // and defer mooncakes.io publication by default (CHAN-2, CHAN-3).
-  let effective : ReleaseOverrides = if channel.is_production() {
-    overrides
-  } else {
-    { ..overrides, smoke: { skip_macos: true, skip_windows: true, }, }
-  }
-  let changelog = ChangelogState::of_section(
-    changelog_section(inputs.changelog, version),
-  )
-  // A run that only checks needs no facts from the remote.
-  let mut main = OffMain
-  let mut release = Missing
-  if trigger is Push {
-    let (fetch_code, fetch_out) = (lookups.fetch_main)()
-    if fetch_code != 0 {
-      raise RefusedLookup(
-        "cannot tell whether \{run.ref_name} is on main: `git fetch origin main` failed: \{fetch_out.trim()}",
-      )
-    }
-    let (code, out) = (lookups.on_main)()
-    main = match ancestor_answer(code, out, run.ref_name) {
-      Ok(answer) => answer
-      Err(message) => raise RefusedLookup(message)
-    }
-    release = (lookups.release)(version)
-  }
-  let plan = plan(trigger, git_ref, version, { main, release, changelog, }) catch {
-    e => raise RefusedPlan(e)
-  }
-  let mut ci = CiQualification::none()
-  if !(plan is Skip(_)) {
-    if overrides.reuse_run is Some(run_id) {
-      verify_reuse(
-        run,
-        run_id,
-        lookups,
-        need_extension_smoke=effective.needs_extension_smoke(),
-      )
-    }
-    if !(overrides.skip_validate && overrides.skip_browser) {
-      ci = (lookups.ci)(run.sha)
-    }
-  }
-  {
-    message: match plan {
-      Release(v) =>
-        "Release \{v} on channel \{channel.name()} (\{channel.grade_name()})"
-      DryRun(v) => "Dry run of \{v}: nothing is published"
-      Skip(reason) => reason
-    },
-    outputs: plan_outputs(plan) +
-    release_override_outputs(effective, ci, version) +
-    channel_outputs(
-      channel,
-      publish_mooncakes=channel.is_production(),
-      promote=false,
-      commit_sha=head_sha,
-      attestation_id~,
-      attestation_actor~,
-    ),
-    summary: release_audit_summary(plan, overrides, authority, channel, ci),
-  }
-}
-
-///|
-/// A promotion publishes a release that exists. Its signed attestation binds the version, the commit and
-/// each file, so the run builds and tests nothing.
-async fn decide_promotion(
-  version : Version,
-  attestation_id : String,
-  lookups : ReleaseLookups,
-) -> PlanDecision {
-  let commit_sha = (lookups.promotion)("\{version}", attestation_id)
-  let no_checks : ReleaseOverrides = {
-    smoke: { skip_macos: true, skip_windows: true, },
-    skip_linux_smoke: true,
-    skip_validate: true,
-    skip_browser: true,
-    attestation: None,
-    reuse_run: None,
-  }
-  {
-    message: "Promote v\{version} (commit \{commit_sha}) to Production/stable using attestation `\{attestation_id}`.",
-    outputs: "release=false\ndry_run=false\nversion=\{version}\ntag=v\{version}\n" +
-    release_override_outputs(no_checks, CiQualification::none(), version) +
-    channel_outputs(
-      Stable,
-      publish_mooncakes=true,
-      promote=true,
-      commit_sha~,
-      attestation_id~,
-      attestation_actor="",
-    ),
-    summary: None,
-  }
-}
-
-///|
 /// A check of a release that a run can leave out. One check can have more than one job.
 #derive(Eq, Hash, Debug)
 enum Check {
@@ -6058,6 +5484,18 @@ fn Check::name(self : Check) -> String {
     LinuxSmoke => "Linux smoke"
     MacosSmoke => "macOS smoke"
     WindowsSmoke => "Windows smoke"
+  }
+}
+
+///|
+/// The dispatch input that asks to leave out the check.
+fn Check::skip_flag(self : Check) -> String {
+  match self {
+    Validation => "skip_validate"
+    Browser => "skip_browser"
+    LinuxSmoke => "skip_linux_smoke"
+    MacosSmoke => "skip_macos_smoke"
+    WindowsSmoke => "skip_windows_smoke"
   }
 }
 
@@ -6281,7 +5719,7 @@ enum ReleasePlan {
 ///|
 /// What the dispatch inputs and the event ask for. Nobody verified it.
 enum ReleaseRequest {
-  PromotionRequest(version~ : Version, attestation~ : AttestationId)
+  PromotionRequest(PromotionRequest)
   CandidateRequest(CandidateRequest)
 }
 
@@ -6316,28 +5754,21 @@ fn ReleaseRequest::parse(
       run.event,
       trigger is DryRun,
       inputs.promote_version,
-      inputs.attestation_id,
+      attestation,
     )
     (trigger, git_ref, channel, attestation, promotion)
   } catch {
     e => raise RefusedInput(e)
   }
-  if promotion is Promote(version~, ..) && attestation is Some(attestation) {
-    return PromotionRequest(version~, attestation~)
+  if promotion is Some(promotion) {
+    return PromotionRequest(promotion)
   }
-  let overrides = inputs.overrides.parse(inputs.attestation_reason)
-  let skips = []
-  for
-    flag in [
-      (overrides.skip_validate, Check::Validation),
-      (overrides.skip_browser, Browser),
-      (overrides.skip_linux_smoke, LinuxSmoke),
-      (overrides.smoke.skip_macos, MacosSmoke),
-      (overrides.smoke.skip_windows, WindowsSmoke),
-    ] {
-    if flag.0 {
-      skips.push(flag.1)
-    }
+  let skips = inputs.overrides.skips() catch { e => raise RefusedSmoke(e) }
+  let (reason, reuse_run) = (
+    given_text(inputs.attestation_reason).map(text => AttestationReason(text)),
+    given_text(inputs.overrides.reuse_run_id).map(text => ReuseRunId(text)),
+  ) catch {
+    e => raise RefusedOverride(e)
   }
   CandidateRequest({
     version,
@@ -6345,9 +5776,9 @@ fn ReleaseRequest::parse(
     git_ref,
     channel,
     skips,
-    reason: overrides.attestation,
+    reason,
     attestation,
-    reuse_run: overrides.reuse_run,
+    reuse_run,
   })
 }
 
@@ -6396,19 +5827,16 @@ async fn CandidateRequest::admin_waiver(
     raise RefusedOverride(MissingAttestationReason)
   }
   if released_1_0 && self.trigger is Push {
-    for
-      flag in [
-        (Check::LinuxSmoke, "skip_linux_smoke"),
-        (Validation, "skip_validate"),
-        (Browser, "skip_browser"),
-      ] {
-      if self.skips.contains(flag.0) {
-        raise RefusedOverride(Pre10OnlySkip(flag=flag.1, version=self.version))
+    for check in [Check::LinuxSmoke, Validation, Browser] {
+      if self.skips.contains(check) {
+        raise RefusedOverride(
+          Pre10OnlySkip(flag=check.skip_flag(), version=self.version),
+        )
       }
     }
   }
   if role is NonAdmin(permission) {
-    raise RefusedOverride(Smoke(OverrideNotAdmin(actor~, permission~)))
+    raise RefusedSmoke(OverrideNotAdmin(actor~, permission~))
   }
   Admin(actor~, reason~)
 }
@@ -6517,7 +5945,7 @@ async fn authorize(
   let request = ReleaseRequest::parse(inputs)
   let commit = CommitSha((lookups.head)())
   let request = match request {
-    PromotionRequest(version~, attestation~) => {
+    PromotionRequest({ version, attestation, }) => {
       let commit = CommitSha(
         (lookups.promotion)("\{version}", attestation.text),
       )
@@ -6530,13 +5958,16 @@ async fn authorize(
     raise RefusedOverride(ReuseNotDispatch(run.event))
   }
   let facts = request.release_facts(run, inputs.changelog, lookups)
-  let decided = plan(request.trigger, request.git_ref, request.version, facts) catch {
+  let purpose = Purpose::of(
+    request.trigger,
+    request.git_ref,
+    request.version,
+    facts,
+  ) catch {
     e => raise RefusedPlan(e)
   }
-  let purpose : Purpose = match decided {
-    Skip(reason) => return NoRelease(reason)
-    Release(_) => Publish
-    DryRun(_) => DryRun
+  guard purpose is Some(purpose) else {
+    return NoRelease("v\{request.version} is already released")
   }
   let source = match request.reuse_run {
     None => Build
@@ -7367,7 +6798,7 @@ async fn verify_run(
     )
   }
   let (message, summary) = match (plan, ReleaseRequest::parse(inputs)) {
-    (Promotion(promotion), PromotionRequest(version~, attestation~)) => {
+    (Promotion(promotion), PromotionRequest({ version, attestation, })) => {
       let asked = "\{version} with `\{attestation.text}`"
       let planned = "\{promotion.version} with `\{promotion.attestation.text}`"
       guard planned == asked else {
@@ -7379,7 +6810,7 @@ async fn verify_run(
     }
     (Promotion(_), CandidateRequest(_)) =>
       raise differs("a promotion", "a release or a dry run")
-    (_, PromotionRequest(..)) => raise differs("not a promotion", "a promotion")
+    (_, PromotionRequest(_)) => raise differs("not a promotion", "a promotion")
     (NoRelease(reason), CandidateRequest(request)) => {
       guard request.trigger is Push else {
         raise differs("nothing to release", "a dry run")
@@ -7942,14 +7373,6 @@ fn JobOutcome::label(self : JobOutcome) -> String {
 suberror GateError {
   InvalidNeedsJson(String)
   PlanFailed(JobOutcome)
-  InputOutputMismatch(
-    field~ : String,
-    plan_value~ : String,
-    input_value~ : String,
-  )
-  /// The output `channel-grade` is not the grade of the resolved channel.
-  ChannelGradeMismatch(String, resolved~ : String)
-  InvalidVersion(String)
   JobsFailed(Array[String])
   InvalidPlan(PlanDocumentError)
   /// A value of the plan is not the value that the request of this attempt permits.
@@ -7967,11 +7390,6 @@ fn GateError::message(self : GateError) -> String {
   match self {
     InvalidNeedsJson(detail) => "cannot parse NEEDS JSON: \{detail}"
     PlanFailed(outcome) => "plan job did not succeed (\{outcome.label()})"
-    InputOutputMismatch(field~, plan_value~, input_value~) =>
-      "plan output `\{field}` (`\{plan_value}`) disagrees with workflow_dispatch input (`\{input_value}`)"
-    ChannelGradeMismatch(output, resolved~) =>
-      "plan output `channel-grade` (`\{output}`) disagrees with resolved channel grade (`\{resolved}`)"
-    InvalidVersion(detail) => "invalid release version: \{detail}"
     JobsFailed(failures) =>
       "Release verification gate failed:\n" + failures.join("\n")
     InvalidPlan(e) => "cannot read the plan: \{e.message()}"
@@ -8005,100 +7423,6 @@ fn parse_needs_outcomes(
 }
 
 ///|
-/// Verify that `plan` override outputs match the direct `workflow_dispatch` inputs.
-fn check_gate_inputs_match(
-  plan_ov : ReleaseOverrides,
-  input_ov : ReleaseOverrides,
-) -> Unit raise GateError {
-  let b = (v : Bool) => if v { "true" } else { "false" }
-  let check_bool = (field : String, p : Bool, i : Bool) => {
-    if p != i {
-      raise InputOutputMismatch(field~, plan_value=b(p), input_value=b(i))
-    }
-  }
-  check_bool(
-    "skip-macos-smoke",
-    plan_ov.smoke.skip_macos,
-    input_ov.smoke.skip_macos,
-  )
-  check_bool(
-    "skip-windows-smoke",
-    plan_ov.smoke.skip_windows,
-    input_ov.smoke.skip_windows,
-  )
-  check_bool(
-    "skip-linux-smoke",
-    plan_ov.skip_linux_smoke,
-    input_ov.skip_linux_smoke,
-  )
-  check_bool("skip-validate", plan_ov.skip_validate, input_ov.skip_validate)
-  check_bool("skip-browser", plan_ov.skip_browser, input_ov.skip_browser)
-  let p_reuse = match plan_ov.reuse_run {
-    Some(id) => id.digits
-    None => ""
-  }
-  let i_reuse = match input_ov.reuse_run {
-    Some(id) => id.digits
-    None => ""
-  }
-  if p_reuse != i_reuse {
-    raise InputOutputMismatch(
-      field="reuse-run-id",
-      plan_value=p_reuse,
-      input_value=i_reuse,
-    )
-  }
-}
-
-///|
-/// Expected outcome for one `release-ok` needed job given active overrides and CI qualification.
-fn expected_gate_outcome(
-  job : String,
-  overrides : ReleaseOverrides,
-  ci_browser_passed : Bool,
-) -> JobOutcome {
-  match job {
-    "validate" => if overrides.skip_validate { Skipped } else { Success }
-    "test-browser" =>
-      if overrides.skip_browser || ci_browser_passed {
-        Skipped
-      } else {
-        Success
-      }
-    "site" => if overrides.reuse_run is Some(_) { Skipped } else { Success }
-    "smoke-linux" | "smoke-desktop-linux" | "smoke-engine" =>
-      if overrides.skip_linux_smoke {
-        Skipped
-      } else {
-        Success
-      }
-    "verify-macos" | "smoke-darwin-x64" =>
-      if overrides.smoke.skip_macos {
-        Skipped
-      } else {
-        Success
-      }
-    "verify-windows" | "smoke-windows-arm64" =>
-      if overrides.smoke.skip_windows {
-        Skipped
-      } else {
-        Success
-      }
-    _ => Success
-  }
-}
-
-///|
-/// Expected outcome for one `release-ok` needed job in promotion mode. A promotion publishes files
-/// that an earlier run made and verified, so only `plan` runs before the gate.
-fn expected_promotion_outcome(job : String) -> JobOutcome {
-  match job {
-    "plan" => Success
-    _ => Skipped
-  }
-}
-
-///|
 /// Verify every job in `outcomes` matches the outcome that `expected_outcome` gives for it.
 fn check_gate_outcomes(
   outcomes : Map[String, JobOutcome],
@@ -8123,134 +7447,11 @@ fn check_gate_outcomes(
 }
 
 ///|
-/// What `gate` reads before its lookups. `planned` and the other outputs of `plan` are the values that the
-/// jobs got, and `requested` has the dispatch inputs.
-struct GateInputs {
-  run : RunContext
-  needs : String
-  is_release : String
-  is_dry_run : String
-  is_promote : String
-  version : String
-  channel_grade : String
-  attestation_id : String
-  planned : OverrideTexts
-  ci_ok_passed : String
-  ci_ok_run_id : String
-  ci_browser_passed : String
-  ci_browser_run_id : String
-  requested : OverrideTexts
-  channel : String
-  attestation_reason : String
-  config : String
-}
-
-///|
 /// A gate that passes: a message for the log, and the audit record.
 #derive(Eq, Debug)
 struct GateDecision {
   message : String
   summary : String?
-}
-
-///|
-/// Decides if a Release run can publish. A refusal stops `publish` and `release`. A signed waiver is
-/// verified by the step before `mise run release:gate`, and not here.
-async fn decide_gate(
-  inputs : GateInputs,
-  lookups : ReleaseLookups,
-) -> GateDecision {
-  let run = inputs.run
-  let outcomes = parse_needs_outcomes(inputs.needs) catch {
-    e => raise RefusedGate(e)
-  }
-  match outcomes.get("plan") {
-    Some(Success) => ()
-    Some(other) => raise RefusedGate(PlanFailed(other))
-    None => raise RefusedGate(InvalidNeedsJson("missing `plan` job"))
-  }
-  if inputs.is_promote == "true" {
-    check_gate_outcomes(outcomes, expected_promotion_outcome) catch {
-      e => raise RefusedGate(e)
-    }
-    return {
-      message: "Promotion mode: build and smoke jobs skipped without rebuilding artifacts.",
-      summary: None,
-    }
-  }
-  let is_release = inputs.is_release == "true"
-  if !is_release && inputs.is_dry_run != "true" {
-    return { message: "Plan skipped release and dry run.", summary: None, }
-  }
-  let version = match parse_version(inputs.version) {
-    Ok(v) => v
-    Err(message) => raise RefusedGate(InvalidVersion(message))
-  }
-  let channel = resolve_release_channel(inputs.channel, inputs.config) catch {
-    e => raise RefusedInput(e)
-  }
-  let grade = channel.grade_name()
-  if inputs.channel_grade != "" && inputs.channel_grade != grade {
-    raise RefusedGate(
-      ChannelGradeMismatch(inputs.channel_grade, resolved=grade),
-    )
-  }
-  let planned = inputs.planned.parse(inputs.attestation_reason)
-  let requested = inputs.requested.parse(inputs.attestation_reason)
-  let expected : ReleaseOverrides = if channel.is_production() {
-    requested
-  } else {
-    { ..requested, smoke: { skip_macos: true, skip_windows: true, }, }
-  }
-  check_gate_inputs_match(planned, expected) catch {
-    e => raise RefusedGate(e)
-  }
-  let trigger : RunTrigger = if is_release { Push } else { DryRun }
-  let attestation_id = inputs.attestation_id
-  let mut authority : SkipAuthority? = None
-  if requested.only_signed_waiver(attestation_id) {
-    authority = Some(SignedWaiver(attestation_id~, signer=None))
-  } else if requested.has_any_skip() {
-    let actor = verify_admin_waiver(
-      run, requested, attestation_id, version, trigger, lookups,
-    )
-    authority = Some(AdminOverride(actor~))
-  }
-  if requested.reuse_run is Some(_) && run.event != "workflow_dispatch" {
-    raise RefusedOverride(ReuseNotDispatch(run.event))
-  }
-  if planned.reuse_run is Some(run_id) {
-    verify_reuse(
-      run,
-      run_id,
-      lookups,
-      need_extension_smoke=planned.needs_extension_smoke(),
-    )
-  }
-  let qualified = (passed : String, run_id : String) => {
-    if passed == "true" && !run_id.is_empty() {
-      Some(run_id)
-    } else {
-      None
-    }
-  }
-  let ci : CiQualification = {
-    ci_ok_run_id: qualified(inputs.ci_ok_passed, inputs.ci_ok_run_id),
-    browser_run_id: qualified(
-      inputs.ci_browser_passed,
-      inputs.ci_browser_run_id,
-    ),
-  }
-  check_gate_outcomes(outcomes, job => {
-    expected_gate_outcome(job, planned, ci.browser_run_id is Some(_))
-  }) catch {
-    e => raise RefusedGate(e)
-  }
-  let plan : Plan = if is_release { Release(version) } else { DryRun(version) }
-  {
-    message: "All required release verification jobs passed.",
-    summary: release_audit_summary(plan, requested, authority, channel, ci),
-  }
 }
 
 ///|
@@ -8410,11 +7611,11 @@ fn version_of(text : String) -> Version raise {
 }
 
 ///|
-fn plan_name(r : Result[Plan, String]) -> String {
-  match r {
-    Ok(Release(v)) => "release \{v}"
-    Ok(DryRun(v)) => "dry run \{v}"
-    Ok(Skip(reason)) => "skip: \{reason}"
+fn purpose_name(answer : Result[Purpose?, String], version : Version) -> String {
+  match answer {
+    Ok(Some(Publish)) => "release \{version}"
+    Ok(Some(DryRun)) => "dry run \{version}"
+    Ok(None) => "nothing to release"
     Err(message) => "error: \{message}"
   }
 }
@@ -8740,7 +7941,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
         },
       )
       let git_ref = GitRef::parse(self.ref_type, self.ref_name)
-      try plan(trigger, git_ref, version, facts) catch {
+      try Purpose::of(trigger, git_ref, version, facts) catch {
         e => Err(e.message())
       } noraise {
         p => Ok(p)
@@ -8748,20 +7949,7 @@ impl @moonspec.World for ReleaseWorld with fn configure(self, setup) {
     } catch {
       e => Err(e.message())
     }
-    @expect.expect(plan_name(r)).to_equal(expected)
-  })
-  setup.then3("the outputs for a {string} of {string} are:", fn(
-    kind : String,
-    version : String,
-    doc : @moonspec.DocString,
-  ) raise {
-    let v = version_of(version)
-    let p = match kind {
-      "release" => Release(v)
-      "dry run" => DryRun(v)
-      _ => Skip("skipped")
-    }
-    @expect.expect(plan_outputs(p)).to_equal(doc.content + "\n")
+    @expect.expect(purpose_name(r, version)).to_equal(expected)
   })
   setup.given2(
     "the local assets are {string} and the GitHub release has {string}",
@@ -8923,89 +8111,6 @@ async test "release feature" {
 }
 
 ///|
-test "smoke override parses flags, resolves triggering actor, and enforces admin guard" {
-  @expect.expect_all(s => {
-    s
-    .expect(SmokeOverride::parse("", ""))
-    .to_equal({ skip_macos: false, skip_windows: false, })
-    s
-    .expect(SmokeOverride::parse("true", "false"))
-    .to_equal({ skip_macos: true, skip_windows: false, })
-    s
-    .expect(override_outputs({ skip_macos: true, skip_windows: false, }))
-    .to_equal("skip-macos-smoke=true\nskip-windows-smoke=false\n")
-    s.expect(resolve_triggering_actor("alice", "bob")).to_equal("alice")
-    s.expect(resolve_triggering_actor("", "bob")).to_equal("bob")
-    s.expect(ActorRole::parse_permission("admin\n")).to_equal(Admin)
-    s.expect(ActorRole::parse_permission("write\n")).to_equal(NonAdmin("write"))
-  })
-  let bad_flag : Result[SmokeOverride, String] = Ok(
-    SmokeOverride::parse("yes", "false"),
-  ) catch {
-    e => Err(e.message())
-  }
-  let push_skip : Result[Unit, String] = Ok(
-    check_smoke_override(
-      "push",
-      { skip_macos: true, skip_windows: false, },
-      Some("alice"),
-      Some(Admin),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  let write_skip : Result[Unit, String] = Ok(
-    check_smoke_override(
-      "workflow_dispatch",
-      { skip_macos: true, skip_windows: false, },
-      Some("bob"),
-      Some(NonAdmin("write")),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  let admin_skip : Result[Unit, String] = Ok(
-    check_smoke_override(
-      "workflow_dispatch",
-      { skip_macos: true, skip_windows: true, },
-      Some("alice"),
-      Some(Admin),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  @expect.expect_all(s => {
-    s
-    .expect(bad_flag)
-    .to_equal(Err("the skip_macos_smoke input `yes` is not true or false"))
-    s
-    .expect(push_skip)
-    .to_equal(
-      Err(
-        "smoke override flags are allowed only on workflow_dispatch, not `push`",
-      ),
-    )
-    s
-    .expect(write_skip)
-    .to_equal(
-      Err(
-        "only a repository administrator may skip platform smoke checks (`bob` has permission `write`)",
-      ),
-    )
-    s.expect(admin_skip).to_equal(Ok(()))
-    s
-    .expect(
-      override_summary({ skip_macos: true, skip_windows: false, }, "alice"),
-    )
-    .to_equal(
-      Some(
-        "### Admin smoke override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped smoke checks: macOS\n",
-      ),
-    )
-  })
-}
-
-///|
 test "release channels, default_channel TOML, promotion inputs, and prerelease steps" {
   let toml =
     #|[release]
@@ -9020,13 +8125,18 @@ test "release channels, default_channel TOML, promotion inputs, and prerelease s
     s.expect(ReleaseChannel::Stable.grade_name()).to_equal("Production")
     s
     .expect(
-      PromotionRequest::parse("workflow_dispatch", false, "0.19.0", "att-1"),
+      PromotionRequest::parse(
+        "workflow_dispatch",
+        false,
+        "0.19.0",
+        Some({ text: "att-1", }),
+      ),
     )
     .to_equal(
-      Promote(
-        version={ major: 0, minor: 19, patch: 0, },
-        attestation_id="att-1",
-      ),
+      Some({
+        version: { major: 0, minor: 19, patch: 0, },
+        attestation: { text: "att-1", },
+      }),
     )
     let steps = github_steps(
       false,
@@ -9044,8 +8154,8 @@ test "release channels, default_channel TOML, promotion inputs, and prerelease s
   ) catch {
     e => Err(e.message())
   }
-  let missing_att : Result[PromotionRequest, String] = Ok(
-    PromotionRequest::parse("workflow_dispatch", false, "0.19.0", ""),
+  let missing_att : Result[PromotionRequest?, String] = Ok(
+    PromotionRequest::parse("workflow_dispatch", false, "0.19.0", None),
   ) catch {
     e => Err(e.message())
   }
@@ -9064,9 +8174,7 @@ test "release channels, default_channel TOML, promotion inputs, and prerelease s
 }
 
 ///|
-test "extended release overrides enforce attestation reason, pre-1.0 policy, and reuse run ID" {
-  let v0 : Version = { major: 0, minor: 14, patch: 0, }
-  let v1 : Version = { major: 1, minor: 0, patch: 0, }
+test "an attestation reason and a run to reuse have their exact form" {
   let seven_chars : Result[AttestationReason, String] = Ok(
     AttestationReason("1234567"),
   ) catch {
@@ -9124,86 +8232,6 @@ test "extended release overrides enforce attestation reason, pre-1.0 policy, and
   ) catch {
     e => Err(e.message())
   }
-  let parsed = ReleaseOverrides::parse(
-    skip_macos="true",
-    skip_windows="false",
-    skip_linux="false",
-    skip_validate="true",
-    skip_browser="true",
-    attestation_reason="GitHub macOS queue outage during v0.14.0",
-    reuse_run_id="987654321",
-  )
-  let missing_reason_ov = ReleaseOverrides::parse(
-    skip_macos="true",
-    skip_windows="false",
-    skip_linux="false",
-    skip_validate="false",
-    skip_browser="false",
-    attestation_reason="",
-    reuse_run_id="",
-  )
-  let missing_reason_check : Result[Unit, String] = Ok(
-    check_release_overrides(
-      "workflow_dispatch",
-      missing_reason_ov,
-      v0,
-      Push,
-      Some("alice"),
-      Some(Admin),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  let pre10_ok : Result[Unit, String] = Ok(
-    check_release_overrides(
-      "workflow_dispatch",
-      parsed,
-      v0,
-      Push,
-      Some("alice"),
-      Some(Admin),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  let v1_rejected : Result[Unit, String] = Ok(
-    check_release_overrides(
-      "workflow_dispatch",
-      parsed,
-      v1,
-      Push,
-      Some("alice"),
-      Some(Admin),
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
-  let reuse_only = ReleaseOverrides::parse(
-    skip_macos="false",
-    skip_windows="false",
-    skip_linux="false",
-    skip_validate="false",
-    skip_browser="false",
-    attestation_reason="",
-    reuse_run_id="987654321",
-  )
-  let reuse_on_push : Result[Unit, String] = Ok(
-    check_release_overrides("push", reuse_only, v0, Push, None, None),
-  ) catch {
-    e => Err(e.message())
-  }
-  let reuse_on_dispatch : Result[Unit, String] = Ok(
-    check_release_overrides(
-      "workflow_dispatch",
-      reuse_only,
-      v0,
-      Push,
-      None,
-      None,
-    ),
-  ) catch {
-    e => Err(e.message())
-  }
   let ctrl_err = Err(
     "invalid attestation_reason: must not contain newlines or control characters",
   )
@@ -9247,27 +8275,68 @@ test "extended release overrides enforce attestation reason, pre-1.0 policy, and
         "reuse_run_id `123456789012345678901` must be a positive integer GitHub Actions run ID",
       ),
     )
-    s
-    .expect(missing_reason_check)
-    .to_equal(Err(ReleaseOverrideError::MissingAttestationReason.message()))
-    s.expect(pre10_ok).to_equal(Ok(()))
-    s
-    .expect(v1_rejected)
-    .to_equal(
-      Err(
-        "`skip_validate` is only permitted for pre-1.0 releases (0.x.y), not 1.0.0",
-      ),
-    )
-    s
-    .expect(reuse_on_push)
-    .to_equal(
-      Err("reuse_run_id is allowed only on workflow_dispatch, not `push`"),
-    )
-    s.expect(reuse_on_dispatch).to_equal(Ok(()))
     s.expect(is_direct_checkout_event("push")).to_equal(true)
     s.expect(is_direct_checkout_event("merge_group")).to_equal(true)
     s.expect(is_direct_checkout_event("workflow_dispatch")).to_equal(true)
     s.expect(is_direct_checkout_event("pull_request")).to_equal(false)
+  })
+}
+
+///|
+test "the administrator check reads the flags, the actor and the permission" {
+  let none = PlanInputs::passing().overrides
+  let skips = (overrides : OverrideTexts) => {
+    let result : Result[Array[Check], String] = Ok(overrides.skips()) catch {
+      e => Err(e.message())
+    }
+    result
+  }
+  let actor = (triggering_actor : String, actor : String) => {
+    let result : Result[String, String] = Ok(
+      resolve_triggering_actor(triggering_actor, actor),
+    ) catch {
+      e => Err(e.message())
+    }
+    result
+  }
+  let with_flag = (check : Check, text : String) => {
+    match check {
+      Validation => { ..none, skip_validate: text, }
+      Browser => { ..none, skip_browser: text, }
+      LinuxSmoke => { ..none, skip_linux: text, }
+      MacosSmoke => { ..none, skip_macos: text, }
+      WindowsSmoke => { ..none, skip_windows: text, }
+    }
+  }
+  @expect.expect_all(s => {
+    for check in all_checks {
+      s.expect(skips(with_flag(check, "true"))).to_equal(Ok([check]))
+      s.expect(skips(with_flag(check, "false"))).to_equal(Ok([]))
+      s.expect(skips(with_flag(check, ""))).to_equal(Ok([]))
+    }
+    for
+      given in [
+        (Check::Validation, "skip_validate"),
+        (Browser, "skip_browser"),
+        (LinuxSmoke, "skip_linux_smoke"),
+        (MacosSmoke, "skip_macos_smoke"),
+        (WindowsSmoke, "skip_windows_smoke"),
+      ] {
+      s
+      .expect(skips(with_flag(given.0, "yes")))
+      .to_equal(Err("the \{given.1} input `yes` is not true or false"))
+    }
+    s.expect(actor("alice", "bob")).to_equal(Ok("alice"))
+    s.expect(actor(" ", " bob ")).to_equal(Ok("bob"))
+    s
+    .expect(actor("", ""))
+    .to_equal(
+      Err(
+        "cannot verify administrator permission for smoke override: GITHUB_TRIGGERING_ACTOR and GITHUB_ACTOR are empty",
+      ),
+    )
+    s.expect(ActorRole::parse_permission("admin\n")).to_equal(Admin)
+    s.expect(ActorRole::parse_permission("write\n")).to_equal(NonAdmin("write"))
   })
 }
 
@@ -10079,248 +9148,77 @@ test "verify_dist_contents checks asset list, checksums coverage, and desktop.js
 }
 
 ///|
-test "the release audit record names who allowed each skipped check" {
-  let version : Version = { major: 0, minor: 20, patch: 0, }
-  let overrides = (
-    macos : String,
-    linux : String,
-    reason : String,
-    reuse : String,
-  ) => {
-    ReleaseOverrides::parse(
-      skip_macos=macos,
-      skip_windows="false",
-      skip_linux=linux,
-      skip_validate="false",
-      skip_browser="false",
-      attestation_reason=reason,
-      reuse_run_id=reuse,
-    )
-  }
-  let linux = overrides("false", "true", "Linux runner outage", "")
-  let macos = overrides("true", "false", "", "")
-  let none = overrides("false", "false", "", "")
-  let reuse = overrides("false", "false", "", "42")
-  let record = (
-    plan : Plan,
-    ov : ReleaseOverrides,
-    authority : SkipAuthority?,
-    channel : ReleaseChannel,
-  ) => {
-    release_audit_summary(plan, ov, authority, channel, CiQualification::none())
-  }
-  let signed = (signer : String?) => {
-    Some(SignedWaiver(attestation_id="att-1", signer~))
-  }
-  let release : Plan = Release(version)
-  let dry_run : Plan = DryRun(version)
-  let skip : Plan = Skip("already released")
-  let waiver = "### Signed smoke waiver\n\n- Attestation ID: `att-1` (verified against `origin/main:.config/mission-control-signers`)\n"
-  @expect.expect_all(s => {
-    s
-    .expect(record(release, linux, Some(AdminOverride(actor="alice")), Stable))
-    .to_equal(
-      Some(
-        "### Admin release attestation override\n\n- Triggering actor: `alice` (verified `admin`)\n- Skipped checks: Linux smoke\n- Attestation reason: Linux runner outage\n",
-      ),
-    )
-    s
-    .expect(record(release, macos, signed(Some("github:alice")), Stable))
-    .to_equal(
-      Some(
-        waiver +
-        "- Signer: `github:alice` (verified `admin`)\n- Skipped checks: macOS smoke\n",
-      ),
-    )
-    s
-    .expect(record(release, macos, signed(None), Stable))
-    .to_equal(Some(waiver + "- Skipped checks: macOS smoke\n"))
-    s
-    .expect(record(release, macos, None, Stable))
-    .to_equal(
-      Some(
-        "### Skipped checks without a verified authority\n\n- Skipped checks: macOS smoke\n",
-      ),
-    )
-    s
-    .expect(record(release, none, None, Preview))
-    .to_equal(
-      Some(
-        "### Checks deferred to post-release verification\n\n- Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.\n",
-      ),
-    )
-    s
-    .expect(record(dry_run, none, None, Preview))
-    .to_equal(
-      Some(
-        "### Checks outside this dry run\n\n- Channel `preview` runs macOS smoke and Windows smoke after a release. A dry run does not start them.\n",
-      ),
-    )
-    s
-    .expect(record(release, reuse, None, Stable))
-    .to_equal(
-      Some(
-        "### Resumable artifact reuse\n\n- Reused `release.yml` run ID: `42` (verified same repo, workflow, and commit SHA)\n",
-      ),
-    )
-    s.expect(record(skip, reuse, None, Preview)).to_equal(None)
-    s.expect(record(release, none, None, Stable)).to_equal(None)
-  })
-}
-
-///|
-test "release gate parses NEEDS, checks input/plan parity, and enforces expected job outcomes" {
-  let normal_ov = ReleaseOverrides::parse(
-    skip_macos="false",
-    skip_windows="false",
-    skip_linux="false",
-    skip_validate="false",
-    skip_browser="false",
-    attestation_reason="",
-    reuse_run_id="",
-  )
-  let skip_macos_reuse_ov = ReleaseOverrides::parse(
-    skip_macos="true",
-    skip_windows="false",
-    skip_linux="false",
-    skip_validate="false",
-    skip_browser="false",
-    attestation_reason="GitHub macOS queue outage during v0.14.0",
-    reuse_run_id="987654321",
-  )
-  let needs_all_ok =
-    #|{
-    #|  "plan": {"result": "success"},
-    #|  "validate": {"result": "success"},
-    #|  "test-browser": {"result": "success"},
-    #|  "build": {"result": "success"},
-    #|  "site": {"result": "success"},
-    #|  "smoke-linux": {"result": "success"},
-    #|  "smoke-desktop-linux": {"result": "success"},
-    #|  "smoke-engine": {"result": "success"},
-    #|  "verify-macos": {"result": "success"},
-    #|  "smoke-darwin-x64": {"result": "success"},
-    #|  "verify-windows": {"result": "success"},
-    #|  "smoke-windows-arm64": {"result": "success"}
-    #|}
-  let needs_skip_macos_reuse =
-    #|{
-    #|  "plan": {"result": "success"},
-    #|  "validate": {"result": "success"},
-    #|  "test-browser": {"result": "skipped"},
-    #|  "build": {"result": "success"},
-    #|  "site": {"result": "skipped"},
-    #|  "smoke-linux": {"result": "success"},
-    #|  "smoke-desktop-linux": {"result": "success"},
-    #|  "smoke-engine": {"result": "success"},
-    #|  "verify-macos": {"result": "skipped"},
-    #|  "smoke-darwin-x64": {"result": "skipped"},
-    #|  "verify-windows": {"result": "success"},
-    #|  "smoke-windows-arm64": {"result": "success"}
-    #|}
-  let needs_cancelled_macos =
-    #|{
-    #|  "plan": {"result": "success"},
-    #|  "build": {"result": "success"},
-    #|  "verify-macos": {"result": "cancelled"}
-    #|}
-  let normal_res : Result[Unit, String] = Ok(
-    check_gate_outcomes(parse_needs_outcomes(needs_all_ok), job => {
-      expected_gate_outcome(job, normal_ov, false)
-    }),
-  ) catch {
-    e => Err(e.message())
-  }
-  let skip_ok_res : Result[Unit, String] = Ok(
-    check_gate_outcomes(parse_needs_outcomes(needs_skip_macos_reuse), job => {
-      expected_gate_outcome(job, skip_macos_reuse_ov, true)
-    }),
-  ) catch {
-    e => Err(e.message())
-  }
-  let unexpected_skip_res : Result[Unit, String] = Ok(
-    check_gate_outcomes(parse_needs_outcomes(needs_skip_macos_reuse), job => {
-      expected_gate_outcome(job, normal_ov, false)
-    }),
-  ) catch {
-    e => Err(e.message())
-  }
-  let cancelled_res : Result[Unit, String] = Ok(
-    check_gate_outcomes(parse_needs_outcomes(needs_cancelled_macos), job => {
-      expected_gate_outcome(job, normal_ov, false)
-    }),
-  ) catch {
-    e => Err(e.message())
-  }
-  let mismatch_res : Result[Unit, String] = Ok(
-    check_gate_inputs_match(normal_ov, skip_macos_reuse_ov),
-  ) catch {
-    e => Err(e.message())
-  }
-  @expect.expect_all(s => {
-    s.expect(normal_res).to_equal(Ok(()))
-    s.expect(skip_ok_res).to_equal(Ok(()))
-    s
-    .expect(unexpected_skip_res)
-    .to_equal(
-      Err(
-        "Release verification gate failed:\nsite: skipped (expected success)\nsmoke-darwin-x64: skipped (expected success)\ntest-browser: skipped (expected success)\nverify-macos: skipped (expected success)",
-      ),
-    )
-    s
-    .expect(cancelled_res)
-    .to_equal(
-      Err(
-        "Release verification gate failed:\nverify-macos: cancelled (expected success)",
-      ),
-    )
-    s
-    .expect(mismatch_res)
-    .to_equal(
-      Err(
-        "plan output `skip-macos-smoke` (`false`) disagrees with workflow_dispatch input (`true`)",
-      ),
-    )
-  })
-}
-
-///|
-test "a promotion passes the gate only when each verification job was skipped" {
-  let gate = (needs : String) => {
-    let result : Result[Unit, String] = Ok(
-      check_gate_outcomes(
-        parse_needs_outcomes(needs),
-        expected_promotion_outcome,
-      ),
-    ) catch {
-      e => Err(e.message())
+async test "the gate names each job without its expected result" {
+  let runs = all_planned_runs()
+  let answer = (name : String, changes : Map[String, JobOutcome]) => {
+    guard runs.search_by(run => run.name == name) is Some(at) else {
+      fail("no run \{name}")
     }
-    result
+    let run = runs[at]
+    let results = run.plan.passing_results()
+    for job, outcome in changes {
+      results[job] = outcome
+    }
+    gate_answer(run.inputs, needs_json(results, run.outputs), run.facts)
   }
-  let all_skipped =
-    #|{
-    #|  "plan": {"result": "success"},
-    #|  "validate": {"result": "skipped"},
-    #|  "build": {"result": "skipped"},
-    #|  "smoke-linux": {"result": "skipped"}
-    #|}
-  let unexpected_jobs =
-    #|{
-    #|  "plan": {"result": "success"},
-    #|  "validate": {"result": "failure"},
-    #|  "build": {"result": "success"},
-    #|  "smoke-linux": {"result": "cancelled"}
-    #|}
-  @expect.expect_all(s => {
-    s.expect(gate(all_skipped)).to_equal(Ok(()))
-    s
-    .expect(gate(unexpected_jobs))
-    .to_equal(
-      Err(
-        "Release verification gate failed:\nbuild: success (expected skipped)\nsmoke-linux: cancelled (expected skipped)\nvalidate: failure (expected skipped)",
-      ),
-    )
+  @expect.expect(
+    answer("release", {
+      "site": Skipped,
+      "verify-macos": Cancelled,
+      "validate": Other("neutral"),
+    }),
+  ).to_equal(
+    Some(
+      "Release verification gate failed:\nsite: skipped (expected success)\nvalidate: neutral (expected success)\nverify-macos: cancelled (expected success)",
+    ),
+  )
+  @expect.expect(answer("promotion", { "build": Success, "validate": Failure })).to_equal(
+    Some(
+      "Release verification gate failed:\nbuild: success (expected skipped)\nvalidate: failure (expected skipped)",
+    ),
+  )
+  @expect.expect(answer("release", { "plan": Failure })).to_equal(
+    Some("plan job did not succeed (failure)"),
+  )
+}
+
+///|
+test "the outputs have the values that the jobs read" {
+  let version : Version = { major: 0, minor: 20, patch: 1, }
+  let commit = CommitSha(given_commit)
+  let checks = ReleaseChecks(
+    validate=Run,
+    browser=Run,
+    linux=Run,
+    macos=Deferred,
+    windows=Deferred,
+  )
+  let attestation : AttestationId = { text: "att-1", }
+  let candidate : ReleasePlan = Candidate({
+    purpose: Publish,
+    version,
+    commit,
+    channel: Preview,
+    source: Reuse({ digits: "1001", }),
+    checks,
+    attestation: Some(attestation),
+    validated_by: Some({ digits: "7", }),
+    unused_waivers: [],
   })
+  let names = "version=0.20.1\ntag=v0.20.1\ncommit-sha=\{given_commit}\nsite-asset=site-0.20.tar.gz\n"
+  let texts = (plan : ReleasePlan) => {
+    plan
+    .outputs()
+    .split("\n")
+    .filter(line => !line.has_prefix("plan=") && !line.has_prefix("run="))
+    .join("\n")
+  }
+  @expect.expect(texts(candidate)).to_equal(
+    "\{names}channel=preview\nchannel-grade=NonProduction\npublish-mooncakes=false\nreuse-run-id=1001\nattestation-id=att-1\nci-ok-run-id=7\n",
+  )
+  @expect.expect(texts(Promotion({ version, commit, attestation, }))).to_equal(
+    "\{names}channel=stable\nchannel-grade=Production\npublish-mooncakes=true\nreuse-run-id=\nattestation-id=att-1\nci-ok-run-id=\n",
+  )
 }
 
 ///|
@@ -11275,7 +10173,12 @@ test "fast-track builds cannot enter a version release or promotion" {
     assert_true(configured)
     let promotion = try {
       ignore(
-        PromotionRequest::parse("workflow_dispatch", false, name + "-42", "att"),
+        PromotionRequest::parse(
+          "workflow_dispatch",
+          false,
+          name + "-42",
+          Some({ text: "att", }),
+        ),
       )
       false
     } catch {
@@ -12257,68 +11160,6 @@ async test "a plan has one decision and its reason for each check" {
 }
 
 ///|
-/// What a run does, in a form that the old and the new decision can both give.
-#derive(Eq, Debug)
-struct PlanEffect {
-  refusal : String?
-  jobs : Array[String]
-  texts : Map[String, String]
-  asked : Array[String]
-}
-
-///|
-/// Why the new plan is not the same as the old one. Each other difference fails the parity test.
-#derive(Eq, Hash, Debug)
-enum PlanDifference {
-  /// With an attestation and a flag that needs an administrator, the old plan did not verify the
-  /// attestation. The gate refused it after the build, and now the plan refuses it before the build.
-  EarlierWaiverRefusal
-  /// The same request with a valid attestation has the same result, and the new plan asks for the waiver.
-  WaiverAlsoVerified
-  /// An attestation ID with a control character could write a line to `GITHUB_OUTPUT`.
-  AttestationIdRefused
-  /// The run releases nothing. No job reads the values, so the new plan does not give them.
-  NoValuesWithoutRelease
-}
-
-///|
-/// The results of the jobs with the old outputs and the conditions of the workflow, when each job that
-/// starts passes. Many runs have the same outputs, so each result is calculated one time.
-struct OldJobs {
-  workflow : ModelWorkflow
-  known : Map[String, Map[String, JobOutcome]]
-}
-
-///|
-fn OldJobs::results(
-  self : OldJobs,
-  event : String,
-  outputs : String,
-) -> Map[String, JobOutcome] raise ModelError {
-  let key = "\{event}\n\{outputs}"
-  if self.known.get(key) is Some(results) {
-    return results
-  }
-  let github : Map[String, String] = {
-    "event_name": event,
-    "event.before": "def456",
-  }
-  let results = self.workflow.simulate(output_values(outputs), github, {})
-  self.known[key] = results
-  results
-}
-
-///|
-fn OldJobs::of(
-  self : OldJobs,
-  event : String,
-  outputs : String,
-) -> Array[String] raise ModelError {
-  let results = self.results(event, outputs)
-  planned_jobs.filter(job => results.get(job) is Some(Success))
-}
-
-///|
 /// Reads the lines of `GITHUB_OUTPUT`.
 fn output_values(outputs : String) -> Map[String, String] {
   let values : Map[String, String] = Map([])
@@ -12331,226 +11172,7 @@ fn output_values(outputs : String) -> Map[String, String] {
 }
 
 ///|
-fn PlanEffect::refused(message : String, asked : Array[String]) -> PlanEffect {
-  { refusal: Some(message), jobs: [], texts: Map([]), asked, }
-}
-
-///|
-async fn old_effect(
-  inputs : PlanInputs,
-  facts : GivenFacts,
-  old_jobs : OldJobs,
-) -> PlanEffect {
-  let asked = []
-  let decision = decide_plan(inputs, facts.lookups(asked)) catch {
-    e if refusal_message(e) is Some(message) =>
-      return PlanEffect::refused(message, asked)
-    e => raise e
-  }
-  let values = output_values(decision.outputs)
-  let texts : Map[String, String] = Map([])
-  for name in text_outputs {
-    texts[name] = values.get(name).unwrap_or("")
-  }
-  {
-    refusal: None,
-    jobs: old_jobs.of(inputs.run.event, decision.outputs),
-    texts,
-    asked,
-  }
-}
-
-///|
-async fn new_effect(inputs : PlanInputs, facts : GivenFacts) -> PlanEffect {
-  let asked = []
-  let plan = authorize(inputs, facts.lookups(asked)) catch {
-    e if refusal_message(e) is Some(message) =>
-      return PlanEffect::refused(message, asked)
-    e => raise e
-  }
-  { refusal: None, jobs: plan.jobs(), texts: plan.texts(), asked, }
-}
-
-///|
-/// Names the expected difference between two effects, or fails.
-fn expected_difference(
-  name : String,
-  inputs : PlanInputs,
-  old : PlanEffect,
-  new : PlanEffect,
-) -> PlanDifference raise {
-  let flags = inputs.overrides
-  let smoke = flags.skip_macos == "true" || flags.skip_windows == "true"
-  let other = flags.skip_linux == "true" ||
-    flags.skip_validate == "true" ||
-    flags.skip_browser == "true"
-  let mixed = inputs.attestation_id != "" && smoke && other
-  let asked = new.asked.filter(question => !question.has_prefix("waiver "))
-  if mixed &&
-    new.refusal == Some(refused_waiver) &&
-    old.asked.contains("permission of octocat") {
-    // The old plan asked the same before the waiver, and refused nothing until then.
-    guard old.asked[:asked.length()].to_owned() == asked &&
-      (old.refusal is None || old.asked.length() > asked.length()) else {
-      fail("the waiver hides an earlier refusal: \{name}")
-    }
-    return EarlierWaiverRefusal
-  }
-  if mixed && { ..new, asked, } == old {
-    return WaiverAlsoVerified
-  }
-  if inputs.attestation_id.contains("\n") &&
-    new.refusal is Some(message) &&
-    message.contains("attestation_id") {
-    return AttestationIdRefused
-  }
-  if old.refusal is None &&
-    new.refusal is None &&
-    old.jobs.is_empty() &&
-    new.jobs.is_empty() &&
-    new.texts.is_empty() &&
-    old.asked == new.asked {
-    return NoValuesWithoutRelease
-  }
-  @expect.expect((name, new)).to_equal((name, old))
-  fail("the effects are not equal")
-}
-
-///|
-/// Compares the old and the new decision for one run, and counts an expected difference.
-async fn compare_plans(
-  name : String,
-  inputs : PlanInputs,
-  facts : GivenFacts,
-  old_jobs : OldJobs,
-  differences : Map[PlanDifference, Int32],
-) -> Unit {
-  let old = old_effect(inputs, facts, old_jobs)
-  let new = new_effect(inputs, facts)
-  if old.refusal is None && new.refusal is None {
-    PlannedRun::of(name, inputs, facts, old_jobs).compare_gates()
-  }
-  if new != old {
-    let difference = expected_difference(name, inputs, old, new)
-    differences[difference] = differences.get_or_default(difference, 0) + 1
-  }
-}
-
-///|
-async fn OldJobs::read() -> OldJobs {
-  let workflow = ModelWorkflow::parse(
-    @fs.read_file("fixtures/release-runs/4965f8aa.yml").text(),
-  )
-  { workflow, known: Map([]), }
-}
-
-///|
-async test "the typed plan decides the same as the flags for each combination" {
-  let old_jobs = OldJobs::read()
-  let differences : Map[PlanDifference, Int32] = Map([])
-  let base = PlanInputs::passing()
-  let passing = GivenFacts::passing()
-  guard passing.reuse_run is Ok(reusable) else { fail("no run to reuse") }
-  // Only a run that needs the extension project refuses this one.
-  let without_extension = { ..reusable, has_extension_smoke_artifact: false, }
-  let flag = (skips : Int32, bit : Int32) => {
-    if (skips & (1 << bit)) != 0 {
-      "true"
-    } else {
-      ""
-    }
-  }
-  let mut runs = 0
-  for skips in 0..<32 {
-    for reuse in ["", "accepted", "refused"] {
-      for waiver in ["", "accepted", "refused"] {
-        for ci in ["", "without browsers", "with browsers"] {
-          for others in 0..<64 {
-            let other = (bit : Int32, on : String, off : String) => {
-              if (others & (1 << bit)) != 0 {
-                on
-              } else {
-                off
-              }
-            }
-            let inputs = {
-              ..base,
-              run: { ..base.run, event: other(0, "push", "workflow_dispatch"), },
-              dry_run: other(1, "true", "false"),
-              channel: other(2, "preview", "stable"),
-              version: other(3, "1.2.0", "0.20.0"),
-              attestation_reason: other(4, "", "runner outage"),
-              attestation_id: if waiver == "" {
-                ""
-              } else {
-                "waive-1"
-              },
-              overrides: {
-                skip_macos: flag(skips, 0),
-                skip_windows: flag(skips, 1),
-                skip_linux: flag(skips, 2),
-                skip_validate: flag(skips, 3),
-                skip_browser: flag(skips, 4),
-                reuse_run_id: if reuse == "" {
-                  ""
-                } else {
-                  "1001"
-                },
-              },
-            }
-            let facts = {
-              ..passing,
-              permission: Some((0, other(5, "write", "admin"), "")),
-              signer: if waiver == "refused" {
-                None
-              } else {
-                Some("signer")
-              },
-              reuse_run: Ok(
-                if reuse == "refused" {
-                  without_extension
-                } else {
-                  reusable
-                },
-              ),
-              ci: {
-                ci_ok_run_id: if ci == "" {
-                  None
-                } else {
-                  Some("7")
-                },
-                browser_run_id: if ci == "with browsers" {
-                  Some("8")
-                } else {
-                  None
-                },
-              },
-            }
-            compare_plans(
-              "skips \{skips}, reuse \{reuse}, waiver \{waiver}, ci \{ci}, others \{others}",
-              inputs,
-              facts,
-              old_jobs,
-              differences,
-            )
-            runs += 1
-          }
-        }
-      }
-    }
-  }
-  @expect.expect(runs).to_equal(55296)
-  @expect.expect_all(s => {
-    // A difference that never occurs must leave the list.
-    s.expect(differences.contains(EarlierWaiverRefusal)).to_equal(true)
-    s.expect(differences.contains(WaiverAlsoVerified)).to_equal(true)
-    s.expect(differences.length()).to_equal(2)
-  })
-}
-
-///|
-async test "the typed plan decides the same as the flags after one change" {
-  let old_jobs = OldJobs::read()
+async test "each change of a request has its own answer and its own questions" {
   let base = PlanInputs::passing()
   let facts = GivenFacts::passing()
   let run = base.run
@@ -12573,153 +11195,488 @@ async test "the typed plan decides the same as the flags after one change" {
     attestation_id: "promote-1",
   }
   guard facts.reuse_run is Ok(reusable) else { fail("no run to reuse") }
-  let cases : Array[(String, PlanInputs, GivenFacts, PlanDifference?)] = [
-    ("release", base, facts, None),
-    ("administrator waiver", waived, facts, None),
-    ("signed waiver", signed, facts, None),
-    ("reuse", reused, facts, None),
-    ("promotion", promoted, facts, None),
-    ("event", { ..base, run: { ..run, event: "schedule", }, }, facts, None),
-    ("dry run flag", { ..base, dry_run: "yes", }, facts, None),
+  let accepted = "Release 0.20.0 on channel stable (Production)"
+  let release = "fetch main, on main, release 0.20.0"
+  let ci = "ci of \{given_commit}"
+  let all = "\{release}, \{ci}"
+  // The last two texts are the answer and the questions to `git`, `gh` and the attestation record.
+  let cases : Array[(String, PlanInputs, GivenFacts, String, String)] = [
+    ("release", base, facts, accepted, all),
+    (
+      "administrator waiver",
+      waived,
+      facts,
+      accepted,
+      "permission of octocat, \{release}, \{ci}",
+    ),
+    (
+      "signed waiver",
+      signed,
+      facts,
+      accepted,
+      "waiver waive-1 for macos, \{release}, \{ci}",
+    ),
+    ("reuse", reused, facts, accepted, "\{release}, run 1001, \{ci}"),
+    (
+      "promotion",
+      promoted,
+      facts,
+      "Promote v0.20.0 (commit \{given_commit}) to Production/stable using attestation `promote-1`.",
+      "promotion promote-1 of 0.20.0",
+    ),
+    (
+      "event",
+      { ..base, run: { ..run, event: "schedule", }, },
+      facts,
+      "the event `schedule` is not push or workflow_dispatch",
+      "",
+    ),
+    (
+      "dry run flag",
+      { ..base, dry_run: "yes", },
+      facts,
+      "the dry_run input `yes` is not true or false",
+      "",
+    ),
     (
       "skip flag",
       { ..waived, overrides: { ..flags, skip_browser: "yes", }, },
       facts,
-      None,
+      "the skip_browser input `yes` is not true or false",
+      "",
     ),
-    ("short reason", { ..waived, attestation_reason: "short", }, facts, None),
+    (
+      "short reason",
+      { ..waived, attestation_reason: "short", },
+      facts,
+      "invalid attestation_reason: must be at least 8 characters",
+      "",
+    ),
     (
       "reason with two lines",
       { ..waived, attestation_reason: "runner outage\nrelease=true", },
       facts,
-      None,
+      "invalid attestation_reason: must not contain newlines or control characters",
+      "",
     ),
     (
       "run ID",
       { ..reused, overrides: { ..flags, reuse_run_id: "run", }, },
       facts,
-      None,
+      "reuse_run_id `run` must be a positive integer GitHub Actions run ID",
+      "",
     ),
-    ("channel", { ..base, channel: "beta", }, facts, None),
-    ("fast channel", { ..base, channel: "insiders", }, facts, None),
-    ("default channel", { ..base, channel: "", }, facts, None),
-    ("nightly channel", { ..base, channel: "nightly", }, facts, None),
-    ("version", { ..base, version: "next", }, facts, None),
+    (
+      "channel",
+      { ..base, channel: "beta", },
+      facts,
+      "the channel `beta` is not dev, nightly, insiders, preview, or stable",
+      "",
+    ),
+    (
+      "fast channel",
+      { ..base, channel: "insiders", },
+      facts,
+      "Use fast-track.yml for dev or insiders builds.",
+      "",
+    ),
+    ("default channel", { ..base, channel: "", }, facts, accepted, all),
+    (
+      "nightly channel",
+      { ..base, channel: "nightly", },
+      facts,
+      "Release 0.20.0 on channel nightly (NonProduction)",
+      all,
+    ),
+    ("version", { ..base, version: "next", }, facts, "not a version: next", ""),
     (
       "no actor",
       { ..waived, run: { ..run, triggering_actor: "", actor: "", }, },
       facts,
-      None,
+      "cannot verify administrator permission for smoke override: GITHUB_TRIGGERING_ACTOR and GITHUB_ACTOR are empty",
+      "",
     ),
     (
       "only the first actor",
       { ..waived, run: { ..run, triggering_actor: "", }, },
       facts,
-      None,
+      accepted,
+      "permission of starter, \{release}, \{ci}",
     ),
-    ("no gh", waived, { ..facts, permission: None, }, None),
+    (
+      "no gh",
+      waived,
+      { ..facts, permission: None, },
+      "cannot verify administrator permission for smoke override: `gh api repos/moonrockz/mission-control/collaborators/octocat/permission` failed: cannot start gh",
+      "permission of octocat",
+    ),
     (
       "failed permission lookup",
       waived,
       { ..facts, permission: Some((1, "", "HTTP 404")), },
-      None,
+      "cannot verify administrator permission for smoke override: `gh api repos/moonrockz/mission-control/collaborators/octocat/permission` failed: HTTP 404",
+      "permission of octocat",
     ),
     (
       "failed permission lookup without an error text",
       waived,
       { ..facts, permission: Some((1, "not found", "")), },
-      None,
+      "cannot verify administrator permission for smoke override: `gh api repos/moonrockz/mission-control/collaborators/octocat/permission` failed: not found",
+      "permission of octocat",
     ),
-    ("refused waiver", signed, { ..facts, signer: None, }, None),
+    (
+      "refused waiver",
+      signed,
+      { ..facts, signer: None, },
+      "the signed waiver is not valid",
+      "waiver waive-1 for macos",
+    ),
     (
       "tag",
       { ..base, run: { ..run, ref_type: "tag", ref_name: "v0.20.0", }, },
       facts,
-      None,
+      accepted,
+      all,
     ),
     (
       "tag of a different version",
       { ..base, run: { ..run, ref_type: "tag", ref_name: "v0.19.0", }, },
       facts,
-      None,
+      "tag v0.19.0 does not match moon.mod version 0.20.0 (v0.20.0)",
+      release,
     ),
     (
       "tag that is not a version",
       { ..base, run: { ..run, ref_type: "tag", ref_name: "latest", }, },
       facts,
-      None,
+      "the tag `latest` is not v and a version",
+      "",
     ),
-    ("no changelog section", { ..base, changelog: "", }, facts, None),
+    (
+      "no changelog section",
+      { ..base, changelog: "", },
+      facts,
+      "CHANGELOG.md has no section for 0.20.0; release with `mise run release:prepare`",
+      release,
+    ),
     (
       "no highlights",
-      { ..base, changelog: "## [0.20.0]\n\n### Features\n\n- One\n", },
+      { ..base, changelog: "## [0.20.0]\n\n\{highlights_marker}\n", },
       facts,
-      None,
+      "the CHANGELOG.md section for 0.20.0 still has the highlights placeholder; write the highlights on release/v0.20.0, then merge",
+      release,
     ),
-    ("failed fetch", base, { ..facts, fetch_main: (1, "offline"), }, None),
-    ("commit not on main", base, { ..facts, on_main: (1, ""), }, None),
-    ("failed test of main", base, { ..facts, on_main: (128, "bad"), }, None),
-    ("incomplete release", base, { ..facts, release: Incomplete, }, None),
+    (
+      "failed fetch",
+      base,
+      { ..facts, fetch_main: (1, "offline"), },
+      "cannot tell whether main is on main: `git fetch origin main` failed: offline",
+      "fetch main",
+    ),
+    (
+      "commit not on main",
+      base,
+      { ..facts, on_main: (1, ""), },
+      "main is not on main",
+      release,
+    ),
+    (
+      "failed test of main",
+      base,
+      { ..facts, on_main: (128, "bad"), },
+      "cannot tell whether main is on main: `git merge-base --is-ancestor HEAD origin/main` exited with 128: bad",
+      "fetch main, on main",
+    ),
+    (
+      "incomplete release",
+      base,
+      { ..facts, release: Incomplete, },
+      accepted,
+      all,
+    ),
     (
       "complete release",
       base,
       { ..facts, release: Complete, },
-      Some(NoValuesWithoutRelease),
+      "v0.20.0 is already released",
+      release,
     ),
     (
       "complete release with a refused run",
       reused,
       { ..facts, release: Complete, reuse_run: Err("no run"), },
-      Some(NoValuesWithoutRelease),
+      "v0.20.0 is already released",
+      release,
     ),
-    ("no run to reuse", reused, { ..facts, reuse_run: Err("no run"), }, None),
+    (
+      "no run to reuse",
+      reused,
+      { ..facts, reuse_run: Err("no run"), },
+      "cannot reuse workflow run: no run",
+      "\{release}, run 1001",
+    ),
     (
       "reused run of a different commit",
       reused,
       { ..facts, reuse_run: Ok({ ..reusable, head_sha: "def456", }), },
-      None,
+      "cannot reuse workflow run: run 1001 built commit `def456`, expected `\{given_commit}`",
+      "\{release}, run 1001",
     ),
-    ("refused promotion", promoted, { ..facts, promoted_commit: None, }, None),
-    ("promotion in a dry run", { ..promoted, dry_run: "true", }, facts, None),
+    (
+      "refused promotion",
+      promoted,
+      { ..facts, promoted_commit: None, },
+      "the promotion is not valid",
+      "promotion promote-1 of 0.20.0",
+    ),
+    (
+      "promotion in a dry run",
+      { ..promoted, dry_run: "true", },
+      facts,
+      "release promotion requires workflow_dispatch without dry_run (dry_run=true is not compatible with promotion)",
+      "",
+    ),
     (
       "promotion after a push",
       { ..promoted, run: { ..run, event: "push", }, },
       facts,
-      None,
+      "release promotion requires workflow_dispatch without dry_run (got event `push`)",
+      "",
     ),
     (
       "promotion of a fast build",
       { ..promoted, promote_version: "insiders-1", },
       facts,
-      None,
+      "A fast-track build cannot be promoted. Stable needs its own build and checks.",
+      "",
     ),
     (
       "promotion without an attestation",
       { ..promoted, attestation_id: "", },
       facts,
-      None,
+      "promote_version requires a non-empty attestation_id",
+      "",
     ),
     (
       "promotion with a skip flag",
       { ..promoted, overrides: { ..flags, skip_macos: "true", }, },
       facts,
-      None,
+      "Promote v0.20.0 (commit \{given_commit}) to Production/stable using attestation `promote-1`.",
+      "promotion promote-1 of 0.20.0",
     ),
     (
       "attestation ID with two lines",
       { ..base, attestation_id: "waive-1\nrelease=true", },
       facts,
-      Some(AttestationIdRefused),
+      "invalid attestation_id: must not contain newlines or control characters",
+      "",
+    ),
+    (
+      "signed waiver for Windows",
+      { ..signed, overrides: { ..flags, skip_windows: "true", }, },
+      facts,
+      accepted,
+      "waiver waive-1 for windows, \{all}",
+    ),
+    (
+      "signed waiver for two platforms",
+      {
+        ..signed,
+        overrides: { ..flags, skip_macos: "true", skip_windows: "true", },
+      },
+      facts,
+      accepted,
+      "waiver waive-1 for macos, waiver waive-1 for windows, \{all}",
+    ),
+    (
+      "waiver after a push",
+      { ..waived, run: { ..run, event: "push", }, },
+      facts,
+      "smoke override flags are allowed only on workflow_dispatch, not `push`",
+      "",
+    ),
+    (
+      "waiver without a reason",
+      { ..waived, attestation_reason: "  ", },
+      facts,
+      "attestation_reason is required (at least 8 single-line characters) whenever any skip flag is enabled",
+      "permission of octocat",
+    ),
+    (
+      "waiver of a person who is not an administrator",
+      waived,
+      { ..facts, permission: Some((0, "write\n", "")), },
+      "only a repository administrator may skip platform smoke checks (`octocat` has permission `write`)",
+      "permission of octocat",
+    ),
+    (
+      "reuse after a push",
+      { ..reused, run: { ..run, event: "push", }, },
+      facts,
+      "reuse_run_id is allowed only on workflow_dispatch, not `push`",
+      "",
+    ),
+    (
+      "current run to reuse",
+      reused,
+      { ..facts, reuse_run: Ok({ ..reusable, run_id: "1002", }), },
+      "cannot reuse workflow run: cannot reuse the current run (1002)",
+      "\{release}, run 1001",
+    ),
+    (
+      "reason of a tab",
+      { ..base, attestation_reason: "\t", },
+      facts,
+      "invalid attestation_reason: must not contain newlines or control characters",
+      "",
     ),
   ]
   for given in cases {
-    let (name, inputs, facts, expected) = given
-    let differences : Map[PlanDifference, Int32] = Map([])
-    compare_plans(name, inputs, facts, old_jobs, differences)
-    @expect.expect((name, differences.keys().collect())).to_equal(
-      (name, expected.map(difference => [difference]).unwrap_or([])),
+    let (name, inputs, facts, answer, questions) = given
+    let asked = []
+    let found = authorize(inputs, facts.lookups(asked)).message() catch {
+      e if refusal_message(e) is Some(message) => message
+      e => raise e
+    }
+    @expect.expect((name, found, asked.join(", "))).to_equal(
+      (name, answer, questions),
     )
   }
+}
+
+///|
+/// The rules are written here a second time, for each check on its own.
+async test "for each request, a check does not run only with an authority" {
+  let base = PlanInputs::passing()
+  let passing = GivenFacts::passing()
+  let mut accepted = 0
+  for skips in 0..<32 {
+    for others in 0..<256 {
+      let on = (bit : Int32) => (others & (1 << bit)) != 0
+      let (pushed, preview, attested, with_reason) = (
+        on(0),
+        on(1),
+        on(2),
+        on(3),
+      )
+      let (admin, signer_valid, in_ci, dry_run) = (on(4), on(5), on(6), on(7))
+      let flagged = (check : Check) => {
+        let bit = all_checks.search(check).unwrap_or(0)
+        (skips & (1 << bit)) != 0
+      }
+      let flag = (check : Check) => if flagged(check) { "true" } else { "" }
+      let inputs = {
+        ..base,
+        run: {
+          ..base.run,
+          event: if pushed {
+            "push"
+          } else {
+            "workflow_dispatch"
+          },
+        },
+        dry_run: "\{dry_run}",
+        channel: if preview {
+          "preview"
+        } else {
+          "stable"
+        },
+        attestation_id: if attested {
+          "waive-1"
+        } else {
+          ""
+        },
+        attestation_reason: if with_reason {
+          "runner outage"
+        } else {
+          ""
+        },
+        overrides: {
+          skip_macos: flag(MacosSmoke),
+          skip_windows: flag(WindowsSmoke),
+          skip_linux: flag(LinuxSmoke),
+          skip_validate: flag(Validation),
+          skip_browser: flag(Browser),
+          reuse_run_id: "",
+        },
+      }
+      let facts = {
+        ..passing,
+        permission: Some((0, if admin { "admin" } else { "write" }, "")),
+        signer: if signer_valid {
+          Some("signer")
+        } else {
+          None
+        },
+        ci: {
+          ci_ok_run_id: if in_ci {
+            Some("7")
+          } else {
+            None
+          },
+          browser_run_id: if in_ci {
+            Some("8")
+          } else {
+            None
+          },
+        },
+      }
+      let by_signer = (check : Check) => {
+        attested && check is (MacosSmoke | WindowsSmoke)
+      }
+      // Without the two checks that a CI run can help, nobody asks for one.
+      let covered = in_ci && !(flagged(Validation) && flagged(Browser))
+      let needs_signer = all_checks.any(c => flagged(c) && by_signer(c))
+      let needs_admin = all_checks.any(c => flagged(c) && !by_signer(c))
+      let permitted = (!needs_signer || signer_valid) &&
+        (!needs_admin || (admin && with_reason && !pushed))
+      let name = "skips \{skips}, others \{others}"
+      let candidate = candidate_of(inputs, facts)
+      @expect.expect((name, candidate is Ok(_))).to_equal((name, permitted))
+      guard candidate is Ok(candidate) else { continue }
+      accepted += 1
+      for check in all_checks {
+        let smoke = check is (MacosSmoke | WindowsSmoke)
+        let expected = if smoke && preview {
+          "deferred"
+        } else if check is Browser && covered {
+          "ci 8"
+        } else if !flagged(check) {
+          "run"
+        } else if by_signer(check) {
+          "signer"
+        } else {
+          "octocat"
+        }
+        let waiver = (waiver : Waiver) => {
+          match waiver {
+            Admin(actor~, ..) => actor
+            Signed(signer~, ..) => signer
+          }
+        }
+        let found = match candidate.checks.of(check) {
+          Run => "run"
+          CoveredByCi(run) => "ci \{run.digits}"
+          Waived(given) => waiver(given)
+          Deferred => "deferred"
+        }
+        let unused = candidate.unused_waivers
+          .filter(unused => unused.0 == check)
+          .map(unused => waiver(unused.1))
+        // A verified waiver is in the plan, also when a fact makes it unnecessary.
+        let expected_unused = if flagged(check) &&
+          (expected == "deferred" || expected == "ci 8") {
+          [if by_signer(check) { "signer" } else { "octocat" }]
+        } else {
+          []
+        }
+        @expect.expect((name, check, found, unused)).to_equal(
+          (name, check, expected, expected_unused),
+        )
+      }
+    }
+  }
+  @expect.expect(accepted > 1000).to_equal(true)
 }
 
 ///|
@@ -12995,8 +11952,8 @@ fn needs_json(
 }
 
 ///|
-/// The answer of the new gate: `None` when it passes, and the message of the refusal when it does not.
-async fn new_gate(
+/// The answer of the gate: `None` when it passes, and the message of the refusal when it does not.
+async fn gate_answer(
   inputs : PlanInputs,
   needs : String,
   facts : GivenFacts,
@@ -13009,108 +11966,23 @@ async fn new_gate(
 }
 
 ///|
-/// The answer of the old gate: the step that verifies the signed waiver, and then the command `gate`.
-async fn old_gate(
-  inputs : PlanInputs,
-  outputs : Map[String, String],
-  results : Map[String, JobOutcome],
-  facts : GivenFacts,
-) -> String? {
-  let value = (name : String) => outputs.get(name).unwrap_or("")
-  let lookups = facts.lookups([])
-  try {
-    if value("promote") != "true" &&
-      value("channel-grade") == "Production" &&
-      value("attestation-id") != "" {
-      for platform in ["macos", "windows"] {
-        if value("skip-\{platform}-smoke") == "true" {
-          (lookups.signed_waiver)(platform, value("attestation-id")) |> ignore
-        }
-      }
-    }
-    decide_gate(
-      {
-        run: inputs.run,
-        needs: needs_json(results, {}),
-        is_release: value("release"),
-        is_dry_run: value("dry_run"),
-        is_promote: value("promote"),
-        version: value("version"),
-        channel_grade: value("channel-grade"),
-        attestation_id: value("attestation-id"),
-        planned: {
-          skip_macos: value("skip-macos-smoke"),
-          skip_windows: value("skip-windows-smoke"),
-          skip_linux: value("skip-linux-smoke"),
-          skip_validate: value("skip-validate"),
-          skip_browser: value("skip-browser"),
-          reuse_run_id: value("reuse-run-id"),
-        },
-        ci_ok_passed: value("ci-ok-passed"),
-        ci_ok_run_id: value("ci-ok-run-id"),
-        ci_browser_passed: value("ci-browser-passed"),
-        ci_browser_run_id: value("ci-browser-run-id"),
-        requested: inputs.overrides,
-        channel: inputs.channel,
-        attestation_reason: inputs.attestation_reason,
-        config: inputs.config,
-      },
-      lookups,
-    )
-    |> ignore
-  } catch {
-    e if refusal_message(e) is Some(message) => return Some(message)
-    e => raise e
-  }
-  None
-}
-
-///|
-/// What the two plans give to their gate for one run.
+/// What the plan of one run gives to its gate.
 struct PlannedRun {
   name : String
   inputs : PlanInputs
   facts : GivenFacts
   plan : ReleasePlan
   outputs : Map[String, String]
-  old_outputs : Map[String, String]
-  old_results : Map[String, JobOutcome]
-}
-
-///|
-async fn PlannedRun::of(
-  name : String,
-  inputs : PlanInputs,
-  facts : GivenFacts,
-  old_jobs : OldJobs,
-) -> PlannedRun {
-  let plan = authorize(inputs, facts.lookups([]))
-  let old_outputs = decide_plan(inputs, facts.lookups([])).outputs
-  let results = old_jobs.results(inputs.run.event, old_outputs)
-  guard old_jobs.workflow.jobs.get("release-ok") is Some(gate) else {
-    fail("no gate")
-  }
-  let old_results : Map[String, JobOutcome] = Map([])
-  for job in gate.needs {
-    old_results[job] = results.get(job).unwrap_or(Skipped)
-  }
-  {
-    name,
-    inputs,
-    facts,
-    plan,
-    outputs: output_values(plan.outputs()),
-    old_outputs: output_values(old_outputs),
-    old_results,
-  }
 }
 
 ///|
 async fn all_planned_runs() -> Array[PlannedRun] {
-  let old_jobs = OldJobs::read()
   let runs = []
   for given in plan_runs() {
-    runs.push(PlannedRun::of(given.0, given.1, given.2, old_jobs))
+    let (name, inputs, facts) = given
+    let plan = authorize(inputs, facts.lookups([]))
+    let outputs = output_values(plan.outputs())
+    runs.push({ name, inputs, facts, plan, outputs, })
   }
   runs
 }
@@ -13118,19 +11990,12 @@ async fn all_planned_runs() -> Array[PlannedRun] {
 ///|
 async test "the gate accepts a plan only with the request that made it" {
   let runs = all_planned_runs()
-  let mut old_only = 0
   for planned in runs {
     for asked in runs {
       let name = "plan of `\{planned.name}` with the request of `\{asked.name}`"
-      let new = new_gate(
+      let answer = gate_answer(
         asked.inputs,
         needs_json(planned.plan.passing_results(), planned.outputs),
-        asked.facts,
-      )
-      let old = old_gate(
-        asked.inputs,
-        planned.old_outputs,
-        planned.old_results,
         asked.facts,
       )
       // The gate takes the CI runs and "nothing to release" from the plan, so two runs with one request
@@ -13139,17 +12004,9 @@ async test "the gate accepts a plan only with the request that made it" {
         asked.inputs.promote_version == ""
       let permitted = planned.inputs == asked.inputs ||
         (planned.plan is NoRelease(_) && asks_to_publish)
-      @expect.expect((name, new is None)).to_equal((name, permitted))
-      if new is None {
-        @expect.expect((name, old)).to_equal((name, None))
-      }
-      if old is None && new is Some(_) {
-        old_only += 1
-      }
+      @expect.expect((name, answer is None)).to_equal((name, permitted))
     }
   }
-  // The old gate did not compare the purpose, the commit, the version or the kind of the run.
-  @expect.expect(old_only > 0).to_equal(true)
 }
 
 ///|
@@ -13159,7 +12016,7 @@ async test "the gate refuses each value that is not the value of the plan" {
     let answer = (
       results : Map[String, JobOutcome],
       outputs : Map[String, String],
-    ) => new_gate(run.inputs, needs_json(results, outputs), run.facts)
+    ) => gate_answer(run.inputs, needs_json(results, outputs), run.facts)
     @expect.expect((run.name, answer(results, run.outputs))).to_equal(
       (run.name, None),
     )
@@ -13259,7 +12116,7 @@ async test "the gate refuses a changed decision with values that agree with it" 
         plan.passing_results(),
         output_values(plan.outputs()),
       )
-      let answer = new_gate(run.inputs, needs, run.facts)
+      let answer = gate_answer(run.inputs, needs, run.facts)
       @expect.expect((run.name, change, answer is Some(_))).to_equal(
         (run.name, change, true),
       )
@@ -13321,7 +12178,7 @@ async test "the gate verifies each authority again" {
     }
     let needs = needs_json(run.plan.passing_results(), run.outputs)
     let gate = (inputs : PlanInputs, facts : GivenFacts) => {
-      new_gate(inputs, needs, facts)
+      gate_answer(inputs, needs, facts)
     }
     let admin = decisions.any(decision => decision is Waived(Admin(..)))
     let attested = decisions.any(decision => decision is Waived(Signed(..)))
@@ -13422,37 +12279,44 @@ async test "the audit record names each check that does not run" {
 }
 
 ///|
-/// The two gates accept the run. After a change between `plan` and the gate, the new gate refuses each run
-/// that the old gate refuses.
-async fn PlannedRun::compare_gates(self : PlannedRun) -> Unit {
-  let needs = needs_json(self.plan.passing_results(), self.outputs)
-  let answers = (facts : GivenFacts) => {
-    (
-      old_gate(self.inputs, self.old_outputs, self.old_results, facts),
-      new_gate(self.inputs, needs, facts),
-    )
-  }
-  @expect.expect((self.name, answers(self.facts))).to_equal(
-    (self.name, (None, None)),
-  )
-  let deferred_waiver = self.plan
-    is Candidate({ unused_waivers: [_, ..], channel: Preview, .. })
+async test "a check that does not run leaves out its own jobs only" {
+  let base = PlanInputs::passing()
+  let facts = GivenFacts::passing()
+  let every_job = authorize(base, facts.lookups([])).jobs()
+  let none = base.overrides
   for
-    change in [
-      ("revoked", { ..self.facts, signer: None, }),
+    given in [
+      ("validate", { ..none, skip_validate: "true", }, ["validate"]),
+      ("browser", { ..none, skip_browser: "true", }, ["test-browser"]),
       (
-        "not an administrator",
-        { ..self.facts, permission: Some((0, "write", "")), },
+        "Linux",
+        { ..none, skip_linux: "true", },
+        ["smoke-linux", "smoke-desktop-linux", "smoke-engine"],
       ),
-      ("no run to reuse", { ..self.facts, reuse_run: Err("no run"), }),
+      (
+        "macOS",
+        { ..none, skip_macos: "true", },
+        ["verify-macos", "smoke-darwin-x64"],
+      ),
+      (
+        "Windows",
+        { ..none, skip_windows: "true", },
+        ["verify-windows", "smoke-windows-arm64"],
+      ),
+      (
+        "reuse",
+        { ..none, reuse_run_id: "1001", },
+        ["binaries", "build-desktop", "site"],
+      ),
     ] {
-    let (name, facts) = change
-    let (old, new) = answers(facts)
-    // The old gate did not verify a signed waiver on a channel that defers the check.
-    let expected = old is Some(_) ||
-      (name == "revoked" && deferred_waiver && new == Some(refused_waiver))
-    @expect.expect((self.name, name, new is Some(_))).to_equal(
-      (self.name, name, expected),
+    let (name, overrides, expected) = given
+    let inputs = { ..base, overrides, attestation_reason: "runner outage", }
+    let jobs = authorize(inputs, facts.lookups([])).jobs()
+    @expect.expect((name, every_job.filter(job => !jobs.contains(job)))).to_equal(
+      (name, expected),
+    )
+    @expect.expect((name, jobs.filter(job => !every_job.contains(job)))).to_equal(
+      (name, []),
     )
   }
 }
@@ -13764,6 +12628,18 @@ async test "a reused run needs the extension project only for a smoke job that r
     }
   }
   @expect.expect(refused(plan(base))).to_equal(true)
+  // One smoke job that runs is enough to need it.
+  let skipped = no_smoke.overrides
+  for
+    one in [
+      { ..skipped, skip_linux: "", },
+      { ..skipped, skip_macos: "", },
+      { ..skipped, skip_windows: "", },
+    ] {
+    @expect.expect(refused(plan({ ..no_smoke, overrides: one, }))).to_equal(
+      true,
+    )
+  }
   @expect.expect(plan(no_smoke)).to_equal(None)
   // The artifact expires between `plan` and the gate.
   let gate = (inputs : PlanInputs) => {
@@ -13772,7 +12648,7 @@ async test "a reused run needs the extension project only for a smoke job that r
       plan.passing_results(),
       output_values(plan.outputs()),
     )
-    new_gate(inputs, needs, without)
+    gate_answer(inputs, needs, without)
   }
   @expect.expect(refused(gate(base))).to_equal(true)
   @expect.expect(gate(no_smoke)).to_equal(None)
@@ -13790,11 +12666,11 @@ async test "the gate refuses a run to reuse on a push and an output that is not 
   let needs = needs_json(plan.passing_results(), output_values(plan.outputs()))
   let pushed = { ..reused, run: { ..reused.run, event: "push", }, }
   let refusal : ReleaseRefusal = RefusedOverride(ReuseNotDispatch("push"))
-  @expect.expect(new_gate(pushed, needs, facts)).to_equal(
+  @expect.expect(gate_answer(pushed, needs, facts)).to_equal(
     refusal_message(refusal),
   )
   let number = needs.replace(old="\"version\":\"0.20.0\"", new="\"version\":20")
-  @expect.expect(new_gate(reused, number, facts)).to_equal(
+  @expect.expect(gate_answer(reused, number, facts)).to_equal(
     Some("cannot parse NEEDS JSON: the output `version` of `plan` is not text"),
   )
 }

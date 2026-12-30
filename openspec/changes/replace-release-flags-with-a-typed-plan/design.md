@@ -28,7 +28,7 @@ The gate does not verify a signed waiver in `run_gate`. A different step of `rel
 **Non-Goals**
 
 - No change to the waiver rules, the dispatch inputs or the release files.
-- No shared code with `release-tools.mbtx`. It has its own copy of `SmokeOverride`, and its workflow has only two skips.
+- No shared code with `release-tools.mbtx`. Its workflow has only two skips, so it keeps `SmokeOverride`. The two scripts keep the same copy of the administrator check only, and a test compares the copies.
 
 ## Decisions
 
@@ -212,7 +212,10 @@ Many combinations give the same outputs. The test runs the model one time for ea
 
 The two functions must give the same refusal, or the same decision to run for each job. For the gate, the test also changes one plan value at a time, and the new gate must refuse each case that the old gate refuses.
 
-The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the empty text outputs of a run that releases nothing, the skip flags that `plan` reads before the commit, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
+The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the empty text outputs of a run that releases nothing, the skip flags that `plan` reads before the commit, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. These tests stay in their place:
+
+- a table with one case for each refusal and each kind of plan. It has the answer and the questions to `git`, `gh` and the attestation record as text. Before the removal, the old functions gave the same table, with the listed differences only
+- a test of each combination of the five skips with the event, the channel, the attestation, the reason, the permission, the CI pass and a dry run. It has the rules a second time, for each check on its own
 
 These laws stay too:
 
@@ -234,7 +237,7 @@ The model has `&&`, `||`, `!`, `==`, `!=`, text, `needs.*.result`, `needs.*.outp
 
 The model replaces the fixed texts for `release.yml` in `ci_scope.feature`. It is evidence for the wiring, but it is not GitHub. The dry runs stay necessary.
 
-A `preview` release starts only `release` and `record-release`. The first real run of `publish`, `verify-promotion` or `promote` publishes a permanent version. So a **stub run** tests their conditions on GitHub before the merge. A workflow on a temporary branch has the same jobs, `needs` and conditions as `release.yml`, but each job only prints its name. It has no secret, no environment and no permission. A script makes it from `release.yml`, so the conditions are not a copy by hand. The runs cover a `stable` release, a promotion, a failed gate for each of the two, and a `preview` release. Compare the jobs that ran with the model, and then remove the branch.
+A `preview` release starts only `release` and `record-release`. The first real run of `publish`, `verify-promotion` or `promote` publishes a permanent version. So a **stub run** tests their conditions on GitHub before the merge. A workflow on a temporary branch has the same jobs, `needs` and conditions as `release.yml`, but each job only prints its name. It has no secret, no environment and no permission. A script makes it from `release.yml`, so the conditions are not a copy by hand. The runs cover a `stable` release, a promotion, a failed gate for each of the two, and a `preview` release. Compare the jobs that ran with the model, and then remove the branch. `tasks.md` has the runs.
 
 ## Risks / Trade-offs
 
