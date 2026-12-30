@@ -5,28 +5,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -46,28 +36,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -87,36 +67,28 @@ exit: 0
 stdout:
   v0.21.0 is already released
 outputs:
-  release=false
-  dry_run=false
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
+  plan={"format":"mc-release-plan/1","plan":"no-release","reason":"v0.21.0 is already released"}
+  run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
+  version=
+  tag=
+  commit-sha=
+  site-asset=
+  channel=
+  channel-grade=
+  publish-mooncakes=
   reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
-  site-asset=site-0.21.tar.gz
-  channel=stable
-  channel-grade=Production
-  publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
-release-ok validate=skipped test-browser=skipped build=skipped site=skipped smoke-linux=skipped smoke-desktop-linux=skipped smoke-engine=skipped verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped
+release-ok validate=skipped test-browser=skipped binaries=skipped build-desktop=skipped build=skipped site=skipped smoke-linux=skipped smoke-desktop-linux=skipped smoke-engine=skipped verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped verify-promotion=skipped
 $ gate
 exit: 0
 stdout:
-  Plan skipped release and dry run.
+  Nothing to release: v0.21.0 is already released
 
 == push of a version whose release lacks files
 push branch main 0.21.0 by ada
@@ -125,28 +97,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -166,28 +128,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -207,28 +159,18 @@ exit: 0
 stdout:
   Dry run of 0.21.0: nothing is published
 outputs:
-  release=false
-  dry_run=true
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
@@ -245,28 +187,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -287,28 +219,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -329,28 +251,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -371,28 +283,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -415,28 +317,18 @@ stdout:
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=true
-  ci-ok-run-id=600
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=600
 summary:
   ### Verified CI qualification
 
@@ -464,38 +356,34 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Verified CI qualification
+  ⚠️ ### Checks that do not run
+
+  - test-browser: covered by `ci.yml` run `600`
+
+  ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"covered-by-ci","run":"600"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[]}
+  run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=true
-  ci-ok-run-id=600
-  ci-browser-passed=true
-  ci-browser-run-id=600
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=600
 summary:
+  ### Checks that do not run
+
+  - test-browser: covered by `ci.yml` run `600`
+
   ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -509,10 +397,13 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
+  ### Checks that do not run
+
+  - test-browser: covered by `ci.yml` run `600`
+
   ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 
 == release after CI with browsers and a browser waiver
 workflow_dispatch branch main 0.21.0 by ada skip_browser=true attestation_reason=runners are not available
@@ -520,50 +411,42 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser
-  - Attestation reason: runners are not available
+  - test-browser: covered by `ci.yml` run `600`
+
+  ### Waivers that were requested and are not necessary
+
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"covered-by-ci","run":"600"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":"600","unused-waivers":[{"check":"browser","waiver":{"authority":"admin","actor":"ada","reason":"runners are not available"}}]}
+  run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=true
-  ci-ok-run-id=600
-  ci-browser-passed=true
-  ci-browser-run-id=600
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=600
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser
-  - Attestation reason: runners are not available
+  - test-browser: covered by `ci.yml` run `600`
+
+  ### Waivers that were requested and are not necessary
+
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -578,16 +461,17 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser
-  - Attestation reason: runners are not available
+  - test-browser: covered by `ci.yml` run `600`
+
+  ### Waivers that were requested and are not necessary
+
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Verified CI qualification
 
   - Reused passing `ci.yml` (`ci-ok`) run ID: `600`
-  - Reused passing 3-engine `test-browser` run ID: `600`
 calls:
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
@@ -598,28 +482,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -638,40 +512,26 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -685,11 +545,9 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
@@ -699,40 +557,34 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: validate, test-browser, Linux smoke, macOS smoke, Windows smoke
-  - Attestation reason: runners are not available
+  - validate: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Linux smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"browser":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"linux":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"skip","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=true
-  skip-validate=true
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: validate, test-browser, Linux smoke, macOS smoke, Windows smoke
-  - Attestation reason: runners are not available
+  - validate: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Linux smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -745,11 +597,13 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: validate, test-browser, Linux smoke, macOS smoke, Windows smoke
-  - Attestation reason: runners are not available
+  - validate: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Linux smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
@@ -759,40 +613,26 @@ $ plan
 exit: 0
 stdout:
   Dry run of 0.21.0: nothing is published
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=false
-  dry_run=true
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -803,11 +643,9 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
+  - Windows smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
@@ -817,40 +655,26 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -864,11 +688,13 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `grace` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+
+  ### A different administrator started this attempt
+
+  - `grace` (verified `admin`)
 calls:
   gh api repos/moonrockz/mission-control/collaborators/grace/permission --jq .permission
 
@@ -878,40 +704,26 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -933,40 +745,26 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -1056,42 +854,26 @@ exit: 0
 stdout:
   Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Signed smoke waiver
+  ⚠️ ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-macos
-  attestation-actor=github:ada
+  ci-ok-run-id=
 summary:
-  ### Signed smoke waiver
+  ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   git rev-parse HEAD
@@ -1108,10 +890,15 @@ calls:
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
 release-ok verify-macos=skipped smoke-darwin-x64=skipped
-$ verify-waiver macos waive-macos
+$ gate
 exit: 0
 stdout:
   Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  All required release verification jobs passed.
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   date +%s
@@ -1122,16 +909,6 @@ calls:
   git show origin/main:.config/mission-control-signers
   ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
-$ gate
-exit: 0
-stdout:
-  All required release verification jobs passed.
-summary:
-  ### Signed smoke waiver
-
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
 
 == signed waiver for Windows
 workflow_dispatch branch main 0.21.0 by ada skip_windows_smoke=true attestation_reason=runners are not available attestation_id=waive-windows
@@ -1140,42 +917,26 @@ exit: 0
 stdout:
   Verified signed smoke:windows waiver `waive-windows` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Signed smoke waiver
+  ⚠️ ### Checks that do not run
 
-  - Attestation ID: `waive-windows` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
+  - Windows smoke: waived by the attestation `waive-windows` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"waived","by":{"authority":"signed","attestation":"waive-windows","signer":"github:ada","reason":"runners are not available"}}},"attestation":"waive-windows","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-windows
-  attestation-actor=github:ada
+  ci-ok-run-id=
 summary:
-  ### Signed smoke waiver
+  ### Checks that do not run
 
-  - Attestation ID: `waive-windows` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
+  - Windows smoke: waived by the attestation `waive-windows` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   git rev-parse HEAD
@@ -1192,10 +953,15 @@ calls:
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
 release-ok verify-windows=skipped smoke-windows-arm64=skipped
-$ verify-waiver windows waive-windows
+$ gate
 exit: 0
 stdout:
   Verified signed smoke:windows waiver `waive-windows` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  All required release verification jobs passed.
+summary:
+  ### Checks that do not run
+
+  - Windows smoke: waived by the attestation `waive-windows` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   date +%s
@@ -1206,16 +972,6 @@ calls:
   git show origin/main:.config/mission-control-signers
   ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:b06535df3131cac9c906e76b6ae4bb0e83fd0508054628ef150e45e10deb6db8
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
-$ gate
-exit: 0
-stdout:
-  All required release verification jobs passed.
-summary:
-  ### Signed smoke waiver
-
-  - Attestation ID: `waive-windows` (verified against `origin/main:.config/mission-control-signers`)
-  - Skipped checks: Windows smoke
-  - Attestation reason: runners are not available
 
 == signed waiver that is revoked during the run
 workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
@@ -1224,42 +980,26 @@ exit: 0
 stdout:
   Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Signed smoke waiver
+  ⚠️ ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-macos
-  attestation-actor=github:ada
+  ci-ok-run-id=
 summary:
-  ### Signed smoke waiver
+  ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   git rev-parse HEAD
@@ -1276,7 +1016,7 @@ calls:
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
 release-ok verify-macos=skipped smoke-darwin-x64=skipped
-$ verify-waiver macos waive-macos
+$ gate
 exit: 1
 stderr:
   ❌ attestation `waive-macos` has been revoked
@@ -1289,6 +1029,283 @@ calls:
   git fetch --quiet origin main
   git show origin/main:.config/mission-control-signers
   ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:73cb5eb0f960ff001d95ba6ad98020eaf0e6b1d56a1b429079e8f5a83919445b
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+
+== signed waiver that is expired for the gate
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
+$ plan
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=waive-macos
+  ci-ok-run-id=
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+calls:
+  git rev-parse HEAD
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped
+$ gate
+exit: 1
+stderr:
+  ❌ attestation `waive-macos` expired at 1900000000000 (now=1950000000000)
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+
+== signed waiver that is for a different commit for the gate
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
+$ plan
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=waive-macos
+  ci-ok-run-id=
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+calls:
+  git rev-parse HEAD
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped
+$ gate
+exit: 1
+stderr:
+  ❌ attestation target mismatch: expected Commit(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 0.21.0), got Commit(cccccccccccccccccccccccccccccccccccccccc, 0.21.0)
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+
+== signed waiver that is for a different check for the gate
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
+$ plan
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=waive-macos
+  ci-ok-run-id=
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+calls:
+  git rev-parse HEAD
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped
+$ gate
+exit: 1
+stderr:
+  ❌ attestation scope mismatch: expected smoke:macos, got {"SmokePlatform":{"platform":"Windows"}}
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+
+== signed waiver that has a bad signature for the gate
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
+$ plan
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=waive-macos
+  ci-ok-run-id=
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+calls:
+  git rev-parse HEAD
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped
+$ gate
+exit: 1
+stderr:
+  ❌ SSH attestation signature verification failed for `github:ada` against `origin/main:.config/mission-control-signers`
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+
+== signed waiver that is of a person who lost the permission for the gate
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=runners are not available attestation_id=waive-macos
+$ plan
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=waive-macos
+  ci-ok-run-id=
+summary:
+  ### Checks that do not run
+
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
+calls:
+  git rev-parse HEAD
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped
+$ gate
+exit: 1
+stderr:
+  ❌ attesting actor `github:ada` does not hold live GitHub `admin` permission on `moonrockz/mission-control`
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
 == signed waiver that is revoked
@@ -1405,54 +1422,33 @@ workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true skip_browser=t
 $ plan
 exit: 0
 stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser, macOS smoke
-  - Attestation reason: runners are not available
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"skip","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-macos
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser, macOS smoke
-  - Attestation reason: runners are not available
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
-  git fetch --quiet origin main
-  git merge-base --is-ancestor HEAD origin/main
-  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
-  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok verify-macos=skipped smoke-darwin-x64=skipped test-browser=skipped
-$ verify-waiver macos waive-macos
-exit: 0
-stdout:
-  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-calls:
   git rev-parse HEAD
   date +%s
   git fetch --quiet origin __mission-control__
@@ -1462,77 +1458,48 @@ calls:
   git show origin/main:.config/mission-control-signers
   ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
-$ gate
-exit: 0
-stdout:
-  All required release verification jobs passed.
-summary:
-  ### Admin release attestation override
-
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser, macOS smoke
-  - Attestation reason: runners are not available
-calls:
-  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
-
-== bad signed waiver for macOS and a browser waiver
-workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true skip_browser=true attestation_reason=runners are not available attestation_id=waive-expired
-$ plan
-exit: 0
-stdout:
-  Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
-
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser, macOS smoke
-  - Attestation reason: runners are not available
-outputs:
-  release=true
-  dry_run=false
-  version=0.21.0
-  tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
-  site-asset=site-0.21.tar.gz
-  channel=stable
-  channel-grade=Production
-  publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  attestation-id=waive-expired
-  attestation-actor=
-summary:
-  ### Admin release attestation override
-
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: test-browser, macOS smoke
-  - Attestation reason: runners are not available
-calls:
-  git rev-parse HEAD
-  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
 release-ok verify-macos=skipped smoke-darwin-x64=skipped test-browser=skipped
-$ verify-waiver macos waive-expired
-exit: 1
-stderr:
-  ❌ attestation `waive-expired` expired at 1750000000000 (now=1800000000000)
+$ gate
+exit: 0
+stdout:
+  Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  All required release verification jobs passed.
+summary:
+  ### Checks that do not run
+
+  - test-browser: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
   git rev-parse HEAD
   date +%s
   git fetch --quiet origin __mission-control__
   git show origin/__mission-control__:manifest.json
   git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:87343cfc6b91d82ec4823a2e81dae24cae6cb019f0f3cb671af9e09e1957b6d5
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+
+== bad signed waiver for macOS and a browser waiver
+workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true skip_browser=true attestation_reason=runners are not available attestation_id=waive-expired
+$ plan
+exit: 1
+stderr:
+  ❌ attestation `waive-expired` expired at 1750000000000 (now=1800000000000)
+calls:
+  git rev-parse HEAD
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+the gate did not run
 
 == attestation that no check uses
 workflow_dispatch branch main 0.21.0 by ada attestation_id=waive-expired
@@ -1541,28 +1508,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":"waive-expired","validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-expired
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -1581,36 +1538,28 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel preview (NonProduction)
-  ⚠️ ### Checks deferred to post-release verification
+  ⚠️ ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=preview
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Checks deferred to post-release verification
+  ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -1623,9 +1572,10 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Checks deferred to post-release verification
+  ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
 == nightly dry run
 workflow_dispatch branch main 0.21.0 by ada channel=nightly dry_run=true
@@ -1633,36 +1583,28 @@ $ plan
 exit: 0
 stdout:
   Dry run of 0.21.0: nothing is published
-  ⚠️ ### Checks outside this dry run
+  ⚠️ ### Checks that do not run
 
-  - Channel `nightly` runs macOS smoke and Windows smoke after a release. A dry run does not start them.
+  - macOS smoke: not in this dry run. Channel `nightly` runs it after a release.
+  - Windows smoke: not in this dry run. Channel `nightly` runs it after a release.
 outputs:
-  release=false
-  dry_run=true
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"nightly","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=nightly
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Checks outside this dry run
+  ### Checks that do not run
 
-  - Channel `nightly` runs macOS smoke and Windows smoke after a release. A dry run does not start them.
+  - macOS smoke: not in this dry run. Channel `nightly` runs it after a release.
+  - Windows smoke: not in this dry run. Channel `nightly` runs it after a release.
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
@@ -1672,9 +1614,10 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Checks outside this dry run
+  ### Checks that do not run
 
-  - Channel `nightly` runs macOS smoke and Windows smoke after a release. A dry run does not start them.
+  - macOS smoke: not in this dry run. Channel `nightly` runs it after a release.
+  - Windows smoke: not in this dry run. Channel `nightly` runs it after a release.
 
 == preview with an admin waiver for macOS
 workflow_dispatch branch main 0.21.0 by ada channel=preview skip_macos_smoke=true attestation_reason=runners are not available
@@ -1682,48 +1625,36 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel preview (NonProduction)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
-  ### Checks deferred to post-release verification
+  ### Waivers that were requested and are not necessary
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[{"check":"macos","waiver":{"authority":"admin","actor":"ada","reason":"runners are not available"}}]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=preview
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
-  ### Checks deferred to post-release verification
+  ### Waivers that were requested and are not necessary
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
@@ -1737,15 +1668,14 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
-  ### Checks deferred to post-release verification
+  ### Waivers that were requested and are not necessary
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 calls:
   gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
@@ -1766,50 +1696,36 @@ exit: 0
 stdout:
   Verified signed smoke:macos waiver `waive-macos` by `github:ada` for aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   Release 0.21.0 on channel preview (NonProduction)
-  ⚠️ ### Signed smoke waiver
+  ⚠️ ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
-  ### Checks deferred to post-release verification
+  ### Waivers that were requested and are not necessary
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":"waive-macos","validated-by":null,"unused-waivers":[{"check":"macos","waiver":{"authority":"signed","attestation":"waive-macos","signer":"github:ada","reason":"runners are not available"}}]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=preview
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=waive-macos
-  attestation-actor=github:ada
+  ci-ok-run-id=
 summary:
-  ### Signed smoke waiver
+  ### Checks that do not run
 
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Signer: `github:ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 
-  ### Checks deferred to post-release verification
+  ### Waivers that were requested and are not necessary
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: waived by the attestation `waive-macos` of `github:ada` (verified against `origin/main:.config/mission-control-signers`). Reason: runners are not available
 calls:
   git rev-parse HEAD
   git rev-parse HEAD
@@ -1827,19 +1743,19 @@ calls:
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
 release-ok verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped
 $ gate
-exit: 0
-stdout:
-  All required release verification jobs passed.
-summary:
-  ### Signed smoke waiver
-
-  - Attestation ID: `waive-macos` (verified against `origin/main:.config/mission-control-signers`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
-
-  ### Checks deferred to post-release verification
-
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+exit: 1
+stderr:
+  ❌ attestation `waive-macos` has been revoked
+calls:
+  git rev-parse HEAD
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:73cb5eb0f960ff001d95ba6ad98020eaf0e6b1d56a1b429079e8f5a83919445b
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
 
 == insiders
 workflow_dispatch branch main 0.21.0 by ada channel=insiders
@@ -1858,28 +1774,18 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=700
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=700
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
   ### Resumable artifact reuse
 
@@ -1893,7 +1799,7 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok site=skipped
+release-ok binaries=skipped build-desktop=skipped site=skipped
 $ gate
 exit: 0
 stdout:
@@ -1913,44 +1819,30 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
-  ⚠️ ### Admin release attestation override
+  ⚠️ ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Resumable artifact reuse
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"waived","by":{"authority":"admin","actor":"ada","reason":"runners are not available"}},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=700
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=700
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Resumable artifact reuse
 
@@ -1965,17 +1857,15 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok site=skipped verify-macos=skipped smoke-darwin-x64=skipped
+release-ok binaries=skipped build-desktop=skipped site=skipped verify-macos=skipped smoke-darwin-x64=skipped
 $ gate
 exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Admin release attestation override
+  ### Checks that do not run
 
-  - Triggering actor: `ada` (verified `admin`)
-  - Skipped checks: macOS smoke
-  - Attestation reason: runners are not available
+  - macOS smoke: waived by the administrator `ada` (verified `admin`). Reason: runners are not available
 
   ### Resumable artifact reuse
 
@@ -2026,28 +1916,18 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=700
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=700
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
   ### Resumable artifact reuse
 
@@ -2061,7 +1941,7 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok site=skipped
+release-ok binaries=skipped build-desktop=skipped site=skipped
 $ gate
 exit: 1
 stderr:
@@ -2088,28 +1968,18 @@ stdout:
   Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
   Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
 outputs:
-  release=false
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
   version=0.20.0
   tag=v0.20.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=true
-  skip-validate=true
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   site-asset=site-0.20.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=true
-  commit-sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  reuse-run-id=
   attestation-id=promote-stable
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git rev-list -n 1 v0.20.0
@@ -2126,11 +1996,11 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/900
   gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
-release-ok validate=skipped test-browser=skipped build=skipped site=skipped smoke-linux=skipped smoke-desktop-linux=skipped smoke-engine=skipped verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped
+release-ok
 $ gate
 exit: 0
 stdout:
-  Promotion mode: build and smoke jobs skipped without rebuilding artifacts.
+  The promotion is verified. No job built or tested files.
 
 == promotion with a job that ran
 workflow_dispatch branch main 0.21.0 by ada promote_version=0.20.0 attestation_id=promote-stable
@@ -2140,28 +2010,18 @@ stdout:
   Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
   Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
 outputs:
-  release=false
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
   version=0.20.0
   tag=v0.20.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=true
-  skip-validate=true
-  skip-browser=true
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   site-asset=site-0.20.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=true
-  commit-sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  reuse-run-id=
   attestation-id=promote-stable
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git rev-list -n 1 v0.20.0
@@ -2178,12 +2038,55 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/900
   gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
-release-ok test-browser=skipped build=skipped site=skipped smoke-linux=skipped smoke-desktop-linux=skipped smoke-engine=skipped verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped validate=failure
+release-ok validate=failure
 $ gate
 exit: 1
 stderr:
   ❌ Release verification gate failed:
   validate: failure (expected skipped)
+
+== promotion that is not verified
+workflow_dispatch branch main 0.21.0 by ada promote_version=0.20.0 attestation_id=promote-stable
+$ plan
+exit: 0
+stdout:
+  Verified signed promotion attestation `promote-stable` by `github:ada` for v0.20.0 (bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, sha256:799a5e00e9deea92e89678289af19744efe768acb8d814da13bd55f7a0c3d2ed)
+  Promote v0.20.0 (commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) to Production/stable using attestation `promote-stable`.
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"promotion","version":"0.20.0","commit":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attestation":"promote-stable"}
+  run={"validate":"skip","test-browser":"skip","binaries":"skip","build-desktop":"skip","site":"skip","build":"skip","smoke-linux":"skip","smoke-desktop-linux":"skip","smoke-engine":"skip","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"run","publish":"run","release":"skip","record-release":"skip","promote":"run"}
+  version=0.20.0
+  tag=v0.20.0
+  commit-sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  site-asset=site-0.20.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=promote-stable
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  git rev-list -n 1 v0.20.0
+  gh release download v0.20.0 --dir <tmp>/download
+  date +%s
+  git fetch --quiet origin __mission-control__
+  git show origin/__mission-control__:manifest.json
+  git show origin/__mission-control__:s-84a17c9b1571fef8629b419d97b4696a388ef92d8e50c689bc4e66bd73653cfe.json
+  git fetch --quiet origin main
+  git show origin/main:.config/mission-control-signers
+  ssh-keygen -Y verify -f <tmp>/allowed_signers -I github:ada -n mission-control-attestation -s <tmp>/attest.sig < mc-attest-v1:sha256:b791bea904bdbb1a15f8e6417cf160130077145e04fbae0a5ae8b1e538bd0a57
+  gh api repos/moonrockz/mission-control/collaborators/ada/permission --jq .permission
+  gh api repos/moonrockz/mission-control/actions/runs/900
+  gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
+  gh api repos/moonrockz/mission-control/actions/runs/900
+  gh api repos/moonrockz/mission-control/actions/runs/900/jobs?per_page=100
+release-ok verify-promotion=failure
+$ gate
+exit: 1
+stderr:
+  ❌ Release verification gate failed:
+  verify-promotion: failure (expected success)
 
 == promotion with an attestation for a different purpose
 workflow_dispatch branch main 0.21.0 by ada promote_version=0.20.0 attestation_id=waive-macos
@@ -2237,46 +2140,157 @@ exit: 1
 stderr:
   ❌ release promotion requires workflow_dispatch without dry_run (dry_run=true is not compatible with promotion)
 
-== output that skips Windows without an input
+== plan that defers Windows without an input
 workflow_dispatch branch main 0.21.0 by ada
 $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok verify-windows=skipped smoke-windows-arm64=skipped skip-windows-smoke=true
+release-ok verify-windows=skipped smoke-windows-arm64=skipped plan: "windows":{"decision":"run"} -> "windows":{"decision":"deferred"} run: "verify-windows":"run" -> "verify-windows":"skip" run: "smoke-windows-arm64":"run" -> "smoke-windows-arm64":"skip"
 $ gate
 exit: 1
 stderr:
-  ❌ plan output `skip-windows-smoke` (`true`) disagrees with workflow_dispatch input (`false`)
+  ❌ the plan has the Windows smoke `deferred by the channel`, and this run permits `run`
+
+== plan that publishes in a dry run
+workflow_dispatch branch main 0.21.0 by ada dry_run=true
+$ plan
+exit: 0
+stdout:
+  Dry run of 0.21.0: nothing is published
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"dry-run","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"skip","release":"skip","record-release":"skip","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok plan: dry-run -> publish
+$ gate
+exit: 1
+stderr:
+  ❌ the plan has the purpose `publish`, and this run permits `dry-run`
+
+== plan for a different commit
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok plan: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> cccccccccccccccccccccccccccccccccccccccc
+$ gate
+exit: 1
+stderr:
+  ❌ the plan has the commit `cccccccccccccccccccccccccccccccccccccccc`, and this run permits `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+
+== plan with a different format
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok plan: mc-release-plan/1 -> mc-release-plan/2
+$ gate
+exit: 1
+stderr:
+  ❌ cannot read the plan: the format is `mc-release-plan/2` and not `mc-release-plan/1`
+
+== entry that skips a publication
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok run: "publish":"run" -> "publish":"skip"
+$ gate
+exit: 1
+stderr:
+  ❌ the output `run.publish` is `skip`, and the plan has `run`
 
 == output with a different channel grade
 workflow_dispatch branch main 0.21.0 by ada channel=preview
@@ -2284,47 +2298,39 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel preview (NonProduction)
-  ⚠️ ### Checks deferred to post-release verification
+  ⚠️ ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=preview
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Checks deferred to post-release verification
+  ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped channel-grade=Production
+release-ok verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped channel-grade: NonProduction -> Production
 $ gate
 exit: 1
 stderr:
-  ❌ plan output `channel-grade` (`Production`) disagrees with resolved channel grade (`NonProduction`)
+  ❌ the output `channel-grade` is `Production`, and the plan has `NonProduction`
 
 == output without the run to reuse
 workflow_dispatch branch main 0.21.0 by ada reuse_run_id=700
@@ -2336,28 +2342,18 @@ stdout:
 
   - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":"700","checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"skip","build-desktop":"skip","site":"skip","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=700
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=700
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
   ### Resumable artifact reuse
 
@@ -2371,11 +2367,54 @@ calls:
   gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
   gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok site=skipped reuse-run-id=
+release-ok binaries=skipped build-desktop=skipped site=skipped reuse-run-id: 700 -> 
 $ gate
 exit: 1
 stderr:
-  ❌ plan output `reuse-run-id` (``) disagrees with workflow_dispatch input (`700`)
+  ❌ the output `reuse-run-id` is ``, and the plan has `700`
+calls:
+  gh api repos/moonrockz/mission-control/actions/runs/700
+  gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
+  gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
+
+== attestation ID with two lines
+workflow_dispatch branch main 0.21.0 by ada attestation_id=waive-macos
+promote=true
+$ plan
+exit: 1
+stderr:
+  ❌ invalid attestation_id: must not contain newlines or control characters
+
+== gate without a job of the plan
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
+  version=0.21.0
+  tag=v0.21.0
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  reuse-run-id=
+  attestation-id=
+  ci-ok-run-id=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-windows=absent
+$ gate
+exit: 1
+stderr:
+  ❌ release-ok does not need these jobs: verify-windows
 
 == commit that is not on main
 workflow_dispatch branch main 0.21.0 by ada
@@ -2453,8 +2492,6 @@ $ plan
 exit: 1
 stderr:
   ❌ the skip_macos_smoke input `yes` is not true or false
-calls:
-  git rev-parse HEAD
 
 == run ID that is not valid
 workflow_dispatch branch main 0.21.0 by ada reuse_run_id=7/00
@@ -2462,8 +2499,6 @@ $ plan
 exit: 1
 stderr:
   ❌ reuse_run_id `7/00` must be a positive integer GitHub Actions run ID
-calls:
-  git rev-parse HEAD
 
 == reason that is not valid
 workflow_dispatch branch main 0.21.0 by ada skip_macos_smoke=true attestation_reason=short
@@ -2471,8 +2506,6 @@ $ plan
 exit: 1
 stderr:
   ❌ invalid attestation_reason: must be at least 8 characters
-calls:
-  git rev-parse HEAD
 
 == channel that is not valid
 workflow_dispatch branch main 0.21.0 by ada channel=beta
@@ -2555,28 +2588,18 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -2596,39 +2619,29 @@ exit: 0
 stdout:
   Release 0.21.0 on channel stable (Production)
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"stable","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"run","smoke-darwin-x64":"run","verify-windows":"run","smoke-windows-arm64":"run","verify-promotion":"skip","publish":"run","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=false
-  skip-windows-smoke=false
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=stable
   channel-grade=Production
   publish-mooncakes=true
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD origin/main
   gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
   gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
-release-ok version=next
+release-ok version: 0.21.0 -> next
 $ gate
 exit: 1
 stderr:
-  ❌ invalid release version: not a version: next
+  ❌ the output `version` is `next`, and the plan has `0.21.0`
 
 == channel of the configuration
 workflow_dispatch branch main 0.21.0 by ada
@@ -2636,36 +2649,28 @@ $ plan
 exit: 0
 stdout:
   Release 0.21.0 on channel preview (NonProduction)
-  ⚠️ ### Checks deferred to post-release verification
+  ⚠️ ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 outputs:
-  release=true
-  dry_run=false
+  plan={"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.21.0","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"run"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"deferred"},"windows":{"decision":"deferred"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  run={"validate":"run","test-browser":"run","binaries":"run","build-desktop":"run","site":"run","build":"run","smoke-linux":"run","smoke-desktop-linux":"run","smoke-engine":"run","verify-macos":"skip","smoke-darwin-x64":"skip","verify-windows":"skip","smoke-windows-arm64":"skip","verify-promotion":"skip","publish":"skip","release":"run","record-release":"run","promote":"skip"}
   version=0.21.0
   tag=v0.21.0
-  skip-macos-smoke=true
-  skip-windows-smoke=true
-  skip-linux-smoke=false
-  skip-validate=false
-  skip-browser=false
-  reuse-run-id=
-  ci-ok-passed=false
-  ci-ok-run-id=
-  ci-browser-passed=false
-  ci-browser-run-id=
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   site-asset=site-0.21.tar.gz
   channel=preview
   channel-grade=NonProduction
   publish-mooncakes=false
-  promote=false
-  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  reuse-run-id=
   attestation-id=
-  attestation-actor=
+  ci-ok-run-id=
 summary:
-  ### Checks deferred to post-release verification
+  ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
 calls:
   git rev-parse HEAD
   git fetch --quiet origin main
@@ -2678,6 +2683,7 @@ exit: 0
 stdout:
   All required release verification jobs passed.
 summary:
-  ### Checks deferred to post-release verification
+  ### Checks that do not run
 
-  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+  - macOS smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.
+  - Windows smoke: deferred. Channel `preview` runs it after the release. This is not a waiver.

@@ -1,36 +1,166 @@
+# Each job has the condition for its place.
 name: Release
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 jobs:
   plan:
+    if: >-
+      github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000'
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      version: ${{ steps.plan.outputs.version }}
     runs-on: ubuntu-latest
+    steps:
+      - run: echo plan
+  validate:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).validate == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  test-browser:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).test-browser == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
   binaries:
-    needs: plan
-    if: needs.plan.outputs.reuse-run-id == ''
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).binaries == 'run'
     runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  build-desktop:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).build-desktop == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
   build:
-    needs: [plan, binaries]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    needs: [plan, binaries, build-desktop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.run).build ==
+      'run' && (needs.binaries.result == 'success' || (needs.binaries.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).binaries == 'skip')) && (needs.build-desktop.result ==
+      'success' || (needs.build-desktop.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).build-desktop == 'skip'))
     runs-on: ubuntu-latest
-  smoke:
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-linux:
     needs: [plan, build]
     if: >-
-      !cancelled()
-      && needs.build.result == 'success'
-      && needs.plan.outputs.skip-linux-smoke != 'true'
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-linux == 'run'
     runs-on: ubuntu-latest
-  release-ok:
-    needs: [plan, build, smoke]
-    if: always() && (github.event_name != 'push' || github.ref_type == 'tag')
-    runs-on: ubuntu-latest
-  release:
-    needs: [plan, build, release-ok]
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-desktop-linux:
+    needs: [plan, build]
     if: >-
-      !cancelled() && needs.build.result == 'success'
-      && needs.release-ok.result == 'success'
-      && needs.plan.outputs.release == 'true'
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-desktop-linux == 'run'
     runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-engine:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-engine == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-macos:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).verify-macos == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-darwin-x64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-darwin-x64 == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-windows:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).verify-windows == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-windows-arm64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-windows-arm64 == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  site:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).site == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  release-ok:
+    needs: [plan, build]
+    if: >-
+      always() && (github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-promotion:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).verify-promotion == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  publish:
+    needs: [plan, release-ok, verify-promotion]
+    if: >-
+      !cancelled() && needs.release-ok.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).publish == 'run' && (needs.verify-promotion.result ==
+      'success' || (needs.verify-promotion.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).verify-promotion == 'skip'))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  release:
+    needs: [plan, build, release-ok, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.release-ok.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).release == 'run' && (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && fromJSON(needs.plan.outputs.run).publish == 'skip'))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
   record-release:
-    needs: release
-    if: "!cancelled() && needs.release.result == 'success'"
+    needs: [plan, release]
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).record-release == 'run'
     runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  promote:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && fromJSON(needs.plan.outputs.run).promote
+      == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}

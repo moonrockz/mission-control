@@ -17,15 +17,15 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
 
 - [x] 3.1 Write and read the plan document and the `run` table. Test the round trip, an unknown format, an unknown field and a missing field.
 - [x] 3.2 Get the expected result of each job from the plan. Test the laws of PLAN-5, a changed decision, a promotion, nothing to release and an unknown job.
-- [ ] 3.3 Verify each signed waiver in the gate. Test the six refusals of PLAN-5, a waiver in `unused_waivers`, and an attestation ID that no check uses.
+- [x] 3.3 Verify each signed waiver in the gate. Test the six refusals of PLAN-5, a waiver in `unused_waivers`, and an attestation ID that no check uses.
 - [x] 3.4 Extend the parity test to the gate. The old gate is the waiver step and `run_gate`. Change one decision, `run` entry, text output or member of `needs` at a time, and also the purpose, the commit and the version. Test a `needs` object without its empty outputs.
 - [x] 3.5 Write the audit record from the plan. Test each decision, a waiver that is not necessary, a dry run and a second administrator.
 
 ## 4. The Release workflow follows the plan
 
-- [ ] 4.1 Change the outputs and conditions of `release.yml` to the tables of PLAN-3, add `binaries`, `build-desktop` and `verify-promotion` to `needs` of `release-ok`, and connect `run_plan` and `run_gate` to the new code in the same commit. Run each case of PLAN-6 with the new conditions. The test of 1.1 has only the listed differences.
-- [ ] 4.2 Add the condition forms and the declared outputs to `release-dependency-guards`, with a valid fixture and a defect fixture for each rule. Replace the fixed texts for `release.yml` in `ci_scope.feature`.
-- [ ] 4.3 Update `docs/guides/release-process.md`.
+- [x] 4.1 Change the outputs and conditions of `release.yml` to the tables of PLAN-3, add `binaries`, `build-desktop` and `verify-promotion` to `needs` of `release-ok`, and connect `run_plan` and `run_gate` to the new code in the same commit. Run each case of PLAN-6 with the new conditions. The test of 1.1 has only the listed differences.
+- [x] 4.2 Add the condition forms and the declared outputs to `release-dependency-guards`, with a valid fixture and a defect fixture for each rule. Replace the fixed texts for `release.yml` in `ci_scope.feature`.
+- [x] 4.3 Update `docs/guides/release-process.md`.
 
 ## 5. The change is safe to release with
 

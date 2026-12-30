@@ -101,28 +101,21 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      release: ${{ steps.plan.outputs.release }}
-      dry_run: ${{ steps.plan.outputs.dry_run }}
+      # The plan, for the gate only.
+      plan: ${{ steps.plan.outputs.plan }}
+      # `run` or `skip` for each job. The conditions below read it.
+      run: ${{ steps.plan.outputs.run }}
+      # Values for the steps. The gate compares them with the plan.
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
-      skip-macos-smoke: ${{ steps.plan.outputs.skip-macos-smoke }}
-      skip-windows-smoke: ${{ steps.plan.outputs.skip-windows-smoke }}
-      skip-linux-smoke: ${{ steps.plan.outputs.skip-linux-smoke }}
-      skip-validate: ${{ steps.plan.outputs.skip-validate }}
-      skip-browser: ${{ steps.plan.outputs.skip-browser }}
-      reuse-run-id: ${{ steps.plan.outputs.reuse-run-id }}
-      ci-ok-passed: ${{ steps.plan.outputs.ci-ok-passed }}
-      ci-ok-run-id: ${{ steps.plan.outputs.ci-ok-run-id }}
-      ci-browser-passed: ${{ steps.plan.outputs.ci-browser-passed }}
-      ci-browser-run-id: ${{ steps.plan.outputs.ci-browser-run-id }}
+      commit-sha: ${{ steps.plan.outputs.commit-sha }}
       site-asset: ${{ steps.plan.outputs.site-asset }}
       channel: ${{ steps.plan.outputs.channel }}
       channel-grade: ${{ steps.plan.outputs.channel-grade }}
       publish-mooncakes: ${{ steps.plan.outputs.publish-mooncakes }}
-      promote: ${{ steps.plan.outputs.promote }}
-      commit-sha: ${{ steps.plan.outputs.commit-sha }}
+      reuse-run-id: ${{ steps.plan.outputs.reuse-run-id }}
       attestation-id: ${{ steps.plan.outputs.attestation-id }}
-      attestation-actor: ${{ steps.plan.outputs.attestation-actor }}
+      ci-ok-run-id: ${{ steps.plan.outputs.ci-ok-run-id }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -155,9 +148,7 @@ jobs:
     name: Validate
     runs-on: ubuntu-latest
     needs: [plan]
-    if: >-
-      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && needs.plan.outputs.skip-validate != 'true'
+    if: fromJSON(needs.plan.outputs.run).validate == 'run'
     timeout-minutes: 90
     steps:
       - name: Checkout code
@@ -167,24 +158,24 @@ jobs:
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          include-task-tools: ${{ needs.plan.outputs.ci-ok-passed != 'true' && 'true' || 'false' }}
+          include-task-tools: ${{ needs.plan.outputs.ci-ok-run-id == '' && 'true' || 'false' }}
 
       - name: Report reused ci-ok qualification
-        if: needs.plan.outputs.ci-ok-passed == 'true'
+        if: needs.plan.outputs.ci-ok-run-id != ''
         run: |
           echo "Verified ci.yml (ci-ok) passed for this tree (run ${CI_OK_RUN_ID}); skipping serial mise run check."
         env:
           CI_OK_RUN_ID: ${{ needs.plan.outputs.ci-ok-run-id }}
 
       - name: Run lint, validate, test and build
-        if: needs.plan.outputs.ci-ok-passed != 'true'
+        if: needs.plan.outputs.ci-ok-run-id == ''
         # Limit peak memory when linking large server and acceptance test executables, as in ci.yml.
         env:
           MOON_TEST_JOBS: '2'
         run: mise run check
 
       - name: Run the task script tests
-        if: needs.plan.outputs.ci-ok-passed != 'true'
+        if: needs.plan.outputs.ci-ok-run-id == ''
         run: mise run test:scripts
 
       - name: Check that every version is ${{ needs.plan.outputs.version }}
@@ -196,10 +187,7 @@ jobs:
     name: Release browsers (chromium, webkit, firefox)
     runs-on: ubuntu-latest
     needs: [plan]
-    if: >-
-      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && needs.plan.outputs.skip-browser != 'true'
-      && needs.plan.outputs.ci-browser-passed != 'true'
+    if: fromJSON(needs.plan.outputs.run).test-browser == 'run'
     timeout-minutes: 60
     steps:
       - name: Checkout code
@@ -224,9 +212,7 @@ jobs:
   binaries:
     name: Binaries
     needs: [plan]
-    if: >-
-      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && needs.plan.outputs.reuse-run-id == ''
+    if: fromJSON(needs.plan.outputs.run).binaries == 'run'
     uses: ./.github/workflows/binaries.yml
     with:
       retention-days: 30
@@ -236,9 +222,7 @@ jobs:
   build-desktop:
     name: Build desktop app (${{ matrix.platform }})
     needs: [plan]
-    if: >-
-      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && needs.plan.outputs.reuse-run-id == ''
+    if: fromJSON(needs.plan.outputs.run).build-desktop == 'run'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -301,13 +285,13 @@ jobs:
     if: >-
       !cancelled()
       && needs.plan.result == 'success'
-      && (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && ((needs.plan.outputs.reuse-run-id != ''
-           && needs.binaries.result == 'skipped'
-           && needs.build-desktop.result == 'skipped')
-          || (needs.plan.outputs.reuse-run-id == ''
-              && needs.binaries.result == 'success'
-              && needs.build-desktop.result == 'success'))
+      && fromJSON(needs.plan.outputs.run).build == 'run'
+      && (needs.binaries.result == 'success'
+          || (needs.binaries.result == 'skipped'
+              && fromJSON(needs.plan.outputs.run).binaries == 'skip'))
+      && (needs.build-desktop.result == 'success'
+          || (needs.build-desktop.result == 'skipped'
+              && fromJSON(needs.plan.outputs.run).build-desktop == 'skip'))
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -416,9 +400,11 @@ jobs:
       - name: Download extension-smoke from previous release run
         if: >-
           needs.plan.outputs.reuse-run-id != ''
-          && (needs.plan.outputs.skip-linux-smoke != 'true'
-              || needs.plan.outputs.skip-macos-smoke != 'true'
-              || needs.plan.outputs.skip-windows-smoke != 'true')
+          && (fromJSON(needs.plan.outputs.run).smoke-linux == 'run'
+              || fromJSON(needs.plan.outputs.run).verify-macos == 'run'
+              || fromJSON(needs.plan.outputs.run).smoke-darwin-x64 == 'run'
+              || fromJSON(needs.plan.outputs.run).verify-windows == 'run'
+              || fromJSON(needs.plan.outputs.run).smoke-windows-arm64 == 'run')
         uses: actions/download-artifact@v4
         with:
           name: extension-smoke
@@ -429,9 +415,11 @@ jobs:
       - name: Upload the project of the extension check
         if: >-
           needs.plan.outputs.reuse-run-id == ''
-          || needs.plan.outputs.skip-linux-smoke != 'true'
-          || needs.plan.outputs.skip-macos-smoke != 'true'
-          || needs.plan.outputs.skip-windows-smoke != 'true'
+          || fromJSON(needs.plan.outputs.run).smoke-linux == 'run'
+          || fromJSON(needs.plan.outputs.run).verify-macos == 'run'
+          || fromJSON(needs.plan.outputs.run).smoke-darwin-x64 == 'run'
+          || fromJSON(needs.plan.outputs.run).verify-windows == 'run'
+          || fromJSON(needs.plan.outputs.run).smoke-windows-arm64 == 'run'
         uses: actions/upload-artifact@v4
         with:
           name: extension-smoke
@@ -439,7 +427,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Each job after `build` needs its own `!cancelled()` and `needs.build.result` check. Without a
+  # The plan selects each job: its condition reads `run` from the entry of the job. A missing entry never
+  # starts a job, because it is not equal to `run` or `skip`.
+  #
+  # Each job after `build` also needs its own `!cancelled()` and `needs.build.result` check. Without a
   # status function, GitHub adds `success()`, which also covers the jobs that `build` needs: when
   # `reuse_run_id` skips `binaries` and `build-desktop`, it would skip every job after `build` too.
   # `checks/baseline/release-dependency-guards/` checks these conditions.
@@ -452,7 +443,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-linux-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).smoke-linux == 'run'
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -539,7 +530,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-linux-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).smoke-desktop-linux == 'run'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -597,7 +588,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-linux-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).smoke-engine == 'run'
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -631,7 +622,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-macos-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).verify-macos == 'run'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -740,7 +731,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-macos-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).smoke-darwin-x64 == 'run'
     timeout-minutes: 10
     steps:
       - name: Download dist/
@@ -808,7 +799,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-windows-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).verify-windows == 'run'
     timeout-minutes: 15
     steps:
       - name: Download dist/
@@ -912,7 +903,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build.result == 'success'
-      && needs.plan.outputs.skip-windows-smoke != 'true'
+      && fromJSON(needs.plan.outputs.run).smoke-windows-arm64 == 'run'
     timeout-minutes: 10
     steps:
       - name: Download dist/
@@ -974,16 +965,14 @@ jobs:
   site:
     name: Site asset
     needs: [plan]
-    if: >-
-      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true')
-      && needs.plan.outputs.reuse-run-id == ''
+    if: fromJSON(needs.plan.outputs.run).site == 'run'
     uses: ./.github/workflows/site-asset.yml
 
-  # Explicit release gate: allows `skipped` ONLY for jobs skipped by a verified admin override,
-  # verified ci.yml browser qualification, or verified `reuse_run_id` artifact reuse, and fails on
-  # any failure, cancellation, or unexpected skip. In promotion mode it expects each verification
-  # job to be skipped. Downstream `publish` and `release` check `!cancelled()` and the result of
-  # `release-ok`, so intentional skips never skip `release`.
+  # The release gate, for a release, a dry run and a promotion. It compares the plan with the inputs of
+  # this attempt, verifies each waiver again, and fails when a job has a result that the plan does not
+  # expect. `publish` and `release` check `!cancelled()` and the result of `release-ok`, so a job that the
+  # plan skips never skips them. It needs each job before the publication, because it cannot see the
+  # failure of a job that is not in `needs`.
   release-ok:
     name: Release gate
     runs-on: ubuntu-latest
@@ -996,6 +985,8 @@ jobs:
       - plan
       - validate
       - test-browser
+      - binaries
+      - build-desktop
       - build
       - site
       - smoke-linux
@@ -1005,6 +996,7 @@ jobs:
       - smoke-darwin-x64
       - verify-windows
       - smoke-windows-arm64
+      - verify-promotion
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -1016,54 +1008,22 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Re-verify active Commit-targeted smoke waiver attestation
-        if: >-
-          needs.plan.outputs.promote != 'true'
-          && needs.plan.outputs.channel-grade == 'Production'
-          && needs.plan.outputs.attestation-id != ''
-          && (needs.plan.outputs.skip-macos-smoke == 'true' || needs.plan.outputs.skip-windows-smoke == 'true')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SKIP_MACOS: ${{ needs.plan.outputs.skip-macos-smoke }}
-          SKIP_WINDOWS: ${{ needs.plan.outputs.skip-windows-smoke }}
-          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
-        run: |
-          set -euo pipefail
-          if [ "$SKIP_MACOS" = "true" ]; then
-            mise run release:verify-waiver -- macos "$ATTESTATION_ID"
-          fi
-          if [ "$SKIP_WINDOWS" = "true" ]; then
-            mise run release:verify-waiver -- windows "$ATTESTATION_ID"
-          fi
-
+      # The gate gets the results and the outputs of `plan` in NEEDS, and the same inputs as `plan`.
       - name: Check all required release verification jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
-          IS_RELEASE: ${{ needs.plan.outputs.release }}
-          IS_DRY_RUN: ${{ needs.plan.outputs.dry_run }}
-          IS_PROMOTE: ${{ needs.plan.outputs.promote }}
-          CHANNEL_GRADE: ${{ needs.plan.outputs.channel-grade }}
-          ATTESTATION_ID: ${{ needs.plan.outputs.attestation-id }}
-          INPUT_CHANNEL: ${{ inputs.channel || '' }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          SKIP_MACOS_SMOKE: ${{ needs.plan.outputs.skip-macos-smoke }}
-          SKIP_WINDOWS_SMOKE: ${{ needs.plan.outputs.skip-windows-smoke }}
-          SKIP_LINUX_SMOKE: ${{ needs.plan.outputs.skip-linux-smoke }}
-          SKIP_VALIDATE: ${{ needs.plan.outputs.skip-validate }}
-          SKIP_BROWSER: ${{ needs.plan.outputs.skip-browser }}
-          REUSE_RUN_ID: ${{ needs.plan.outputs.reuse-run-id }}
-          CI_OK_PASSED: ${{ needs.plan.outputs.ci-ok-passed }}
-          CI_OK_RUN_ID: ${{ needs.plan.outputs.ci-ok-run-id }}
-          CI_BROWSER_PASSED: ${{ needs.plan.outputs.ci-browser-passed }}
-          CI_BROWSER_RUN_ID: ${{ needs.plan.outputs.ci-browser-run-id }}
-          INPUT_SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
-          INPUT_SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
-          INPUT_SKIP_LINUX_SMOKE: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
-          INPUT_SKIP_VALIDATE: ${{ inputs.skip_validate == true && 'true' || 'false' }}
-          INPUT_SKIP_BROWSER: ${{ inputs.skip_browser == true && 'true' || 'false' }}
-          INPUT_REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
-          ATTESTATION_REASON: ${{ inputs.attestation_reason }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          SKIP_MACOS_SMOKE: ${{ inputs.skip_macos_smoke == true && 'true' || 'false' }}
+          SKIP_WINDOWS_SMOKE: ${{ inputs.skip_windows_smoke == true && 'true' || 'false' }}
+          SKIP_LINUX_SMOKE: ${{ inputs.skip_linux_smoke == true && 'true' || 'false' }}
+          SKIP_VALIDATE: ${{ inputs.skip_validate == true && 'true' || 'false' }}
+          SKIP_BROWSER: ${{ inputs.skip_browser == true && 'true' || 'false' }}
+          ATTESTATION_REASON: ${{ inputs.attestation_reason }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          CHANNEL: ${{ inputs.channel || '' }}
+          PROMOTE_VERSION: ${{ inputs.promote_version || '' }}
+          ATTESTATION_ID: ${{ inputs.attestation_id || '' }}
         run: mise run release:gate
 
   verify-promotion:
@@ -1071,10 +1031,7 @@ jobs:
     environment: release-production
     runs-on: ubuntu-latest
     needs: [plan]
-    if: >-
-      !cancelled()
-      && needs.plan.result == 'success'
-      && needs.plan.outputs.promote == 'true'
+    if: fromJSON(needs.plan.outputs.run).verify-promotion == 'run'
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -1101,12 +1058,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: [plan, release-ok, verify-promotion]
     if: >-
-      !cancelled() && needs.plan.result == 'success'
+      !cancelled()
       && needs.release-ok.result == 'success'
-      && ((needs.plan.outputs.release == 'true'
-      && needs.plan.outputs.publish-mooncakes == 'true')
-      || (needs.plan.outputs.promote == 'true'
-      && needs.verify-promotion.result == 'success'))
+      && fromJSON(needs.plan.outputs.run).publish == 'run'
+      && (needs.verify-promotion.result == 'success'
+          || (needs.verify-promotion.result == 'skipped'
+              && fromJSON(needs.plan.outputs.run).verify-promotion == 'skip'))
     timeout-minutes: 30
     steps:
       - name: Checkout exact release commit
@@ -1139,14 +1096,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: [plan, build, release-ok, publish]
     if: >-
-      !cancelled() && needs.plan.result == 'success'
+      !cancelled()
       && needs.build.result == 'success'
       && needs.release-ok.result == 'success'
+      && fromJSON(needs.plan.outputs.run).release == 'run'
       && (needs.publish.result == 'success'
-      || (needs.publish.result == 'skipped'
-      && needs.plan.outputs.publish-mooncakes == 'false'))
-      && needs.plan.outputs.release == 'true'
-      && needs.plan.outputs.promote != 'true'
+          || (needs.publish.result == 'skipped'
+              && fromJSON(needs.plan.outputs.run).publish == 'skip'))
     timeout-minutes: 15
     permissions:
       contents: write
@@ -1196,10 +1152,8 @@ jobs:
     needs: [plan, release]
     if: >-
       !cancelled()
-      && needs.plan.result == 'success'
       && needs.release.result == 'success'
-      && needs.plan.outputs.release == 'true'
-      && needs.plan.outputs.promote != 'true'
+      && fromJSON(needs.plan.outputs.run).record-release == 'run'
     timeout-minutes: 15
     # actions: write lets this job start the Site and Post-Release Verify workflows.
     # A release event from GITHUB_TOKEN starts no workflow, but a workflow_dispatch does.
@@ -1263,13 +1217,11 @@ jobs:
     name: Promote release to Production (stable)
     environment: release-production
     runs-on: ubuntu-latest
-    needs: [plan, verify-promotion, publish]
+    needs: [plan, publish]
     if: >-
       !cancelled()
-      && needs.plan.result == 'success'
-      && needs.verify-promotion.result == 'success'
       && needs.publish.result == 'success'
-      && needs.plan.outputs.promote == 'true'
+      && fromJSON(needs.plan.outputs.run).promote == 'run'
     timeout-minutes: 15
     permissions:
       contents: write

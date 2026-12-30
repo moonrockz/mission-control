@@ -9,9 +9,9 @@ import {
 ----
 
 ///|
-/// Enforce explicit dependency guards on every job after `build` in
-/// `.github/workflows/release.yml`, so that a run with `reuse_run_id` still verifies its files.
-/// Run from the repository root via `mise run checks` or `mise run validate:factory`.
+/// Compare the condition of each job of `.github/workflows/release.yml` with the form for its place in the
+/// workflow, so a job runs only when the plan selects it and the jobs before it permit it. Run from the
+/// repository root via `mise run checks` or `mise run validate:factory`.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -42,23 +42,80 @@ let usage : String = "Usage: moonx checks/baseline/release-dependency-guards/che
 let workflow_path : String = ".github/workflows/release.yml"
 
 ///|
-/// The job that makes the release files.
-let build_job : String = "build"
+/// The jobs that a job waits for, other than `plan`.
+struct JobPlace {
+  /// Each of these must have the result `success`.
+  passed : Array[String]
+  /// Each of these must have the result `success`, or be `skipped` because the plan does not select it.
+  passed_or_not_selected : Array[String]
+}
 
 ///|
-/// The job that reads the result of every verification job itself, so it needs no build guard.
-let gate_job : String = "release-ok"
+/// The place of each job that the plan can select. A new job of the workflow needs a line here.
+let places : Map[String, JobPlace] = {
+  let at = (passed : Array[String], optional : Array[String]) => {
+    let place : JobPlace = { passed, passed_or_not_selected: optional, }
+    place
+  }
+  {
+    "validate": at([], []),
+    "test-browser": at([], []),
+    "binaries": at([], []),
+    "build-desktop": at([], []),
+    "site": at([], []),
+    "verify-promotion": at([], []),
+    "build": at(["plan"], ["binaries", "build-desktop"]),
+    "smoke-linux": at(["build"], []),
+    "smoke-desktop-linux": at(["build"], []),
+    "smoke-engine": at(["build"], []),
+    "verify-macos": at(["build"], []),
+    "smoke-darwin-x64": at(["build"], []),
+    "verify-windows": at(["build"], []),
+    "smoke-windows-arm64": at(["build"], []),
+    "publish": at(["release-ok"], ["verify-promotion"]),
+    "release": at(["build", "release-ok"], ["publish"]),
+    "record-release": at(["release"], []),
+    "promote": at(["publish"], []),
+  }
+}
+
+///|
+/// The condition of `plan`: not the first push of a new repository.
+let not_first_push : String = "github.event_name!='push'||github.event.before!='0000000000000000000000000000000000000000'"
+
+///|
+/// The mandatory parts of the condition of a job, in their order. `!cancelled()` removes the `success()`
+/// that GitHub adds. That function also covers the jobs before the jobs in `needs`, and the plan can skip
+/// some of them.
+fn JobPlace::condition(self : JobPlace, job : String) -> Array[String] {
+  let entry = (name : String) => "fromJSON(needs.plan.outputs.run).\{name}"
+  let selected = "\{entry(job)}=='run'"
+  if self.passed.is_empty() && self.passed_or_not_selected.is_empty() {
+    return [selected]
+  }
+  [
+    "!cancelled()",
+    ..self.passed.map(need => "needs.\{need}.result=='success'"),
+    selected,
+    ..self.passed_or_not_selected.map(need => {
+      "(needs.\{need}.result=='success'||(needs.\{need}.result=='skipped'&&\{entry(need)}=='skip'))"
+    }),
+  ]
+}
 
 ///|
 #derive(Eq, Debug)
 enum GuardViolation {
   ParseFailure(String)
   MissingJob(String)
-  UnknownNeed(job~ : String, need~ : String)
-  MissingStatusFunction(String)
-  ChecksWholeChain(String)
-  MissingBuildGuard(String)
-  MissingGateGuard(String)
+  /// A job that has no place in the table.
+  UnknownJob(String)
+  WrongNeeds(job~ : String, expected~ : Array[String])
+  WrongCondition(job~ : String, expected~ : Array[String])
+  /// A job reads an output that `plan` does not declare, so its value is always empty.
+  UndeclaredOutput(job~ : String, output~ : String)
+  /// A job reads the entry of a job that does not exist, so its value is always empty.
+  UnknownEntry(job~ : String, entry~ : String)
 }
 
 ///|
@@ -67,16 +124,16 @@ fn GuardViolation::describe(self : GuardViolation) -> String {
     ParseFailure(detail) =>
       "\{workflow_path}: cannot parse workflow YAML (\{detail})"
     MissingJob(job) => "\{workflow_path}: missing required job `\{job}`"
-    UnknownNeed(job~, need~) =>
-      "\{workflow_path}: job `\{job}` needs `\{need}`, which does not exist"
-    MissingStatusFunction(job) =>
-      "\{workflow_path}: job `\{job}` runs after `\{build_job}` and must have `!cancelled()` as a top-level `&&` part of its `if:`. Without it, GitHub skips the job when `reuse_run_id` skips the builders"
-    ChecksWholeChain(job) =>
-      "\{workflow_path}: job `\{job}` runs after `\{build_job}` and must not have `success()` in its `if:`. It also covers the builders, which `reuse_run_id` skips"
-    MissingBuildGuard(job) =>
-      "\{workflow_path}: job `\{job}` needs `\{build_job}` and must have `needs.\{build_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job runs when there are no release files"
-    MissingGateGuard(job) =>
-      "\{workflow_path}: job `\{job}` needs `\{gate_job}` and must have `needs.\{gate_job}.result == 'success'` as a top-level `&&` part of its `if:`. Without it, the job can publish after the gate failed"
+    UnknownJob(job) =>
+      "\{workflow_path}: job `\{job}` has no place in `places` of this check. Add the jobs that it waits for"
+    WrongNeeds(job~, expected~) =>
+      "\{workflow_path}: job `\{job}` must have `needs: [\{expected.join(", ")}]`"
+    WrongCondition(job~, expected~) =>
+      "\{workflow_path}: job `\{job}` must have this condition: \{expected.join(" && ")}"
+    UndeclaredOutput(job~, output~) =>
+      "\{workflow_path}: job `\{job}` reads `needs.plan.outputs.\{output}`, and `plan` does not declare it"
+    UnknownEntry(job~, entry~) =>
+      "\{workflow_path}: job `\{job}` reads the entry `\{entry}` of the plan, and no job has this name"
   }
 }
 
@@ -149,24 +206,33 @@ fn needs_of(job : Map[String, @yaml.Yaml]) -> Array[String] {
 }
 
 ///|
-/// True when `job` needs `target` directly or through other jobs.
-fn runs_after(
-  graph : Map[String, Array[String]],
-  job : String,
-  target : String,
-) -> Bool {
-  let seen : Map[String, Bool] = Map([])
-  let pending = graph.get(job).unwrap_or([]).copy()
-  while pending.pop() is Some(name) {
-    if name == target {
-      return true
-    }
-    if !seen.contains(name) {
-      seen[name] = true
-      pending.append(graph.get(name).unwrap_or([]))
-    }
+/// Each text in a value of the workflow.
+fn texts_in(value : @yaml.Yaml) -> Array[String] {
+  match value {
+    String(text) => [text]
+    Array(items) => items.map(texts_in).flatten()
+    Map(fields) => fields.values().map(texts_in).collect().flatten()
+    _ => []
   }
-  false
+}
+
+///|
+/// The names that come directly after `prefix` in the text.
+fn names_after(text : String, prefix : String) -> Array[String] {
+  text
+  .split(prefix)
+  .drop(1)
+  .map(rest => {
+    let name = StringBuilder()
+    for c in rest {
+      guard c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '-') else {
+        break
+      }
+      name.write_char(c)
+    }
+    name.to_string()
+  })
+  .collect()
 }
 
 ///|
@@ -181,49 +247,73 @@ fn check_release_workflow(yaml_text : String) -> Array[GuardViolation] {
     return [ParseFailure("missing jobs mapping")]
   }
   let violations : Array[GuardViolation] = []
-  for name in [build_job, gate_job] {
+  for name in ["plan", "release-ok", ..places.keys()] {
     if !jobs.contains(name) {
       violations.push(MissingJob(name))
     }
   }
-  let graph : Map[String, Array[String]] = Map([])
+  let declared = match jobs.get("plan") {
+    Some(Map({ "outputs": Map(outputs), .. })) => outputs.keys().collect()
+    _ => []
+  }
   for name, value in jobs {
     guard value is Map(job) else {
       violations.push(ParseFailure("job `\{name}` is not a mapping"))
       continue
     }
-    let needs = needs_of(job)
-    for need in needs {
-      if !jobs.contains(need) {
-        violations.push(UnknownNeed(job=name, need~))
+    let condition = match job.get("if") {
+      Some(String(expression)) => expression
+      _ => ""
+    }
+    match (name, places.get(name)) {
+      ("plan", _) => {
+        let expected = [not_first_push]
+        if condition.replace_all(old=" ", new="") != not_first_push {
+          violations.push(WrongCondition(job=name, expected~))
+        }
+      }
+      ("release-ok", _) => {
+        let expected = ["always()", "(\{not_first_push})"]
+        if mandatory_parts(condition) != expected {
+          violations.push(WrongCondition(job=name, expected~))
+        }
+      }
+      (_, None) => violations.push(UnknownJob(name))
+      (_, Some(place)) => {
+        let waits_for = [..place.passed, ..place.passed_or_not_selected]
+        let expected = ["plan", ..waits_for.filter(need => need != "plan")]
+        let needs = needs_of(job)
+        guard needs.length() == expected.length() &&
+          expected.all(need => needs.contains(need)) else {
+          violations.push(WrongNeeds(job=name, expected~))
+          continue
+        }
+        let expected = place.condition(name)
+        if mandatory_parts(condition) != expected {
+          violations.push(WrongCondition(job=name, expected~))
+        }
       }
     }
-    graph[name] = needs
-  }
-  for name, value in jobs {
-    guard value is Map(job) && runs_after(graph, name, build_job) else {
-      continue
+    let texts = texts_in(value)
+    let reported = []
+    let report = (violation : GuardViolation) => {
+      if !reported.contains(violation) {
+        reported.push(violation)
+      }
     }
-    let parts = match job.get("if") {
-      Some(String(expression)) => mandatory_parts(expression)
-      _ => []
+    for text in texts {
+      for output in names_after(text, "needs.plan.outputs.") {
+        if !declared.contains(output) {
+          report(UndeclaredOutput(job=name, output~))
+        }
+      }
+      for entry in names_after(text, "fromJSON(needs.plan.outputs.run).") {
+        if !jobs.contains(entry) {
+          report(UnknownEntry(job=name, entry~))
+        }
+      }
     }
-    let status = parts.contains("!cancelled()") ||
-      (name == gate_job && parts.contains("always()"))
-    if !status {
-      violations.push(MissingStatusFunction(name))
-    }
-    if parts.contains("success()") {
-      violations.push(ChecksWholeChain(name))
-    }
-    let guarded = parts.contains("needs.\{build_job}.result=='success'")
-    if name != gate_job && needs_of(job).contains(build_job) && !guarded {
-      violations.push(MissingBuildGuard(name))
-    }
-    if needs_of(job).contains(gate_job) &&
-      !parts.contains("needs.\{gate_job}.result=='success'") {
-      violations.push(MissingGateGuard(name))
-    }
+    violations.append(reported)
   }
   violations
 }
@@ -238,7 +328,7 @@ async fn main {
   let violations = check_release_workflow(@fs.read_file(workflow_path).text())
   if violations.is_empty() {
     println(
-      "✅ Release dependency guards passed (each job after `build` checks its own dependencies).",
+      "✅ Release dependency guards passed (each job has the condition for its place).",
     )
   } else {
     for v in violations {
@@ -270,43 +360,50 @@ test "mandatory parts are the top-level && operands" {
 }
 
 ///|
-async test "a guarded workflow passes" {
+async test "a workflow with each form passes" {
   let text = @fs.read_file("fixtures/valid-release.yml").text()
   @expect.expect(check_release_workflow(text)).to_equal([])
 }
 
 ///|
-async test "jobs with missing or optional guards fail" {
-  let text = @fs.read_file("fixtures/defect-missing-guards.yml").text()
-  @expect.expect(check_release_workflow(text)).to_equal([
-    MissingStatusFunction("implicit-success"),
-    MissingBuildGuard("implicit-success"),
-    MissingBuildGuard("only-not-cancelled"),
-    MissingStatusFunction("only-build-guard"),
-    MissingStatusFunction("optional-guards"),
-    MissingBuildGuard("optional-guards"),
-    MissingStatusFunction("always-runs"),
-    MissingStatusFunction("partly-wrapped"),
-    MissingBuildGuard("partly-wrapped"),
-    ChecksWholeChain("explicit-success"),
-    MissingBuildGuard("only-gate-guard"),
-    MissingStatusFunction("no-condition-after-the-gate"),
-    MissingGateGuard("no-condition-after-the-gate"),
-    MissingGateGuard("optional-gate-guard"),
+/// The jobs that the check names in a defect fixture.
+async fn wrong_conditions(file : String) -> Array[String] {
+  let text = @fs.read_file("fixtures/\{file}").text()
+  check_release_workflow(text).map(violation => {
+    guard violation is WrongCondition(job~, ..) else {
+      fail("\{file}: \{violation.describe()}")
+    }
+    job
+  })
+}
+
+///|
+async test "a condition with a different form fails" {
+  // Each job of the fixture has its own defect, and a comment with its name.
+  @expect.expect(wrong_conditions("defect-conditions.yml")).to_equal([
+    "plan", "validate", "test-browser", "binaries", "build", "smoke-linux", "smoke-desktop-linux",
+    "smoke-engine", "verify-macos", "smoke-darwin-x64", "verify-windows", "smoke-windows-arm64",
+    "release-ok", "publish", "release", "record-release", "promote",
   ])
 }
 
 ///|
-async test "a missing build job and an unknown need fail" {
-  let text = @fs.read_file("fixtures/defect-missing-build.yml").text()
+async test "wrong needs, an unknown job and values that are always empty fail" {
+  let text = @fs.read_file("fixtures/defect-names.yml").text()
   @expect.expect(check_release_workflow(text)).to_equal([
-    MissingJob("build"),
-    UnknownNeed(job="release-ok", need="smoke"),
+    MissingJob("site"),
+    UndeclaredOutput(job="validate", output="skip-validate"),
+    UnknownEntry(job="build", entry="smoke-macos"),
+    WrongNeeds(job="smoke-linux", expected=["plan", "build"]),
+    WrongNeeds(job="publish", expected=[
+      "plan", "release-ok", "verify-promotion",
+    ]),
+    UnknownJob("deploy"),
   ])
 }
 
 ///|
-async test "real repository release.yml has its dependency guards" {
+async test "real repository release.yml has the condition of each job" {
   let text = @fs.read_file("../../../.github/workflows/release.yml").text()
   @expect.expect(check_release_workflow(text)).to_equal([])
 }

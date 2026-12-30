@@ -210,7 +210,7 @@ Many combinations give the same outputs. The test runs the model one time for ea
 
 The two functions must give the same refusal, or the same decision to run for each job. For the gate, the test also changes one plan value at a time, and the new gate must refuse each case that the old gate refuses.
 
-The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
+The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the empty text outputs of a run that releases nothing, the skip flags that `plan` reads before the commit, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
 
 These laws stay too:
 

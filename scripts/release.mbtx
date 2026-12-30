@@ -54,7 +54,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 ///   release.mbtx notes <version>      print the GitHub release notes
 ///   release.mbtx refresh              update the release pull request body
 ///   release.mbtx plan                 decide what the Release workflow does (writes GITHUB_OUTPUT)
-///   release.mbtx gate                 verify release-ok outcomes, admin overrides, and reuse provenance
+///   release.mbtx gate                 verify a run against its plan before it publishes (reads NEEDS and the inputs of plan)
 ///   release.mbtx verify-dist <version>
 ///                                     verify dist/ assets, checksums coverage, and desktop.json version
 ///   release.mbtx github <version>     create the GitHub release, or upload the assets it lacks
@@ -7393,23 +7393,39 @@ async fn append_step_summary(summary : String) -> Unit {
 }
 
 ///|
+/// Decides what a run does, and writes the plan to `GITHUB_OUTPUT`.
 async fn run_plan() -> Unit {
   let inputs = PlanInputs::from_env()
-  let decision = decide_plan(inputs, ReleaseLookups::live(inputs.run.repo)) catch {
+  let plan = authorize(inputs, ReleaseLookups::live(inputs.run.repo)) catch {
     e => {
       stop_with_refusal(e)
       return
     }
   }
-  println(decision.message)
+  println(plan.message())
   match @env.get_env_var("GITHUB_OUTPUT") {
     Some(path) if path != "" =>
-      @fs.write_file(path, decision.outputs, append=true)
-    _ => println(decision.outputs.trim_end())
+      @fs.write_file(path, plan.outputs(), append=true)
+    _ => println(plan.outputs().trim_end())
   }
-  if decision.summary is Some(summary) {
+  if plan is Candidate(candidate) &&
+    candidate.audit_record(attempt=candidate) is Some(summary) {
     println("⚠️ \{summary.trim_end()}")
     append_step_summary(summary)
+  }
+}
+
+///|
+/// What the run does, for its log.
+fn ReleasePlan::message(self : ReleasePlan) -> String {
+  match self {
+    NoRelease(reason) => reason
+    Promotion({ version, commit, attestation, }) =>
+      "Promote v\{version} (commit \{commit.hex}) to Production/stable using attestation `\{attestation.text}`."
+    Candidate({ purpose: Publish, version, channel, .. }) =>
+      "Release \{version} on channel \{channel.name()} (\{channel.grade_name()})"
+    Candidate({ purpose: DryRun, version, .. }) =>
+      "Dry run of \{version}: nothing is published"
   }
 }
 
@@ -7988,31 +8004,6 @@ struct GateInputs {
 }
 
 ///|
-async fn GateInputs::from_env() -> GateInputs {
-  let text = (name : String) => @env.get_env_var(name).unwrap_or("")
-  let trimmed = (name : String) => text(name).trim().to_owned()
-  {
-    run: RunContext::from_env(),
-    needs: text("NEEDS"),
-    is_release: text("IS_RELEASE"),
-    is_dry_run: text("IS_DRY_RUN"),
-    is_promote: text("IS_PROMOTE"),
-    version: text("VERSION"),
-    channel_grade: text("CHANNEL_GRADE"),
-    attestation_id: trimmed("ATTESTATION_ID"),
-    planned: OverrideTexts::from_env(""),
-    ci_ok_passed: text("CI_OK_PASSED"),
-    ci_ok_run_id: trimmed("CI_OK_RUN_ID"),
-    ci_browser_passed: text("CI_BROWSER_PASSED"),
-    ci_browser_run_id: trimmed("CI_BROWSER_RUN_ID"),
-    requested: OverrideTexts::from_env("INPUT_"),
-    channel: text("INPUT_CHANNEL"),
-    attestation_reason: text("ATTESTATION_REASON"),
-    config: text_or_empty("mission-control.toml"),
-  }
-}
-
-///|
 /// A gate that passes: a message for the log, and the audit record.
 #derive(Eq, Debug)
 struct GateDecision {
@@ -8121,10 +8112,15 @@ async fn decide_gate(
 }
 
 ///|
-/// Execute the `release-ok` verification gate (invoked via `mise run release:gate`).
+/// The gate of the workflow. It has the inputs of `plan`, and the results of the jobs in `NEEDS`.
 async fn run_gate() -> Unit {
-  let inputs = GateInputs::from_env()
-  let decision = decide_gate(inputs, ReleaseLookups::live(inputs.run.repo)) catch {
+  let inputs = PlanInputs::from_env()
+  let needs = @env.get_env_var("NEEDS").unwrap_or("")
+  let decision = verify_run(
+    inputs,
+    needs,
+    ReleaseLookups::live(inputs.run.repo),
+  ) catch {
     e => {
       stop_with_refusal(e)
       return
@@ -11689,12 +11685,12 @@ async test "the scheduler model reproduces the recorded runs" {
 }
 
 ///|
-async test "the scheduler model finds the faults that the corrected conditions remove" {
+async test "the scheduler model finds the faults that the conditions of #315 and #317 remove" {
   let before = ModelWorkflow::parse(
     @fs.read_file("fixtures/release-runs/e945a873.yml").text(),
   )
   let now = ModelWorkflow::parse(
-    @fs.read_file("../.github/workflows/release.yml").text(),
+    @fs.read_file("fixtures/release-runs/4965f8aa.yml").text(),
   )
   let verification = [
     "smoke-linux", "smoke-desktop-linux", "smoke-engine", "verify-macos", "smoke-darwin-x64",
@@ -12301,7 +12297,7 @@ async fn compare_plans(
 ///|
 async fn OldJobs::read() -> OldJobs {
   let workflow = ModelWorkflow::parse(
-    @fs.read_file("../.github/workflows/release.yml").text(),
+    @fs.read_file("fixtures/release-runs/4965f8aa.yml").text(),
   )
   { workflow, known: Map([]), }
 }
@@ -13341,5 +13337,166 @@ async test "each kind of plan selects its own jobs" {
         s.expect((name, law.0, runs(law.0))).to_equal((name, law.0, law.1))
       }
     })
+  }
+}
+
+///|
+/// `release.yml` with the plan of one run.
+struct ModelRun {
+  name : String
+  plan : ReleasePlan
+  workflow : ModelWorkflow
+}
+
+///|
+async fn model_runs() -> Array[ModelRun] {
+  let workflow = ModelWorkflow::parse(
+    @fs.read_file("../.github/workflows/release.yml").text(),
+  )
+  let runs = []
+  for given in plan_runs() {
+    let plan = authorize(given.1, given.2.lookups([]))
+    runs.push({ name: given.0, plan, workflow, })
+  }
+  runs
+}
+
+///|
+/// Gives the result of each job. The gate has the result that its own rules give for the jobs before it.
+fn ModelRun::simulate(
+  self : ModelRun,
+  outcomes : Map[String, JobOutcome],
+  outputs~ : Map[String, String] = output_values(self.plan.outputs()),
+) -> Map[String, JobOutcome] raise {
+  // The first calculation gives the results before the gate, so nothing starts after it.
+  let closed = outcomes.copy()
+  closed["release-ok"] = Failure
+  let before = self.workflow.simulate(outputs, dispatch_context(), closed)
+  guard self.workflow.jobs.get("release-ok") is Some(gate) else {
+    fail("no gate")
+  }
+  let needed : Map[String, JobOutcome] = Map([])
+  for job in gate.needs {
+    needed[job] = before.get(job).unwrap_or(Skipped)
+  }
+  let passed = (needed.get("plan") is Some(Success) &&
+  ({
+    self.plan.check_outputs(outputs)
+    self.plan.check_outcomes(needed)
+    true
+  })) catch {
+    _ => false
+  }
+  let all = outcomes.copy()
+  if !passed {
+    all["release-ok"] = Failure
+  }
+  self.workflow.simulate(outputs, dispatch_context(), all)
+}
+
+///|
+/// The jobs that publish and that did not have the result `skipped`.
+fn started_publications(results : Map[String, JobOutcome]) -> Array[String] {
+  jobs_after_gate.filter(job => !(results.get(job) is Some(Skipped)))
+}
+
+///|
+async test "the workflow declares the outputs of the plan, and the gate needs each job before it" {
+  let workflow = ModelWorkflow::parse(
+    @fs.read_file("../.github/workflows/release.yml").text(),
+  )
+  guard workflow.jobs.get("release-ok") is Some(gate) else { fail("no gate") }
+  let before_gate = planned_jobs.filter(job => !jobs_after_gate.contains(job))
+  let sorted = (names : Array[String]) => {
+    let names = names.copy()
+    names.sort()
+    names
+  }
+  @expect.expect_all(s => {
+    s
+    .expect(sorted(workflow.outputs))
+    .to_equal(sorted(["plan", "run", ..text_outputs]))
+    s.expect(sorted(gate.needs)).to_equal(sorted(["plan", ..before_gate]))
+    s
+    .expect(sorted(workflow.jobs.keys().collect()))
+    .to_equal(sorted(["plan", "release-ok", ..planned_jobs]))
+  })
+}
+
+///|
+async test "the workflow runs the jobs of the plan" {
+  for run in model_runs() {
+    let started = jobs_with(run.simulate({}), Success)
+    let expected = ["plan", "release-ok", ..run.plan.jobs()]
+    started.sort()
+    expected.sort()
+    @expect.expect((run.name, started)).to_equal((run.name, expected))
+  }
+}
+
+///|
+async test "the workflow publishes nothing after a job that did not pass" {
+  for run in model_runs() {
+    let selected = run.plan.jobs()
+    for job in ["plan", "release-ok", ..selected] {
+      for outcome in [JobOutcome::Failure, Cancelled] {
+        let results = run.simulate(Map([(job, outcome)]))
+        let name = "\{run.name}: \{job} \{outcome.label()}"
+        // A publication that started can fail. No job after it starts.
+        let expected = if jobs_after_gate.contains(job) {
+          let before = match job {
+            "release" if selected.contains("publish") => ["publish"]
+            "record-release" if selected.contains("publish") =>
+              ["publish", "release"]
+            "record-release" => ["release"]
+            "promote" => ["publish"]
+            _ => []
+          }
+          [..before, job]
+        } else {
+          []
+        }
+        @expect.expect((name, started_publications(results))).to_equal(
+          (name, expected),
+        )
+        // A smoke job needs the files, so it does not start after a failed build.
+        if ["plan", "binaries", "build-desktop", "build"].contains(job) {
+          let smoke = [LinuxSmoke, MacosSmoke, WindowsSmoke]
+            .map(check => check.jobs())
+            .flatten()
+            .filter(job => !(results.get(job) is Some(Skipped)))
+          @expect.expect((name, smoke)).to_equal((name, []))
+        }
+      }
+    }
+  }
+}
+
+///|
+async test "a job without its entry does not start and does not excuse a skipped job" {
+  for run in model_runs() {
+    let selected = run.plan.jobs()
+    for job in planned_jobs {
+      let outputs = output_values(run.plan.outputs())
+      let entries : Map[String, Json] = Map([])
+      for name, entry in run.plan.run_table() {
+        if name != job {
+          entries[name] = Json::string(entry)
+        }
+      }
+      outputs["run"] = Json::object(entries).stringify()
+      let name = "\{run.name}: no entry for \{job}"
+      @expect.expect((name, started_publications(run.simulate({}, outputs~)))).to_equal(
+        (name, []),
+      )
+      // The conditions are safe also when the gate passes by mistake.
+      let results = run.workflow.simulate(outputs, dispatch_context(), {})
+      @expect.expect((name, results.get(job))).to_equal((name, Some(Skipped)))
+      if job == "publish" && selected.contains("publish") {
+        @expect.expect((name, started_publications(results))).to_equal(
+          (name, []),
+        )
+      }
+    }
   }
 }

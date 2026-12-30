@@ -1,0 +1,141 @@
+# The conditions of the jobs of release.yml before the typed plan (commit 4965f8aa).
+jobs:
+  plan:
+    if: >-
+      github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000'
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      skip-macos-smoke: ${{ steps.plan.outputs.skip-macos-smoke }}
+      skip-windows-smoke: ${{ steps.plan.outputs.skip-windows-smoke }}
+      skip-linux-smoke: ${{ steps.plan.outputs.skip-linux-smoke }}
+      skip-validate: ${{ steps.plan.outputs.skip-validate }}
+      skip-browser: ${{ steps.plan.outputs.skip-browser }}
+      reuse-run-id: ${{ steps.plan.outputs.reuse-run-id }}
+      ci-ok-passed: ${{ steps.plan.outputs.ci-ok-passed }}
+      ci-ok-run-id: ${{ steps.plan.outputs.ci-ok-run-id }}
+      ci-browser-passed: ${{ steps.plan.outputs.ci-browser-passed }}
+      ci-browser-run-id: ${{ steps.plan.outputs.ci-browser-run-id }}
+      site-asset: ${{ steps.plan.outputs.site-asset }}
+      channel: ${{ steps.plan.outputs.channel }}
+      channel-grade: ${{ steps.plan.outputs.channel-grade }}
+      publish-mooncakes: ${{ steps.plan.outputs.publish-mooncakes }}
+      promote: ${{ steps.plan.outputs.promote }}
+      commit-sha: ${{ steps.plan.outputs.commit-sha }}
+      attestation-id: ${{ steps.plan.outputs.attestation-id }}
+      attestation-actor: ${{ steps.plan.outputs.attestation-actor }}
+  validate:
+    needs: [plan]
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') &&
+      needs.plan.outputs.skip-validate != 'true'
+  test-browser:
+    needs: [plan]
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') &&
+      needs.plan.outputs.skip-browser != 'true' && needs.plan.outputs.ci-browser-passed != 'true'
+  binaries:
+    needs: [plan]
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') &&
+      needs.plan.outputs.reuse-run-id == ''
+  build-desktop:
+    needs: [plan]
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') &&
+      needs.plan.outputs.reuse-run-id == ''
+  build:
+    needs: [plan, binaries, build-desktop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.release == 'true' ||
+      needs.plan.outputs.dry_run == 'true') && ((needs.plan.outputs.reuse-run-id != '' &&
+      needs.binaries.result == 'skipped' && needs.build-desktop.result == 'skipped') ||
+      (needs.plan.outputs.reuse-run-id == '' && needs.binaries.result == 'success' &&
+      needs.build-desktop.result == 'success'))
+  smoke-linux:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-linux-smoke !=
+      'true'
+  smoke-desktop-linux:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-linux-smoke !=
+      'true'
+  smoke-engine:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-linux-smoke !=
+      'true'
+  verify-macos:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-macos-smoke !=
+      'true'
+  smoke-darwin-x64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-macos-smoke !=
+      'true'
+  verify-windows:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-windows-smoke !=
+      'true'
+  smoke-windows-arm64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.plan.outputs.skip-windows-smoke !=
+      'true'
+  site:
+    needs: [plan]
+    if: >-
+      (needs.plan.outputs.release == 'true' || needs.plan.outputs.dry_run == 'true') &&
+      needs.plan.outputs.reuse-run-id == ''
+  release-ok:
+    needs:
+      - plan
+      - validate
+      - test-browser
+      - build
+      - site
+      - smoke-linux
+      - smoke-desktop-linux
+      - smoke-engine
+      - verify-macos
+      - smoke-darwin-x64
+      - verify-windows
+      - smoke-windows-arm64
+    if: >-
+      always() && (github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000')
+  verify-promotion:
+    needs: [plan]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.promote == 'true'
+  publish:
+    needs: [plan, release-ok, verify-promotion]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.release-ok.result == 'success' &&
+      ((needs.plan.outputs.release == 'true' && needs.plan.outputs.publish-mooncakes == 'true') ||
+      (needs.plan.outputs.promote == 'true' && needs.verify-promotion.result == 'success'))
+  release:
+    needs: [plan, build, release-ok, publish]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' &&
+      needs.release-ok.result == 'success' && (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && needs.plan.outputs.publish-mooncakes == 'false')) &&
+      needs.plan.outputs.release == 'true' && needs.plan.outputs.promote != 'true'
+  record-release:
+    needs: [plan, release]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.release.result == 'success' &&
+      needs.plan.outputs.release == 'true' && needs.plan.outputs.promote != 'true'
+  promote:
+    needs: [plan, verify-promotion, publish]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.verify-promotion.result == 'success'
+      && needs.publish.result == 'success' && needs.plan.outputs.promote == 'true'

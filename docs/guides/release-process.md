@@ -182,6 +182,36 @@ pass the `channel` input on `workflow_dispatch`.
    `release/ledger` for their own version, so the promoted binary moves from
    `NonProduction` to `Production` without rebuilding.
 
+### What a run does, and why
+
+`plan` makes one release plan from the inputs of the run. For a release or a dry
+run, the plan has one decision for each check:
+
+| Decision | Meaning |
+| --- | --- |
+| Run | The jobs of the check run |
+| Covered by CI | `ci.yml` already passed the browser checks for the same commit |
+| Waived | A verified administrator or a signed attestation allows the run to leave out the check |
+| Deferred | The channel runs the macOS or Windows checks after the release |
+
+Each job of `release.yml` runs only when the plan selects it. Before anything is
+published, `release-ok` compares the plan with the inputs again, verifies each
+waiver and the reused run again, and checks that each job has the result that the
+plan expects. This also applies to a promotion.
+
+To see why a check did not run, open the summary of the run. It lists each check
+that did not run, with its reason and the person who allowed it. A waiver that
+turned out not to be necessary has its own list.
+
+If `release-ok` fails, its log names the first value that is wrong:
+
+- **"the plan has … and this run permits …"**: the inputs do not permit the plan.
+  Start a new run.
+- **"has been revoked" or "expired"**: the signed attestation stopped being valid
+  after `plan`. Record a new one, or start a new run without the skip flag.
+- **"Release verification gate failed"**: the jobs in the list did not pass. After
+  a transient failure, use "Re-run failed jobs".
+
 ### Dry runs, overrides, artifact reuse, cancellation, and retries
 
 - `.github/workflows/release.yml` has no `pull_request` trigger. For a branch
@@ -210,11 +240,13 @@ pass the `channel` input on `workflow_dispatch`.
   version alignment (`verify-dist`), and re-uploads them. The Wave 2 smoke and
   verify jobs then test the reused files before `release-ok -> publish -> release`,
   without rebuilding Wave 1 binaries or desktop apps.
-  `checks/baseline/release-dependency-guards/` checks that each job after `build`
-  has the conditions that let it run when reuse skips the builders.
+  `checks/baseline/release-dependency-guards/` checks the condition of each job
+  of `release.yml`, so the jobs after `build` also run when reuse skips the
+  builders.
 - Runs on `main`, manual runs and releases are never cancelled by new pushes.
 - **Re-run failed jobs.** After a transient failure, use "Re-run failed jobs" on
-  the run. `publish` skips a version that is already published. `release`
+  the run. When the plan has an administrator waiver, the person who does this
+  must also be an administrator, and the summary names both. `publish` skips a version that is already published. `release`
   uploads only the missing assets.
 
 ## Fast-track builds (`insiders` and `dev`)

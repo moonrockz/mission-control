@@ -1,35 +1,38 @@
 # Release dependency guards
 
-Checks the `if:` condition of each job that runs after `build` in
-`.github/workflows/release.yml`:
+Compares the `if:` condition of each job of `.github/workflows/release.yml` with
+the form for its place in the workflow. The table `places` in `check.mbtx` has
+the jobs that each job waits for. `RUN` is short for
+`fromJSON(needs.plan.outputs.run)`, the entries of the release plan.
 
-1. The condition has `!cancelled()`. A condition without a status function gets
-   an implicit `success()`, which also covers the jobs that `build` needs. A run
-   with `reuse_run_id` skips those jobs, so GitHub would skip the verification
-   of the reused files too. The gate `release-ok` can have `always()` instead.
-2. The condition does not have `success()`, for the same reason.
-3. A job that needs `build` directly also has `needs.build.result == 'success'`.
-   `!cancelled()` alone starts the job when `build` failed or made no files. The
-   result of `release-ok` is not enough, because the gate also passes when a run
-   builds nothing. `release-ok` does not need this guard, because it reads the
-   result of each job itself.
-4. A job that needs `release-ok` directly also has
-   `needs.release-ok.result == 'success'`. So each publication, also the
-   publication of a promotion, stops when the gate fails.
+1. A job that needs only `plan` has `RUN.<job> == 'run'`.
+2. A job after a different job starts with `!cancelled()`. A condition without a
+   status function gets an implicit `success()`, which covers the whole chain
+   before the job. A run with `reuse_run_id` skips the builders, so GitHub would
+   skip the verification of the reused files too.
+3. Then it has `needs.<job>.result == 'success'` for each job that must pass, and
+   `RUN.<job> == 'run'` for itself.
+4. A job before it that the plan can leave out must have the result `success`, or
+   the result `skipped` and the entry `skip`. So a job that was skipped without
+   the plan stops the run.
+5. `release-ok` has `always()`, because it must report each failure.
 
-Each guard must be a top-level part of an `&&` chain. A guard inside
-parentheses, or in a condition with a top-level `||`, does not count, because
-the job can run without it. A `${{ }}` around only a part of a condition makes
-the whole condition a string that is always true, so no guard in it counts.
+The check also fails for:
 
-The check refuses `failure()` and `always()` in place of `!cancelled()`. No job
-after `build` needs them today, except the gate.
+- a job without a line in the table, or with different `needs`;
+- an output of `plan` that a job reads and `plan` does not declare;
+- an entry of the plan that a job reads and that is not the name of a job.
+
+GitHub gives an empty value for the last two, and not an error.
+
+The comparison is exact. A guard inside other parentheses, a top-level `||`, or
+`${{ }}` around only a part of the condition is a different form. To change a
+form, change the table or `JobPlace::condition` and its fixture.
 
 Run from the repository root with `mise run checks` or
 `mise run validate:factory`.
 
-This check reads the conditions. It does not run GitHub's scheduler, and it does
-not judge the other parts of a condition, such as the skip flags. A dry run with
-`reuse_run_id` tests the whole path.
+This check reads the conditions. `scripts/release.mbtx` has a model of GitHub's
+scheduler that tests what they do, and a dry run tests them on GitHub.
 
-`fixtures/` holds valid and defective workflows that `check.mbtx` tests.
+`fixtures/` holds a valid workflow and defective ones that `check.mbtx` tests.

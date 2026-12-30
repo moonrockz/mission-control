@@ -256,6 +256,12 @@ fn revoked_macos() -> Answer {
 }
 
 ///|
+/// The state branch with a different record for the waiver for macOS.
+fn macos_waiver(record : String) -> Answer {
+  state_stream([record, ..state_records()[1:]])
+}
+
+///|
 let api : String = "gh api repos/\{repo}"
 
 ///|
@@ -387,8 +393,8 @@ struct Gate {
   /// The jobs that did not have the result `success`. Each other job of `needs` has it. A job with the
   /// result `absent` is not in `needs`.
   results : Array[(String, String)]
-  /// The outputs of `plan` that are different for the gate.
-  outputs : Array[(String, String)]
+  /// Changes of the outputs of `plan` for the gate: the name, the text to find and the new text.
+  outputs : Array[(String, String, String)]
   /// The person who started this attempt, when it is not the person who started the run.
   actor : String?
   /// The answers that changed after `plan`.
@@ -399,7 +405,7 @@ struct Gate {
 fn gate(
   skipped~ : Array[String] = [],
   results~ : Array[(String, String)] = [],
-  outputs~ : Array[(String, String)] = [],
+  outputs~ : Array[(String, String, String)] = [],
   actor? : String,
   answers~ : Array[Answer] = [],
 ) -> Gate {
@@ -455,9 +461,25 @@ fn case(
 ///|
 /// The jobs that `release-ok` needs, without `plan`.
 let gate_jobs : Array[String] = [
-  "validate", "test-browser", "build", "site", "smoke-linux", "smoke-desktop-linux",
-  "smoke-engine", "verify-macos", "smoke-darwin-x64", "verify-windows", "smoke-windows-arm64",
+  "validate", "test-browser", "binaries", "build-desktop", "build", "site", "smoke-linux",
+  "smoke-desktop-linux", "smoke-engine", "verify-macos", "smoke-darwin-x64", "verify-windows",
+  "smoke-windows-arm64", "verify-promotion",
 ]
+
+///|
+/// The jobs that build the files of a release.
+let builders : Array[String] = ["binaries", "build-desktop", "site"]
+
+///|
+/// The result of a job that the case does not name.
+fn usual_result(c : Case, job : String) -> String {
+  let promotes = c.inputs.any(input => input.0 == "promote_version")
+  if (job == "verify-promotion") == promotes || job == "plan" {
+    "success"
+  } else {
+    "skipped"
+  }
+}
 
 ///|
 let macos_jobs : Array[String] = ["verify-macos", "smoke-darwin-x64"]
@@ -621,6 +643,54 @@ fn cases() -> Array[Case] {
       inputs=[macos, reason, id("waive-macos")],
       gate=gate(skipped=macos_jobs, answers=[revoked_macos()]),
     ),
+    // The signed waiver changes after `plan`. The gate must refuse each one.
+    ..[
+      ("is expired", [answer("date +%s", out="1950000000\n")]),
+      (
+        "is for a different commit",
+        [
+          macos_waiver(
+            signed(
+              "waive-macos",
+              target=commit_target(other_sha, "0.21.0"),
+              scope=platform_scope("Macos"),
+            ),
+          ),
+        ],
+      ),
+      (
+        "is for a different check",
+        [
+          macos_waiver(
+            signed(
+              "waive-macos",
+              target=commit_target(head_sha, "0.21.0"),
+              scope=platform_scope("Windows"),
+            ),
+          ),
+        ],
+      ),
+      (
+        "has a bad signature",
+        [
+          macos_waiver(
+            signed(
+              "waive-macos",
+              target=commit_target(head_sha, "0.21.0"),
+              scope=platform_scope("Macos"),
+              good=false,
+            ),
+          ),
+        ],
+      ),
+      ("is of a person who lost the permission", [permission("ada", "write")]),
+    ].map(change => {
+      case(
+        "signed waiver that \{change.0} for the gate",
+        inputs=[macos, reason, id("waive-macos")],
+        gate=gate(skipped=macos_jobs, answers=change.1),
+      )
+    }),
     case(
       "signed waiver that is revoked",
       inputs=[macos, reason, id("waive-macos")],
@@ -695,11 +765,11 @@ fn cases() -> Array[Case] {
     ),
     case("insiders", inputs=[("channel", "insiders")]),
     // The files of an earlier run.
-    case("reuse", inputs=[reuse], gate=gate(skipped=["site"])),
+    case("reuse", inputs=[reuse], gate=gate(skipped=builders)),
     case(
       "reuse with an admin waiver for macOS",
       inputs=[reuse, macos, reason],
-      gate=gate(skipped=["site", ..macos_jobs]),
+      gate=gate(skipped=[..builders, ..macos_jobs]),
     ),
     case(
       "reuse of a run of a different commit",
@@ -714,17 +784,20 @@ fn cases() -> Array[Case] {
     case(
       "reuse of a run that is different for the gate",
       inputs=[reuse],
-      gate=gate(skipped=["site"], answers=reusable_run("700", build="failure")),
+      gate=gate(skipped=builders, answers=reusable_run("700", build="failure")),
     ),
     case("reuse on a push", event="push", inputs=[reuse]),
     // A promotion.
-    case("promotion", inputs=promotion, gate=gate(skipped=gate_jobs)),
+    case("promotion", inputs=promotion, gate=gate()),
     case(
       "promotion with a job that ran",
       inputs=promotion,
-      gate=gate(skipped=gate_jobs.filter(job => job != "validate"), results=[
-        ("validate", "failure"),
-      ]),
+      gate=gate(results=[("validate", "failure")]),
+    ),
+    case(
+      "promotion that is not verified",
+      inputs=promotion,
+      gate=gate(results=[("verify-promotion", "failure")]),
     ),
     case("promotion with an attestation for a different purpose", inputs=[
       ("promote_version", "0.20.0"),
@@ -737,20 +810,54 @@ fn cases() -> Array[Case] {
       ("promote_version", "0.20.0"),
     ]),
     case("promotion as a dry run", inputs=[..promotion, dry_run]),
-    // The gate compares the outputs of `plan` with the inputs.
+    // The gate compares the plan with the inputs, and the outputs with the plan.
     case(
-      "output that skips Windows without an input",
-      gate=gate(skipped=windows_jobs, outputs=[("skip-windows-smoke", "true")]),
+      "plan that defers Windows without an input",
+      gate=gate(skipped=windows_jobs, outputs=[
+        (
+          "plan", "\"windows\":{\"decision\":\"run\"}", "\"windows\":{\"decision\":\"deferred\"}",
+        ),
+        ("run", "\"verify-windows\":\"run\"", "\"verify-windows\":\"skip\""),
+        (
+          "run", "\"smoke-windows-arm64\":\"run\"", "\"smoke-windows-arm64\":\"skip\"",
+        ),
+      ]),
+    ),
+    case(
+      "plan that publishes in a dry run",
+      inputs=[dry_run],
+      gate=gate(outputs=[("plan", "dry-run", "publish")]),
+    ),
+    case(
+      "plan for a different commit",
+      gate=gate(outputs=[("plan", head_sha, other_sha)]),
+    ),
+    case(
+      "plan with a different format",
+      gate=gate(outputs=[("plan", "mc-release-plan/1", "mc-release-plan/2")]),
+    ),
+    case(
+      "entry that skips a publication",
+      gate=gate(outputs=[("run", "\"publish\":\"run\"", "\"publish\":\"skip\"")]),
     ),
     case(
       "output with a different channel grade",
       inputs=[preview],
-      gate=gate(skipped=deferred, outputs=[("channel-grade", "Production")]),
+      gate=gate(skipped=deferred, outputs=[
+        ("channel-grade", "NonProduction", "Production"),
+      ]),
     ),
     case(
       "output without the run to reuse",
       inputs=[reuse],
-      gate=gate(skipped=["site"], outputs=[("reuse-run-id", "")]),
+      gate=gate(skipped=builders, outputs=[("reuse-run-id", "700", "")]),
+    ),
+    case("attestation ID with two lines", inputs=[
+      id("waive-macos\npromote=true"),
+    ]),
+    case(
+      "gate without a job of the plan",
+      gate=gate(results=[("verify-windows", "absent")]),
     ),
     // The state of the repository.
     case("commit that is not on main", answers=[
@@ -803,7 +910,7 @@ fn cases() -> Array[Case] {
     case("release without a plan", gate=gate(results=[("plan", "absent")])),
     case(
       "output with a version that is not valid",
-      gate=gate(outputs=[("version", "next")]),
+      gate=gate(outputs=[("version", "0.21.0", "next")]),
     ),
     // The channel of the configuration.
     case(
@@ -961,76 +1068,56 @@ fn values_of(pairs : Array[(String, String)]) -> (String) -> String {
 /// The outputs that `plan` wrote, with the changes of the case.
 fn outputs_of(
   text : String,
-  changes : Array[(String, String)],
-) -> (String) -> String {
-  let pairs = []
+  changes : Array[(String, String, String)],
+) -> Map[String, String] raise {
+  let outputs : Map[String, String] = Map([])
   for line in text.split("\n") {
     if line.find("=") is Some(i) {
-      pairs.push((line[:i].to_owned(), line[i + 1:].to_owned()))
+      outputs[line[:i].to_owned()] = line[i + 1:].to_owned()
     }
   }
-  values_of([..pairs, ..changes])
+  for change in changes {
+    let (name, old, new) = change
+    let value = outputs.get(name).unwrap_or("")
+    guard value.contains(old) else {
+      fail("the output `\{name}` does not have `\{old}`")
+    }
+    outputs[name] = value.replace(old~, new~)
+  }
+  outputs
 }
 
 ///|
-/// The environment of the step `Check all required release verification jobs` in `release.yml`.
+/// The environment of the step `Check all required release verification jobs` in `release.yml`. It has the
+/// inputs of `plan`. `NEEDS` has no output that is empty, as GitHub does it.
 fn gate_env(
   c : Case,
   g : Gate,
-  output : (String) -> String,
+  outputs : Map[String, String],
 ) -> Map[String, String] {
-  let input = values_of(c.inputs)
-  let env = github_env(c, g.actor.unwrap_or(c.actor))
-  let flag = (name : String) => {
-    if input(name) == "" {
-      "false"
-    } else {
-      input(name)
-    }
-  }
+  let env = plan_env(c)
+  env["GITHUB_TRIGGERING_ACTOR"] = g.actor.unwrap_or(c.actor)
   let results = Map(g.results)
-  let needs = []
+  let needs : Map[String, Json] = Map([])
   for job in ["plan", ..gate_jobs] {
-    let result = results.get(job).unwrap_or("success")
-    if result != "absent" {
-      needs.push("\"\{job}\":{\"result\":\"\{result}\"}")
+    let result = results.get(job).unwrap_or(usual_result(c, job))
+    guard result != "absent" else { continue }
+    let given : Map[String, Json] = Map([])
+    if job == "plan" {
+      for name, value in outputs {
+        if value != "" {
+          given[name] = Json::string(value)
+        }
+      }
     }
+    needs[job] = { "result": result, "outputs": Json::object(given) }
   }
-  env["NEEDS"] = "{\{needs.join(",")}}"
-  for
-    name, from in {
-      "IS_RELEASE": "release",
-      "IS_DRY_RUN": "dry_run",
-      "IS_PROMOTE": "promote",
-      "CHANNEL_GRADE": "channel-grade",
-      "ATTESTATION_ID": "attestation-id",
-      "VERSION": "version",
-      "SKIP_MACOS_SMOKE": "skip-macos-smoke",
-      "SKIP_WINDOWS_SMOKE": "skip-windows-smoke",
-      "SKIP_LINUX_SMOKE": "skip-linux-smoke",
-      "SKIP_VALIDATE": "skip-validate",
-      "SKIP_BROWSER": "skip-browser",
-      "REUSE_RUN_ID": "reuse-run-id",
-      "CI_OK_PASSED": "ci-ok-passed",
-      "CI_OK_RUN_ID": "ci-ok-run-id",
-      "CI_BROWSER_PASSED": "ci-browser-passed",
-      "CI_BROWSER_RUN_ID": "ci-browser-run-id",
-    } {
-    env[name] = output(from)
-  }
-  env["INPUT_CHANNEL"] = input("channel")
-  env["INPUT_SKIP_MACOS_SMOKE"] = flag("skip_macos_smoke")
-  env["INPUT_SKIP_WINDOWS_SMOKE"] = flag("skip_windows_smoke")
-  env["INPUT_SKIP_LINUX_SMOKE"] = flag("skip_linux_smoke")
-  env["INPUT_SKIP_VALIDATE"] = flag("skip_validate")
-  env["INPUT_SKIP_BROWSER"] = flag("skip_browser")
-  env["INPUT_REUSE_RUN_ID"] = input("reuse_run_id")
-  env["ATTESTATION_REASON"] = input("attestation_reason")
+  env["NEEDS"] = Json::object(needs).stringify()
   env
 }
 
 ///|
-/// Runs `plan`, and then the steps of `release-ok` when `plan` passes and the case has a gate.
+/// Runs `plan`, and then `gate` when `plan` passes and the case has a gate.
 async fn World::run(self : World, index : Int32, c : Case) -> String {
   let dir = "\{self.root}/case-\{index}"
   @fs.mkdir("\{dir}/work", recursive=true)
@@ -1063,34 +1150,17 @@ async fn World::run(self : World, index : Int32, c : Case) -> String {
     }
     return out.to_string()
   }
-  let changed = [..g.results, ..g.outputs].map(pair => " \{pair.0}=\{pair.1}")
+  let changed = [
+    ..g.results.map(pair => " \{pair.0}=\{pair.1}"),
+    ..g.outputs.map(change => " \{change.0}: \{change.1} -> \{change.2}"),
+  ]
   let actor = match g.actor {
     Some(name) => " by \{name}"
     None => ""
   }
   out.write_string("release-ok\{actor}\{changed.join("")}\n")
   write_answers("\{dir}/answers", [..g.answers, ..c.answers])
-  let output = outputs_of(outputs, g.outputs)
-  let env = gate_env(c, g, output)
-  // The step `Re-verify active Commit-targeted smoke waiver attestation`.
-  let id = output("attestation-id")
-  if output("promote") != "true" &&
-    output("channel-grade") == "Production" &&
-    id != "" {
-    for platform in ["macos", "windows"] {
-      if output("skip-\{platform}-smoke") == "true" {
-        let (code, _) = self.command(
-          dir,
-          ["verify-waiver", platform, id],
-          github_env(c, g.actor.unwrap_or(c.actor)),
-          out,
-        )
-        if code != 0 {
-          return out.to_string()
-        }
-      }
-    }
-  }
+  let env = gate_env(c, g, outputs_of(outputs, g.outputs))
   ignore(self.command(dir, ["gate"], env, out))
   out.to_string()
 }

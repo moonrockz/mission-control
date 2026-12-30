@@ -1,0 +1,172 @@
+# The needs, the job names and the names of the outputs are wrong.
+name: Release
+on: workflow_dispatch
+jobs:
+  plan:
+    if: >-
+      github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000'
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      version: ${{ steps.plan.outputs.version }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo plan
+  # Reads an output that `plan` does not declare.
+  validate:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).validate == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.skip-validate }}
+  test-browser:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).test-browser == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  binaries:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).binaries == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  build-desktop:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).build-desktop == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  # Reads the entry of a job that does not exist.
+  build:
+    needs: [plan, binaries, build-desktop]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.run).build ==
+      'run' && (needs.binaries.result == 'success' || (needs.binaries.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).binaries == 'skip')) && (needs.build-desktop.result ==
+      'success' || (needs.build-desktop.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).build-desktop == 'skip'))
+    runs-on: ubuntu-latest
+    steps:
+      - if: fromJSON(needs.plan.outputs.run).smoke-macos == 'run'
+        run: echo smoke
+  # Reads the result of a job that it does not need.
+  smoke-linux:
+    needs: [plan]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-linux == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-desktop-linux:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-desktop-linux == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-engine:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-engine == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-macos:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).verify-macos == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-darwin-x64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-darwin-x64 == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-windows:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).verify-windows == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  smoke-windows-arm64:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).smoke-windows-arm64 == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  release-ok:
+    needs: [plan, build]
+    if: >-
+      always() && (github.event_name != 'push' || github.event.before !=
+      '0000000000000000000000000000000000000000')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  verify-promotion:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).verify-promotion == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  # Reads the result of a job that it does not need.
+  publish:
+    needs: [plan, release-ok]
+    if: >-
+      !cancelled() && needs.release-ok.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).publish == 'run' && (needs.verify-promotion.result ==
+      'success' || (needs.verify-promotion.result == 'skipped' &&
+      fromJSON(needs.plan.outputs.run).verify-promotion == 'skip'))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  release:
+    needs: [plan, build, release-ok, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.release-ok.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).release == 'run' && (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && fromJSON(needs.plan.outputs.run).publish == 'skip'))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  record-release:
+    needs: [plan, release]
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      fromJSON(needs.plan.outputs.run).record-release == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  promote:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && fromJSON(needs.plan.outputs.run).promote
+      == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
+  # No table has this job.
+  deploy:
+    needs: [plan]
+    if: >-
+      fromJSON(needs.plan.outputs.run).validate == 'run'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.plan.outputs.version }}
