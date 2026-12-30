@@ -554,6 +554,7 @@ fn is_local_api_request_line(line : String) -> Bool {
   path == "/api/setup/assist" ||
   path == "/api/issue/plan" ||
   path == "/api/planning/create-github" ||
+  (parts[0] == "POST" && path.has_prefix("/api/campaigns/")) ||
   path == "/api/tools/list" ||
   path == "/api/tools/describe" ||
   path == "/api/tools/call"
@@ -1345,7 +1346,8 @@ async fn HubServer::serve_frontend_client(
       if req.path == "/api/account/github" ||
         req.path == "/api/setup/assist" ||
         req.path == "/api/issue/plan" ||
-        req.path == "/api/planning/create-github" {
+        req.path == "/api/planning/create-github" ||
+        req.path.has_prefix("/api/campaigns/") {
         if first_line.contains("?") ||
           (req.header)("Transfer-Encoding") is Some(_) ||
           (req.header)("Content-Type") != Some("application/json") {
@@ -1358,7 +1360,8 @@ async fn HubServer::serve_frontend_client(
           // A proposal can include four multiline fields, each up to 16 KiB,
           // with additional JSON escaping and multibyte text.
           let limit = if req.path == "/api/issue/plan" ||
-            req.path == "/api/planning/create-github" {
+            req.path == "/api/planning/create-github" ||
+            req.path.has_prefix("/api/campaigns/") {
             262_144
           } else {
             16_384

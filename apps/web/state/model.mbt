@@ -107,6 +107,8 @@ pub(all) enum DialogElement {
   PaletteElement
   ReconnectElement
   WorkspaceLifecycleElement
+  CampaignsModalElement
+  CampaignsExplainModalElement
 }
 
 ///|
@@ -126,6 +128,8 @@ pub fn DialogElement::id(self : DialogElement) -> String {
     PaletteElement => "palette"
     ReconnectElement => "reconnect-dialog"
     WorkspaceLifecycleElement => "workspace-lifecycle-dialog"
+    CampaignsModalElement => "mc-campaigns-triage-dialog"
+    CampaignsExplainModalElement => "mc-campaigns-explain-dialog"
   }
 }
 
@@ -724,6 +728,8 @@ pub struct Model {
   products_mode : ProductsMode
   /// The Roadmaps and Milestones views of Delivery.
   roadmap : RoadmapState
+  /// Isolated `Delivery > Campaigns` state (`hunt-bundle.v1` triage slice).
+  campaigns : CampaignsState
   /// Private workflow ledger health checks and the repair screen.
   ledger_repair : LedgerRepairState
   /// Active selection in the `Products` strip view (keyed by stable bundle label + doc path).
@@ -1021,6 +1027,7 @@ pub fn Model::Model(
     feedback_return: None,
     products_mode: Catalog,
     roadmap: RoadmapState::initial(),
+    campaigns: CampaignsState::initial(),
     ledger_repair: LedgerRepairState::initial(),
     products_selection: LandscapeGraph,
     setup: Setup::initial(),
@@ -1884,8 +1891,14 @@ fn decode_urn_segment(text : String) -> String {
 /// - `#/projects/<project-urn>/workspaces/<workspace-urn>` -> `WorkspaceRoute`
 /// - anything else -> `NoRoute`
 pub fn parse_route(hash : String) -> Route {
-  guard hash != home_hash else { return HomeRoute }
-  guard hash.strip_prefix(project_hash) is Some(rest) else { return NoRoute }
+  let clean_hash = match hash.split_once("?") {
+    Some((prefix, _)) => prefix.to_owned()
+    None => hash
+  }
+  guard clean_hash != home_hash else { return HomeRoute }
+  guard clean_hash.strip_prefix(project_hash) is Some(rest) else {
+    return NoRoute
+  }
   match rest.split_once("/workspaces/") {
     Some((proj_part, ws_part)) => {
       if proj_part.contains("/") || ws_part.contains("/") {
@@ -2355,6 +2368,7 @@ pub(all) enum Msg {
   ProductsModeTabMoved(ProductsMode)
   /// A message from Roadmaps or Milestones in Delivery.
   Roadmap(RoadmapMsg)
+  Campaigns(CampaignsMsg)
   /// A message from private workflow ledger checks or the repair screen.
   LedgerRepair(LedgerRepairMsg)
   /// Live push update from the server after an automatic check, repair, or undo.
@@ -2994,6 +3008,7 @@ pub fn FocusTarget::id(self : FocusTarget) -> String {
 #derive(Eq, Debug)
 pub(all) enum Effect {
   Call(ServerCall)
+  CampaignsCall(CampaignsRequest)
   ScheduleProcessRefresh(Int32)
   /// Opens the folder dialog of the system, with the desktop app and not the server.
   ChooseFolder
@@ -7390,7 +7405,20 @@ fn step_alone(
     PaletteEntered(seen~) => model.run_selection(seen)
     CloseDialog => model.close_dialog()
     DialogClosed(element) =>
-      if model.dialog.element() == Some(element) {
+      if element is CampaignsModalElement {
+        ({ ..model, campaigns: { ..model.campaigns, modal_open: false, }, }, [])
+      } else if element is CampaignsExplainModalElement {
+        (
+          {
+            ..model,
+            campaigns: {
+              ..model.campaigns,
+              explain: { ..model.campaigns.explain, viewer_open: false, },
+            },
+          },
+          [],
+        )
+      } else if model.dialog.element() == Some(element) {
         model.close_dialog()
       } else {
         (model, [])
@@ -9072,6 +9100,7 @@ fn step_alone(
       }
     ProductsAction(action) => step_products_msg(model, action)
     Roadmap(action) => step_roadmap(model, action)
+    Campaigns(action) => step_campaigns(model, action)
     LedgerRepair(action) => step_ledger_repair(model, action)
     LedgerCheckChanged(check) => model.handle_ledger_check_changed(check)
     ProductPreviewReplied(ws_id, seq, preview) =>

@@ -535,6 +535,7 @@ pub async fn execute_with_provider(
       flag_publish_cmd(host, r) catch {
         e => usage_failure(command, e)
       }
+    CampaignBriefing(r) => campaign_briefing_cmd(host, r)
   }
 }
 

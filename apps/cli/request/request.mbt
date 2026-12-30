@@ -922,6 +922,7 @@ pub(all) enum Request {
   FlagDisable(FlagDisableCliRequest)
   FlagEvaluate(FlagEvaluateCliRequest)
   FlagPublish(FlagPublishCliRequest)
+  CampaignBriefing(CampaignBriefingCliRequest)
 }
 
 ///|
@@ -1059,6 +1060,7 @@ pub fn Request::format(self : Request) -> OutputFormat {
     FlagDisable(r) => r.instance.format
     FlagEvaluate(r) => r.instance.format
     FlagPublish(r) => r.instance.format
+    CampaignBriefing(_) => Text
   }
 }
 

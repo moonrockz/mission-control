@@ -1,0 +1,13 @@
+import {
+  "moonrockz/mission-control-contracts/campaigns" @camp,
+  "moonbit-community/yaml",
+  "moonbitlang/async",
+  "moonbitlang/async/fs" @async_fs,
+  "moonbitlang/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/crypto",
+}
+
+supported_targets = "wasm+native"

@@ -269,6 +269,7 @@ priv struct Listener {
 /// The connection of the UI. One value lives as long as the page.
 pub struct Connection {
   priv github : GitHubChannel?
+  priv campaigns : CampaignsChannel?
   /// Calls the server and gets its events. A call with no open connection fails at
   /// once with `TransportFailure`. A subscription continues on each new connection.
   client : @proton_client.Client
@@ -341,6 +342,7 @@ pub fn Connection::to_origin(
       take_token,
       active: None,
     }),
+    campaigns: Some({ origin, key, signal, }),
   }
 }
 
@@ -454,6 +456,7 @@ fn Connection::over(
   }
   {
     github: None,
+    campaigns: None,
     client: @proton_client.Client(
       invoke=(route, request, success, failure) => {
         guard current.val is Some({ line, calls, }) else {

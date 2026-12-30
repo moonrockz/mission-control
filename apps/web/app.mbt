@@ -47,6 +47,12 @@ fn effect_command(
           scheduler.add(emit(reply))
         })
       })
+    CampaignsCall(req) =>
+      @cmd.custom_cmd(scheduler => {
+        @connection.start_campaigns_request(req, connection, msg => {
+          scheduler.add(emit(msg))
+        })
+      })
     ChooseFolder =>
       @cmd.custom_cmd(scheduler => {
         @connection.ask_desktop_folder(msg => scheduler.add(emit(msg)))
@@ -697,7 +703,11 @@ pub fn app(
           @html.nothing
         },
         planning_view=if model.delivery_planning() {
-          @products.roadmap_view(model, emit)
+          if model.delivery_tab() is CampaignsTab {
+            @campaigns.view(model, emit)
+          } else {
+            @products.roadmap_view(model, emit)
+          }
         } else {
           @html.nothing
         },

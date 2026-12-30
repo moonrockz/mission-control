@@ -9,6 +9,7 @@ import {
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/campaigns" @camp,
   "moonrockz/mission-control-web/state",
   "moonrockz/signalr",
   "moonrockz/signalr/client",

@@ -9,6 +9,7 @@ import {
   "moonrockz/intent",
   "moonrockz/mission-control-contracts" @contracts,
   "moonrockz/mission-control-contracts/app",
+  "moonrockz/mission-control-contracts/campaigns" @camp,
   "moonrockz/mission-control-web/assets",
   "moonrockz/mission-control-web/diagrams",
   "moonrockz/mission-control-web/reconnect",
