@@ -16,8 +16,9 @@ import {
 /// default even under `-O2`, which causes monolithic MoonBit release C units
 /// (`apps/cli/native`) to exceed 16 GB RAM on Linux CI runners. Wrapping the
 /// `zig-cross exec <target>` `MOON_CC` compiler with `-g0 -gno-key-instructions`
-/// cuts peak RSS to ~5.5 GB and compile time to ~3 minutes while producing
-/// identical stripped release binaries under `_build/cross/<target>/`.
+/// reduces this memory while producing identical stripped release binaries under
+/// `_build/cross/<target>/`. The C unit still grows, so `scripts/ci-swap.mbtx`
+/// adds swap space on the CI runners.
 ///
 /// Usage: `mise run build:cross -- <target...> -- <package...>`
 
@@ -197,7 +198,9 @@ test "parse_args splits targets and packages around --" {
     Ok(Inner("darwin-arm64", ["apps/cli/native"])),
   )
   assert_true(parse_args(["build-cross.mbtx", "linux-x64"]) is Err(_))
-  assert_true(parse_args(["build-cross.mbtx", "--", "apps/cli/native"]) is Err(_))
+  assert_true(
+    parse_args(["build-cross.mbtx", "--", "apps/cli/native"]) is Err(_),
+  )
 }
 
 ///|

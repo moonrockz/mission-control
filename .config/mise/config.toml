@@ -322,6 +322,10 @@ run = "moonx scripts/ci-local.mbtx --level check"
 description = "Run the CI checks on this machine and report the commit, platform and result of each step (args: --level wave|check|full, --fail-fast, --report <path>, --linux, --linux-platform linux/amd64|linux/arm64)"
 run = "moonx scripts/ci-local.mbtx"
 
+[tasks."ci:swap"]
+description = "Add a swap file to a Linux machine of GitHub Actions before the build of a native binary"
+run = "moonx scripts/ci-swap.mbtx"
+
 [tasks.clean]
 description = "Remove build artifacts"
 run = "moonx scripts/clean.mbtx"

@@ -1,0 +1,123 @@
+----
+import {
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/async@0.22.10/types",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Adds a swap file to a Linux machine of GitHub Actions, before the build of a native binary.
+///
+/// MoonBit writes the whole command as one C file. For `darwin-arm64` this file has 618 MB, and the one compiler
+/// process that reads it needs about 18 GB. The machine has 16 GB, so GitHub sometimes stopped the build with "The
+/// runner has received a shutdown signal". A limit for the parallel jobs does not help one process.
+///
+/// Usage: `mise run ci:swap`
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let swap_file : String = "/mission-control.swap"
+
+///|
+/// The commands that add the swap file. The last two show the swap and the free disk space in the log.
+let steps : Array[Array[String]] = [
+  ["sudo", "-n", "fallocate", "-l", "16G", swap_file],
+  ["sudo", "-n", "chmod", "600", swap_file],
+  ["sudo", "-n", "mkswap", swap_file],
+  ["sudo", "-n", "swapon", swap_file],
+  ["free", "-m"],
+  ["df", "-h", "/"],
+]
+
+///|
+/// Why the script must not change this machine, or `None` when it can.
+fn refusal(platform : @types.Platform, github_actions : String?) -> String? {
+  guard github_actions is Some("true") else {
+    return Some(
+      "This task changes the machine. It runs only in GitHub Actions.",
+    )
+  }
+  guard platform is Linux else {
+    return Some("This task adds swap space to a Linux machine only.")
+  }
+  None
+}
+
+///|
+async fn main {
+  guard @env.args().length() == 1 else {
+    eprintln("Usage: mise run ci:swap")
+    ExitCode::Usage.exit()
+    return
+  }
+  if refusal(@async.platform, @env.get_env_var("GITHUB_ACTIONS"))
+    is Some(reason) {
+    eprintln("❌ \{reason}")
+    ExitCode::Usage.exit()
+    return
+  }
+  for step in steps {
+    let code = @process.run(
+      step[0],
+      step[1:].to_owned(),
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+    if code != 0 {
+      eprintln("❌ `\{step.join(" ")}` exited with \{code}")
+      ExitCode::Failure.exit()
+      return
+    }
+  }
+}
+
+///|
+test "only a Linux machine of GitHub Actions gets a swap file" {
+  assert_true(refusal(Linux, Some("true")) is None)
+  assert_true(refusal(Linux, None) is Some(_))
+  assert_true(refusal(Linux, Some("")) is Some(_))
+  assert_true(refusal(MacOS, Some("true")) is Some(_))
+  assert_true(refusal(Windows, Some("true")) is Some(_))
+}
+
+///|
+async test "each build of a native binary in a workflow gets the swap file first" {
+  for
+    path in [
+      "../.github/workflows/binaries.yml", "../.github/actions/fast-track-build/action.yml",
+    ] {
+    let text = @fs.read_file(path).text()
+    guard text.find("run: mise run ci:swap") is Some(swap) else {
+      fail("\{path} has no swap file")
+    }
+    guard text.find("run: moonx scripts/dist.mbtx build-binary") is Some(build) else {
+      fail("\{path} has no build")
+    }
+    assert_true(swap < build, msg=path)
+  }
+}
