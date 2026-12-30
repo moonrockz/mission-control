@@ -113,6 +113,7 @@ pub(all) struct TriageState {
   expires_on : String
   extended_count : Int32
   decided_on : EvidenceSnapshot?
+  verification : VerificationAttestation?
 }
 
 ///|
@@ -126,6 +127,7 @@ pub fn TriageState::empty() -> TriageState {
     expires_on: "",
     extended_count: 0,
     decided_on: None,
+    verification: None,
   }
 }
 
@@ -176,6 +178,10 @@ pub(all) struct CampaignItem {
   locations : Array[CodeLocation]
   aging : ItemAging?
   live_runs : Array[ItemLiveRunLink]
+  root_cause_id : String
+  root_cause_tier : String
+  defect_class : String
+  components : Array[String]
 }
 
 ///|
@@ -222,6 +228,7 @@ pub(all) struct CampaignDetail {
   commitments : Array[CommitmentRow]
   overview : CampaignOverview
   history : CampaignHistoryIndex
+  health : CampaignHealthReport
 }
 
 ///|
@@ -340,8 +347,14 @@ pub fn validate_decision(
       } else if dup == item.id {
         errors.push("Item cannot be marked duplicate of itself.")
       }
-    "approved" | "" => ()
+    "approved" | "verified" | "resolved" | "" => ()
     other => errors.push("Unknown triage status '\{other}'.")
+  }
+  if triage.verification is Some(ver) {
+    let ver_errs = validate_verification(ver)
+    for ve in ver_errs {
+      errors.push(ve)
+    }
   }
   errors
 }
@@ -476,6 +489,9 @@ pub impl ToJson for TriageState with fn to_json(self) {
   if self.decided_on is Some(snap) {
     obj["decided_on"] = snap.to_json()
   }
+  if self.verification is Some(ver) {
+    obj["verification"] = ver.to_json()
+  }
   Json::object(obj)
 }
 
@@ -488,6 +504,10 @@ pub impl @json.FromJson for TriageState with fn from_json(json, path) {
     Some(Null) | None => None
     Some(v) => Some(@json.from_json(v, path=path.add_key("decided_on")))
   }
+  let verification : VerificationAttestation? = match obj.get("verification") {
+    Some(Null) | None => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("verification")))
+  }
   {
     status: json_str_field(obj, "status", ""),
     owner: json_str_field(obj, "owner", ""),
@@ -497,6 +517,7 @@ pub impl @json.FromJson for TriageState with fn from_json(json, path) {
     expires_on: json_str_field(obj, "expires_on", ""),
     extended_count: json_int_field(obj, "extended_count", 0),
     decided_on,
+    verification,
   }
 }
 
@@ -578,6 +599,20 @@ pub impl ToJson for CampaignItem with fn to_json(self) {
       self.live_runs.iter().map(r => r.to_json()).collect(),
     )
   }
+  if !self.root_cause_id.is_empty() {
+    obj["root_cause_id"] = Json::string(self.root_cause_id)
+  }
+  if !self.root_cause_tier.is_empty() {
+    obj["root_cause_tier"] = Json::string(self.root_cause_tier)
+  }
+  if !self.defect_class.is_empty() {
+    obj["defect_class"] = Json::string(self.defect_class)
+  }
+  if !self.components.is_empty() {
+    obj["components"] = Json::array(
+      self.components.iter().map(Json::string).collect(),
+    )
+  }
   Json::object(obj)
 }
 
@@ -608,6 +643,10 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
   }
   let live_runs : Array[ItemLiveRunLink] = match obj.get("live_runs") {
     Some(v) => @json.from_json(v, path=path.add_key("live_runs"))
+    None => []
+  }
+  let components : Array[String] = match obj.get("components") {
+    Some(v) => @json.from_json(v, path=path.add_key("components"))
     None => []
   }
   let redacted = json_bool_field(obj, "redacted", false)
@@ -645,6 +684,10 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
     locations,
     aging,
     live_runs,
+    root_cause_id: json_str_field(obj, "root_cause_id", ""),
+    root_cause_tier: json_str_field(obj, "root_cause_tier", ""),
+    defect_class: json_str_field(obj, "defect_class", ""),
+    components,
   }
 }
 
@@ -748,6 +791,7 @@ pub impl ToJson for CampaignDetail with fn to_json(self) {
     ),
     "overview": self.overview.to_json(),
     "history": self.history.to_json(),
+    "health": self.health.to_json(),
   })
 }
 
@@ -776,7 +820,11 @@ pub impl @json.FromJson for CampaignDetail with fn from_json(json, path) {
     Some(Null) | None => CampaignHistoryIndex::empty()
     Some(v) => @json.from_json(v, path=path.add_key("history"))
   }
-  { summary, items, commitments, overview, history, }
+  let health : CampaignHealthReport = match obj.get("health") {
+    Some(Null) | None => compute_campaign_health(items)
+    Some(v) => @json.from_json(v, path=path.add_key("health"))
+  }
+  { summary, items, commitments, overview, history, health, }
 }
 
 ///|

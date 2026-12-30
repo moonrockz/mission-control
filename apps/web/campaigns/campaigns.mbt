@@ -119,6 +119,7 @@ pub fn view(model : Model, emit : @cmd.Emit[Msg]) -> @html.Html {
           RegisterSubTab => register_view(c, detail, emit)
           CommitmentsSubTab => commitments_view(c, detail, emit)
           JournalSubTab => journal_view(c, detail, emit)
+          HealthSubTab => health_view(detail, emit)
         }
     },
     inbox_triage_dialog(c, emit),
@@ -260,7 +261,7 @@ fn since_last_looked_bar(
 }
 
 ///|
-/// 4-tab ARIA tablist (Overview | Register | Commitments | Journal) with arrow-key roving.
+/// 5-tab ARIA tablist (Overview | Register | Commitments | Journal | Health) with arrow-key roving.
 fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
   let (active_count, commit_count, journal_count) = match c.detail {
     Some(d) =>
@@ -280,6 +281,7 @@ fn sub_tabs(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html {
         RegisterSubTab => "\{tab.label()} (\{active_count})"
         CommitmentsSubTab => "\{tab.label()} (\{commit_count})"
         JournalSubTab => "\{tab.label()} (\{journal_count})"
+        HealthSubTab => tab.label()
       }
       @html.button(
         type_="button",
@@ -417,6 +419,7 @@ fn register_view(
               let mode : CampaignsGroupBy = match v {
                 "group" => GroupByGroup
                 "repo" => GroupByRepo
+                "root_cause" => GroupByRootCause
                 _ => GroupNone
               }
               emit_camp(emit, GroupByChosen(mode))
@@ -436,6 +439,11 @@ fn register_view(
                 value="repo",
                 selected=c.group_by is GroupByRepo,
                 "Group: Repo",
+              ),
+              @html.option(
+                value="root_cause",
+                selected=c.group_by is GroupByRootCause,
+                "Group: Root Cause (D15)",
               ),
             ],
           ),
@@ -530,7 +538,7 @@ fn render_register_rows(
       for item in items {
         rows.push(register_row(c, item, emit))
       }
-    GroupByGroup | GroupByRepo => {
+    GroupByGroup | GroupByRepo | GroupByRootCause => {
       let buckets : Map[String, Array[@camp.CampaignItem]] = Map([])
       let keys : Array[String] = []
       for item in items {
@@ -547,6 +555,12 @@ fn render_register_rows(
             } else {
               item.repo
             }
+          GroupByRootCause =>
+            if item.root_cause_id.is_empty() {
+              "(no root_cause_id)"
+            } else {
+              item.root_cause_id
+            }
           GroupNone => ""
         }
         match buckets.get(key) {
@@ -560,9 +574,74 @@ fn render_register_rows(
       keys.sort()
       for key in keys {
         let group_items = buckets.get(key).unwrap_or([])
+        let is_rc = c.group_by is GroupByRootCause &&
+          key != "(no root_cause_id)"
+        let any_inferred = is_rc &&
+          group_items
+          .iter()
+          .any(it => it.root_cause_tier.trim().to_lower() == "inferred")
+        let can_collapse = is_rc && !any_inferred && group_items.length() >= 2
+        let collapsing = can_collapse && c.cluster_collapse_rc == key
         rows.push(
           @html.tr(class="mc-camp-group-row", [
-            @html.td(colspan=10, "\{key} · \{group_items.length()} items"),
+            @html.td(colspan=10, [
+              @html.div(class="mc-camp-group-head", [
+                @html.span("\{key} · \{group_items.length()} items"),
+                if any_inferred {
+                  @html.span(
+                    class="mc-camp-chip mc-camp-chip-stale",
+                    "Inferred (collapse disabled)",
+                  )
+                } else if can_collapse && !collapsing {
+                  @html.button(
+                    type_="button",
+                    class="mc-camp-btn",
+                    on_click=emit_camp(
+                      emit,
+                      OpenClusterCollapse(key, group_items[0].id),
+                    ),
+                    "Collapse \{group_items.length() - 1} duplicates…",
+                  )
+                } else if collapsing {
+                  @html.div(class="mc-camp-inline-row", [
+                    @html.span("Keep canonical:"),
+                    @html.select(
+                      class="mc-camp-select",
+                      attrs=@html.Attrs::build().aria_label(
+                        "Canonical item for \{key}",
+                      ),
+                      on_change=@cmd.Emit(v => {
+                        emit_camp(emit, ClusterCollapseTargetChosen(v))
+                      }),
+                      group_items
+                      .iter()
+                      .map(it => {
+                        @html.option(
+                          value=it.id,
+                          selected=c.cluster_collapse_target == it.id,
+                          it.id,
+                        )
+                      })
+                      .collect(),
+                    ),
+                    @html.button(
+                      type_="button",
+                      class="mc-camp-btn mc-camp-btn-primary",
+                      on_click=emit_camp(emit, ConfirmClusterCollapse(key)),
+                      "Confirm Collapse",
+                    ),
+                    @html.button(
+                      type_="button",
+                      class="mc-camp-btn",
+                      on_click=emit_camp(emit, CancelClusterCollapse),
+                      "Cancel",
+                    ),
+                  ])
+                } else {
+                  @html.nothing
+                },
+              ]),
+            ]),
           ]),
         )
         for item in group_items {
@@ -1054,6 +1133,7 @@ fn item_drawer(
       },
       drawer_live_runs_section(c, item, emit),
       drawer_locations_and_rubric(c, item),
+      drawer_verification_section(c, item, emit),
       if item.redacted {
         @html.div(class="mc-camp-redacted-box", [
           @html.strong("Restricted item (REDACTED)"),
@@ -1383,6 +1463,87 @@ fn drawer_locations_and_rubric(
     } else {
       @html.nothing
     },
+  ])
+}
+
+///|
+/// D17 Per-Kind Post-Deploy Verification panel inside Item Drawer.
+fn drawer_verification_section(
+  c : CampaignsState,
+  item : @camp.CampaignItem,
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let eff = c.effective_triage(item)
+  let (req_method, policy_desc) = @camp.verification_policy_for_kind(item.kind)
+  @html.div(class="mc-camp-verify-box", [
+    @html.h3("Post-Deploy Verification (\{item.kind})"),
+    @html.p(class="mc-camp-muted", policy_desc),
+    match eff.verification {
+      Some(ver) =>
+        @html.div(class="mc-camp-banner mc-camp-banner-ok", [
+          @html.strong("Verified (\{ver.method_}) "),
+          if !ver.verified_at.is_empty() {
+            @html.span("· \{ver.verified_at} ")
+          } else {
+            @html.nothing
+          },
+          if !ver.validation_evidence.is_empty() {
+            @html.a(
+              href=ver.validation_evidence,
+              target=Blank,
+              class="mc-camp-link",
+              "Evidence ↗",
+            )
+          } else {
+            @html.nothing
+          },
+        ])
+      None => @html.nothing
+    },
+    @html.div(class="mc-camp-form", [
+      @html.label([
+        @html.span("Validation evidence URL (https:// required)"),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.verify_evidence,
+          placeholder="https://observe.example.invalid/dashboards/...",
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftVerifyEvidenceTyped(v))),
+        ),
+      ]),
+      @html.label([
+        @html.span("Verified by"),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.verify_by,
+          placeholder="e.g. alex",
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftVerifyByTyped(v))),
+        ),
+      ]),
+      @html.label([
+        @html.span("Deploy SHA (optional)"),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.verify_deploy_sha,
+          placeholder="e.g. a1b2c3d",
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftVerifyDeployShaTyped(v))),
+        ),
+      ]),
+      @html.label([
+        @html.span("Verification note (\{req_method})"),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.verify_note,
+          placeholder="Short verification outcome…",
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftVerifyNoteTyped(v))),
+        ),
+      ]),
+      @html.button(
+        type_="button",
+        class="mc-camp-btn",
+        on_click=emit_camp(emit, StageVerification(item.id)),
+        "Stage Verification",
+      ),
+    ]),
   ])
 }
 

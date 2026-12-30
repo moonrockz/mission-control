@@ -28,6 +28,7 @@ pub(all) enum Command {
   Attest(AttestCommand)
   Release(ReleaseCommand)
   Flag(FlagCommand)
+  Campaign(CampaignCommand)
   /// Opens Mission Control in the browser.
   Web
   /// Issues a short-lived access code to reconnect a browser view.
@@ -382,6 +383,12 @@ pub(all) enum AttestCommand {
 /// A verb of the `release` noun, which inspects channel grades, promotes
 /// verified releases without rebuilding, and records post-release checks.
 #derive(Eq, Debug)
+pub(all) enum CampaignCommand {
+  Briefing
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum ReleaseCommand {
   Status
   Channels
@@ -448,6 +455,7 @@ pub(all) enum Noun {
   Release
   Flag
   FlagPublish
+  Campaign
 }
 
 ///|
@@ -616,6 +624,7 @@ pub let commands : ReadOnlyArray[Command] = [
   Flag(Publish(Confirm)),
   Flag(Publish(Sync)),
   Flag(Publish(Status)),
+  Campaign(Briefing),
   Web,
   Token,
   Desktop(Open),
@@ -656,6 +665,7 @@ pub let nouns : ReadOnlyArray[Noun] = [
   Attest,
   Release,
   Flag,
+  Campaign,
 ]
 
 ///|
@@ -1010,6 +1020,12 @@ pub fn Command::parse(
             Some("status") => (Flag(Publish(Status)), args[3:])
             Some(_) => raise unknown(3)
           }
+        Some(_) => raise unknown(2)
+      }
+    Some("campaign") =>
+      match verb(1) {
+        None => raise MissingVerb(Campaign)
+        Some("briefing") => (Campaign(Briefing), args[2:])
         Some(_) => raise unknown(2)
       }
     Some(_) => raise unknown(1)
@@ -1427,6 +1443,7 @@ pub fn Command::path(self : Command) -> Array[String] {
           Publish(_) => "publish"
         },
       ]
+    Campaign(Briefing) => ["campaign", "briefing"]
     Web => ["web"]
     Token => ["token"]
     Desktop(Open) => ["desktop"]
@@ -1496,6 +1513,7 @@ pub fn Command::noun(self : Command) -> Noun? {
     Release(_) => Some(Release)
     Flag(Publish(_)) => Some(FlagPublish)
     Flag(_) => Some(Flag)
+    Campaign(_) => Some(Campaign)
   }
 }
 
@@ -1746,6 +1764,8 @@ pub fn Command::description(self : Command) -> String {
       "Synchronize pending feature flag batches with the state journal"
     Flag(Publish(Status)) =>
       "Inspect feature flag publication receipts and capacity status"
+    Campaign(Briefing) =>
+      "Export a redaction-safe Delivery Campaign briefing (IDs and counts only)"
     Web => "Open Mission Control in the browser"
     Token => "Issue an access code to reconnect a browser view"
     Desktop(Open) => "Open Mission Control in a window"
@@ -1796,6 +1816,7 @@ pub fn Noun::path(self : Noun) -> Array[String] {
     Release => ["release"]
     Flag => ["flag"]
     FlagPublish => ["flag", "publish"]
+    Campaign => ["campaign"]
   }
 }
 
@@ -1850,6 +1871,7 @@ pub fn Noun::description(self : Noun) -> String {
     Flag => "Manage and evaluate out-of-band runtime feature flags"
     FlagPublish =>
       "Preview, confirm, synchronize, and inspect feature flag publication"
+    Campaign => "Export redaction-safe Delivery Campaign briefings"
   }
 }
 
@@ -2231,6 +2253,12 @@ pub extend ReleaseCommand with Eq::{not_equal, equal}
 
 ///|
 pub extend ReleaseCommand with @debug.Debug::{to_repr}
+
+///|
+pub extend CampaignCommand with Eq::{not_equal, equal}
+
+///|
+pub extend CampaignCommand with @debug.Debug::{to_repr}
 
 ///|
 pub extend FlagCommand with Eq::{not_equal, equal}

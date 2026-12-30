@@ -63,7 +63,20 @@ fn explain_diff_error_reply(err : @campaigns.ExplainDiffError) -> Reply {
 }
 
 ///|
-/// Handles `GET /api/campaigns`, `GET /api/campaigns/:id`, and
+fn parse_briefing_subroute(rest : String) -> String? {
+  guard rest.split_once("/") is Some((id_view, tail_view)) else { return None }
+  let id = id_view.to_owned()
+  let tail = tail_view.to_owned()
+  if @camp.is_safe_route_id(id) && tail == "briefing" {
+    Some(id)
+  } else {
+    None
+  }
+}
+
+///|
+/// Handles `GET /api/campaigns`, `GET /api/campaigns/:id`,
+/// `GET /api/campaigns/:id/briefing`, and
 /// `GET /api/campaigns/:id/items/:itemId/explain-diff`.
 async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
   guard @campaigns.is_hunt_campaigns_enabled() else {
@@ -93,6 +106,38 @@ async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
       @campaigns.lookup_item_explain_diff(root, roots, campaign_id, item_id) {
       Ok(report) => Reply::json(Success, report.to_json())
       Err(err) => explain_diff_error_reply(err)
+    }
+  }
+  if parse_briefing_subroute(rest) is Some(campaign_id) {
+    let root = match @campaigns.find_campaign_by_id(roots, campaign_id) {
+      Some(r) => r
+      None =>
+        return Reply::error(
+          NotFound,
+          "Campaign '\{campaign_id}' was not found.",
+        )
+    }
+    let today = iso_date_from_unix_millis((self.app.now)())
+    match @campaigns.load_campaign_detail(root, today~) {
+      Err(msg) => return Reply::error(InternalError, msg)
+      Ok(detail) => {
+        let briefing = @camp.build_campaign_briefing(detail)
+        let fmt = (request.query)("format").unwrap_or("json")
+        return match fmt.trim().to_lower() {
+          "slack-json" | "slack" => {
+            let text = @camp.format_briefing_slack_json(briefing)
+            let j = @json.parse(text) catch { _ => briefing.to_json() }
+            Reply::json(Success, j)
+          }
+          "markdown" | "md" =>
+            Reply(
+              Success,
+              kind="text/markdown; charset=utf-8",
+              body=@utf8.encode(@camp.format_briefing_markdown(briefing)),
+            )
+          _ => Reply::json(Success, briefing.to_json())
+        }
+      }
     }
   }
   let campaign_id = rest

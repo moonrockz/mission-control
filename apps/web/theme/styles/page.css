@@ -2929,6 +2929,17 @@ div.CodeMirror-dragcursors { visibility:visible; }
 .mc-camp-rubric summary { cursor:pointer; font-weight:600; color:var(--mc-brand-fg); }
 .mc-camp-comm-section { display:flex; flex-direction:column; gap:.5rem; margin-top:.75rem; }
 .mc-camp-journal { display:flex; flex-direction:column; gap:.65rem; }
+.mc-camp-group-head { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:.6rem; }
+.mc-camp-subtabs { flex-wrap:wrap; max-width:100%; }
+.mc-camp-shell, .mc-camp-register-main, .mc-camp-commitments, .mc-camp-journal, .mc-camp-health { min-width:0; max-width:100%; }
+.mc-camp-verify-box { display:flex; flex-direction:column; gap:.45rem; padding:.6rem 0; border-top:1px solid var(--rui-border); }
+.mc-camp-verify-box h3 { margin:0; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--rui-muted-foreground); }
+.mc-camp-health { display:flex; flex-direction:column; gap:.85rem; }
+.mc-camp-health-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:.6rem; }
+.mc-camp-health-export { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
+.mc-camp-health-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.55rem; }
+.mc-camp-health-stat { display:flex; flex-direction:column; gap:.15rem; padding:.65rem .75rem; border:1px solid var(--rui-border); border-radius:var(--rui-radius); background:var(--rui-card); }
+.mc-camp-health-gate { padding:.55rem .75rem; border:1px dashed var(--rui-muted-foreground); border-radius:var(--rui-radius); background:var(--rui-muted); font-size:.8125rem; }
 @media (pointer:coarse) {
   .mc-camp-ctx-chip, .mc-camp-subtab, .mc-camp-ov-kpi { min-height:2.75rem; }
 }

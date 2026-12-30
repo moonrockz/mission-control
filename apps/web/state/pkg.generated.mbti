@@ -1374,6 +1374,7 @@ pub(all) enum CampaignsGroupBy {
   GroupNone
   GroupByGroup
   GroupByRepo
+  GroupByRootCause
 }
 pub fn CampaignsGroupBy::equal(Self, Self) -> Bool
 pub fn CampaignsGroupBy::not_equal(Self, Self) -> Bool
@@ -1448,6 +1449,15 @@ pub(all) enum CampaignsMsg {
   FixRunLaunchReplied(String, @campaigns.FixRunLaunchResult)
   FixRunLaunchFailed(String, String)
   JumpToItemInRegister(String)
+  DraftVerifyEvidenceTyped(String)
+  DraftVerifyByTyped(String)
+  DraftVerifyDeployShaTyped(String)
+  DraftVerifyNoteTyped(String)
+  StageVerification(String)
+  OpenClusterCollapse(String, String)
+  ClusterCollapseTargetChosen(String)
+  CancelClusterCollapse
+  ConfirmClusterCollapse(String)
 }
 pub fn CampaignsMsg::equal(Self, Self) -> Bool
 pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
@@ -1505,6 +1515,8 @@ pub(all) struct CampaignsState {
   fix_run_confirm_item : String
   fix_run_launching : Bool
   fix_run_notice : String
+  cluster_collapse_rc : String
+  cluster_collapse_target : String
 }
 pub fn CampaignsState::effective_triage(Self, @campaigns.CampaignItem) -> @campaigns.TriageState
 pub fn CampaignsState::equal(Self, Self) -> Bool
@@ -1522,6 +1534,7 @@ pub(all) enum CampaignsSubTab {
   RegisterSubTab
   CommitmentsSubTab
   JournalSubTab
+  HealthSubTab
 }
 pub fn CampaignsSubTab::all() -> ReadOnlyArray[Self]
 pub fn CampaignsSubTab::equal(Self, Self) -> Bool
@@ -6661,6 +6674,10 @@ pub(all) struct TriageDraft {
   reason : String
   expires_on : String
   validation_error : String
+  verify_evidence : String
+  verify_by : String
+  verify_deploy_sha : String
+  verify_note : String
 }
 pub fn TriageDraft::empty() -> Self
 pub fn TriageDraft::equal(Self, Self) -> Bool

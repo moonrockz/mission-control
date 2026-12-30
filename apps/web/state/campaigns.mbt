@@ -2,13 +2,14 @@
 // Zero `extern "js"`, zero DOM, zero transport — all I/O flows via `Effect::CampaignsCall`.
 
 ///|
-/// Sub-tabs inside `Delivery > Campaigns` (Orient -> Act -> Track -> History).
+/// Sub-tabs inside `Delivery > Campaigns` (Orient -> Act -> Track -> History -> Health).
 #derive(Eq, Debug)
 pub(all) enum CampaignsSubTab {
   OverviewSubTab
   RegisterSubTab
   CommitmentsSubTab
   JournalSubTab
+  HealthSubTab
 }
 
 ///|
@@ -19,7 +20,13 @@ pub extend CampaignsSubTab with @debug.Debug::{to_repr}
 
 ///|
 pub fn CampaignsSubTab::all() -> ReadOnlyArray[CampaignsSubTab] {
-  [OverviewSubTab, RegisterSubTab, CommitmentsSubTab, JournalSubTab]
+  [
+    OverviewSubTab,
+    RegisterSubTab,
+    CommitmentsSubTab,
+    JournalSubTab,
+    HealthSubTab,
+  ]
 }
 
 ///|
@@ -29,6 +36,7 @@ pub fn CampaignsSubTab::label(self : CampaignsSubTab) -> String {
     RegisterSubTab => "Register"
     CommitmentsSubTab => "Commitments"
     JournalSubTab => "Journal"
+    HealthSubTab => "Health"
   }
 }
 
@@ -39,6 +47,7 @@ pub fn CampaignsSubTab::id(self : CampaignsSubTab) -> String {
     RegisterSubTab => "mc-campaigns-tab-register"
     CommitmentsSubTab => "mc-campaigns-tab-commitments"
     JournalSubTab => "mc-campaigns-tab-journal"
+    HealthSubTab => "mc-campaigns-tab-health"
   }
 }
 
@@ -106,12 +115,13 @@ pub fn CampaignsFilter::label(self : CampaignsFilter) -> String {
 }
 
 ///|
-/// Grouping mode over real `hunt:` fields only (zero inferred clusters in MVP).
+/// Grouping mode over real `hunt:` fields (`group`, `repo`, explicit D15 `root_cause_id`).
 #derive(Eq, Debug)
 pub(all) enum CampaignsGroupBy {
   GroupNone
   GroupByGroup
   GroupByRepo
+  GroupByRootCause
 }
 
 ///|
@@ -166,6 +176,10 @@ pub(all) struct TriageDraft {
   reason : String
   expires_on : String
   validation_error : String
+  verify_evidence : String
+  verify_by : String
+  verify_deploy_sha : String
+  verify_note : String
 }
 
 ///|
@@ -184,6 +198,10 @@ pub fn TriageDraft::empty() -> TriageDraft {
     reason: "",
     expires_on: "",
     validation_error: "",
+    verify_evidence: "",
+    verify_by: "",
+    verify_deploy_sha: "",
+    verify_note: "",
   }
 }
 
@@ -196,6 +214,10 @@ pub fn TriageDraft::of_item(
     Some(s) => s.triage
     None => item.triage
   }
+  let (ve, vb, vd, vn) = match t.verification {
+    Some(v) => (v.validation_evidence, v.verified_by, v.deploy_sha, v.note)
+    None => ("", t.owner, "", "")
+  }
   {
     pending_action: t.status,
     owner: t.owner,
@@ -204,6 +226,10 @@ pub fn TriageDraft::of_item(
     reason: t.reason,
     expires_on: t.expires_on,
     validation_error: "",
+    verify_evidence: ve,
+    verify_by: vb,
+    verify_deploy_sha: vd,
+    verify_note: vn,
   }
 }
 
@@ -278,6 +304,8 @@ pub(all) struct CampaignsState {
   fix_run_confirm_item : String
   fix_run_launching : Bool
   fix_run_notice : String
+  cluster_collapse_rc : String
+  cluster_collapse_target : String
 }
 
 ///|
@@ -323,6 +351,8 @@ pub fn CampaignsState::initial() -> CampaignsState {
     fix_run_confirm_item: "",
     fix_run_launching: false,
     fix_run_notice: "",
+    cluster_collapse_rc: "",
+    cluster_collapse_target: "",
   }
 }
 
@@ -397,6 +427,15 @@ pub(all) enum CampaignsMsg {
   FixRunLaunchReplied(String, @camp.FixRunLaunchResult)
   FixRunLaunchFailed(String, String)
   JumpToItemInRegister(String)
+  DraftVerifyEvidenceTyped(String)
+  DraftVerifyByTyped(String)
+  DraftVerifyDeployShaTyped(String)
+  DraftVerifyNoteTyped(String)
+  StageVerification(String)
+  OpenClusterCollapse(String, String)
+  ClusterCollapseTargetChosen(String)
+  CancelClusterCollapse
+  ConfirmClusterCollapse(String)
 }
 
 ///|
@@ -874,6 +913,10 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         Some(p) => p.triage.extended_count
         None => item.triage.extended_count
       }
+      let base_ver = match prev {
+        Some(p) => p.triage.verification
+        None => item.triage.verification
+      }
       let next_triage : @camp.TriageState = {
         status,
         owner: c.draft.owner,
@@ -899,6 +942,7 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
           severity: item.severity,
           support_weight: item.support_weight,
         }),
+        verification: base_ver,
       }
       let errs = @camp.validate_decision(item, next_triage)
       if !errs.is_empty() {
@@ -1621,6 +1665,198 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         [FocusElementId(RegisterSubTab.id())],
       )
     }
+    DraftVerifyEvidenceTyped(v) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, verify_evidence: v, validation_error: "", },
+          },
+        },
+        [],
+      )
+    DraftVerifyByTyped(v) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, verify_by: v, validation_error: "", },
+          },
+        },
+        [],
+      )
+    DraftVerifyDeployShaTyped(v) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, verify_deploy_sha: v, validation_error: "", },
+          },
+        },
+        [],
+      )
+    DraftVerifyNoteTyped(v) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            draft: { ..c.draft, verify_note: v, validation_error: "", },
+          },
+        },
+        [],
+      )
+    StageVerification(item_id) => {
+      guard c.find_item(item_id) is Some(item) else { return (model, []) }
+      let (req_method, _) = @camp.verification_policy_for_kind(item.kind)
+      let today = match c.detail {
+        Some(d) if !d.history.generated_at.is_empty() => d.history.generated_at
+        _ => ""
+      }
+      let att : @camp.VerificationAttestation = {
+        method_: req_method,
+        validation_evidence: c.draft.verify_evidence.trim().to_owned(),
+        verified_by: c.draft.verify_by.trim().to_owned(),
+        verified_at: today,
+        deploy_sha: c.draft.verify_deploy_sha.trim().to_owned(),
+        note: c.draft.verify_note.trim().to_owned(),
+      }
+      let prev = c.staged_for(item_id)
+      let eff = c.effective_triage(item)
+      let next_triage : @camp.TriageState = {
+        ..eff,
+        status: "verified",
+        verification: Some(att),
+      }
+      let errs = @camp.validate_decision(item, next_triage)
+      if !errs.is_empty() {
+        return (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              draft: { ..c.draft, validation_error: errs.join(" "), },
+            },
+          },
+          [],
+        )
+      }
+      let dec : @camp.StagedDecision = {
+        item_id: item.id,
+        rel_path: item.rel_path,
+        expected_fingerprint: item.fingerprint,
+        triage: next_triage,
+      }
+      let next_staged = upsert_staged(c.staged, dec)
+      let next_undo = c.undo_stack.copy()
+      next_undo.push({ changes: [(item.id, prev)], })
+      let next_c : CampaignsState = {
+        ..c,
+        staged: next_staged,
+        undo_stack: next_undo,
+        draft: { ..c.draft, validation_error: "", },
+        preview_loading: true,
+        last_commit: None,
+      }
+      ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
+    }
+    OpenClusterCollapse(rc_id, default_target) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            cluster_collapse_rc: rc_id,
+            cluster_collapse_target: default_target,
+            bulk_error: "",
+          },
+        },
+        [],
+      )
+    ClusterCollapseTargetChosen(target_id) =>
+      (
+        { ..model, campaigns: { ..c, cluster_collapse_target: target_id, }, },
+        [],
+      )
+    CancelClusterCollapse =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            cluster_collapse_rc: "",
+            cluster_collapse_target: "",
+          },
+        },
+        [],
+      )
+    ConfirmClusterCollapse(rc_id) => {
+      guard c.detail is Some(detail) && !c.cluster_collapse_target.is_empty() else {
+        return (model, [])
+      }
+      let target_id = c.cluster_collapse_target
+      let members : Array[@camp.CampaignItem] = []
+      for item in detail.items {
+        // Strict D15 safety gate: ONLY explicit root_cause_id clusters may collapse!
+        if item.root_cause_id == rc_id &&
+          item.root_cause_tier.trim().to_lower() != "inferred" &&
+          item.id != target_id {
+          members.push(item)
+        }
+      }
+      if members.is_empty() {
+        return (
+          {
+            ..model,
+            campaigns: {
+              ..c,
+              cluster_collapse_rc: "",
+              cluster_collapse_target: "",
+            },
+          },
+          [],
+        )
+      }
+      let mut next_staged = c.staged
+      let undo_changes : Array[(String, @camp.StagedDecision?)] = []
+      for item in members {
+        let prev = { ..c, staged: next_staged, }.staged_for(item.id)
+        let eff = { ..c, staged: next_staged, }.effective_triage(item)
+        let next_triage : @camp.TriageState = {
+          ..eff,
+          status: "duplicate",
+          duplicate_of: target_id,
+          reason: "Collapsed explicit root-cause cluster \{rc_id} into \{target_id}",
+          decided_on: Some({
+            tier: item.tier,
+            severity: item.severity,
+            support_weight: item.support_weight,
+          }),
+        }
+        undo_changes.push((item.id, prev))
+        next_staged = upsert_staged(next_staged, {
+          item_id: item.id,
+          rel_path: item.rel_path,
+          expected_fingerprint: item.fingerprint,
+          triage: next_triage,
+        })
+      }
+      let next_undo = c.undo_stack.copy()
+      next_undo.push({ changes: undo_changes, })
+      let next_c : CampaignsState = {
+        ..c,
+        staged: next_staged,
+        undo_stack: next_undo,
+        cluster_collapse_rc: "",
+        cluster_collapse_target: "",
+        preview_loading: true,
+        last_commit: None,
+      }
+      ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
+    }
   }
 }
 
@@ -1676,6 +1912,7 @@ fn apply_bulk_triage_action(
           severity: item.severity,
           support_weight: item.support_weight,
         }),
+        verification: eff.verification,
       }
     }
     let item_errs = @camp.validate_decision(item, next_triage)

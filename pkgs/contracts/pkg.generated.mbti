@@ -104,6 +104,14 @@ pub fn BuildIdentity::to_string(Self) -> String
 pub fn BuildIdentity::version(Self) -> Version
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CampaignCommand {
+  Briefing
+}
+pub fn CampaignCommand::equal(Self, Self) -> Bool
+pub fn CampaignCommand::not_equal(Self, Self) -> Bool
+pub fn CampaignCommand::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Channel {
   Dev
   Nightly
@@ -161,6 +169,7 @@ pub(all) enum Command {
   Attest(AttestCommand)
   Release(ReleaseCommand)
   Flag(FlagCommand)
+  Campaign(CampaignCommand)
   Web
   Token
   Desktop(DesktopCommand)
@@ -404,6 +413,7 @@ pub(all) enum Noun {
   Release
   Flag
   FlagPublish
+  Campaign
 }
 pub fn Noun::commands(Self) -> Array[Command]
 pub fn Noun::description(Self) -> String

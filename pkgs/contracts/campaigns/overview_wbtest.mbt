@@ -158,6 +158,10 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     locations: [],
     aging: None,
     live_runs: [],
+    root_cause_id: "",
+    root_cause_tier: "",
+    defect_class: "",
+    components: [],
   }
   let normal_item : CampaignItem = {
     id: "HUNT-002",
@@ -199,6 +203,10 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     locations: [],
     aging: None,
     live_runs: [],
+    root_cause_id: "",
+    root_cause_tier: "",
+    defect_class: "",
+    components: [],
   }
   let commitments : Array[CommitmentRow] = [
     {

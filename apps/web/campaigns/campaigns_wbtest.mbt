@@ -12,7 +12,7 @@ test "parse_route strips ?query without breaking URN routes and parse_route_quer
 }
 
 ///|
-test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, Commitments, and Journal" {
+test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, Commitments, Journal, and Health" {
   assert_eq(
     @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowRight"),
     Some(@state.CampaignsSubTab::RegisterSubTab),
@@ -27,11 +27,15 @@ test "CampaignsSubTab supports ARIA arrow-key roving across Overview, Register, 
   )
   assert_eq(
     @state.CampaignsSubTab::JournalSubTab.move_tab("ArrowRight"),
+    Some(@state.CampaignsSubTab::HealthSubTab),
+  )
+  assert_eq(
+    @state.CampaignsSubTab::HealthSubTab.move_tab("ArrowRight"),
     Some(@state.CampaignsSubTab::OverviewSubTab),
   )
   assert_eq(
     @state.CampaignsSubTab::OverviewSubTab.move_tab("ArrowLeft"),
-    Some(@state.CampaignsSubTab::JournalSubTab),
+    Some(@state.CampaignsSubTab::HealthSubTab),
   )
 }
 
@@ -94,6 +98,10 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
     locations: [],
     aging: None,
     live_runs: [],
+    root_cause_id: "",
+    root_cause_tier: "",
+    defect_class: "",
+    components: [],
   }
   let detail : @camp.CampaignDetail = {
     summary: {
@@ -128,6 +136,7 @@ test "pure TEA triage stages decisions, supports z undo, and renders Register, C
     ],
     overview: @camp.CampaignOverview::empty(),
     history: @camp.CampaignHistoryIndex::empty(),
+    health: @camp.CampaignHealthReport::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   let (m2, fx_open) = @state.step(m1, Campaigns(OpenInboxModal))
@@ -204,6 +213,10 @@ test "explain-diff hard-locks redacted items, renders sandbox-before-srcdoc ifra
     locations: [],
     aging: None,
     live_runs: [],
+    root_cause_id: "",
+    root_cause_tier: "",
+    defect_class: "",
+    components: [],
   }
   let normal_item : @camp.CampaignItem = {
     ..redacted_item,
@@ -233,6 +246,7 @@ test "explain-diff hard-locks redacted items, renders sandbox-before-srcdoc ifra
     commitments: [],
     overview: @camp.CampaignOverview::empty(),
     history: @camp.CampaignHistoryIndex::empty(),
+    health: @camp.CampaignHealthReport::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   // 1. Selecting redacted item renders disabled Explain Diff with visible lock cue
@@ -363,6 +377,10 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
       locations: [],
       aging: None,
       live_runs: [],
+      root_cause_id: "",
+      root_cause_tier: "",
+      defect_class: "",
+      components: [],
     }
   }
   let detail : @camp.CampaignDetail = {
@@ -389,6 +407,7 @@ test "Phase 1c: manual multi-select bulk triage enforces >3 confirm guard, atomi
     commitments: [],
     overview: @camp.CampaignOverview::empty(),
     history: @camp.CampaignHistoryIndex::empty(),
+    health: @camp.CampaignHealthReport::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   // 1. Live & stale PR status response updates non-redacted items only
@@ -549,6 +568,10 @@ test "Phase 2: Journal feed, Since-you-last-looked deltas, Resurfaced view, D9/D
         updated_at: "2026-12-30T15:00:00Z",
       },
     ],
+    root_cause_id: "",
+    root_cause_tier: "",
+    defect_class: "",
+    components: [],
   }
   let history : @camp.CampaignHistoryIndex = {
     head_sha: "deadbeef12345678",
@@ -623,6 +646,7 @@ test "Phase 2: Journal feed, Since-you-last-looked deltas, Resurfaced view, D9/D
     commitments: [],
     overview: @camp.CampaignOverview::empty(),
     history,
+    health: @camp.CampaignHealthReport::empty(),
   }
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
   let (m2, _) = @state.step(m1, Campaigns(SelectItem(Some("HUNT-010"))))
@@ -656,4 +680,140 @@ test "Phase 2: Journal feed, Since-you-last-looked deltas, Resurfaced view, D9/D
   let jour_html = view(m_jour, @cmd.Emit(_ => @cmd.none)).render_to_string()
   assert_true(jour_html.contains("deadbee"))
   assert_true(jour_html.contains("Triaged HUNT-010"))
+}
+
+///|
+test "Phase 3: Health tab excludes superseded items, D17 verification validates HTTPS evidence, and D15 gates explicit vs inferred root-cause collapse" {
+  let base = @state.Model(
+    surface=Browser,
+    instance=try! @app.InstanceName("test"),
+    primary_sidebar=Shown,
+    window=Wide,
+  )
+  let mk = fn(
+    id : String,
+    kind : String,
+    rc_id : String,
+    rc_tier : String,
+  ) -> @camp.CampaignItem {
+    {
+      id,
+      rel_path: "items/\{id}.md",
+      title: "Item \{id}",
+      redacted: false,
+      access_request_url: "",
+      kind,
+      severity: "MAJOR",
+      tier: "CONFIRMED",
+      state: "needs_decision",
+      stage: "needs_decision",
+      group: "core",
+      repo: "api-core",
+      rank: 1,
+      support_weight: 2,
+      age_days: 4,
+      fix_pr: "",
+      merged_into: "",
+      symptom: "",
+      impact: "",
+      proposed_fix: "",
+      raw_body: "",
+      fingerprint: "fp-\{id}",
+      triage: @camp.TriageState::empty(),
+      findings: [],
+      needs_decision: true,
+      fix_launch_allowed: true,
+      pr_status: None,
+      resurfaced: false,
+      resurfaced_reason: "",
+      locations: [],
+      aging: None,
+      live_runs: [],
+      root_cause_id: rc_id,
+      root_cause_tier: rc_tier,
+      defect_class: "timeout",
+      components: ["checkout"],
+    }
+  }
+  let items : Array[@camp.CampaignItem] = [
+    mk("HUNT-101", "observability_gap", "RC-EXP-1", "explicit"),
+    mk("HUNT-102", "bug", "RC-EXP-1", "explicit"),
+    mk("HUNT-103", "bug", "RC-INF-1", "inferred"),
+    mk("HUNT-104", "bug", "RC-INF-1", "inferred"),
+  ]
+  let health = @camp.compute_campaign_health(items)
+  let detail : @camp.CampaignDetail = {
+    summary: {
+      id: "q4-hunt",
+      title: "Q4 Hunt",
+      root_path: "/tmp/q4-hunt",
+      write_mode: "local-commit",
+      total_items: 4,
+      active_items: 4,
+      superseded_items: 0,
+      needs_decision_count: 4,
+      expiring_soon_count: 0,
+      redacted_count: 0,
+      unmatched_support_reports: 0,
+      resurfaced_count: 0,
+    },
+    items,
+    commitments: [],
+    overview: @camp.CampaignOverview::empty(),
+    history: @camp.CampaignHistoryIndex::empty(),
+    health,
+  }
+  let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))
+  // 1. Group by Root Cause renders collapse button ONLY for explicit RC-EXP-1, NOT inferred RC-INF-1!
+  let (m_rc, _) = @state.step(m1, Campaigns(GroupByChosen(GroupByRootCause)))
+  let rc_html = view(m_rc, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(rc_html.contains("Collapse 1 duplicates"))
+  assert_true(rc_html.contains("Inferred (collapse disabled)"))
+  // Confirming collapse on inferred cluster is a strict no-op!
+  let (m_inf_try, _) = @state.step(
+    m_rc,
+    Campaigns(OpenClusterCollapse("RC-INF-1", "HUNT-103")),
+  )
+  let (m_inf_done, _) = @state.step(
+    m_inf_try,
+    Campaigns(ConfirmClusterCollapse("RC-INF-1")),
+  )
+  assert_eq(m_inf_done.campaigns.staged.length(), 0)
+  // Confirming collapse on explicit cluster stages triage.duplicate_of cleanly!
+  let (m_exp_try, _) = @state.step(
+    m_rc,
+    Campaigns(OpenClusterCollapse("RC-EXP-1", "HUNT-101")),
+  )
+  let (m_exp_done, _) = @state.step(
+    m_exp_try,
+    Campaigns(ConfirmClusterCollapse("RC-EXP-1")),
+  )
+  assert_eq(m_exp_done.campaigns.staged.length(), 1)
+  assert_eq(m_exp_done.campaigns.staged[0].item_id, "HUNT-102")
+  assert_eq(m_exp_done.campaigns.staged[0].triage.duplicate_of, "HUNT-101")
+  // 2. D17 Verification rejects invalid URL and stages valid manual_attestation
+  let (m_sel, _) = @state.step(m1, Campaigns(SelectItem(Some("HUNT-101"))))
+  let (m_bad, _) = @state.step(m_sel, Campaigns(StageVerification("HUNT-101")))
+  assert_true(!m_bad.campaigns.draft.validation_error.is_empty())
+  let (m_v1, _) = @state.step(
+    m_sel,
+    Campaigns(
+      DraftVerifyEvidenceTyped("https://observe.example.invalid/dash/101"),
+    ),
+  )
+  let (m_v2, _) = @state.step(m_v1, Campaigns(DraftVerifyByTyped("alex")))
+  let (m_v3, _) = @state.step(
+    m_v2,
+    Campaigns(DraftVerifyNoteTyped("Alert verified firing in prod.")),
+  )
+  let (m_v4, _) = @state.step(m_v3, Campaigns(StageVerification("HUNT-101")))
+  assert_eq(m_v4.campaigns.staged.length(), 1)
+  assert_eq(m_v4.campaigns.staged[0].triage.status, "verified")
+  assert_true(m_v4.campaigns.staged[0].triage.verification is Some(_))
+  // 3. Health tab renders forecast gate, Repo × Kind matrix, and Briefing copy buttons
+  let (m_h, _) = @state.step(m1, Campaigns(SubTabChosen(HealthSubTab)))
+  let h_html = view(m_h, @cmd.Emit(_ => @cmd.none)).render_to_string()
+  assert_true(h_html.contains("Forecast Gate:"))
+  assert_true(h_html.contains("Repo × Kind Readiness Matrix"))
+  assert_true(h_html.contains("Copy Slack JSON (IDs only)"))
 }

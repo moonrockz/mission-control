@@ -9,9 +9,19 @@ import {
 // Values
 pub fn add_days_iso(String, Int32) -> String
 
+pub fn build_campaign_briefing(CampaignDetail) -> CampaignBriefing
+
 pub fn campaign_status_label(String) -> String
 
+pub fn compute_campaign_health(Array[CampaignItem]) -> CampaignHealthReport
+
 pub fn compute_overview_rollups(Array[CampaignItem], Array[CommitmentRow], CampaignScope, String, explain_diff_agent_configured? : Bool, latest_commit? : CampaignCommitInfo?) -> CampaignOverviewRollups
+
+pub fn format_briefing_json(CampaignBriefing) -> String
+
+pub fn format_briefing_markdown(CampaignBriefing) -> String
+
+pub fn format_briefing_slack_json(CampaignBriefing) -> String
 
 pub fn format_id_only_commit_subject(Array[String]) -> String
 
@@ -31,6 +41,8 @@ pub fn link_kind_priority(String) -> Int32
 
 pub let max_risk_extensions : Int32
 
+pub let min_closures_for_forecast : Int32
+
 pub fn normalize_campaign_status(String) -> String
 
 pub fn normalize_link_kind(String) -> String
@@ -42,6 +54,10 @@ pub fn stage_label(String) -> String
 pub fn stage_of(String) -> String
 
 pub fn validate_decision(CampaignItem, TriageState, is_extension? : Bool) -> Array[String]
+
+pub fn validate_verification(VerificationAttestation) -> Array[String]
+
+pub fn verification_policy_for_kind(String) -> (String, String)
 
 // Errors
 
@@ -55,6 +71,31 @@ pub fn BucketCount::from_json(@json.Json, @json.DecodeContext) -> Self raise @js
 pub fn BucketCount::to_json(Self) -> @json.Json
 pub impl @json.FromJson for BucketCount
 pub impl @json.ToJson for BucketCount
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CampaignBriefing {
+  campaign_id : String
+  campaign_title : String
+  generated_at : String
+  active_items : Int32
+  superseded_excluded : Int32
+  needs_decision_count : Int32
+  resurfaced_count : Int32
+  expiring_soon_count : Int32
+  stalled_prs_count : Int32
+  real_closures : Int32
+  verified_closures : Int32
+  redacted_count : Int32
+  unmatched_support_reports : Int32
+  waiting_item_ids : Array[String]
+  expiring_item_ids : Array[String]
+  resurfaced_item_ids : Array[String]
+  stalled_pr_item_ids : Array[String]
+}
+pub fn CampaignBriefing::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CampaignBriefing::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CampaignBriefing
+pub impl @json.ToJson for CampaignBriefing
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CampaignCommitInfo {
@@ -76,11 +117,35 @@ pub(all) struct CampaignDetail {
   commitments : Array[CommitmentRow]
   overview : CampaignOverview
   history : CampaignHistoryIndex
+  health : CampaignHealthReport
 }
 pub fn CampaignDetail::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignDetail::to_json(Self) -> @json.Json
 pub impl @json.FromJson for CampaignDetail
 pub impl @json.ToJson for CampaignDetail
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CampaignHealthReport {
+  active_total : Int32
+  superseded_excluded : Int32
+  real_closures : Int32
+  verified_closures : Int32
+  open_active : Int32
+  forecast_eligible : Bool
+  min_closures_for_forecast : Int32
+  forecast_message : String
+  aging_ok : Int32
+  aging_amber : Int32
+  aging_red : Int32
+  redacted_count : Int32
+  by_kind : Array[HealthKindRow]
+  repo_kind_matrix : Array[RepoKindCell]
+}
+pub fn CampaignHealthReport::empty() -> Self
+pub fn CampaignHealthReport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CampaignHealthReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CampaignHealthReport
+pub impl @json.ToJson for CampaignHealthReport
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CampaignHistoryIndex {
@@ -133,6 +198,10 @@ pub(all) struct CampaignItem {
   locations : Array[CodeLocation]
   aging : ItemAging?
   live_runs : Array[ItemLiveRunLink]
+  root_cause_id : String
+  root_cause_tier : String
+  defect_class : String
+  components : Array[String]
 }
 pub fn CampaignItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignItem::to_json(Self) -> @json.Json
@@ -476,6 +545,19 @@ pub impl @json.FromJson for FixRunLaunchResult
 pub impl @json.ToJson for FixRunLaunchResult
 
 #derive(Eq, @debug.Debug)
+pub(all) struct HealthKindRow {
+  kind : String
+  total : Int32
+  closed : Int32
+  verified : Int32
+  verification_policy : String
+}
+pub fn HealthKindRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn HealthKindRow::to_json(Self) -> @json.Json
+pub impl @json.FromJson for HealthKindRow
+pub impl @json.ToJson for HealthKindRow
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ItemAging {
   days_in_state : Int32
   since_date : String
@@ -558,6 +640,19 @@ pub fn RankRubric::from_json(@json.Json, @json.DecodeContext) -> Self raise @jso
 pub fn RankRubric::to_json(Self) -> @json.Json
 pub impl @json.FromJson for RankRubric
 pub impl @json.ToJson for RankRubric
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepoKindCell {
+  repo : String
+  kind : String
+  open_count : Int32
+  closed_count : Int32
+  verified_count : Int32
+}
+pub fn RepoKindCell::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn RepoKindCell::to_json(Self) -> @json.Json
+pub impl @json.FromJson for RepoKindCell
+pub impl @json.ToJson for RepoKindCell
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResolvedCampaignLink {
@@ -728,12 +823,28 @@ pub(all) struct TriageState {
   expires_on : String
   extended_count : Int32
   decided_on : EvidenceSnapshot?
+  verification : VerificationAttestation?
 }
 pub fn TriageState::empty() -> Self
 pub fn TriageState::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TriageState::to_json(Self) -> @json.Json
 pub impl @json.FromJson for TriageState
 pub impl @json.ToJson for TriageState
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerificationAttestation {
+  method_ : String
+  validation_evidence : String
+  verified_by : String
+  verified_at : String
+  deploy_sha : String
+  note : String
+}
+pub fn VerificationAttestation::empty() -> Self
+pub fn VerificationAttestation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn VerificationAttestation::to_json(Self) -> @json.Json
+pub impl @json.FromJson for VerificationAttestation
+pub impl @json.ToJson for VerificationAttestation
 
 // Type aliases
 

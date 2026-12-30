@@ -385,6 +385,26 @@ pub fn parse_campaign_item(
       support_weight: yaml_int(decided_map, "support_weight", 0),
     })
   }
+  let ver_map = yaml_submap(triage_map, "verification")
+  let verification : @camp.VerificationAttestation? = if ver_map.is_empty() {
+    None
+  } else {
+    Some({
+      method_: {
+        let m = yaml_str(ver_map, "method")
+        if m.is_empty() {
+          "manual_attestation"
+        } else {
+          m
+        }
+      },
+      validation_evidence: yaml_str(ver_map, "validation_evidence"),
+      verified_by: yaml_str(ver_map, "verified_by"),
+      verified_at: yaml_str(ver_map, "verified_at"),
+      deploy_sha: yaml_str(ver_map, "deploy_sha"),
+      note: yaml_str(ver_map, "note"),
+    })
+  }
   let triage : @camp.TriageState = {
     status: yaml_str(triage_map, "status"),
     owner: yaml_str(triage_map, "owner"),
@@ -394,6 +414,7 @@ pub fn parse_campaign_item(
     expires_on: yaml_str(triage_map, "expires_on"),
     extended_count: yaml_int(triage_map, "extended_count", 0),
     decided_on,
+    verification,
   }
   let (findings, evidence_upgraded, resurfaced_reason) = evaluate_item_rules(
     id, redacted, tier, severity, support_weight, triage,
@@ -441,6 +462,27 @@ pub fn parse_campaign_item(
   }
   let needs_decision = !is_superseded &&
     (stage == "needs_decision" || evidence_upgraded)
+  let root_cause_id = if redacted {
+    ""
+  } else {
+    yaml_str(hunt, "root_cause_id")
+  }
+  let root_cause_tier = if redacted {
+    ""
+  } else {
+    yaml_str(hunt, "root_cause_tier")
+  }
+  let defect_class = if redacted { "" } else { yaml_str(hunt, "defect_class") }
+  let components : Array[String] = []
+  if !redacted {
+    if hunt.get("components") is Some(Array(carr)) {
+      for entry in carr {
+        if entry is String(cs) && !cs.trim().is_empty() {
+          components.push(cs.trim().to_owned())
+        }
+      }
+    }
+  }
   let (symptom, impact, proposed_fix) = if redacted {
     ("Details withheld pending access approval.", "", "")
   } else {
@@ -487,6 +529,10 @@ pub fn parse_campaign_item(
     locations,
     aging: None,
     live_runs: [],
+    root_cause_id,
+    root_cause_tier,
+    defect_class,
+    components,
   }
 }
 
@@ -543,6 +589,36 @@ pub fn render_triage_yaml_block(
     lines.push("    tier: " + snap.tier)
     lines.push("    severity: " + snap.severity)
     lines.push("    support_weight: " + snap.support_weight.to_string())
+  }
+  if triage.verification is Some(ver) {
+    lines.push("  verification:")
+    lines.push(
+      "    method: " + yaml_quote_scalar(ver.method_.trim().to_owned()),
+    )
+    lines.push(
+      "    validation_evidence: " +
+      yaml_quote_scalar(ver.validation_evidence.trim().to_owned()),
+    )
+    if !ver.verified_by.trim().is_empty() {
+      lines.push(
+        "    verified_by: " +
+        yaml_quote_scalar(ver.verified_by.trim().to_owned()),
+      )
+    }
+    if !ver.verified_at.trim().is_empty() {
+      lines.push(
+        "    verified_at: " +
+        yaml_quote_scalar(ver.verified_at.trim().to_owned()),
+      )
+    }
+    if !ver.deploy_sha.trim().is_empty() {
+      lines.push(
+        "    deploy_sha: " + yaml_quote_scalar(ver.deploy_sha.trim().to_owned()),
+      )
+    }
+    if !ver.note.trim().is_empty() {
+      lines.push("    note: " + yaml_quote_scalar(ver.note.trim().to_owned()))
+    }
   }
   lines.join(eol) + eol
 }

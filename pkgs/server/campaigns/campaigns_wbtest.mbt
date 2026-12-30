@@ -34,6 +34,7 @@ test "patch_triage_frontmatter preserves hunt block, comments, and body byte-for
       severity: "MAJOR",
       support_weight: 2,
     }),
+    verification: None,
   }
   let patched = match patch_triage_frontmatter(raw, next_triage) {
     Ok(p) => p
@@ -169,7 +170,7 @@ async test "commit_campaign_session isolates dirty index, enforces real git iden
         triage: {
           ..@camp.TriageState::empty(),
           status: "approved",
-          owner: "jeff",
+          owner: "alex",
         },
       },
     ],
@@ -187,7 +188,7 @@ async test "commit_campaign_session isolates dirty index, enforces real git iden
         triage: {
           ..@camp.TriageState::empty(),
           status: "approved",
-          owner: "jeff",
+          owner: "alex",
         },
       },
       {
@@ -197,7 +198,7 @@ async test "commit_campaign_session isolates dirty index, enforces real git iden
         triage: {
           ..@camp.TriageState::empty(),
           status: "accepted_risk",
-          owner: "jeff",
+          owner: "alex",
           reason: "Rate-limited at CDN until Q1",
           expires_on: "2027-02-15",
           extended_count: 1,
@@ -339,7 +340,7 @@ async test "branch-and-pr mode creates triage branch and resurfaces upgraded evi
         triage: {
           ..@camp.TriageState::empty(),
           status: "approved",
-          owner: "jeff",
+          owner: "alex",
         },
       },
     ],

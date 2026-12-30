@@ -40,7 +40,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
     let triage : TriageState = if is_expiring {
       {
         status: "accepted_risk",
-        owner: "jeff",
+        owner: "alex",
         jira_key: "",
         duplicate_of: "",
         reason: "Mitigated behind feature gate until Q1 migration",
@@ -51,6 +51,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
           severity: "MAJOR",
           support_weight: 1,
         }),
+        verification: None,
       }
     } else {
       TriageState::empty()
@@ -147,6 +148,10 @@ fn synthetic_191_campaign() -> CampaignDetail {
       locations: [],
       aging: None,
       live_runs: [],
+      root_cause_id: "",
+      root_cause_tier: "",
+      defect_class: "",
+      components: [],
     }
     items.push(item)
     if is_expiring {
@@ -184,6 +189,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
     commitments,
     overview: CampaignOverview::empty(),
     history: CampaignHistoryIndex::empty(),
+    health: CampaignHealthReport::empty(),
   }
 }
 

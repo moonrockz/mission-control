@@ -180,9 +180,9 @@ test "the help lists each noun and each command without a noun" {
   assert_eq(listed, [
     "kb", "config", "project", "workspace", "run", "trigger", "approval", "action",
     "product", "planning", "workflow", "intent", "work", "ledger", "dictionary",
-    "agent", "tool", "decision", "attest", "release", "flag", "improve", "web", "token",
-    "desktop", "status", "stop", "serve", "mcp", "doctor", "setup", "dry", "help",
-    "version",
+    "agent", "tool", "decision", "attest", "release", "flag", "campaign", "improve",
+    "web", "token", "desktop", "status", "stop", "serve", "mcp", "doctor", "setup",
+    "dry", "help", "version",
   ])
 }
 
@@ -349,6 +349,7 @@ test "nouns list their commands in help order" {
     Noun::Attest,
     Noun::Release,
     Noun::Flag,
+    Noun::Campaign,
   ])
   assert_eq(Noun::Kb.commands().length(), 7)
   assert_eq(Noun::KbRules.commands(), [

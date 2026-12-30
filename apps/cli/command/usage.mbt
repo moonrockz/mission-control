@@ -1449,6 +1449,18 @@ fn options_of(
           format,
         ],
       )
+    Campaign(Briefing) =>
+      (
+        "[PATH]",
+        [
+          (
+            "--path DIR", "Path to hunt-bundle.v1 campaign root (defaults to cwd)",
+          ),
+          (
+            "--format FORMAT", "Briefing format: slack-json (default), json, or markdown",
+          ),
+        ],
+      )
     Help | Version => ("", [])
   }
 }

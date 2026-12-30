@@ -313,9 +313,12 @@ pub async fn load_campaign_detail(
     commitments,
     overview,
     history: @camp.CampaignHistoryIndex::empty(),
+    health: @camp.CampaignHealthReport::empty(),
   }
   let with_pr = enrich_detail_with_cached_pr_statuses(campaign_root, detail)
-  Ok(enrich_detail_with_history(campaign_root, with_pr, today))
+  let with_hist = enrich_detail_with_history(campaign_root, with_pr, today)
+  let health = @camp.compute_campaign_health(with_hist.items)
+  Ok({ ..with_hist, health, })
 }
 
 ///|

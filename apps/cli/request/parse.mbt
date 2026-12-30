@@ -574,6 +574,7 @@ pub fn Request::parse(
     Flag(Disable) => parse_flag_disable(args)
     Flag(Evaluate) => parse_flag_evaluate(args)
     Flag(Publish(sub)) => parse_flag_publish(sub, args)
+    Campaign(Briefing) => parse_campaign_briefing(args)
   }
 }
 

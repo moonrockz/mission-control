@@ -150,6 +150,7 @@ test "Campaign Overview renders Context Strip, XSS-safe Charter Markdown, Scope,
       problems: [],
     },
     history: @camp.CampaignHistoryIndex::empty(),
+    health: @camp.CampaignHealthReport::empty(),
   }
   // When needs_decision_count == 0, default sub-tab switches cleanly to Overview!
   let (m1, _) = @state.step(base, Campaigns(DetailLoaded(detail)))

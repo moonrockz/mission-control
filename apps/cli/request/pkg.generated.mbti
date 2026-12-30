@@ -240,6 +240,15 @@ pub fn BrowserOption::not_equal(Self, Self) -> Bool
 pub fn BrowserOption::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CampaignBriefingCliRequest {
+  path : String?
+  briefing_format : String
+}
+pub fn CampaignBriefingCliRequest::equal(Self, Self) -> Bool
+pub fn CampaignBriefingCliRequest::not_equal(Self, Self) -> Bool
+pub fn CampaignBriefingCliRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ClipboardOption {
   CopyToClipboard
   NoClipboard
@@ -1325,6 +1334,7 @@ pub(all) enum Request {
   FlagDisable(FlagDisableCliRequest)
   FlagEvaluate(FlagEvaluateCliRequest)
   FlagPublish(FlagPublishCliRequest)
+  CampaignBriefing(CampaignBriefingCliRequest)
 }
 pub fn Request::equal(Self, Self) -> Bool
 pub fn Request::format(Self) -> OutputFormat
