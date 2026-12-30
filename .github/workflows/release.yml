@@ -55,7 +55,7 @@ on:
         default: false
       attestation_reason:
         description: >-
-          Required (>= 8 single-line chars) whenever any unsigned skip flag is enabled;
+          Required (one line of 8 to 1000 characters) whenever any unsigned skip flag is enabled;
           recorded in the audit summary
         type: string
         default: ''
