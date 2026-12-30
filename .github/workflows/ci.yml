@@ -247,8 +247,9 @@ jobs:
     needs: [lint]
     if: needs.lint.outputs.linux-scope == 'run' && needs.lint.outputs.browser-required != 'false'
     # The browser task builds the CLI before the suites and the launch program
-    # before the trigger scenarios, in addition to running all three engines.
-    timeout-minutes: 45
+    # before the trigger scenarios, in addition to running all three engines. A slow runner needs
+    # about 40 minutes, and a slow download of the system libraries can add 10.
+    timeout-minutes: 60
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
