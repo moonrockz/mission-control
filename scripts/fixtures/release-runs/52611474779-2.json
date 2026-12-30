@@ -1,0 +1,43 @@
+{
+  "title": "A dry run with each check",
+  "url": "https://github.com/moonrockz/mission-control/actions/runs/52611474779/attempts/2",
+  "event": "workflow_dispatch",
+  "workflow": "23bf3288.yml",
+  "outputs": {
+    "release": "false",
+    "dry_run": "true",
+    "promote": "false",
+    "channel-grade": "Production",
+    "version": "0.20.0",
+    "skip-macos-smoke": "false",
+    "skip-windows-smoke": "false",
+    "skip-linux-smoke": "false",
+    "skip-validate": "false",
+    "skip-browser": "false",
+    "ci-ok-passed": "false",
+    "ci-browser-passed": "false",
+    "publish-mooncakes": "true"
+  },
+  "results": {
+    "plan": "success",
+    "validate": "success",
+    "test-browser": "success",
+    "binaries": "success",
+    "build-desktop": "success",
+    "build": "success",
+    "smoke-linux": "success",
+    "smoke-desktop-linux": "success",
+    "smoke-engine": "success",
+    "verify-macos": "success",
+    "smoke-darwin-x64": "success",
+    "verify-windows": "success",
+    "smoke-windows-arm64": "success",
+    "site": "success",
+    "release-ok": "success",
+    "verify-promotion": "skipped",
+    "publish": "skipped",
+    "release": "skipped",
+    "record-release": "skipped",
+    "promote": "skipped"
+  }
+}

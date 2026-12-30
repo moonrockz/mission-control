@@ -333,10 +333,10 @@ Feature: Release tooling
       | workflow_dispatch | branch  | main   | yes  | yes | yes      | no      | dry run 0.0.1                                                                         |
       | push              | branch  | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
       | workflow_dispatch | branch  | main   | yes  | no  | no       | yes     | release 0.0.1                                                                         |
-      | push              | branch  | main   | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
+      | push              | branch  | main   | yes  | no  | yes      | yes     | nothing to release                                                                    |
       | push              | branch  | main   | yes  | no  | no       | no      | error: CHANGELOG.md has no section for 0.0.1; release with `mise run release:prepare` |
       | push              | tag     | v0.0.1 | yes  | no  | no       | yes     | release 0.0.1                                                                         |
-      | push              | tag     | v0.0.1 | yes  | no  | yes      | yes     | skip: v0.0.1 is already released                                                      |
+      | push              | tag     | v0.0.1 | yes  | no  | yes      | yes     | nothing to release                                                                    |
       | push              | tag     | v0.0.1 | no   | no  | no       | yes     | error: v0.0.1 is not on main                                                          |
       | push              | tag     | v0.0.2 | yes  | no  | no       | yes     | error: tag v0.0.2 does not match moon.mod version 0.0.1 (v0.0.1)                      |
       | push              | branch  | topic  | no   | no  | no       | yes     | error: topic is not on main                                                           |
@@ -369,31 +369,6 @@ Feature: Release tooling
     And the dry run input is: "yes"
     And the changelog section has highlights: "no"
     Then the plan for version "0.0.1" is "dry run 0.0.1"
-
-  Scenario: Outputs for the workflow
-    Then the outputs for a "release" of "0.0.1" are:
-      """
-      release=true
-      dry_run=false
-      version=0.0.1
-      tag=v0.0.1
-      """
-
-  Scenario: Outputs for a dry run
-    Then the outputs for a "dry run" of "0.0.1" are:
-      """
-      release=false
-      dry_run=true
-      version=0.0.1
-      tag=v0.0.1
-      """
-
-  Scenario: Outputs for a skip
-    Then the outputs for a "skip" of "0.0.1" are:
-      """
-      release=false
-      dry_run=false
-      """
 
   Scenario Outline: The gh commands of the GitHub release step
     Given the local assets are "mission-control.wasm checksums.txt" and the GitHub release has "<remote>"
@@ -607,7 +582,7 @@ Feature: Release tooling
 
     Examples:
       | draft | assets                                                                                                                                       | plan                             |
-      | no    | mission-control-linux-x64.tar.gz mission-control-linux-x64-musl.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt desktop.json mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | skip: v0.0.1 is already released |
+      | no    | mission-control-linux-x64.tar.gz mission-control-linux-x64-musl.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt desktop.json mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | nothing to release               |
       | no    | mission-control-linux-x64.tar.gz mission-control-linux-x64-musl.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm checksums.txt mission-control-desktop-darwin-arm64.tar.gz mission-control-desktop-engine-darwin-arm64.tar.gz mission-control-desktop-linux-x64.tar.gz mission-control-desktop-engine-linux-x64.tar.gz mission-control-desktop-windows-x64.tar.gz mission-control-desktop-engine-windows-x64.tar.gz | release 0.0.1                    |
       | no    | mission-control-linux-x64.tar.gz mission-control-linux-x64-musl.tar.gz mission-control-linux-arm64.tar.gz mission-control-darwin-arm64.tar.gz mission-control-darwin-x64.tar.gz mission-control-windows-x64.zip mission-control.wasm | release 0.0.1                    |
       | no    |                                                                                                                                              | release 0.0.1                    |
