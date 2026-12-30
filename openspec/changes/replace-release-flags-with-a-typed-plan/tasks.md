@@ -15,11 +15,11 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
 
 ## 3. The workflow and the gate share one format
 
-- [ ] 3.1 Write and read the plan document and the `run` table. Test the round trip, an unknown format, an unknown field and a missing field.
-- [ ] 3.2 Get the expected result of each job from the plan. Test the laws of PLAN-5, a changed decision, a promotion, nothing to release and an unknown job.
+- [x] 3.1 Write and read the plan document and the `run` table. Test the round trip, an unknown format, an unknown field and a missing field.
+- [x] 3.2 Get the expected result of each job from the plan. Test the laws of PLAN-5, a changed decision, a promotion, nothing to release and an unknown job.
 - [ ] 3.3 Verify each signed waiver in the gate. Test the six refusals of PLAN-5, a waiver in `unused_waivers`, and an attestation ID that no check uses.
-- [ ] 3.4 Extend the parity test to the gate. The old gate is the waiver step and `run_gate`. Change one decision, `run` entry, text output or member of `needs` at a time, and also the purpose, the commit and the version. Test a `needs` object without its empty outputs.
-- [ ] 3.5 Write the audit record from the plan. Test each decision, a waiver that is not necessary, a dry run and a second administrator.
+- [x] 3.4 Extend the parity test to the gate. The old gate is the waiver step and `run_gate`. Change one decision, `run` entry, text output or member of `needs` at a time, and also the purpose, the commit and the version. Test a `needs` object without its empty outputs.
+- [x] 3.5 Write the audit record from the plan. Test each decision, a waiver that is not necessary, a dry run and a second administrator.
 
 ## 4. The Release workflow follows the plan
 

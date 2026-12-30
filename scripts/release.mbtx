@@ -5601,7 +5601,7 @@ fn refusal_message(error : Error) -> String? {
     RefusedPlan(e) => Some(e.message())
     RefusedGate(e) => Some(e.message())
     RefusedDecision(check, decision) =>
-      Some("\{check.name()} cannot be \{decision.name()}")
+      Some("\{check.name()} cannot be \{decision.describe()}")
     _ => None
   }
 }
@@ -5663,6 +5663,7 @@ fn ReleaseLookups::live(repo : String) -> ReleaseLookups {
 
 ///|
 /// What GitHub says about the run, as text.
+#derive(Eq)
 struct RunContext {
   event : String
   ref_type : String
@@ -5692,6 +5693,7 @@ fn RunContext::from_env() -> RunContext {
 
 ///|
 /// The skip flags and the run to reuse, as text. The dispatch inputs and the outputs of `plan` have them.
+#derive(Eq)
 struct OverrideTexts {
   skip_macos : String
   skip_windows : String
@@ -5817,6 +5819,7 @@ async fn verify_reuse(
 
 ///|
 /// What `plan` reads before its lookups.
+#derive(Eq)
 struct PlanInputs {
   run : RunContext
   dry_run : String
@@ -6136,12 +6139,19 @@ enum CheckDecision {
 }
 
 ///|
-fn CheckDecision::name(self : CheckDecision) -> String {
+fn CheckDecision::describe(self : CheckDecision) -> String {
   match self {
     Run => "run"
-    CoveredByCi(_) => "covered by CI"
-    Waived(Admin(..)) => "waived by an administrator"
-    Waived(Signed(..)) => "waived by a signed attestation"
+    CoveredByCi(run) => "covered by `ci.yml` run `\{run.digits}`"
+    Waived(Admin(actor~, reason~)) =>
+      "waived by the administrator `\{actor}` (verified `admin`). Reason: \{reason.text}"
+    Waived(Signed(attestation~, signer~, reason~)) => {
+      let reason = match reason {
+        Some(reason) => ". Reason: \{reason.text}"
+        None => ""
+      }
+      "waived by the attestation `\{attestation.text}` of `\{signer}` (verified against `origin/main:.config/mission-control-signers`)\{reason}"
+    }
     Deferred => "deferred by the channel"
   }
 }
@@ -6197,6 +6207,12 @@ fn ReleaseChecks::of(self : ReleaseChecks, check : Check) -> CheckDecision {
     MacosSmoke => self.macos
     WindowsSmoke => self.windows
   }
+}
+
+///|
+/// True when a smoke job runs. It needs the extension project of the build.
+fn ReleaseChecks::needs_extension_smoke(self : ReleaseChecks) -> Bool {
+  [self.linux, self.macos, self.windows].contains(Run)
 }
 
 ///|
@@ -6413,6 +6429,43 @@ async fn CandidateRequest::waivers(
 }
 
 ///|
+/// Gives each check its decision. A fact wins over a waiver that is not necessary, and the second value
+/// has these waivers. `browser_run` is the CI run that passed the browser checks.
+fn CandidateRequest::decide(
+  self : CandidateRequest,
+  waivers : Map[Check, Waiver],
+  browser_run : CiRunId?,
+) -> (ReleaseChecks, Array[(Check, Waiver)]) raise ReleaseRefusal {
+  let unused_waivers = []
+  let decide = (check : Check) => {
+    let fact : CheckDecision? = match check {
+      MacosSmoke | WindowsSmoke if !self.channel.is_production() =>
+        Some(Deferred)
+      Browser => browser_run.map(run => CoveredByCi(run))
+      _ => None
+    }
+    match (fact, waivers.get(check)) {
+      (Some(decision), waiver) => {
+        if waiver is Some(waiver) {
+          unused_waivers.push((check, waiver))
+        }
+        decision
+      }
+      (None, Some(waiver)) => Waived(waiver)
+      (None, None) => Run
+    }
+  }
+  let checks = ReleaseChecks(
+    validate=decide(Validation),
+    browser=decide(Browser),
+    linux=decide(LinuxSmoke),
+    macos=decide(MacosSmoke),
+    windows=decide(WindowsSmoke),
+  )
+  (checks, unused_waivers)
+}
+
+///|
 /// The state of the release: whether the commit is on `main`, the GitHub release and the changelog.
 async fn CandidateRequest::release_facts(
   self : CandidateRequest,
@@ -6473,27 +6526,6 @@ async fn authorize(
     Release(_) => Publish
     DryRun(_) => DryRun
   }
-  let unused_waivers = []
-  let decide = (check : Check, fact : CheckDecision?) => {
-    match (fact, waivers.get(check)) {
-      (Some(decision), waiver) => {
-        if waiver is Some(waiver) {
-          unused_waivers.push((check, waiver))
-        }
-        decision
-      }
-      (None, Some(waiver)) => Waived(waiver)
-      (None, None) => Run
-    }
-  }
-  let deferred : CheckDecision? = if request.channel.is_production() {
-    None
-  } else {
-    Some(Deferred)
-  }
-  let linux = decide(LinuxSmoke, None)
-  let macos = decide(MacosSmoke, deferred)
-  let windows = decide(WindowsSmoke, deferred)
   let source = match request.reuse_run {
     None => Build
     Some(run_id) => {
@@ -6501,7 +6533,7 @@ async fn authorize(
         run,
         run_id,
         lookups,
-        need_extension_smoke=[linux, macos, windows].contains(Run),
+        need_extension_smoke=request.decide(waivers, None).0.needs_extension_smoke(),
       )
       Reuse(run_id)
     }
@@ -6513,21 +6545,15 @@ async fn authorize(
   } else {
     (lookups.ci)(run.sha)
   }
-  let covered = ci.browser_run_id.map(id => CoveredByCi({ digits: id, }))
-  let browser = decide(Browser, covered)
+  let covered = ci.browser_run_id.map(id => CiRunId::{ digits: id, })
+  let (checks, unused_waivers) = request.decide(waivers, covered)
   Candidate({
     purpose,
     version: request.version,
     commit,
     channel: request.channel,
     source,
-    checks: ReleaseChecks(
-      validate=decide(Validation, None),
-      browser~,
-      linux~,
-      macos~,
-      windows~,
-    ),
+    checks,
     attestation: request.attestation,
     validated_by: ci.ci_ok_run_id.map(id => { digits: id, }),
     unused_waivers,
@@ -6570,6 +6596,13 @@ fn ReleasePlan::jobs(self : ReleasePlan) -> Array[String] {
   }
   planned_jobs.filter(job => selected.contains(job))
 }
+
+///|
+/// The outputs that steps of the jobs still read.
+let text_outputs : Array[String] = [
+  "version", "tag", "commit-sha", "site-asset", "channel", "channel-grade", "publish-mooncakes",
+  "reuse-run-id", "attestation-id", "ci-ok-run-id",
+]
 
 ///|
 /// The values that the steps of the jobs read, by the name of the output. A run without a release has none,
@@ -6622,6 +6655,722 @@ fn ReleasePlan::texts(self : ReleasePlan) -> Map[String, String] {
         ci_run,
       )
     }
+  }
+}
+
+///|
+/// Why the text of the output `plan` is not a plan.
+suberror PlanDocumentError {
+  NotAnObject(String)
+  UnknownFormat(String)
+  MissingField(String)
+  UnknownField(String)
+  InvalidField(String)
+}
+
+///|
+fn PlanDocumentError::message(self : PlanDocumentError) -> String {
+  match self {
+    NotAnObject(path) => "`\{path}` is not a JSON object"
+    UnknownFormat(format) =>
+      "the format is `\{format}` and not `\{plan_format}`"
+    MissingField(path) => "`\{path}` is missing"
+    UnknownField(path) => "`\{path}` is not a field of the format"
+    InvalidField(path) => "`\{path}` has a value that is not valid"
+  }
+}
+
+///|
+/// The format of the output `plan`. Only the gate of the same commit reads it.
+let plan_format : String = "mc-release-plan/1"
+
+///|
+fn text_or_null(text : String?) -> Json {
+  match text {
+    Some(text) => Json::string(text)
+    None => Json::null()
+  }
+}
+
+///|
+fn Waiver::to_document(self : Waiver) -> Json {
+  match self {
+    Admin(actor~, reason~) =>
+      { "authority": "admin", "actor": actor, "reason": reason.text }
+    Signed(attestation~, signer~, reason~) =>
+      {
+        "authority": "signed",
+        "attestation": attestation.text,
+        "signer": signer,
+        "reason": text_or_null(reason.map(reason => reason.text)),
+      }
+  }
+}
+
+///|
+fn CheckDecision::to_document(self : CheckDecision) -> Json {
+  match self {
+    Run => { "decision": "run" }
+    CoveredByCi(run) => { "decision": "covered-by-ci", "run": run.digits }
+    Waived(waiver) => { "decision": "waived", "by": waiver.to_document() }
+    Deferred => { "decision": "deferred" }
+  }
+}
+
+///|
+/// The key of the check in the plan document.
+fn Check::key(self : Check) -> String {
+  match self {
+    Validation => "validate"
+    Browser => "browser"
+    LinuxSmoke => "linux"
+    MacosSmoke => "macos"
+    WindowsSmoke => "windows"
+  }
+}
+
+///|
+/// Writes the plan as one line of JSON.
+fn ReleasePlan::to_document(self : ReleasePlan) -> String {
+  let document : Json = match self {
+    NoRelease(reason) =>
+      { "format": plan_format, "plan": "no-release", "reason": reason }
+    Promotion({ version, commit, attestation, }) =>
+      {
+        "format": plan_format,
+        "plan": "promotion",
+        "version": "\{version}",
+        "commit": commit.hex,
+        "attestation": attestation.text,
+      }
+    Candidate(candidate) => {
+      let checks : Map[String, Json] = Map([])
+      for check in all_checks {
+        checks[check.key()] = candidate.checks.of(check).to_document()
+      }
+      {
+        "format": plan_format,
+        "plan": "candidate",
+        "purpose": candidate.purpose.name(),
+        "version": "\{candidate.version}",
+        "commit": candidate.commit.hex,
+        "channel": candidate.channel.name(),
+        "reuse-run": match candidate.source {
+          Build => Json::null()
+          Reuse(run) => Json::string(run.digits)
+        },
+        "checks": Json::object(checks),
+        "attestation": text_or_null(candidate.attestation.map(id => id.text)),
+        "validated-by": text_or_null(
+          candidate.validated_by.map(run => run.digits),
+        ),
+        "unused-waivers": Json::array(
+          candidate.unused_waivers.map(unused => {
+            let entry : Json = {
+              "check": unused.0.key(),
+              "waiver": unused.1.to_document(),
+            }
+            entry
+          }),
+        ),
+      }
+    }
+  }
+  document.stringify()
+}
+
+///|
+fn Purpose::name(self : Purpose) -> String {
+  match self {
+    Publish => "publish"
+    DryRun => "dry-run"
+  }
+}
+
+///|
+/// The fields of one object of the plan document. `end` refuses a field that nobody read.
+struct DocumentFields {
+  path : String
+  left : Map[String, Json]
+}
+
+///|
+fn DocumentFields::of(
+  path : String,
+  json : Json,
+) -> DocumentFields raise PlanDocumentError {
+  guard json is Object(fields) else { raise NotAnObject(path) }
+  { path, left: fields.copy(), }
+}
+
+///|
+fn DocumentFields::take(
+  self : DocumentFields,
+  name : String,
+) -> Json raise PlanDocumentError {
+  guard self.left.get(name) is Some(value) else {
+    raise MissingField("\{self.path}.\{name}")
+  }
+  self.left.remove(name)
+  value
+}
+
+///|
+fn DocumentFields::text(
+  self : DocumentFields,
+  name : String,
+) -> String raise PlanDocumentError {
+  guard self.take(name) is String(text) else {
+    raise InvalidField("\{self.path}.\{name}")
+  }
+  text
+}
+
+///|
+/// Reads a text field with the parser of its type.
+fn[T] DocumentFields::parsed(
+  self : DocumentFields,
+  name : String,
+  parse : (String) -> T raise,
+) -> T raise PlanDocumentError {
+  let text = self.text(name)
+  parse(text) catch {
+    _ => raise InvalidField("\{self.path}.\{name}")
+  }
+}
+
+///|
+/// Reads a field that is text or `null`.
+fn[T] DocumentFields::optional(
+  self : DocumentFields,
+  name : String,
+  parse : (String) -> T raise,
+) -> T? raise PlanDocumentError {
+  guard !(self.left.get(name) is Some(Null)) else {
+    self.left.remove(name)
+    return None
+  }
+  Some(self.parsed(name, parse))
+}
+
+///|
+fn DocumentFields::end(self : DocumentFields) -> Unit raise PlanDocumentError {
+  for name, _ in self.left {
+    raise UnknownField("\{self.path}.\{name}")
+  }
+}
+
+///|
+fn CiRunId::parse(raw : String) -> CiRunId raise PlanDocumentError {
+  guard raw != "" && raw.iter().all(c => c is ('0'..<='9')) else {
+    raise InvalidField(raw)
+  }
+  { digits: raw, }
+}
+
+///|
+fn required_attestation(raw : String) -> AttestationId raise {
+  guard AttestationId::parse(raw) is Some(id) else {
+    raise InvalidField("attestation")
+  }
+  id
+}
+
+///|
+fn Waiver::read(path : String, json : Json) -> Waiver raise PlanDocumentError {
+  let fields = DocumentFields::of(path, json)
+  let waiver : Waiver = match fields.text("authority") {
+    "admin" =>
+      Admin(
+        actor=fields.text("actor"),
+        reason=fields.parsed("reason", raw => AttestationReason(raw)),
+      )
+    "signed" =>
+      Signed(
+        attestation=fields.parsed("attestation", required_attestation),
+        signer=fields.text("signer"),
+        reason=fields.optional("reason", raw => AttestationReason(raw)),
+      )
+    _ => raise InvalidField("\{path}.authority")
+  }
+  fields.end()
+  waiver
+}
+
+///|
+fn CheckDecision::read(
+  path : String,
+  json : Json,
+) -> CheckDecision raise PlanDocumentError {
+  let fields = DocumentFields::of(path, json)
+  let decision : CheckDecision = match fields.text("decision") {
+    "run" => Run
+    "covered-by-ci" =>
+      CoveredByCi(fields.parsed("run", raw => CiRunId::parse(raw)))
+    "waived" => Waived(Waiver::read("\{path}.by", fields.take("by")))
+    "deferred" => Deferred
+    _ => raise InvalidField("\{path}.decision")
+  }
+  fields.end()
+  decision
+}
+
+///|
+/// Reads the output `plan`. An unknown format, an unknown field, a missing field and a decision that its
+/// check does not permit are errors.
+fn ReleasePlan::read(text : String) -> ReleasePlan raise PlanDocumentError {
+  let json = @json.parse(text) catch { _ => raise NotAnObject("plan") }
+  let fields = DocumentFields::of("plan", json)
+  let format = fields.text("format")
+  guard format == plan_format else { raise UnknownFormat(format) }
+  let version = (raw : String) => {
+    match parse_version(raw) {
+      Ok(version) => version
+      Err(_) => raise PlanDocumentError::InvalidField("version")
+    }
+  }
+  let plan : ReleasePlan = match fields.text("plan") {
+    "no-release" => NoRelease(fields.text("reason"))
+    "promotion" =>
+      Promotion({
+        version: fields.parsed("version", raw => version(raw)),
+        commit: fields.parsed("commit", raw => CommitSha::parse(raw)),
+        attestation: fields.parsed("attestation", required_attestation),
+      })
+    "candidate" => {
+      let purpose : Purpose = match fields.text("purpose") {
+        "publish" => Publish
+        "dry-run" => DryRun
+        _ => raise InvalidField("plan.purpose")
+      }
+      let decisions = DocumentFields::of("plan.checks", fields.take("checks"))
+      let decision = (check : Check) => {
+        CheckDecision::read(
+          "plan.checks.\{check.key()}",
+          decisions.take(check.key()),
+        )
+      }
+      let checks = ReleaseChecks(
+        validate=decision(Validation),
+        browser=decision(Browser),
+        linux=decision(LinuxSmoke),
+        macos=decision(MacosSmoke),
+        windows=decision(WindowsSmoke),
+      ) catch {
+        RefusedDecision(check, _) =>
+          raise InvalidField("plan.checks.\{check.key()}")
+        MissingField(path) => raise MissingField(path)
+        UnknownField(path) => raise UnknownField(path)
+        NotAnObject(path) => raise NotAnObject(path)
+        InvalidField(path) => raise InvalidField(path)
+        _ => raise InvalidField("plan.checks")
+      }
+      decisions.end()
+      guard fields.take("unused-waivers") is Array(entries) else {
+        raise InvalidField("plan.unused-waivers")
+      }
+      let unused_waivers = entries.mapi((i, entry) => {
+        let path = "plan.unused-waivers.\{i}"
+        let entry = DocumentFields::of(path, entry)
+        let key = entry.text("check")
+        guard all_checks.iter().find_first(check => check.key() == key)
+          is Some(check) else {
+          raise InvalidField("\{path}.check")
+        }
+        let waiver = Waiver::read("\{path}.waiver", entry.take("waiver"))
+        entry.end()
+        (check, waiver)
+      })
+      Candidate({
+        purpose,
+        version: fields.parsed("version", raw => version(raw)),
+        commit: fields.parsed("commit", raw => CommitSha::parse(raw)),
+        channel: fields.parsed("channel", raw => ReleaseChannel::parse(raw)),
+        source: match fields.optional("reuse-run", raw => ReuseRunId(raw)) {
+          Some(run) => Reuse(run)
+          None => Build
+        },
+        checks,
+        attestation: fields.optional("attestation", required_attestation),
+        validated_by: fields.optional("validated-by", raw => CiRunId::parse(raw)),
+        unused_waivers,
+      })
+    }
+    _ => raise InvalidField("plan.plan")
+  }
+  fields.end()
+  plan
+}
+
+///|
+/// `run` or `skip` for each job that the plan can select. The conditions of `release.yml` read it.
+fn ReleasePlan::run_table(self : ReleasePlan) -> Map[String, String] {
+  let selected = self.jobs()
+  let table : Map[String, String] = Map([])
+  for job in planned_jobs {
+    table[job] = if selected.contains(job) { "run" } else { "skip" }
+  }
+  table
+}
+
+///|
+/// The lines of `GITHUB_OUTPUT`: the plan for the gate, the table for the conditions and the values for
+/// the steps.
+fn ReleasePlan::outputs(self : ReleasePlan) -> String {
+  let table : Map[String, Json] = Map([])
+  for job, entry in self.run_table() {
+    table[job] = Json::string(entry)
+  }
+  let texts = self.texts()
+  let lines = [
+    "plan=\{self.to_document()}",
+    "run=\{Json::object(table).stringify()}",
+  ]
+  for name in text_outputs {
+    lines.push("\{name}=\{texts.get(name).unwrap_or("")}")
+  }
+  lines.join("\n") + "\n"
+}
+
+///|
+/// The jobs that start after `release-ok`. The gate cannot see their results.
+let jobs_after_gate : Array[String] = [
+  "publish", "release", "record-release", "promote",
+]
+
+///|
+/// The results of the jobs that `release-ok` needs, and the outputs of `plan` that they got.
+struct GateNeeds {
+  outcomes : Map[String, JobOutcome]
+  outputs : Map[String, String]
+}
+
+///|
+/// Reads `toJSON(needs)`. GitHub does not give an output that is empty.
+fn GateNeeds::parse(text : String) -> GateNeeds raise GateError {
+  let outcomes = parse_needs_outcomes(text)
+  let outputs : Map[String, String] = Map([])
+  let json = @json.parse(text) catch { e => raise InvalidNeedsJson("\{e}") }
+  if json is { "plan": { "outputs": Object(entries), .. }, .. } {
+    for name, value in entries {
+      guard value is String(value) else {
+        raise InvalidNeedsJson("the output `\{name}` of `plan` is not text")
+      }
+      outputs[name] = value
+    }
+  }
+  { outcomes, outputs, }
+}
+
+///|
+/// Each value that the jobs got must be the value of the plan.
+fn ReleasePlan::check_outputs(
+  self : ReleasePlan,
+  outputs : Map[String, String],
+) -> Unit raise GateError {
+  let same = (name : String, planned : String, actual : String) => {
+    guard planned == actual else {
+      raise OutputDiffers(name~, planned~, actual~)
+    }
+  }
+  let text = outputs.get("run").unwrap_or("")
+  let json = @json.parse(text) catch { _ => Json::null() }
+  guard json is Object(entries) else {
+    raise OutputDiffers(name="run", planned="a JSON object", actual=text)
+  }
+  let table = self.run_table()
+  for job, planned in table {
+    let actual = match entries.get(job) {
+      Some(String(entry)) => entry
+      Some(entry) => entry.stringify()
+      None => ""
+    }
+    same("run.\{job}", planned, actual)
+  }
+  for job, entry in entries {
+    guard table.contains(job) else {
+      raise OutputDiffers(
+        name="run.\{job}",
+        planned="",
+        actual=entry.stringify(),
+      )
+    }
+  }
+  let texts = self.texts()
+  for name in text_outputs {
+    same(name, texts.get(name).unwrap_or(""), outputs.get(name).unwrap_or(""))
+  }
+}
+
+///|
+/// Each job must have the result that the plan expects: `success` when the plan selects it, and `skipped`
+/// when it does not.
+fn ReleasePlan::check_outcomes(
+  self : ReleasePlan,
+  outcomes : Map[String, JobOutcome],
+) -> Unit raise GateError {
+  let unknown = outcomes
+    .keys()
+    .filter(job => job != "plan" && !planned_jobs.contains(job))
+    .collect()
+  guard unknown.is_empty() else { raise UnknownJobs(unknown) }
+  let selected = self.jobs()
+  let unseen = selected.filter(job => {
+    !jobs_after_gate.contains(job) && !outcomes.contains(job)
+  })
+  guard unseen.is_empty() else { raise UnseenJobs(unseen) }
+  check_gate_outcomes(outcomes, job => {
+    if job == "plan" || selected.contains(job) {
+      Success
+    } else {
+      Skipped
+    }
+  })
+}
+
+///|
+/// A different administrator can run the failed jobs again, so only the reason of an administrator must be
+/// the same. The gate verified the permission of the person who started this attempt.
+fn CheckDecision::agrees(self : CheckDecision, other : CheckDecision) -> Bool {
+  match (self, other) {
+    (Waived(Admin(reason=a, ..)), Waived(Admin(reason=b, ..))) => a == b
+    _ => self == other
+  }
+}
+
+///|
+/// Compares the plan with the plan that the request of this attempt permits.
+fn Candidate::check_same(
+  self : Candidate,
+  permitted : Candidate,
+) -> Unit raise GateError {
+  let same = (field : String, planned : String, actual : String) => {
+    guard planned == actual else {
+      raise PlanDiffers(field~, planned~, actual~)
+    }
+  }
+  let source = (candidate : Candidate) => {
+    match candidate.source {
+      Build => "a build"
+      Reuse(run) => "run \{run.digits}"
+    }
+  }
+  let attestation = (candidate : Candidate) => {
+    candidate.attestation.map(id => id.text).unwrap_or("")
+  }
+  same("purpose", self.purpose.name(), permitted.purpose.name())
+  same("version", "\{self.version}", "\{permitted.version}")
+  same("commit", self.commit.hex, permitted.commit.hex)
+  same("channel", self.channel.name(), permitted.channel.name())
+  same("source of the files", source(self), source(permitted))
+  same("attestation", attestation(self), attestation(permitted))
+  for check in all_checks {
+    let planned = self.checks.of(check)
+    let actual = permitted.checks.of(check)
+    guard planned.agrees(actual) else {
+      raise PlanDiffers(
+        field=check.name(),
+        planned=planned.describe(),
+        actual=actual.describe(),
+      )
+    }
+  }
+  let unused = (candidate : Candidate, check : Check) => {
+    candidate.unused_waivers.filter_map(unused => {
+      if unused.0 == check {
+        Some(CheckDecision::Waived(unused.1))
+      } else {
+        None
+      }
+    })
+  }
+  for check in all_checks {
+    let planned = unused(self, check)
+    let actual = unused(permitted, check)
+    guard planned.length() == actual.length() &&
+      planned.iter().zip(actual.iter()).all(pair => pair.0.agrees(pair.1)) else {
+      let describe = (decisions : Array[CheckDecision]) => {
+        decisions.map(decision => decision.describe()).join(", ")
+      }
+      raise PlanDiffers(
+        field="unused waiver for \{check.name()}",
+        planned=describe(planned),
+        actual=describe(actual),
+      )
+    }
+  }
+}
+
+///|
+/// Verifies a run before it publishes: the plan is what the request of this attempt permits, the jobs got
+/// the values of the plan, and each job has the result that the plan expects.
+///
+/// The CI runs and "nothing to release" come from the plan. They can change between the two jobs.
+async fn verify_run(
+  inputs : PlanInputs,
+  needs : String,
+  lookups : ReleaseLookups,
+) -> GateDecision {
+  let run = inputs.run
+  let (needs, plan) = try {
+    let needs = GateNeeds::parse(needs)
+    match needs.outcomes.get("plan") {
+      Some(Success) => ()
+      Some(other) => raise PlanFailed(other)
+      None => raise InvalidNeedsJson("missing `plan` job")
+    }
+    let text = needs.outputs.get("plan").unwrap_or("")
+    let plan = ReleasePlan::read(text) catch { e => raise InvalidPlan(e) }
+    (needs, plan)
+  } catch {
+    e => raise RefusedGate(e)
+  }
+  let differs = (planned : String, actual : String) => {
+    ReleaseRefusal::RefusedGate(
+      PlanDiffers(field="kind of run", planned~, actual~),
+    )
+  }
+  let (message, summary) = match (plan, ReleaseRequest::parse(inputs)) {
+    (Promotion(promotion), PromotionRequest(version~, attestation~)) => {
+      let asked = "\{version} with `\{attestation.text}`"
+      let planned = "\{promotion.version} with `\{promotion.attestation.text}`"
+      guard planned == asked else {
+        raise RefusedGate(
+          PlanDiffers(field="promotion", planned~, actual=asked),
+        )
+      }
+      ("The promotion is verified. No job built or tested files.", None)
+    }
+    (Promotion(_), CandidateRequest(_)) =>
+      raise differs("a promotion", "a release or a dry run")
+    (_, PromotionRequest(..)) => raise differs("not a promotion", "a promotion")
+    (NoRelease(reason), CandidateRequest(request)) => {
+      guard request.trigger is Push else {
+        raise differs("nothing to release", "a dry run")
+      }
+      ("Nothing to release: \{reason}", None)
+    }
+    (Candidate(candidate), CandidateRequest(request)) => {
+      let waivers = request.waivers(run, lookups)
+      if request.reuse_run is Some(_) && run.event != "workflow_dispatch" {
+        raise RefusedOverride(ReuseNotDispatch(run.event))
+      }
+      let covered = match candidate.checks.browser {
+        CoveredByCi(run) => Some(run)
+        _ => None
+      }
+      let (checks, unused_waivers) = request.decide(waivers, covered)
+      let permitted = {
+        purpose: match request.trigger {
+          Push => Publish
+          DryRun => DryRun
+        },
+        version: request.version,
+        commit: CommitSha::parse(run.sha),
+        channel: request.channel,
+        source: match request.reuse_run {
+          Some(run_id) => Reuse(run_id)
+          None => Build
+        },
+        checks,
+        attestation: request.attestation,
+        validated_by: candidate.validated_by,
+        unused_waivers,
+      }
+      candidate.check_same(permitted) catch {
+        e => raise RefusedGate(e)
+      }
+      if request.reuse_run is Some(run_id) {
+        verify_reuse(
+          run,
+          run_id,
+          lookups,
+          need_extension_smoke=checks.needs_extension_smoke(),
+        )
+      }
+      (
+        "All required release verification jobs passed.",
+        candidate.audit_record(attempt=permitted),
+      )
+    }
+  }
+  plan.check_outputs(needs.outputs) catch {
+    e => raise RefusedGate(e)
+  }
+  plan.check_outcomes(needs.outcomes) catch {
+    e => raise RefusedGate(e)
+  }
+  { message, summary, }
+}
+
+///|
+/// The administrators that the plan names, each one time.
+fn Candidate::administrators(self : Candidate) -> Array[String] {
+  let found = []
+  let decisions = all_checks.map(check => self.checks.of(check))
+  for unused in self.unused_waivers {
+    decisions.push(Waived(unused.1))
+  }
+  for decision in decisions {
+    if decision is Waived(Admin(actor~, ..)) && !found.contains(actor) {
+      found.push(actor)
+    }
+  }
+  found
+}
+
+///|
+/// Writes each check that does not run, with its reason, for the summary of the run. `attempt` is the same
+/// plan with the persons who started this attempt.
+fn Candidate::audit_record(self : Candidate, attempt~ : Candidate) -> String? {
+  let sections : Array[String] = []
+  let section = (title : String, lines : Array[String]) => {
+    if !lines.is_empty() {
+      sections.push("### \{title}\n\n" + lines.join("\n") + "\n")
+    }
+  }
+  let not_run = []
+  for check in all_checks {
+    let decision = self.checks.of(check)
+    let detail = match (decision, self.purpose) {
+      (Run, _) => continue
+      (Deferred, Publish) =>
+        "deferred. Channel `\{self.channel.name()}` runs it after the release. This is not a waiver."
+      (Deferred, DryRun) =>
+        "not in this dry run. Channel `\{self.channel.name()}` runs it after a release."
+      _ => decision.describe()
+    }
+    not_run.push("- \{check.name()}: \{detail}")
+  }
+  section("Checks that do not run", not_run)
+  section(
+    "Waivers that were requested and are not necessary",
+    self.unused_waivers.map(unused => {
+      "- \{unused.0.name()}: \{CheckDecision::Waived(unused.1).describe()}"
+    }),
+  )
+  let planned = self.administrators()
+  section(
+    "A different administrator started this attempt",
+    attempt
+    .administrators()
+    .filter(actor => !planned.contains(actor))
+    .map(actor => "- `\{actor}` (verified `admin`)"),
+  )
+  if self.source is Reuse(run) {
+    section("Resumable artifact reuse", [
+      "- Reused `release.yml` run ID: `\{run.digits}` (verified same repo, workflow, and commit SHA)",
+    ])
+  }
+  if self.validated_by is Some(run) {
+    section("Verified CI qualification", [
+      "- Reused passing `ci.yml` (`ci-ok`) run ID: `\{run.digits}`",
+    ])
+  }
+  if sections.is_empty() {
+    None
+  } else {
+    Some(sections.join("\n"))
   }
 }
 
@@ -7044,6 +7793,15 @@ suberror GateError {
   ChannelGradeMismatch(String, resolved~ : String)
   InvalidVersion(String)
   JobsFailed(Array[String])
+  InvalidPlan(PlanDocumentError)
+  /// A value of the plan is not the value that the request of this attempt permits.
+  PlanDiffers(field~ : String, planned~ : String, actual~ : String)
+  /// The jobs got a value that is not the value of the plan.
+  OutputDiffers(name~ : String, planned~ : String, actual~ : String)
+  /// The gate needs jobs that the plan does not name.
+  UnknownJobs(Array[String])
+  /// The plan selects jobs that the gate does not need, so a failure of them is not visible.
+  UnseenJobs(Array[String])
 }
 
 ///|
@@ -7058,6 +7816,14 @@ fn GateError::message(self : GateError) -> String {
     InvalidVersion(detail) => "invalid release version: \{detail}"
     JobsFailed(failures) =>
       "Release verification gate failed:\n" + failures.join("\n")
+    InvalidPlan(e) => "cannot read the plan: \{e.message()}"
+    PlanDiffers(field~, planned~, actual~) =>
+      "the plan has the \{field} `\{planned}`, and this run permits `\{actual}`"
+    OutputDiffers(name~, planned~, actual~) =>
+      "the output `\{name}` is `\{actual}`, and the plan has `\{planned}`"
+    UnknownJobs(jobs) => "the plan does not name these jobs: \{jobs.join(", ")}"
+    UnseenJobs(jobs) =>
+      "release-ok does not need these jobs: \{jobs.join(", ")}"
   }
 }
 
@@ -11033,6 +11799,7 @@ test "the scheduler model reads a condition as GitHub does" {
 ///|
 /// The answers of `git`, `gh` and the attestation record in a test of a plan.
 struct GivenFacts {
+  head : String
   permission : (Int32, String, String)?
   /// `None` when the attestation record refuses the waiver.
   signer : String?
@@ -11055,6 +11822,7 @@ let refused_waiver = "the signed waiver is not valid"
 /// The facts of a run that passes.
 fn GivenFacts::passing() -> GivenFacts {
   {
+    head: given_commit,
     permission: Some((0, "admin\n", "")),
     signer: Some("signer"),
     promoted_commit: Some(given_commit),
@@ -11085,7 +11853,7 @@ fn GivenFacts::lookups(
 ) -> ReleaseLookups {
   {
     // The commit has no question, because the output `commit-sha` shows it.
-    head: () => "\{given_commit}\n",
+    head: () => "\{self.head}\n",
     permission: login => {
       asked.push("permission of \{login}")
       self.permission
@@ -11227,7 +11995,11 @@ test "each check permits only the decisions of its table" {
     }
     s
     .expect(build(Browser, Waived(signed)))
-    .to_equal(Err("test-browser cannot be waived by a signed attestation"))
+    .to_equal(
+      Err(
+        "test-browser cannot be waived by the attestation `waive-1` of `signer` (verified against `origin/main:.config/mission-control-signers`)",
+      ),
+    )
   })
 }
 
@@ -11372,10 +12144,30 @@ enum PlanDifference {
 }
 
 ///|
-/// The jobs that start with the old outputs and the conditions of the workflow.
+/// The results of the jobs with the old outputs and the conditions of the workflow, when each job that
+/// starts passes. Many runs have the same outputs, so each result is calculated one time.
 struct OldJobs {
   workflow : ModelWorkflow
-  known : Map[String, Array[String]]
+  known : Map[String, Map[String, JobOutcome]]
+}
+
+///|
+fn OldJobs::results(
+  self : OldJobs,
+  event : String,
+  outputs : String,
+) -> Map[String, JobOutcome] raise ModelError {
+  let key = "\{event}\n\{outputs}"
+  if self.known.get(key) is Some(results) {
+    return results
+  }
+  let github : Map[String, String] = {
+    "event_name": event,
+    "event.before": "def456",
+  }
+  let results = self.workflow.simulate(output_values(outputs), github, {})
+  self.known[key] = results
+  results
 }
 
 ///|
@@ -11384,18 +12176,8 @@ fn OldJobs::of(
   event : String,
   outputs : String,
 ) -> Array[String] raise ModelError {
-  let key = "\{event}\n\{outputs}"
-  if self.known.get(key) is Some(jobs) {
-    return jobs
-  }
-  let github : Map[String, String] = {
-    "event_name": event,
-    "event.before": "def456",
-  }
-  let results = self.workflow.simulate(output_values(outputs), github, {})
-  let jobs = planned_jobs.filter(job => results.get(job) is Some(Success))
-  self.known[key] = jobs
-  jobs
+  let results = self.results(event, outputs)
+  planned_jobs.filter(job => results.get(job) is Some(Success))
 }
 
 ///|
@@ -11429,7 +12211,7 @@ async fn old_effect(
   }
   let values = output_values(decision.outputs)
   let texts : Map[String, String] = Map([])
-  for name in kept_texts {
+  for name in text_outputs {
     texts[name] = values.get(name).unwrap_or("")
   }
   {
@@ -11439,13 +12221,6 @@ async fn old_effect(
     asked,
   }
 }
-
-///|
-/// The outputs that steps of the jobs still read.
-let kept_texts : Array[String] = [
-  "version", "tag", "commit-sha", "site-asset", "channel", "channel-grade", "publish-mooncakes",
-  "reuse-run-id", "attestation-id", "ci-ok-run-id",
-]
 
 ///|
 async fn new_effect(inputs : PlanInputs, facts : GivenFacts) -> PlanEffect {
@@ -11514,6 +12289,9 @@ async fn compare_plans(
 ) -> Unit {
   let old = old_effect(inputs, facts, old_jobs)
   let new = new_effect(inputs, facts)
+  if old.refusal is None && new.refusal is None {
+    PlannedRun::of(name, inputs, facts, old_jobs).compare_gates()
+  }
   if new != old {
     let difference = expected_difference(name, inputs, old, new)
     differences[difference] = differences.get_or_default(difference, 0) + 1
@@ -11803,5 +12581,765 @@ async test "the typed plan decides the same as the flags after one change" {
     @expect.expect((name, differences.keys().collect())).to_equal(
       (name, expected.map(difference => [difference]).unwrap_or([])),
     )
+  }
+}
+
+///|
+/// Runs of each kind. No two of them have the same plan.
+fn plan_runs() -> Array[(String, PlanInputs, GivenFacts)] {
+  let base = PlanInputs::passing()
+  let facts = GivenFacts::passing()
+  let flags = base.overrides
+  let reason = "runner outage"
+  let preview = { ..base, channel: "preview", }
+  let waive = (inputs : PlanInputs, overrides : OverrideTexts) => {
+    ..inputs,
+    overrides,
+    attestation_reason: reason,
+  }
+  let sign = (inputs : PlanInputs) => { ..inputs, attestation_id: "waive-1", }
+  let macos = { ..flags, skip_macos: "true", }
+  let windows = { ..flags, skip_windows: "true", }
+  let ci = {
+    ..facts,
+    ci: { ci_ok_run_id: Some("7"), browser_run_id: Some("8"), },
+  }
+  let old_commit = "b".repeat(40)
+  [
+    ("release", base, facts),
+    ("version", { ..base, version: "1.2.0", }, facts),
+    (
+      "commit",
+      { ..base, run: { ..base.run, sha: old_commit, }, },
+      { ..facts, head: old_commit, },
+    ),
+    ("dry run", { ..base, dry_run: "true", }, facts),
+    ("preview", preview, facts),
+    ("preview dry run", { ..preview, dry_run: "true", }, facts),
+    ("nightly", { ..base, channel: "nightly", }, facts),
+    ("attestation without a check", sign(base), facts),
+    ("macOS by an administrator", waive(base, macos), facts),
+    (
+      "macOS with a different reason",
+      { ..waive(base, macos), attestation_reason: "machine is broken", },
+      facts,
+    ),
+    ("Windows by an administrator", waive(base, windows), facts),
+    ("Linux", waive(base, { ..flags, skip_linux: "true", }), facts),
+    ("validate", waive(base, { ..flags, skip_validate: "true", }), facts),
+    ("browser", waive(base, { ..flags, skip_browser: "true", }), facts),
+    ("macOS by a signer", sign(waive(base, macos)), facts),
+    (
+      "macOS by a signer without a reason",
+      { ..sign(waive(base, macos)), attestation_reason: "", },
+      facts,
+    ),
+    ("Windows by a signer", sign(waive(base, windows)), facts),
+    (
+      "a signer and an administrator",
+      sign(waive(base, { ..macos, skip_browser: "true", })),
+      facts,
+    ),
+    ("unused waiver on preview", waive(preview, macos), facts),
+    ("unused signed waiver on preview", sign(waive(preview, macos)), facts),
+    (
+      "unused browser waiver",
+      waive(base, { ..flags, skip_browser: "true", }),
+      ci,
+    ),
+    ("browsers in CI", base, ci),
+    ("reuse", { ..base, overrides: { ..flags, reuse_run_id: "1001", }, }, facts),
+    (
+      "promotion",
+      { ..base, promote_version: "0.20.0", attestation_id: "promote-1", },
+      facts,
+    ),
+    (
+      "promotion with a different attestation",
+      { ..base, promote_version: "0.20.0", attestation_id: "promote-2", },
+      facts,
+    ),
+    ("nothing to release", base, { ..facts, release: Complete, }),
+  ]
+}
+
+///|
+test "a written plan reads as the same plan" {
+  let signed : Waiver = Signed(
+    attestation={ text: "waive-1", },
+    signer="signer",
+    reason=None,
+  )
+  let decisions : Array[CheckDecision] = [
+    Run,
+    CoveredByCi({ digits: "7", }),
+    Waived(admin_waiver),
+    Waived(signed),
+    Deferred,
+  ]
+  guard parse_version("0.20.0") is Ok(version) else { fail("version") }
+  let commit = CommitSha::parse(given_commit)
+  let plans : Array[ReleasePlan] = [
+    NoRelease("v0.20.0 is already released"),
+    Promotion({ version, commit, attestation: { text: "promote-1", }, }),
+  ]
+  for validate in decisions {
+    for browser in decisions {
+      for linux in decisions {
+        for macos in decisions {
+          for windows in decisions {
+            let checks = ReleaseChecks(
+              validate~,
+              browser~,
+              linux~,
+              macos~,
+              windows~,
+            ) catch {
+              _ => continue
+            }
+            let n = plans.length()
+            plans.push(
+              Candidate({
+                purpose: if n % 2 == 0 {
+                  Publish
+                } else {
+                  DryRun
+                },
+                version,
+                commit,
+                channel: if n % 3 == 0 {
+                  Preview
+                } else {
+                  Stable
+                },
+                source: if n % 5 == 0 {
+                  Reuse({ digits: "1001", })
+                } else {
+                  Build
+                },
+                checks,
+                attestation: if n % 7 == 0 {
+                  Some({ text: "waive \"1\"", })
+                } else {
+                  None
+                },
+                validated_by: if n % 11 == 0 {
+                  Some({ digits: "7", })
+                } else {
+                  None
+                },
+                unused_waivers: if n % 13 == 0 {
+                  [(MacosSmoke, signed), (Browser, admin_waiver)]
+                } else {
+                  []
+                },
+              }),
+            )
+          }
+        }
+      }
+    }
+  }
+  // Two, three and two decisions, and four for each of macOS and Windows.
+  @expect.expect(plans.length()).to_equal(2 + 2 * 3 * 2 * 4 * 4)
+  for plan in plans {
+    let document = plan.to_document()
+    @expect.expect(document.contains("\n")).to_equal(false)
+    @expect.expect(ReleasePlan::read(document)).to_equal(plan)
+  }
+}
+
+///|
+/// Gives each document that is one change away: a field that is missing, a field that is not known, and a
+/// value of a different type.
+fn damaged(json : Json, path : String) -> Array[(String, Json)] {
+  let found : Array[(String, Json)] = []
+  match json {
+    Object(fields) => {
+      let with_extra = fields.copy()
+      with_extra["extra"] = Json::string("x")
+      found.push(("\{path}.extra", Json::object(with_extra)))
+      for name, value in fields {
+        let without = fields.copy()
+        without.remove(name)
+        found.push(("\{path} without \{name}", Json::object(without)))
+        for change in damaged(value, "\{path}.\{name}") {
+          let changed = fields.copy()
+          changed[name] = change.1
+          found.push((change.0, Json::object(changed)))
+        }
+      }
+    }
+    Array(entries) => {
+      found.push(("\{path} as text", Json::string("x")))
+      for i, entry in entries {
+        for change in damaged(entry, "\{path}.\{i}") {
+          let changed = entries.copy()
+          changed[i] = change.1
+          found.push((change.0, Json::array(changed)))
+        }
+      }
+    }
+    _ => found.push(("\{path} as a number", Json::number(1.0)))
+  }
+  found
+}
+
+///|
+async test "the reader refuses a plan document that is not complete and exact" {
+  let read = (text : String) => {
+    let result : Result[Unit, String] = Ok(ignore(ReleasePlan::read(text))) catch {
+      e => Err(e.message())
+    }
+    result
+  }
+  let mut documents = 0
+  for given in plan_runs() {
+    let (name, inputs, facts) = given
+    let document = authorize(inputs, facts.lookups([])).to_document()
+    for change in damaged(@json.parse(document), "plan") {
+      let (path, json) = change
+      @expect.expect((name, path, read(json.stringify()) is Err(_))).to_equal(
+        (name, path, true),
+      )
+      documents += 1
+    }
+    let other = document.replace(
+      old="mc-release-plan/1",
+      new="mc-release-plan/2",
+    )
+    @expect.expect(read(other)).to_equal(
+      Err("the format is `mc-release-plan/2` and not `mc-release-plan/1`"),
+    )
+  }
+  @expect.expect(documents > 500).to_equal(true)
+  @expect.expect(read("")).to_equal(Err("`plan` is not a JSON object"))
+  // The document cannot have a decision that its check does not permit.
+  let deferred =
+    #|{"format":"mc-release-plan/1","plan":"candidate","purpose":"publish","version":"0.20.0","commit":"abc123abc123abc123abc123abc123abc123abcd","channel":"preview","reuse-run":null,"checks":{"validate":{"decision":"deferred"},"browser":{"decision":"run"},"linux":{"decision":"run"},"macos":{"decision":"run"},"windows":{"decision":"run"}},"attestation":null,"validated-by":null,"unused-waivers":[]}
+  @expect.expect(read(deferred)).to_equal(
+    Err("`plan.checks.validate` has a value that is not valid"),
+  )
+}
+
+///|
+/// The result of each job when the jobs of the plan pass.
+fn ReleasePlan::passing_results(self : ReleasePlan) -> Map[String, JobOutcome] {
+  let selected = self.jobs()
+  let results : Map[String, JobOutcome] = { "plan": Success }
+  for job in planned_jobs {
+    if !jobs_after_gate.contains(job) {
+      results[job] = if selected.contains(job) { Success } else { Skipped }
+    }
+  }
+  results
+}
+
+///|
+/// Writes `toJSON(needs)` as GitHub does, without the outputs that are empty.
+fn needs_json(
+  results : Map[String, JobOutcome],
+  outputs : Map[String, String],
+) -> String {
+  let jobs : Map[String, Json] = Map([])
+  for job, outcome in results {
+    let given : Map[String, Json] = Map([])
+    if job == "plan" {
+      for name, value in outputs {
+        if value != "" {
+          given[name] = Json::string(value)
+        }
+      }
+    }
+    jobs[job] = { "result": outcome.label(), "outputs": Json::object(given) }
+  }
+  Json::object(jobs).stringify()
+}
+
+///|
+/// The answer of the new gate: `None` when it passes, and the message of the refusal when it does not.
+async fn new_gate(
+  inputs : PlanInputs,
+  needs : String,
+  facts : GivenFacts,
+) -> String? {
+  (verify_run(inputs, needs, facts.lookups([])) |> ignore) catch {
+    e if refusal_message(e) is Some(message) => return Some(message)
+    e => raise e
+  }
+  None
+}
+
+///|
+/// The answer of the old gate: the step that verifies the signed waiver, and then the command `gate`.
+async fn old_gate(
+  inputs : PlanInputs,
+  outputs : Map[String, String],
+  results : Map[String, JobOutcome],
+  facts : GivenFacts,
+) -> String? {
+  let value = (name : String) => outputs.get(name).unwrap_or("")
+  let lookups = facts.lookups([])
+  try {
+    if value("promote") != "true" &&
+      value("channel-grade") == "Production" &&
+      value("attestation-id") != "" {
+      for platform in ["macos", "windows"] {
+        if value("skip-\{platform}-smoke") == "true" {
+          (lookups.signed_waiver)(platform, value("attestation-id")) |> ignore
+        }
+      }
+    }
+    decide_gate(
+      {
+        run: inputs.run,
+        needs: needs_json(results, {}),
+        is_release: value("release"),
+        is_dry_run: value("dry_run"),
+        is_promote: value("promote"),
+        version: value("version"),
+        channel_grade: value("channel-grade"),
+        attestation_id: value("attestation-id"),
+        planned: {
+          skip_macos: value("skip-macos-smoke"),
+          skip_windows: value("skip-windows-smoke"),
+          skip_linux: value("skip-linux-smoke"),
+          skip_validate: value("skip-validate"),
+          skip_browser: value("skip-browser"),
+          reuse_run_id: value("reuse-run-id"),
+        },
+        ci_ok_passed: value("ci-ok-passed"),
+        ci_ok_run_id: value("ci-ok-run-id"),
+        ci_browser_passed: value("ci-browser-passed"),
+        ci_browser_run_id: value("ci-browser-run-id"),
+        requested: inputs.overrides,
+        channel: inputs.channel,
+        attestation_reason: inputs.attestation_reason,
+        config: inputs.config,
+      },
+      lookups,
+    )
+    |> ignore
+  } catch {
+    e if refusal_message(e) is Some(message) => return Some(message)
+    e => raise e
+  }
+  None
+}
+
+///|
+/// What the two plans give to their gate for one run.
+struct PlannedRun {
+  name : String
+  inputs : PlanInputs
+  facts : GivenFacts
+  plan : ReleasePlan
+  outputs : Map[String, String]
+  old_outputs : Map[String, String]
+  old_results : Map[String, JobOutcome]
+}
+
+///|
+async fn PlannedRun::of(
+  name : String,
+  inputs : PlanInputs,
+  facts : GivenFacts,
+  old_jobs : OldJobs,
+) -> PlannedRun {
+  let plan = authorize(inputs, facts.lookups([]))
+  let old_outputs = decide_plan(inputs, facts.lookups([])).outputs
+  let results = old_jobs.results(inputs.run.event, old_outputs)
+  guard old_jobs.workflow.jobs.get("release-ok") is Some(gate) else {
+    fail("no gate")
+  }
+  let old_results : Map[String, JobOutcome] = Map([])
+  for job in gate.needs {
+    old_results[job] = results.get(job).unwrap_or(Skipped)
+  }
+  {
+    name,
+    inputs,
+    facts,
+    plan,
+    outputs: output_values(plan.outputs()),
+    old_outputs: output_values(old_outputs),
+    old_results,
+  }
+}
+
+///|
+async fn all_planned_runs() -> Array[PlannedRun] {
+  let old_jobs = OldJobs::read()
+  let runs = []
+  for given in plan_runs() {
+    runs.push(PlannedRun::of(given.0, given.1, given.2, old_jobs))
+  }
+  runs
+}
+
+///|
+async test "the gate accepts a plan only with the request that made it" {
+  let runs = all_planned_runs()
+  let mut old_only = 0
+  for planned in runs {
+    for asked in runs {
+      let name = "plan of `\{planned.name}` with the request of `\{asked.name}`"
+      let new = new_gate(
+        asked.inputs,
+        needs_json(planned.plan.passing_results(), planned.outputs),
+        asked.facts,
+      )
+      let old = old_gate(
+        asked.inputs,
+        planned.old_outputs,
+        planned.old_results,
+        asked.facts,
+      )
+      // The gate takes the CI runs and "nothing to release" from the plan, so two runs with one request
+      // are the same for it, and each push permits a plan without a release.
+      let asks_to_publish = asked.inputs.dry_run == "" &&
+        asked.inputs.promote_version == ""
+      let permitted = planned.inputs == asked.inputs ||
+        (planned.plan is NoRelease(_) && asks_to_publish)
+      @expect.expect((name, new is None)).to_equal((name, permitted))
+      if new is None {
+        @expect.expect((name, old)).to_equal((name, None))
+      }
+      if old is None && new is Some(_) {
+        old_only += 1
+      }
+    }
+  }
+  // The old gate did not compare the purpose, the commit, the version or the kind of the run.
+  @expect.expect(old_only > 0).to_equal(true)
+}
+
+///|
+async test "the gate refuses each value that is not the value of the plan" {
+  for run in all_planned_runs() {
+    let results = run.plan.passing_results()
+    let answer = (
+      results : Map[String, JobOutcome],
+      outputs : Map[String, String],
+    ) => new_gate(run.inputs, needs_json(results, outputs), run.facts)
+    @expect.expect((run.name, answer(results, run.outputs))).to_equal(
+      (run.name, None),
+    )
+    let refuses = (
+      change : String,
+      results : Map[String, JobOutcome],
+      outputs : Map[String, String],
+      part : String,
+    ) => {
+      let message = answer(results, outputs).unwrap_or("accepted")
+      @expect.expect((run.name, change, message.contains(part), message)).to_equal(
+        (run.name, change, true, message),
+      )
+    }
+    for name in text_outputs {
+      let outputs = run.outputs.copy()
+      outputs[name] = "other"
+      refuses("output \{name}", results, outputs, "`\{name}`")
+      if run.outputs.get(name).unwrap_or("") != "" {
+        outputs.remove(name)
+        refuses("no output \{name}", results, outputs, "`\{name}`")
+      }
+    }
+    for name in ["plan", "run"] {
+      let outputs = run.outputs.copy()
+      outputs.remove(name)
+      refuses("no output \{name}", results, outputs, name)
+    }
+    let table = run.plan.run_table()
+    let with_table = (change : (Map[String, Json]) -> Unit) => {
+      let entries : Map[String, Json] = Map([])
+      for job, entry in table {
+        entries[job] = Json::string(entry)
+      }
+      change(entries)
+      let outputs = run.outputs.copy()
+      outputs["run"] = Json::object(entries).stringify()
+      outputs
+    }
+    for job, entry in table {
+      let other = if entry == "run" { "skip" } else { "run" }
+      let changed = with_table(entries => entries[job] = Json::string(other))
+      refuses("entry \{job}", results, changed, "`run.\{job}`")
+      let missing = with_table(entries => entries.remove(job))
+      refuses("no entry \{job}", results, missing, "`run.\{job}`")
+    }
+    let unknown = with_table(entries => entries["deploy"] = Json::string("run"))
+    refuses("unknown entry", results, unknown, "`run.deploy`")
+    for job, outcome in results {
+      for other in [JobOutcome::Success, Failure, Cancelled, Skipped] {
+        if other != outcome {
+          let changed = results.copy()
+          changed[job] = other
+          refuses("\{job} \{other.label()}", changed, run.outputs, job)
+        }
+      }
+      // A job that the plan does not select has no failure that the gate must see.
+      if outcome is Success {
+        let unseen = results.copy()
+        unseen.remove(job)
+        refuses("no need \{job}", unseen, run.outputs, job)
+      }
+    }
+    for outcome in [JobOutcome::Success, Skipped] {
+      let more = results.copy()
+      more["deploy"] = outcome
+      refuses(
+        "unknown job \{outcome.label()}",
+        more,
+        run.outputs,
+        "does not name these jobs: deploy",
+      )
+    }
+  }
+}
+
+///|
+async test "the gate refuses a changed decision with values that agree with it" {
+  let signed : Waiver = Signed(
+    attestation={ text: "waive-2", },
+    signer="signer",
+    reason=None,
+  )
+  let decisions : Array[CheckDecision] = [
+    Run,
+    CoveredByCi({ digits: "9", }),
+    Waived(Admin(actor="octocat", reason={ text: "a different reason", })),
+    Waived(signed),
+    Deferred,
+  ]
+  let mut changes = 0
+  for run in all_planned_runs() {
+    guard run.plan is Candidate(candidate) else { continue }
+    let refuses = (change : String, candidate : Candidate) => {
+      let plan : ReleasePlan = Candidate(candidate)
+      let needs = needs_json(
+        plan.passing_results(),
+        output_values(plan.outputs()),
+      )
+      let answer = new_gate(run.inputs, needs, run.facts)
+      @expect.expect((run.name, change, answer is Some(_))).to_equal(
+        (run.name, change, true),
+      )
+      changes += 1
+    }
+    for check in all_checks {
+      for decision in decisions {
+        let of = (other : Check) => {
+          if other == check {
+            decision
+          } else {
+            candidate.checks.of(other)
+          }
+        }
+        // The gate takes the CI run of the browser checks from the plan.
+        guard check.permits(decision) &&
+          decision != candidate.checks.of(check) &&
+          !(decision is CoveredByCi(_)) else {
+          continue
+        }
+        let checks = ReleaseChecks(
+          validate=of(Validation),
+          browser=of(Browser),
+          linux=of(LinuxSmoke),
+          macos=of(MacosSmoke),
+          windows=of(WindowsSmoke),
+        )
+        // Without the CI run, a decision to run the browser checks is stricter and has no authority to verify.
+        if candidate.checks.of(check) is CoveredByCi(_) &&
+          decision is Run &&
+          candidate.unused_waivers.is_empty() {
+          continue
+        }
+        refuses("\{check.name()} \{decision.describe()}", {
+          ..candidate,
+          checks,
+        })
+      }
+      refuses("unused waiver for \{check.name()}", {
+        ..candidate,
+        unused_waivers: [..candidate.unused_waivers, (check, signed)],
+      })
+    }
+    if !candidate.unused_waivers.is_empty() {
+      refuses("no unused waiver", { ..candidate, unused_waivers: [], })
+    }
+  }
+  @expect.expect(changes > 200).to_equal(true)
+}
+
+///|
+async test "the gate verifies each authority again" {
+  let mut signed = 0
+  for run in all_planned_runs() {
+    guard run.plan is Candidate(candidate) else { continue }
+    let decisions = all_checks.map(check => candidate.checks.of(check))
+    for unused in candidate.unused_waivers {
+      decisions.push(Waived(unused.1))
+    }
+    let needs = needs_json(run.plan.passing_results(), run.outputs)
+    let gate = (inputs : PlanInputs, facts : GivenFacts) => {
+      new_gate(inputs, needs, facts)
+    }
+    let admin = decisions.any(decision => decision is Waived(Admin(..)))
+    let attested = decisions.any(decision => decision is Waived(Signed(..)))
+    let expected = (refused : Bool, message : String) => {
+      if refused {
+        Some(message)
+      } else {
+        None
+      }
+    }
+    // A waiver that is revoked after `plan`, also when no check uses it.
+    @expect.expect((run.name, gate(run.inputs, { ..run.facts, signer: None, }))).to_equal(
+      (run.name, expected(attested, refused_waiver)),
+    )
+    // A person without the permission runs the failed jobs again.
+    let writer = { ..run.facts, permission: Some((0, "write", "")), }
+    @expect.expect((run.name, gate(run.inputs, writer) is Some(_))).to_equal(
+      (run.name, admin),
+    )
+    let other_reuse = { ..run.facts, reuse_run: Err("no run"), }
+    @expect.expect((run.name, gate(run.inputs, other_reuse) is Some(_))).to_equal(
+      (run.name, candidate.source is Reuse(_)),
+    )
+    // A second administrator is permitted, and the record names both.
+    let second = {
+      ..run.inputs,
+      run: { ..run.inputs.run, triggering_actor: "hubot", },
+    }
+    let decision = verify_run(second, needs, run.facts.lookups([]))
+    let summary = decision.summary.unwrap_or("")
+    @expect.expect(
+      (run.name, summary.contains("`octocat`"), summary.contains("`hubot`")),
+    ).to_equal((run.name, admin, admin))
+    if attested {
+      signed += 1
+    }
+  }
+  @expect.expect(signed).to_equal(5)
+}
+
+///|
+async test "the audit record names each check that does not run" {
+  let record = (name : String) => {
+    for given in plan_runs() {
+      if given.0 == name {
+        guard authorize(given.1, given.2.lookups([])) is Candidate(candidate) else {
+          fail("\{name} has no candidate")
+        }
+        return candidate.audit_record(attempt=candidate)
+      }
+    }
+    fail("no run \{name}")
+  }
+  let title = "### Checks that do not run\n\n"
+  let admin = "waived by the administrator `octocat` (verified `admin`). Reason: runner outage\n"
+  let signed = "waived by the attestation `waive-1` of `signer` (verified against `origin/main:.config/mission-control-signers`)"
+  let deferred = "deferred. Channel `preview` runs it after the release. This is not a waiver.\n"
+  let unused = "\n### Waivers that were requested and are not necessary\n\n"
+  let ci = "\n### Verified CI qualification\n\n- Reused passing `ci.yml` (`ci-ok`) run ID: `7`\n"
+  let both_deferred = "\{title}- macOS smoke: \{deferred}- Windows smoke: \{deferred}"
+  let later = "not in this dry run. Channel `preview` runs it after a release.\n"
+  for
+    given in [
+      ("release", None),
+      ("preview", Some(both_deferred)),
+      (
+        "preview dry run",
+        Some("\{title}- macOS smoke: \{later}- Windows smoke: \{later}"),
+      ),
+      ("Linux", Some("\{title}- Linux smoke: \{admin}")),
+      (
+        "macOS by a signer",
+        Some("\{title}- macOS smoke: \{signed}. Reason: runner outage\n"),
+      ),
+      (
+        "macOS by a signer without a reason",
+        Some("\{title}- macOS smoke: \{signed}\n"),
+      ),
+      (
+        "unused waiver on preview",
+        Some("\{both_deferred}\{unused}- macOS smoke: \{admin}"),
+      ),
+      (
+        "unused browser waiver",
+        Some(
+          "\{title}- test-browser: covered by `ci.yml` run `8`\n\{unused}- test-browser: \{admin}\{ci}",
+        ),
+      ),
+      (
+        "reuse",
+        Some(
+          "### Resumable artifact reuse\n\n- Reused `release.yml` run ID: `1001` (verified same repo, workflow, and commit SHA)\n",
+        ),
+      ),
+    ] {
+    @expect.expect((given.0, record(given.0))).to_equal(given)
+  }
+}
+
+///|
+/// The two gates accept the run. After a change between `plan` and the gate, the new gate refuses each run
+/// that the old gate refuses.
+async fn PlannedRun::compare_gates(self : PlannedRun) -> Unit {
+  let needs = needs_json(self.plan.passing_results(), self.outputs)
+  let answers = (facts : GivenFacts) => {
+    (
+      old_gate(self.inputs, self.old_outputs, self.old_results, facts),
+      new_gate(self.inputs, needs, facts),
+    )
+  }
+  @expect.expect((self.name, answers(self.facts))).to_equal(
+    (self.name, (None, None)),
+  )
+  let deferred_waiver = self.plan
+    is Candidate({ unused_waivers: [_, ..], channel: Preview, .. })
+  for
+    change in [
+      ("revoked", { ..self.facts, signer: None, }),
+      (
+        "not an administrator",
+        { ..self.facts, permission: Some((0, "write", "")), },
+      ),
+      ("no run to reuse", { ..self.facts, reuse_run: Err("no run"), }),
+    ] {
+    let (name, facts) = change
+    let (old, new) = answers(facts)
+    // The old gate did not verify a signed waiver on a channel that defers the check.
+    let expected = old is Some(_) ||
+      (name == "revoked" && deferred_waiver && new == Some(refused_waiver))
+    @expect.expect((self.name, name, new is Some(_))).to_equal(
+      (self.name, name, expected),
+    )
+  }
+}
+
+///|
+async test "each kind of plan selects its own jobs" {
+  for given in plan_runs() {
+    let (name, inputs, facts) = given
+    let plan = authorize(inputs, facts.lookups([]))
+    let runs = (job : String) => plan.run_table().get(job) is Some("run")
+    let publishes = plan is Candidate({ purpose: Publish, .. })
+    let promotes = plan is Promotion(_)
+    let stable = inputs.channel == "stable"
+    @expect.expect_all(s => {
+      for
+        law in [
+          ("build", plan is Candidate(_)),
+          ("release", publishes),
+          ("record-release", publishes),
+          ("verify-promotion", promotes),
+          ("promote", promotes),
+          ("publish", promotes || (publishes && stable)),
+        ] {
+        s.expect((name, law.0, runs(law.0))).to_equal((name, law.0, law.1))
+      }
+    })
   }
 }
