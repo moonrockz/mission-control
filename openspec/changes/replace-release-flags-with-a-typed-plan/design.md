@@ -37,7 +37,7 @@ The gate does not verify a signed waiver in `run_gate`. A different step of `rel
 ```moonbit
 enum ReleasePlan {
   NoRelease(String)
-  Promote(Promotion)
+  Promotion(ReleasePromotion)
   Candidate(Candidate)
 }
 
@@ -75,7 +75,7 @@ enum CheckDecision {
 
 enum Waiver {
   Admin(actor~ : String, reason~ : AttestationReason)
-  Signed(attestation~ : AttestationId, signer~ : String)
+  Signed(attestation~ : AttestationId, signer~ : String, reason~ : AttestationReason?)
 }
 ```
 
@@ -115,7 +115,9 @@ In the second case `plan` today verifies only the administrator, and the step in
 
 ### PLAN-2. A request becomes a plan only through authorization
 
-The dispatch inputs become a `ReleaseRequest`. The pure function `authorize` takes the request and the facts (event, permission of the actor, attestation result, reuse run, CI pass, release state) and gives a `ReleasePlan` or a typed error. The shell reads the facts. The skip flags do not leave `ReleaseRequest`.
+The dispatch inputs become a `ReleaseRequest`. The function `authorize` takes the request and the lookups of the facts (permission of the actor, attestation result, reuse run, CI pass, release state) and gives a `ReleasePlan` or a typed error. It gets the lookups and not the facts, because a refusal must stop the run before the next lookup, as today. The shell supplies the lookups, so a test can supply them too. The skip flags do not leave `ReleaseRequest`.
+
+A signed attestation does not need `attestation_reason`. When the request has one, `Signed` keeps it for the audit record. `AttestationId` refuses control characters, because today an ID that no check uses can write a line to `GITHUB_OUTPUT`. `CommitSha` refuses text that is not a full commit ID.
 
 This is the only step with a typestate idea. More states do not help, because `plan` and the gate are two processes that exchange text.
 
@@ -208,7 +210,7 @@ Many combinations give the same outputs. The test runs the model one time for ea
 
 The two functions must give the same refusal, or the same decision to run for each job. For the gate, the test also changes one plan value at a time, and the new gate must refuse each case that the old gate refuses.
 
-The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
+The expected differences are a list in the test: the audit text, the comparison for `NoRelease`, the signed waiver on a channel that is not `Production`, the earlier refusal of a bad attestation with a different flag, the refusal of an attestation ID with control characters, the comparison of the purpose, the commit and the version, and an unknown job. The old functions and the comparison go away after the review. A small fixture with one case for each refusal and each kind of plan stays.
 
 These laws stay too:
 

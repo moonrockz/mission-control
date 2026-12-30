@@ -10,8 +10,8 @@ Start after the pull requests #315 and #317 are on `main` and after the adversar
 
 ## 2. A maintainer sees each decision and its reason in one plan
 
-- [ ] 2.1 Add `ReleaseRequest`, `ReleasePlan`, `ReleaseChecks` and `authorize` beside the current code. Test the tables of PLAN-1 and each scenario of "One decision for each release check".
-- [ ] 2.2 Add the parity test of PLAN-5 for the plan. List each expected difference with its reason in the test.
+- [x] 2.1 Add `ReleaseRequest`, `ReleasePlan`, `ReleaseChecks` and `authorize` beside the current code. Test the tables of PLAN-1 and each scenario of "One decision for each release check".
+- [x] 2.2 Add the parity test of PLAN-5 for the plan. List each expected difference with its reason in the test.
 
 ## 3. The workflow and the gate share one format
 
