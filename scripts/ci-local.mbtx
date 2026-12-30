@@ -304,6 +304,7 @@ fn coverage_table() -> Array[Entry] {
   add(bin, "binary", "Provide unzip on Windows", Setup)
   add(bin, "binary", "Install the pinned MoonBit toolchain", Setup)
   add(bin, "binary", "Update the registry", Setup)
+  add(bin, "binary", "Add swap space for the compiler", NotRun(binaries_reason))
   add(
     bin,
     "binary",

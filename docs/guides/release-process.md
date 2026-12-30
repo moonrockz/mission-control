@@ -99,7 +99,9 @@ The merge changes `moon.mod` on `main`, so the Release workflow
 - `binaries` (`.github/workflows/binaries.yml`, which CI calls only when the
   `ci:binaries` or `ci:full` label is present) builds each native binary in its
   own job, at the same time, with `moonx scripts/dist.mbtx build-binary TARGET`.
-  Five are built on Linux with `moonx moonrockz/zig-cross@0.4.1`. Windows is
+  Five are built on Linux with `moonx moonrockz/zig-cross@0.4.1`. The compiler
+  can need more memory than the machine has, so `mise run ci:swap` adds a swap
+  file first. Windows is
   built on a Windows runner, because a cross-built Windows binary reads its
   arguments wrongly. `build` downloads the binaries into `_build/binaries/` and
   packs them. Add a new native target to the matrix of `binaries.yml` and to

@@ -49,6 +49,10 @@ runs:
     - name: Stamp the pinned source
       shell: bash
       run: moonx scripts/fast-track.mbtx stamp "$BUILD_TAG" "$REVISION"
+    - name: Add swap space for the compiler
+      if: env.KIND == 'cli' && runner.os == 'Linux'
+      shell: bash
+      run: mise run ci:swap
     - name: Build command
       if: env.KIND == 'cli'
       working-directory: source

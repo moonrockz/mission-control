@@ -2,8 +2,9 @@ name: Native binaries
 
 # The native binaries of the mission-control command, one job for each binary, all at the same time. CI and the
 # Release workflow call this workflow, and their pack job (`cross-build` or `build`) downloads every artifact
-# `binary-*` into _build/binaries/. One build takes about 3 minutes and most of the memory of one compiler process,
-# so each binary has its own machine. windows-arm64 has no build: its archive has the program of windows-x64.
+# `binary-*` into _build/binaries/. One compiler process of a build can need more than the 16 GB of a Linux
+# machine, so each binary has its own machine and a swap file. windows-arm64 has no build: its archive has the
+# program of windows-x64.
 #
 # "Re-run failed jobs" builds only the binary that failed. The other jobs keep their artifacts.
 on:
@@ -67,6 +68,10 @@ jobs:
       - name: Update the registry
         if: runner.os == 'Windows'
         run: moon update
+
+      - name: Add swap space for the compiler
+        if: runner.os == 'Linux'
+        run: mise run ci:swap
 
       - name: Build the binary of ${{ matrix.target }}
         run: moonx scripts/dist.mbtx build-binary ${{ matrix.target }}
