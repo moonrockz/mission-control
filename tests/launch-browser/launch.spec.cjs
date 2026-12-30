@@ -5,6 +5,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const recorder = require("./recorder.cjs");
 
 const cli = process.env.MISSION_CONTROL_TEST_CLI;
 if (!cli) throw new Error("MISSION_CONTROL_TEST_CLI is not set. Run 'mise run test:browser'.");
@@ -213,10 +214,12 @@ const test = base.extend({
     }
   },
   // A page that has no error of its script.
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, testInfo) => {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
+    await page.addInitScript(recorder.install);
     await use(page);
+    if (testInfo.status !== testInfo.expectedStatus) console.log(await recorder.report(page, hideSecrets));
     expect(errors).toEqual([]);
   },
 });
