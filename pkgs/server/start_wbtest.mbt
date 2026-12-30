@@ -151,6 +151,24 @@ async fn with_processes(run : async (Place, Started) -> Unit) -> Unit {
 }
 
 ///|
+/// Starts a process and waits until its log has the text. The limit of the start begins
+/// after this, so the time that a busy machine needs to start the program is not in the
+/// limit. After 30 seconds the test continues, and its check shows the log.
+async fn Started::spawn_until_log(
+  self : Started,
+  options : ServeOptions,
+  starter : Starter,
+  text : String,
+) -> Int32 raise StartError {
+  let pid = self.spawn(options, starter)
+  let end = @async.now() + 30_000L
+  while @async.now() < end && (log_of(options) catch { _ => "" }) != text {
+    @async.sleep(look_delay.millis())
+  }
+  pid
+}
+
+///|
 /// The log of the instance.
 async fn log_of(options : ServeOptions) -> String {
   @fs.read_file(options.folder.log()).text().replace_all(old="\r\n", new="\n")
@@ -399,11 +417,21 @@ async test "a server that does not answer is a failure after the limit" {
     // The log of an older server goes away, and so do its rights.
     make_private_folder(options.folder.path())
     @fs.write_file(options.folder.log(), "old\n", permission=0o644)
-    let start = @async.now()
+    let start = Ref(0L)
     let error = start_error(() => {
-      ignore(started.server(options, starter, limit=Duration(3000)))
+      ignore(
+        find_or_start_with(
+          options.folder,
+          () => {
+            let pid = started.spawn_until_log(options, starter, "out\nerr\n")
+            start.val = @async.now()
+            pid
+          },
+          Duration(3000),
+        ),
+      )
     })
-    let time = @async.now() - start
+    let time = @async.now() - start.val
     // Lower bound verifies the 3s limit elapsed; upper bound is a generous deadlock guard.
     assert_true(time >= 3000L && time < 30_000L, msg="\{time} ms")
     assert_eq(
