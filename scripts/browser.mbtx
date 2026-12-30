@@ -130,6 +130,56 @@ async fn run_or_exit(
 }
 
 ///|
+/// How long one launch check can run, in milliseconds. A check needs about a minute, and
+/// each of its scenarios has a limit of 3 minutes. This longer limit is for a check that
+/// does not end by itself. It must end before the limit of the CI job, which gives no
+/// name of a check.
+let check_limit : Int32 = 300_000
+
+///|
+/// How a launch check ended.
+#derive(Eq, Debug)
+enum CheckEnd {
+  Passed
+  Failed
+  /// The check did not end in its limit.
+  Hung
+}
+
+///|
+/// Runs one check. `look` runs before the end of a check that is too late.
+async fn run_check(
+  limit : Int32,
+  run : async () -> Int32,
+  look : async () -> Unit,
+) -> CheckEnd {
+  @async.with_task_group(group => {
+    let check = group.spawn(run)
+    match @async.with_timeout_opt(limit, () => check.wait()) {
+      Some(0) => Passed
+      Some(_) => Failed
+      None => {
+        look()
+        check.cancel()
+        Hung
+      }
+    }
+  })
+}
+
+///|
+/// Prints the processes with their state and their use of the processor. This shows if a
+/// check that does not end is busy or waits. It prints no arguments, because they can have
+/// a link that gives access to a server.
+async fn show_processes() -> Unit {
+  if !(@async.platform is Windows) {
+    ignore(run("ps", ["-A", "-o", "pid,ppid,stat,etime,time,comm"])) catch {
+      error => println("ps failed: \{error}")
+    }
+  }
+}
+
+///|
 /// The container sees the same local mise settings. The internal argument
 /// stops it from starting another container.
 #derive(Eq, Debug)
@@ -315,25 +365,38 @@ async fn main {
   env["MISSION_CONTROL_TEST_BROWSER"] = @fs.realpath(
     "_build/native/debug/build/moonrockz/mission-control-tests/launch-program/launch-program.exe",
   )
-  for engine in job.engines() {
-    println("🧪 Checking the budget question in \{engine}...")
+  engines~: for engine in job.engines() {
     env["MISSION_CONTROL_TEST_TRIGGER_BROWSER"] = engine
-    if run(
-        "moon",
-        [
-          "test", "tests/launch-acceptance", "--target", "native", "-f", "trigger budget launch scenario",
-        ],
-        env~,
-      ) !=
-      0 {
-      failed.push("trigger budget in \{engine}")
-    }
-    println("🧪 Checking the improvement workbench in \{engine}...")
-    if run("moon", [
-        "test", "tests/launch-acceptance", "--target", "native", "-f",
-        "improvement workbench launch scenario",
-      ], env~) != 0 {
-      failed.push("improvements in \{engine}")
+    for
+      check in [
+        ("budget question", "trigger budget launch scenario"),
+        ("improvement workbench", "improvement workbench launch scenario"),
+      ] {
+      let (title, scenario) = check
+      println("🧪 Checking the \{title} in \{engine}...")
+      let name = "\{title} in \{engine}"
+      let end = run_check(
+        check_limit,
+        () => {
+          run(
+            "moon",
+            [
+              "test", "tests/launch-acceptance", "--target", "native", "-f", scenario,
+            ],
+            env~,
+          )
+        },
+        show_processes,
+      )
+      match end {
+        Passed => ()
+        Failed => failed.push(name)
+        Hung => {
+          // The job has failed, and the time that is left is for its report.
+          failed.push("\{name} (no end in \{check_limit / 1000} seconds)")
+          break engines~
+        }
+      }
     }
   }
   if !failed.is_empty() {
@@ -347,6 +410,27 @@ async fn main {
   } else {
     println("✅ The browser checks passed")
   }
+}
+
+///|
+async test "a check that does not end is hung, and it ends after a look at it" {
+  let looks = Ref(0)
+  let look : async () -> Unit = () => looks.val += 1
+  assert_eq(run_check(30_000, () => 0, look), Passed)
+  assert_eq(run_check(30_000, () => 3, look), Failed)
+  assert_eq(looks.val, 0)
+  let ended = Ref(false)
+  let hung : async () -> Int32 = () => {
+    defer {
+      ended.val = true
+    }
+    for ;; {
+      @async.sleep(60_000)
+    }
+  }
+  assert_eq(run_check(1000, hung, look), Hung)
+  assert_eq(looks.val, 1)
+  assert_true(ended.val)
 }
 
 ///|
