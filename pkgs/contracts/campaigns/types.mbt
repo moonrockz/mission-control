@@ -170,6 +170,7 @@ pub(all) struct CampaignItem {
   findings : Array[RuleFinding]
   needs_decision : Bool
   fix_launch_allowed : Bool
+  pr_status : PrStatusSnapshot?
 }
 
 ///|
@@ -186,6 +187,7 @@ pub(all) struct CommitmentRow {
   extended_count : Int32
   must_decide_again : Bool
   pr_url : String
+  pr_status : PrStatusSnapshot?
 }
 
 ///|
@@ -516,36 +518,41 @@ pub impl @json.FromJson for RuleFinding with fn from_json(json, path) {
 
 ///|
 pub impl ToJson for CampaignItem with fn to_json(self) {
-  Json::object({
-    "id": Json::string(self.id),
-    "rel_path": Json::string(self.rel_path),
-    "title": Json::string(self.title),
-    "redacted": Json::boolean(self.redacted),
-    "access_request_url": Json::string(self.access_request_url),
-    "kind": Json::string(self.kind),
-    "severity": Json::string(self.severity),
-    "tier": Json::string(self.tier),
-    "state": Json::string(self.state),
-    "stage": Json::string(self.stage),
-    "group": Json::string(self.group),
-    "repo": Json::string(self.repo),
-    "rank": @json.to_json(self.rank),
-    "support_weight": @json.to_json(self.support_weight),
-    "age_days": @json.to_json(self.age_days),
-    "fix_pr": Json::string(self.fix_pr),
-    "merged_into": Json::string(self.merged_into),
-    "symptom": Json::string(self.symptom),
-    "impact": Json::string(self.impact),
-    "proposed_fix": Json::string(self.proposed_fix),
-    "raw_body": Json::string(self.raw_body),
-    "fingerprint": Json::string(self.fingerprint),
-    "triage": self.triage.to_json(),
-    "findings": Json::array(
-      self.findings.iter().map(f => f.to_json()).collect(),
+  let obj : Map[String, Json] = Map([
+    ("id", Json::string(self.id)),
+    ("rel_path", Json::string(self.rel_path)),
+    ("title", Json::string(self.title)),
+    ("redacted", Json::boolean(self.redacted)),
+    ("access_request_url", Json::string(self.access_request_url)),
+    ("kind", Json::string(self.kind)),
+    ("severity", Json::string(self.severity)),
+    ("tier", Json::string(self.tier)),
+    ("state", Json::string(self.state)),
+    ("stage", Json::string(self.stage)),
+    ("group", Json::string(self.group)),
+    ("repo", Json::string(self.repo)),
+    ("rank", @json.to_json(self.rank)),
+    ("support_weight", @json.to_json(self.support_weight)),
+    ("age_days", @json.to_json(self.age_days)),
+    ("fix_pr", Json::string(self.fix_pr)),
+    ("merged_into", Json::string(self.merged_into)),
+    ("symptom", Json::string(self.symptom)),
+    ("impact", Json::string(self.impact)),
+    ("proposed_fix", Json::string(self.proposed_fix)),
+    ("raw_body", Json::string(self.raw_body)),
+    ("fingerprint", Json::string(self.fingerprint)),
+    ("triage", self.triage.to_json()),
+    (
+      "findings",
+      Json::array(self.findings.iter().map(f => f.to_json()).collect()),
     ),
-    "needs_decision": Json::boolean(self.needs_decision),
-    "fix_launch_allowed": Json::boolean(self.fix_launch_allowed),
-  })
+    ("needs_decision", Json::boolean(self.needs_decision)),
+    ("fix_launch_allowed", Json::boolean(self.fix_launch_allowed)),
+  ])
+  if self.pr_status is Some(ps) {
+    obj["pr_status"] = ps.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -560,6 +567,10 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
   let findings : Array[RuleFinding] = match obj.get("findings") {
     Some(v) => @json.from_json(v, path=path.add_key("findings"))
     None => []
+  }
+  let pr_status : PrStatusSnapshot? = match obj.get("pr_status") {
+    Some(Null) | None => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("pr_status")))
   }
   let redacted = json_bool_field(obj, "redacted", false)
   let state = json_str_field(obj, "state", "needs_decision")
@@ -590,23 +601,28 @@ pub impl @json.FromJson for CampaignItem with fn from_json(json, path) {
     findings,
     needs_decision: json_bool_field(obj, "needs_decision", false),
     fix_launch_allowed: json_bool_field(obj, "fix_launch_allowed", !redacted),
+    pr_status,
   }
 }
 
 ///|
 pub impl ToJson for CommitmentRow with fn to_json(self) {
-  Json::object({
-    "item_id": Json::string(self.item_id),
-    "title": Json::string(self.title),
-    "redacted": Json::boolean(self.redacted),
-    "kind": Json::string(self.kind),
-    "expires_on": Json::string(self.expires_on),
-    "owner": Json::string(self.owner),
-    "reason": Json::string(self.reason),
-    "extended_count": @json.to_json(self.extended_count),
-    "must_decide_again": Json::boolean(self.must_decide_again),
-    "pr_url": Json::string(self.pr_url),
-  })
+  let obj : Map[String, Json] = Map([
+    ("item_id", Json::string(self.item_id)),
+    ("title", Json::string(self.title)),
+    ("redacted", Json::boolean(self.redacted)),
+    ("kind", Json::string(self.kind)),
+    ("expires_on", Json::string(self.expires_on)),
+    ("owner", Json::string(self.owner)),
+    ("reason", Json::string(self.reason)),
+    ("extended_count", @json.to_json(self.extended_count)),
+    ("must_decide_again", Json::boolean(self.must_decide_again)),
+    ("pr_url", Json::string(self.pr_url)),
+  ])
+  if self.pr_status is Some(ps) {
+    obj["pr_status"] = ps.to_json()
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -615,6 +631,10 @@ pub impl @json.FromJson for CommitmentRow with fn from_json(json, path) {
     raise path.error("expected object for CommitmentRow")
   }
   let ext = json_int_field(obj, "extended_count", 0)
+  let pr_status : PrStatusSnapshot? = match obj.get("pr_status") {
+    Some(Null) | None => None
+    Some(v) => Some(@json.from_json(v, path=path.add_key("pr_status")))
+  }
   {
     item_id: json_str_field(obj, "item_id", ""),
     title: json_str_field(obj, "title", ""),
@@ -630,6 +650,7 @@ pub impl @json.FromJson for CommitmentRow with fn from_json(json, path) {
       ext >= max_risk_extensions,
     ),
     pr_url: json_str_field(obj, "pr_url", ""),
+    pr_status,
   }
 }
 

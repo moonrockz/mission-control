@@ -257,6 +257,7 @@ pub async fn load_campaign_detail(
         must_decide_again: item.triage.extended_count >=
         @camp.max_risk_extensions,
         pr_url: item.fix_pr,
+        pr_status: None,
       })
     }
     items.push(item)
@@ -301,7 +302,8 @@ pub async fn load_campaign_detail(
   let overview = load_campaign_overview(
     campaign_root, id, items, commitments, redacted_count, today,
   )
-  Ok({ summary, items, commitments, overview, })
+  let detail : @camp.CampaignDetail = { summary, items, commitments, overview, }
+  Ok(enrich_detail_with_cached_pr_statuses(campaign_root, detail))
 }
 
 ///|

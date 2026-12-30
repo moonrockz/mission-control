@@ -1,12 +1,18 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/mission-control-server/campaigns"
 
+import {
+  "moonbitlang/core/json",
+}
+
 // Values
 pub fn build_safe_skill_prompt(String, @moonrockz/mission-control-contracts/campaigns.CampaignItem, String, String) -> String
 
 pub async fn commit_campaign_session(String, @moonrockz/mission-control-contracts/campaigns.CommitSessionRequest, isolate_global_config? : Bool) -> @moonrockz/mission-control-contracts/campaigns.CommitSessionResult noraise
 
 pub async fn discover_campaigns(Array[String]) -> Array[@moonrockz/mission-control-contracts/campaigns.CampaignSummary] noraise
+
+pub async fn enrich_detail_with_cached_pr_statuses(String, @moonrockz/mission-control-contracts/campaigns.CampaignDetail) -> @moonrockz/mission-control-contracts/campaigns.CampaignDetail noraise
 
 pub fn escape_html(String) -> String
 
@@ -30,6 +36,8 @@ pub fn is_explain_agent_configured() -> Bool
 
 pub fn is_hunt_campaigns_enabled() -> Bool
 
+pub async fn load_cached_pr_status(String, String) -> @moonrockz/mission-control-contracts/campaigns.PrStatusSnapshot? noraise
+
 pub async fn load_campaign_detail(String, today? : String) -> Result[@moonrockz/mission-control-contracts/campaigns.CampaignDetail, String] noraise
 
 pub async fn load_campaign_overview(String, String, Array[@moonrockz/mission-control-contracts/campaigns.CampaignItem], Array[@moonrockz/mission-control-contracts/campaigns.CommitmentRow], Int32, String) -> @moonrockz/mission-control-contracts/campaigns.CampaignOverview noraise
@@ -38,17 +46,27 @@ pub async fn lookup_item_explain_diff(String, Array[String], String, String) -> 
 
 pub fn parse_campaign_item(String, String) -> @moonrockz/mission-control-contracts/campaigns.CampaignItem
 
+pub fn parse_gh_pr_view_json(String, String, String) -> @moonrockz/mission-control-contracts/campaigns.PrStatusSnapshot?
+
 pub fn patch_triage_frontmatter(String, @moonrockz/mission-control-contracts/campaigns.TriageState) -> Result[String, String]
 
 pub async fn preview_campaign_session(String, @moonrockz/mission-control-contracts/campaigns.StagePreviewRequest) -> Result[@moonrockz/mission-control-contracts/campaigns.StagePreviewResponse, String] noraise
 
+pub async fn purge_cached_pr_status(String, String) -> Unit noraise
+
 pub async fn read_latest_campaign_commit(String, Int32) -> @moonrockz/mission-control-contracts/campaigns.CampaignCommitInfo? noraise
+
+pub fn reduce_status_check_rollup(Array[@json.Json]) -> String
+
+pub async fn refresh_campaign_pr_statuses(String, @moonrockz/mission-control-contracts/campaigns.CampaignDetail, @moonrockz/mission-control-contracts/campaigns.PrStatusRefreshRequest, String, fetcher? : async (String, String, Int32) -> Result[String, String] noraise) -> @moonrockz/mission-control-contracts/campaigns.PrStatusRefreshResponse noraise
 
 pub fn render_deterministic_explain_html(String, @moonrockz/mission-control-contracts/campaigns.CampaignItem, String, String, String, String, String, Map[String, Bool], Bool) -> (String, @moonrockz/mission-control-contracts/campaigns.ExplainDiffStats)
 
 pub fn render_triage_yaml_block(@moonrockz/mission-control-contracts/campaigns.TriageState, String) -> String
 
 pub fn sanitize_agent_html(String) -> Result[String, String]
+
+pub async fn save_cached_pr_status(String, @moonrockz/mission-control-contracts/campaigns.PrStatusSnapshot) -> Unit noraise
 
 pub fn sha256_hex(String) -> String
 

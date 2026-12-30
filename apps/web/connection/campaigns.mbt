@@ -92,6 +92,7 @@ pub fn start_campaigns_request(
         send(@state.Campaigns(ExplainDiffLookupFailed(item_id, err)))
       GenerateExplainDiff(_, item_id, _) =>
         send(@state.Campaigns(ExplainDiffFailed(item_id, err)))
+      RefreshPrStatuses(_, _) => send(@state.Campaigns(PrStatusesFailed(err)))
     }
     return
   }
@@ -263,6 +264,32 @@ pub fn start_campaigns_request(
             Err(msg) => send(@state.Campaigns(ExplainDiffFailed(item_id, msg)))
           }
         }
+        RefreshPrStatuses(campaign_id, body) =>
+          match
+            channel.request(
+              "POST",
+              "/api/campaigns/" + campaign_id + "/pr-status",
+              body.to_json().stringify(),
+              timeout_ms=60_000,
+            ) {
+            Ok(text) => {
+              let parsed : Result[@camp.PrStatusRefreshResponse, Error] = Ok(
+                @json.from_json(@json.parse(text)),
+              ) catch {
+                e => Err(e)
+              }
+              match parsed {
+                Ok(resp) => send(@state.Campaigns(PrStatusesLoaded(resp)))
+                Err(_) =>
+                  send(
+                    @state.Campaigns(
+                      PrStatusesFailed("Could not decode PR status response."),
+                    ),
+                  )
+              }
+            }
+            Err(msg) => send(@state.Campaigns(PrStatusesFailed(msg)))
+          }
       }
     }),
   )

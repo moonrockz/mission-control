@@ -23,7 +23,7 @@ test "patch_triage_frontmatter preserves hunt block, comments, and body byte-for
     #|
   let next_triage : @camp.TriageState = {
     status: "duplicate",
-    owner: "jeff",
+    owner: "alex",
     jira_key: "SEC-404",
     duplicate_of: "HUNT-003",
     reason: "Same root cause in edge cache",

@@ -152,6 +152,7 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     ],
     needs_decision: true,
     fix_launch_allowed: false,
+    pr_status: None,
   }
   let normal_item : CampaignItem = {
     id: "HUNT-002",
@@ -187,6 +188,7 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
     ],
     needs_decision: true,
     fix_launch_allowed: true,
+    pr_status: None,
   }
   let commitments : Array[CommitmentRow] = [
     {
@@ -200,6 +202,7 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
       extended_count: 2,
       must_decide_again: true,
       pr_url: "",
+      pr_status: None,
     },
     {
       item_id: "HUNT-011",
@@ -212,6 +215,7 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
       extended_count: 1,
       must_decide_again: false,
       pr_url: "",
+      pr_status: None,
     },
     {
       item_id: "HUNT-012",
@@ -224,6 +228,7 @@ test "compute_overview_rollups excludes redacted items from breakdowns and compu
       extended_count: 0,
       must_decide_again: false,
       pr_url: "",
+      pr_status: None,
     },
   ]
   let scope : CampaignScope = {

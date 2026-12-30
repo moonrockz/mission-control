@@ -1426,6 +1426,15 @@ pub(all) enum CampaignsMsg {
   JumpToRegisterBucket(CampaignsGroupBy, String)
   JumpToCommitments
   JumpToOverviewSection(String)
+  RefreshPrStatusesRequested(Bool)
+  PrStatusesLoaded(@campaigns.PrStatusRefreshResponse)
+  PrStatusesFailed(String)
+  ToggleBulkSelect(String)
+  ToggleBulkSelectAllVisible
+  ClearBulkSelection
+  BulkActionRequested(String)
+  BulkActionConfirmed(String)
+  BulkActionCancelled
 }
 pub fn CampaignsMsg::equal(Self, Self) -> Bool
 pub fn CampaignsMsg::not_equal(Self, Self) -> Bool
@@ -1439,6 +1448,7 @@ pub(all) enum CampaignsRequest {
   CommitCampaignSession(String, @campaigns.CommitSessionRequest)
   LookupExplainDiff(String, String)
   GenerateExplainDiff(String, String, @campaigns.ExplainDiffRequest)
+  RefreshPrStatuses(String, @campaigns.PrStatusRefreshRequest)
 }
 pub fn CampaignsRequest::equal(Self, Self) -> Bool
 pub fn CampaignsRequest::not_equal(Self, Self) -> Bool
@@ -1468,6 +1478,12 @@ pub(all) struct CampaignsState {
   committing : Bool
   last_commit : @campaigns.CommitSessionResult?
   explain : ExplainDiffState
+  pr_refreshing : Bool
+  pr_last_observed_at : String
+  pr_status_notice : String
+  selected_bulk_ids : Array[String]
+  bulk_confirm_action : String
+  bulk_error : String
 }
 pub fn CampaignsState::effective_triage(Self, @campaigns.CampaignItem) -> @campaigns.TriageState
 pub fn CampaignsState::equal(Self, Self) -> Bool
@@ -6654,8 +6670,7 @@ pub fn UiConfigSaveState::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct UndoEntry {
-  item_id : String
-  previous : @campaigns.StagedDecision?
+  changes : Array[(String, @campaigns.StagedDecision?)]
 }
 pub fn UndoEntry::equal(Self, Self) -> Bool
 pub fn UndoEntry::not_equal(Self, Self) -> Bool

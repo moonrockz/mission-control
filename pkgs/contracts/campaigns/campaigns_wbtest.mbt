@@ -141,6 +141,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
       findings,
       needs_decision: is_needs_decision,
       fix_launch_allowed: !is_redacted,
+      pr_status: None,
     }
     items.push(item)
     if is_expiring {
@@ -155,6 +156,7 @@ fn synthetic_191_campaign() -> CampaignDetail {
         extended_count,
         must_decide_again: extended_count >= max_risk_extensions,
         pr_url: "",
+        pr_status: None,
       })
     }
   }

@@ -432,6 +432,7 @@ pub fn parse_campaign_item(
     findings,
     needs_decision,
     fix_launch_allowed: !redacted,
+    pr_status: None,
   }
 }
 

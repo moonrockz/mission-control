@@ -311,6 +311,8 @@ fn register_view(
     })
     .collect()
   let table_rows = render_register_rows(c, items, emit)
+  let all_visible_selected = !items.is_empty() &&
+    items.iter().all(it => c.selected_bulk_ids.contains(it.id))
   @html.div(class="mc-camp-register-layout", [
     @html.div(class="mc-camp-register-main", [
       @html.div(class="mc-camp-toolbar", [
@@ -357,16 +359,54 @@ fn register_view(
               ),
             ],
           ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            disabled=c.pr_refreshing,
+            on_click=emit_camp(emit, RefreshPrStatusesRequested(true)),
+            if c.pr_refreshing {
+              "Refreshing PRs…"
+            } else {
+              "Refresh PRs"
+            },
+          ),
         ]),
       ]),
+      if !c.pr_status_notice.is_empty() {
+        @html.div(
+          class="mc-camp-banner mc-camp-banner-ok",
+          attrs=@html.Attrs::build().role("status"),
+          [@html.text(c.pr_status_notice)],
+        )
+      } else {
+        @html.nothing
+      },
+      if !c.selected_bulk_ids.is_empty() {
+        bulk_triage_bar(c, detail.items, emit)
+      } else {
+        @html.nothing
+      },
       @html.div(class="mc-camp-table-wrap", [
         @html.table(class="mc-camp-table", [
           @html.thead([
             @html.tr([
+              @html.th(class="mc-camp-col-check", [
+                @html.input(
+                  input_type=Checkbox,
+                  checked=all_visible_selected,
+                  attrs=@html.Attrs::build().aria_label(
+                    "Select all visible items",
+                  ),
+                  on_change=@cmd.Emit(_ => {
+                    emit_camp(emit, ToggleBulkSelectAllVisible)
+                  }),
+                ),
+              ]),
               @html.th("ID"),
               @html.th("Item"),
               @html.th("Severity / Tier"),
               @html.th("Stage"),
+              @html.th("PR"),
               @html.th("Area / Repo"),
               @html.th("Owner"),
               @html.th("Age"),
@@ -378,7 +418,7 @@ fn register_view(
               [
                 @html.tr([
                   @html.td(
-                    colspan=8,
+                    colspan=10,
                     class="mc-camp-empty-row",
                     "No items match the current view and filter.",
                   ),
@@ -442,7 +482,7 @@ fn render_register_rows(
         let group_items = buckets.get(key).unwrap_or([])
         rows.push(
           @html.tr(class="mc-camp-group-row", [
-            @html.td(colspan=8, "\{key} · \{group_items.length()} items"),
+            @html.td(colspan=10, "\{key} · \{group_items.length()} items"),
           ]),
         )
         for item in group_items {
@@ -475,12 +515,28 @@ fn register_row(
   } else {
     "mc-camp-row"
   }
+  let bulk_checked = c.selected_bulk_ids.contains(item.id)
   @html.tr(
     class=row_class,
     attrs=@html.Attrs::build().on_click(_ => {
       emit_camp(emit, SelectItem(Some(item.id)))
     }),
     [
+      @html.td(
+        class="mc-camp-col-check",
+        attrs=@html.Attrs::build().on_click(ev => {
+          ev.stop_propagation()
+          @cmd.none
+        }),
+        [
+          @html.input(
+            input_type=Checkbox,
+            checked=bulk_checked,
+            attrs=@html.Attrs::build().aria_label("Select \{item.id}"),
+            on_change=@cmd.Emit(_ => emit_camp(emit, ToggleBulkSelect(item.id))),
+          ),
+        ],
+      ),
       @html.td(class="mc-camp-mono", [
         @html.text(item.id),
         if staged {
@@ -503,6 +559,19 @@ fn register_row(
       @html.td([
         @html.span(class=stage_chip_class(stage), @camp.stage_label(stage)),
       ]),
+      @html.td(
+        attrs=@html.Attrs::build().on_click(ev => {
+          ev.stop_propagation()
+          @cmd.none
+        }),
+        [
+          if item.redacted {
+            @html.span(class="mc-camp-muted", "—")
+          } else {
+            pr_status_chip(item.fix_pr, item.pr_status, true)
+          },
+        ],
+      ),
       @html.td(class="mc-camp-muted", "\{item.group} / \{item.repo}"),
       @html.td(if eff.owner.is_empty() { "—" } else { eff.owner }),
       @html.td(class="mc-camp-num", "\{item.age_days}d"),
@@ -516,6 +585,268 @@ fn register_row(
           )
         },
       ]),
+    ],
+  )
+}
+
+///|
+/// Formats an ISO-8601 `observed_at` timestamp into a compact readable clock
+/// tag (`YYYY-MM-DD HH:MMZ`) without dropping date precision.
+fn compact_observed_at(raw : String) -> String {
+  let clean = raw.trim().to_owned()
+  if clean.length() >= 16 && clean.contains("T") {
+    let date_part = clean[:10].to_owned()
+    let time_part = clean[11:16].to_owned()
+    "\{date_part} \{time_part}Z"
+  } else {
+    clean
+  }
+}
+
+///|
+/// Renders live or cached GitHub PR status chips (`state`, `checks`, `review`,
+/// and visible `observed_at` / dashed `Cached` indicator on GitHub outages).
+fn pr_status_chip(
+  pr_url : String,
+  status : @camp.PrStatusSnapshot?,
+  compact : Bool,
+) -> @html.Html {
+  let url = pr_url.trim().to_owned()
+  if url.is_empty() {
+    return if compact {
+      @html.span(class="mc-camp-muted", "—")
+    } else {
+      @html.nothing
+    }
+  }
+  let pr_num_lbl = match @camp.parse_github_pr_url(url) {
+    Some((_, _, num)) => "PR #\{num}"
+    None => "PR"
+  }
+  match status {
+    None =>
+      @html.a(
+        href=url,
+        target=Blank,
+        class="mc-camp-link mc-camp-pr-link",
+        if compact {
+          "\{pr_num_lbl} ↗"
+        } else {
+          "Open \{pr_num_lbl} ↗"
+        },
+      )
+    Some(ps) => {
+      let state_cls = match ps.state.trim().to_upper() {
+        "MERGED" => "mc-camp-chip mc-camp-chip-ok"
+        "CLOSED" => "mc-camp-chip mc-camp-chip-muted"
+        _ =>
+          if ps.is_draft {
+            "mc-camp-chip mc-camp-chip-muted"
+          } else {
+            "mc-camp-chip mc-camp-chip-action"
+          }
+      }
+      let checks_lbl = ps.checks_label()
+      let checks_cls = match ps.checks_state.trim().to_upper() {
+        "PASSED" => "mc-camp-chip mc-camp-chip-ok"
+        "FAILED" => "mc-camp-chip mc-camp-chip-redacted"
+        "PENDING" => "mc-camp-chip mc-camp-chip-warn"
+        _ => "mc-camp-chip"
+      }
+      let review_lbl = ps.review_label()
+      let obs = compact_observed_at(ps.observed_at)
+      @html.div(class="mc-camp-pr-group", [
+        @html.a(
+          href=url,
+          target=Blank,
+          class=state_cls + " mc-camp-pr-anchor",
+          "\{pr_num_lbl} · \{ps.state_label()} ↗",
+        ),
+        if !checks_lbl.is_empty() {
+          @html.span(class=checks_cls, checks_lbl)
+        } else {
+          @html.nothing
+        },
+        if !compact && !review_lbl.is_empty() {
+          @html.span(class="mc-camp-chip", review_lbl)
+        } else {
+          @html.nothing
+        },
+        if ps.stale {
+          @html.span(
+            class="mc-camp-chip mc-camp-chip-stale",
+            attrs=@html.Attrs::build().title(
+              if ps.error.is_empty() {
+                "Served from last-good cache"
+              } else {
+                ps.error
+              },
+            ),
+            "Cached",
+          )
+        } else {
+          @html.nothing
+        },
+        if !compact && !obs.is_empty() {
+          @html.span(class="mc-camp-muted mc-camp-num", "obs \{obs}")
+        } else {
+          @html.nothing
+        },
+      ])
+    }
+  }
+}
+
+///|
+/// Sticky manual multi-select Bulk Triage Action Bar (explicit user selection +
+/// confirm guard above 3 items + single atomic undo step).
+fn bulk_triage_bar(
+  c : CampaignsState,
+  all_items : Array[@camp.CampaignItem],
+  emit : @cmd.Emit[Msg],
+) -> @html.Html {
+  let n = c.selected_bulk_ids.length()
+  let dup_options : Array[@html.Html] = [
+    @html.option(
+      value="",
+      selected=c.draft.duplicate_of.is_empty(),
+      "Duplicate of…",
+    ),
+  ]
+  for other in all_items {
+    let label = if other.redacted {
+      "\{other.id} — REDACTED"
+    } else {
+      "\{other.id} — \{other.title}"
+    }
+    dup_options.push(
+      @html.option(
+        value=other.id,
+        selected=c.draft.duplicate_of == other.id,
+        label,
+      ),
+    )
+  }
+  @html.div(
+    class="mc-camp-bulk-bar",
+    attrs=@html.Attrs::build().role("region").aria_label("Bulk triage actions"),
+    [
+      @html.div(class="mc-camp-bulk-head", [
+        @html.strong("\{n} selected"),
+        @html.button(
+          type_="button",
+          class="mc-camp-btn",
+          on_click=emit_camp(emit, ClearBulkSelection),
+          "Clear",
+        ),
+        @html.span(
+          class="mc-camp-muted",
+          "Manual bulk triage stages all \{n} items into one atomic undo & session commit.",
+        ),
+      ]),
+      @html.div(class="mc-camp-bulk-inputs", [
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.reason,
+          placeholder="Reason (required for Accept Risk / Defer / Reject)…",
+          attrs=@html.Attrs::build().aria_label("Bulk triage reason"),
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftReasonTyped(v))),
+        ),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.expires_on,
+          placeholder="Expires on (YYYY-MM-DD)",
+          attrs=@html.Attrs::build().aria_label("Bulk accepted risk expiry"),
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftExpiresOnTyped(v))),
+        ),
+        @html.input(
+          class="mc-camp-input",
+          value=c.draft.owner,
+          placeholder="Owner (optional)",
+          attrs=@html.Attrs::build().aria_label("Bulk owner"),
+          on_input=@cmd.Emit(v => emit_camp(emit, DraftOwnerTyped(v))),
+        ),
+        @html.select(
+          class="mc-camp-select",
+          attrs=@html.Attrs::build().aria_label("Bulk duplicate target"),
+          on_change=@cmd.Emit(v => emit_camp(emit, DraftDuplicateOfTyped(v))),
+          dup_options,
+        ),
+      ]),
+      if !c.bulk_error.is_empty() {
+        @html.p(
+          class="mc-camp-error-text",
+          attrs=@html.Attrs::build().role("alert"),
+          c.bulk_error,
+        )
+      } else {
+        @html.nothing
+      },
+      if !c.bulk_confirm_action.is_empty() {
+        @html.div(
+          class="mc-camp-bulk-confirm",
+          attrs=@html.Attrs::build().role("alert"),
+          [
+            @html.strong(
+              "Confirm bulk '\{c.bulk_confirm_action}' across \{n} selected items?",
+            ),
+            @html.button(
+              type_="button",
+              class="mc-camp-btn mc-camp-btn-primary",
+              on_click=emit_camp(
+                emit,
+                BulkActionConfirmed(c.bulk_confirm_action),
+              ),
+              "Confirm (\{n})",
+            ),
+            @html.button(
+              type_="button",
+              class="mc-camp-btn",
+              on_click=emit_camp(emit, BulkActionCancelled),
+              "Cancel",
+            ),
+          ],
+        )
+      } else {
+        @html.div(class="mc-camp-action-row", [
+          @html.button(
+            type_="button",
+            class="mc-camp-btn mc-camp-btn-primary",
+            on_click=emit_camp(emit, BulkActionRequested("approved")),
+            "Approve (\{n})",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, BulkActionRequested("accepted_risk")),
+            "Accept Risk",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, BulkActionRequested("deferred")),
+            "Defer",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, BulkActionRequested("rejected")),
+            "Reject",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, BulkActionRequested("duplicate")),
+            "Duplicate of…",
+          ),
+          @html.button(
+            type_="button",
+            class="mc-camp-btn",
+            on_click=emit_camp(emit, BulkActionRequested("assign_owner")),
+            "Assign Owner",
+          ),
+        ])
+      },
     ],
   )
 }
@@ -575,6 +906,13 @@ fn item_drawer(
         ),
       ]),
       explain_diff_bar(c, item, "drawer", emit),
+      if !item.redacted && !item.fix_pr.trim().is_empty() {
+        @html.div(class="mc-camp-drawer-pr", [
+          pr_status_chip(item.fix_pr, item.pr_status, false),
+        ])
+      } else {
+        @html.nothing
+      },
       if item.redacted {
         @html.div(class="mc-camp-redacted-box", [
           @html.strong("Restricted item (REDACTED)"),
@@ -764,13 +1102,8 @@ fn commitments_view(
           "\{row.extended_count}/\{@camp.max_risk_extensions}",
         ),
         @html.td(class="mc-camp-action-cell", [
-          if !row.pr_url.is_empty() {
-            @html.a(
-              href=row.pr_url,
-              target=Blank,
-              class="mc-camp-link",
-              "Open PR ↗",
-            )
+          if !row.redacted && !row.pr_url.is_empty() {
+            pr_status_chip(row.pr_url, row.pr_status, false)
           } else {
             @html.nothing
           },
@@ -974,6 +1307,13 @@ fn inbox_triage_dialog(c : CampaignsState, emit : @cmd.Emit[Msg]) -> @html.Html 
                 ),
                 if !item.symptom.is_empty() {
                   @html.p(item.symptom)
+                } else {
+                  @html.nothing
+                },
+                if !item.redacted && !item.fix_pr.trim().is_empty() {
+                  @html.div(class="mc-camp-drawer-pr", [
+                    pr_status_chip(item.fix_pr, item.pr_status, false),
+                  ])
                 } else {
                   @html.nothing
                 },

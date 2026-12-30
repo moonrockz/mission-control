@@ -35,6 +35,8 @@ pub fn normalize_campaign_status(String) -> String
 
 pub fn normalize_link_kind(String) -> String
 
+pub fn parse_github_pr_url(String) -> (String, String, Int32)?
+
 pub fn stage_label(String) -> String
 
 pub fn stage_of(String) -> String
@@ -107,6 +109,7 @@ pub(all) struct CampaignItem {
   findings : Array[RuleFinding]
   needs_decision : Bool
   fix_launch_allowed : Bool
+  pr_status : PrStatusSnapshot?
 }
 pub fn CampaignItem::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CampaignItem::to_json(Self) -> @json.Json
@@ -285,6 +288,7 @@ pub(all) struct CommitmentRow {
   extended_count : Int32
   must_decide_again : Bool
   pr_url : String
+  pr_status : PrStatusSnapshot?
 }
 pub fn CommitmentRow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CommitmentRow::to_json(Self) -> @json.Json
@@ -369,6 +373,51 @@ pub fn FileDiffPreview::from_json(@json.Json, @json.DecodeContext) -> Self raise
 pub fn FileDiffPreview::to_json(Self) -> @json.Json
 pub impl @json.FromJson for FileDiffPreview
 pub impl @json.ToJson for FileDiffPreview
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrStatusRefreshRequest {
+  force : Bool
+  pr_urls : Array[String]
+}
+pub fn PrStatusRefreshRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PrStatusRefreshRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for PrStatusRefreshRequest
+pub impl @json.ToJson for PrStatusRefreshRequest
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrStatusRefreshResponse {
+  statuses : Map[String, PrStatusSnapshot]
+  observed_at : String
+  live_available : Bool
+  error : String
+}
+pub fn PrStatusRefreshResponse::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PrStatusRefreshResponse::to_json(Self) -> @json.Json
+pub impl @json.FromJson for PrStatusRefreshResponse
+pub impl @json.ToJson for PrStatusRefreshResponse
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrStatusSnapshot {
+  pr_url : String
+  state : String
+  is_draft : Bool
+  review_decision : String
+  checks_state : String
+  head_ref_oid : String
+  merged_at : String
+  updated_at : String
+  observed_at : String
+  stale : Bool
+  error : String
+}
+pub fn PrStatusSnapshot::checks_label(Self) -> String
+pub fn PrStatusSnapshot::empty(String) -> Self
+pub fn PrStatusSnapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PrStatusSnapshot::review_label(Self) -> String
+pub fn PrStatusSnapshot::state_label(Self) -> String
+pub fn PrStatusSnapshot::to_json(Self) -> @json.Json
+pub impl @json.FromJson for PrStatusSnapshot
+pub impl @json.ToJson for PrStatusSnapshot
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResolvedCampaignLink {

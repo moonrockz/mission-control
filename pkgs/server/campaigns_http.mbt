@@ -103,7 +103,7 @@ async fn Site::campaigns_get(self : Site, request : Request) -> Reply {
 
 ///|
 /// Handles `POST /api/campaigns/:id/stage-preview`, `POST /api/campaigns/:id/commit`,
-/// and `POST /api/campaigns/:id/items/:itemId/explain-diff`.
+/// `POST /api/campaigns/:id/pr-status`, and `POST /api/campaigns/:id/items/:itemId/explain-diff`.
 async fn Site::campaigns_post(
   self : Site,
   request : Request,
@@ -151,7 +151,8 @@ async fn Site::campaigns_post(
   }
   let campaign_id = id_view.to_owned()
   let action = action_view.to_owned()
-  if campaign_id.is_empty() || (action != "stage-preview" && action != "commit") {
+  if campaign_id.is_empty() ||
+    (action != "stage-preview" && action != "commit" && action != "pr-status") {
     return Reply(NotFound)
   }
   let bytes = match read() {
@@ -175,6 +176,22 @@ async fn Site::campaigns_post(
     match @campaigns.preview_campaign_session(root, req) {
       Ok(resp) => Reply::json(Success, resp.to_json())
       Err(msg) => Reply::error(BadInput, msg)
+    }
+  } else if action == "pr-status" {
+    let req : @camp.PrStatusRefreshRequest = @json.from_json(json) catch {
+      _ => return Reply(BadInput)
+    }
+    let now_ms = (self.app.now)()
+    let today = iso_date_from_unix_millis(now_ms)
+    let observed_at = iso_timestamp_from_unix_millis(now_ms)
+    match @campaigns.load_campaign_detail(root, today~) {
+      Ok(detail) => {
+        let resp = @campaigns.refresh_campaign_pr_statuses(
+          root, detail, req, observed_at,
+        )
+        Reply::json(Success, resp.to_json())
+      }
+      Err(msg) => Reply::error(InternalError, msg)
     }
   } else {
     let req : @camp.CommitSessionRequest = @json.from_json(json) catch {

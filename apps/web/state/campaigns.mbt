@@ -124,6 +124,7 @@ pub(all) enum CampaignsRequest {
   CommitCampaignSession(String, @camp.CommitSessionRequest)
   LookupExplainDiff(String, String)
   GenerateExplainDiff(String, String, @camp.ExplainDiffRequest)
+  RefreshPrStatuses(String, @camp.PrStatusRefreshRequest)
 }
 
 ///|
@@ -133,11 +134,11 @@ pub extend CampaignsRequest with Eq::{equal, not_equal}
 pub extend CampaignsRequest with @debug.Debug::{to_repr}
 
 ///|
-/// Undo entry storing `(item_id, previous_staged_decision)` for instant `z` undo.
+/// Undo entry storing a batch of `(item_id, previous_staged_decision)` changes
+/// so both single and manual bulk triage undo atomically in one `z` press.
 #derive(Eq, Debug)
 pub(all) struct UndoEntry {
-  item_id : String
-  previous : @camp.StagedDecision?
+  changes : Array[(String, @camp.StagedDecision?)]
 }
 
 ///|
@@ -257,6 +258,12 @@ pub(all) struct CampaignsState {
   committing : Bool
   last_commit : @camp.CommitSessionResult?
   explain : ExplainDiffState
+  pr_refreshing : Bool
+  pr_last_observed_at : String
+  pr_status_notice : String
+  selected_bulk_ids : Array[String]
+  bulk_confirm_action : String
+  bulk_error : String
 }
 
 ///|
@@ -290,6 +297,12 @@ pub fn CampaignsState::initial() -> CampaignsState {
     committing: false,
     last_commit: None,
     explain: ExplainDiffState::empty(),
+    pr_refreshing: false,
+    pr_last_observed_at: "",
+    pr_status_notice: "",
+    selected_bulk_ids: [],
+    bulk_confirm_action: "",
+    bulk_error: "",
   }
 }
 
@@ -343,6 +356,15 @@ pub(all) enum CampaignsMsg {
   JumpToRegisterBucket(CampaignsGroupBy, String)
   JumpToCommitments
   JumpToOverviewSection(String)
+  RefreshPrStatusesRequested(Bool)
+  PrStatusesLoaded(@camp.PrStatusRefreshResponse)
+  PrStatusesFailed(String)
+  ToggleBulkSelect(String)
+  ToggleBulkSelectAllVisible
+  ClearBulkSelection
+  BulkActionRequested(String)
+  BulkActionConfirmed(String)
+  BulkActionCancelled
 }
 
 ///|
@@ -578,6 +600,12 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
             undo_stack: [],
             preview: None,
             explain: ExplainDiffState::empty(),
+            pr_refreshing: false,
+            pr_last_observed_at: "",
+            pr_status_notice: "",
+            selected_bulk_ids: [],
+            bulk_confirm_action: "",
+            bulk_error: "",
           },
         },
         [CampaignsCall(FetchCampaignDetail(id))],
@@ -861,7 +889,7 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
       }
       let next_staged = upsert_staged(c.staged, decision)
       let next_undo = c.undo_stack.copy()
-      next_undo.push({ item_id: item.id, previous: prev, })
+      next_undo.push({ changes: [(item.id, prev)], })
       let mut next_idx = c.inbox_index
       let mut next_draft = {
         ..c.draft,
@@ -935,7 +963,7 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
       }
       let next_staged = upsert_staged(c.staged, decision)
       let next_undo = c.undo_stack.copy()
-      next_undo.push({ item_id: item.id, previous: prev, })
+      next_undo.push({ changes: [(item.id, prev)], })
       let next_c : CampaignsState = {
         ..c,
         staged: next_staged,
@@ -951,9 +979,13 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
       }
       let next_undo = c.undo_stack.copy()
       guard next_undo.pop() is Some(entry) else { return (model, []) }
-      let next_staged = match entry.previous {
-        Some(prev) => upsert_staged(c.staged, prev)
-        None => remove_staged(c.staged, entry.item_id)
+      let mut next_staged = c.staged
+      for i = entry.changes.length() - 1; i >= 0; i = i - 1 {
+        let (item_id, previous) = entry.changes[i]
+        next_staged = match previous {
+          Some(prev) => upsert_staged(next_staged, prev)
+          None => remove_staged(next_staged, item_id)
+        }
       }
       let next_c : CampaignsState = {
         ..c,
@@ -1215,7 +1247,273 @@ fn step_campaigns(model : Model, msg : CampaignsMsg) -> (Model, Array[Effect]) {
         { ..model, campaigns: { ..c, sub_tab: OverviewSubTab, }, },
         [FocusElementId(heading_id)],
       )
+    RefreshPrStatusesRequested(force) => {
+      guard !c.selected_campaign_id.is_empty() && !c.pr_refreshing else {
+        return (model, [])
+      }
+      (
+        {
+          ..model,
+          campaigns: { ..c, pr_refreshing: true, pr_status_notice: "", },
+        },
+        [
+          CampaignsCall(
+            RefreshPrStatuses(c.selected_campaign_id, { force, pr_urls: [], }),
+          ),
+        ],
+      )
+    }
+    PrStatusesLoaded(resp) => {
+      let updated_detail = match c.detail {
+        None => None
+        Some(d) => {
+          let next_items = d.items
+            .iter()
+            .map(item => {
+              if item.redacted {
+                item
+              } else {
+                let url = item.fix_pr.trim().to_owned()
+                match resp.statuses.get(url) {
+                  Some(snap) => { ..item, pr_status: Some(snap), }
+                  None => item
+                }
+              }
+            })
+            .collect()
+          let next_commitments = d.commitments
+            .iter()
+            .map(row => {
+              if row.redacted {
+                row
+              } else {
+                let url = row.pr_url.trim().to_owned()
+                match resp.statuses.get(url) {
+                  Some(snap) => { ..row, pr_status: Some(snap), }
+                  None => row
+                }
+              }
+            })
+            .collect()
+          Some({ ..d, items: next_items, commitments: next_commitments, })
+        }
+      }
+      let notice = if !resp.error.is_empty() {
+        "PR refresh degraded (showing cached status where available): " +
+        resp.error
+      } else {
+        ""
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            pr_refreshing: false,
+            pr_last_observed_at: resp.observed_at,
+            pr_status_notice: notice,
+            detail: updated_detail,
+          },
+        },
+        [],
+      )
+    }
+    PrStatusesFailed(err) =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            pr_refreshing: false,
+            pr_status_notice: "PR status refresh failed: " + err,
+          },
+        },
+        [],
+      )
+    ToggleBulkSelect(item_id) => {
+      let next_ids = if c.selected_bulk_ids.contains(item_id) {
+        c.selected_bulk_ids.filter(id => id != item_id)
+      } else {
+        let copy = c.selected_bulk_ids.copy()
+        copy.push(item_id)
+        copy
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            selected_bulk_ids: next_ids,
+            bulk_confirm_action: "",
+            bulk_error: "",
+          },
+        },
+        [],
+      )
+    }
+    ToggleBulkSelectAllVisible => {
+      let visible = c.filtered_items()
+      let all_selected = !visible.is_empty() &&
+        visible.iter().all(it => c.selected_bulk_ids.contains(it.id))
+      let next_ids : Array[String] = if all_selected {
+        []
+      } else {
+        visible.iter().map(it => it.id).collect()
+      }
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            selected_bulk_ids: next_ids,
+            bulk_confirm_action: "",
+            bulk_error: "",
+          },
+        },
+        [],
+      )
+    }
+    ClearBulkSelection =>
+      (
+        {
+          ..model,
+          campaigns: {
+            ..c,
+            selected_bulk_ids: [],
+            bulk_confirm_action: "",
+            bulk_error: "",
+          },
+        },
+        [],
+      )
+    BulkActionRequested(action) =>
+      if c.selected_bulk_ids.is_empty() {
+        (model, [])
+      } else if c.selected_bulk_ids.length() > 3 {
+        (
+          {
+            ..model,
+            campaigns: { ..c, bulk_confirm_action: action, bulk_error: "", },
+          },
+          [],
+        )
+      } else {
+        apply_bulk_triage_action(model, action)
+      }
+    BulkActionConfirmed(action) => apply_bulk_triage_action(model, action)
+    BulkActionCancelled =>
+      (
+        {
+          ..model,
+          campaigns: { ..c, bulk_confirm_action: "", bulk_error: "", },
+        },
+        [],
+      )
   }
+}
+
+///|
+/// Applies a manual multi-select bulk triage action across `selected_bulk_ids`,
+/// validating every item before staging and pushing ONE atomic UndoEntry.
+fn apply_bulk_triage_action(
+  model : Model,
+  action : String,
+) -> (Model, Array[Effect]) {
+  let c = model.campaigns
+  guard !c.selected_bulk_ids.is_empty() else { return (model, []) }
+  let pending : Array[(@camp.CampaignItem, @camp.TriageState)] = []
+  let errors : Array[String] = []
+  for id in c.selected_bulk_ids {
+    guard c.find_item(id) is Some(item) else { continue }
+    let eff = c.effective_triage(item)
+    let next_triage : @camp.TriageState = if action == "assign_owner" {
+      let new_owner = c.draft.owner.trim().to_owned()
+      if new_owner.is_empty() {
+        errors.push("Owner cannot be empty for bulk assignment.")
+        break
+      }
+      { ..eff, owner: new_owner, }
+    } else {
+      let next_owner = if !c.draft.owner.trim().is_empty() {
+        c.draft.owner.trim().to_owned()
+      } else {
+        eff.owner
+      }
+      {
+        status: action,
+        owner: next_owner,
+        jira_key: eff.jira_key,
+        duplicate_of: if action == "duplicate" {
+          c.draft.duplicate_of.trim().to_owned()
+        } else {
+          ""
+        },
+        reason: c.draft.reason,
+        expires_on: if action == "accepted_risk" {
+          c.draft.expires_on
+        } else {
+          ""
+        },
+        extended_count: if action == "accepted_risk" {
+          eff.extended_count
+        } else {
+          0
+        },
+        decided_on: Some({
+          tier: item.tier,
+          severity: item.severity,
+          support_weight: item.support_weight,
+        }),
+      }
+    }
+    let item_errs = @camp.validate_decision(item, next_triage)
+    if !item_errs.is_empty() {
+      errors.push("\{item.id}: " + item_errs.join(" "))
+    } else {
+      pending.push((item, next_triage))
+    }
+  }
+  if !errors.is_empty() || pending.is_empty() {
+    let msg = if errors.is_empty() {
+      "No valid items selected for bulk action."
+    } else {
+      errors[0]
+    }
+    return (
+      {
+        ..model,
+        campaigns: { ..c, bulk_confirm_action: "", bulk_error: msg, },
+      },
+      [],
+    )
+  }
+  let mut next_staged = c.staged
+  let undo_changes : Array[(String, @camp.StagedDecision?)] = []
+  for pair in pending {
+    let (item, triage) = pair
+    let prev = { ..c, staged: next_staged, }.staged_for(item.id)
+    undo_changes.push((item.id, prev))
+    let dec : @camp.StagedDecision = {
+      item_id: item.id,
+      rel_path: item.rel_path,
+      expected_fingerprint: item.fingerprint,
+      triage,
+    }
+    next_staged = upsert_staged(next_staged, dec)
+  }
+  let next_undo = c.undo_stack.copy()
+  next_undo.push({ changes: undo_changes, })
+  let next_c : CampaignsState = {
+    ..c,
+    staged: next_staged,
+    undo_stack: next_undo,
+    selected_bulk_ids: [],
+    bulk_confirm_action: "",
+    bulk_error: "",
+    preview_loading: true,
+    last_commit: None,
+  }
+  ({ ..model, campaigns: next_c, }, preview_effect_for(next_c))
 }
 
 ///|
