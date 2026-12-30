@@ -2326,6 +2326,57 @@ exit: 1
 stderr:
   ❌ plan output `channel-grade` (`Production`) disagrees with resolved channel grade (`NonProduction`)
 
+== output without the run to reuse
+workflow_dispatch branch main 0.21.0 by ada reuse_run_id=700
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+  ⚠️ ### Resumable artifact reuse
+
+  - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
+outputs:
+  release=true
+  dry_run=false
+  version=0.21.0
+  tag=v0.21.0
+  skip-macos-smoke=false
+  skip-windows-smoke=false
+  skip-linux-smoke=false
+  skip-validate=false
+  skip-browser=false
+  reuse-run-id=700
+  ci-ok-passed=false
+  ci-ok-run-id=
+  ci-browser-passed=false
+  ci-browser-run-id=
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  promote=false
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  attestation-id=
+  attestation-actor=
+summary:
+  ### Resumable artifact reuse
+
+  - Reused `release.yml` run ID: `700` (verified same repo, workflow, and commit SHA)
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/runs/700
+  gh api repos/moonrockz/mission-control/actions/runs/700/jobs?per_page=100
+  gh api repos/moonrockz/mission-control/actions/runs/700/artifacts?per_page=100
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok site=skipped reuse-run-id=
+$ gate
+exit: 1
+stderr:
+  ❌ plan output `reuse-run-id` (``) disagrees with workflow_dispatch input (`700`)
+
 == commit that is not on main
 workflow_dispatch branch main 0.21.0 by ada
 $ plan
@@ -2436,3 +2487,197 @@ $ plan
 exit: 1
 stderr:
   ❌ the event `schedule` is not push or workflow_dispatch
+
+== dry run flag that is not valid
+workflow_dispatch branch main 0.21.0 by ada dry_run=yes
+$ plan
+exit: 1
+stderr:
+  ❌ the dry_run input `yes` is not true or false
+
+== ref type that is not valid
+workflow_dispatch pull main 0.21.0 by ada
+$ plan
+exit: 1
+stderr:
+  ❌ the ref type `pull` is not branch or tag
+
+== tag that is not a version
+push tag vnext 0.21.0 by ada
+$ plan
+exit: 1
+stderr:
+  ❌ the tag `vnext` is not v and a version
+
+== version that is not valid
+workflow_dispatch branch main next by ada
+$ plan
+exit: 1
+stderr:
+  ❌ not a version: next
+
+== promotion of a version that is not valid
+workflow_dispatch branch main 0.21.0 by ada promote_version=next attestation_id=promote-stable
+$ plan
+exit: 1
+stderr:
+  ❌ the promote_version input `next` is not a valid version
+
+== promotion of an insiders build
+workflow_dispatch branch main 0.21.0 by ada promote_version=insiders-0.21.0 attestation_id=promote-stable
+$ plan
+exit: 1
+stderr:
+  ❌ A fast-track build cannot be promoted. Stable needs its own build and checks.
+
+== promotion on a push
+push branch main 0.21.0 by ada promote_version=0.20.0 attestation_id=promote-stable
+$ plan
+exit: 1
+stderr:
+  ❌ release promotion requires workflow_dispatch without dry_run (got event `push`)
+
+== the test for main fails
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 1
+stderr:
+  ❌ cannot tell whether main is on main: `git merge-base --is-ancestor HEAD origin/main` exited with 128: fatal: bad object
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+
+== release without a plan
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  release=true
+  dry_run=false
+  version=0.21.0
+  tag=v0.21.0
+  skip-macos-smoke=false
+  skip-windows-smoke=false
+  skip-linux-smoke=false
+  skip-validate=false
+  skip-browser=false
+  reuse-run-id=
+  ci-ok-passed=false
+  ci-ok-run-id=
+  ci-browser-passed=false
+  ci-browser-run-id=
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  promote=false
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  attestation-id=
+  attestation-actor=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok plan=absent
+$ gate
+exit: 1
+stderr:
+  ❌ cannot parse NEEDS JSON: missing `plan` job
+
+== output with a version that is not valid
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel stable (Production)
+outputs:
+  release=true
+  dry_run=false
+  version=0.21.0
+  tag=v0.21.0
+  skip-macos-smoke=false
+  skip-windows-smoke=false
+  skip-linux-smoke=false
+  skip-validate=false
+  skip-browser=false
+  reuse-run-id=
+  ci-ok-passed=false
+  ci-ok-run-id=
+  ci-browser-passed=false
+  ci-browser-run-id=
+  site-asset=site-0.21.tar.gz
+  channel=stable
+  channel-grade=Production
+  publish-mooncakes=true
+  promote=false
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  attestation-id=
+  attestation-actor=
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok version=next
+$ gate
+exit: 1
+stderr:
+  ❌ invalid release version: not a version: next
+
+== channel of the configuration
+workflow_dispatch branch main 0.21.0 by ada
+$ plan
+exit: 0
+stdout:
+  Release 0.21.0 on channel preview (NonProduction)
+  ⚠️ ### Checks deferred to post-release verification
+
+  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+outputs:
+  release=true
+  dry_run=false
+  version=0.21.0
+  tag=v0.21.0
+  skip-macos-smoke=true
+  skip-windows-smoke=true
+  skip-linux-smoke=false
+  skip-validate=false
+  skip-browser=false
+  reuse-run-id=
+  ci-ok-passed=false
+  ci-ok-run-id=
+  ci-browser-passed=false
+  ci-browser-run-id=
+  site-asset=site-0.21.tar.gz
+  channel=preview
+  channel-grade=NonProduction
+  publish-mooncakes=false
+  promote=false
+  commit-sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  attestation-id=
+  attestation-actor=
+summary:
+  ### Checks deferred to post-release verification
+
+  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.
+calls:
+  git rev-parse HEAD
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD origin/main
+  gh release view v0.21.0 --json isDraft,isPrerelease,assets --jq .isDraft, .isPrerelease, (.assets[].name)
+  gh api repos/moonrockz/mission-control/actions/workflows/ci.yml/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&status=completed&per_page=20
+release-ok verify-macos=skipped smoke-darwin-x64=skipped verify-windows=skipped smoke-windows-arm64=skipped
+$ gate
+exit: 0
+stdout:
+  All required release verification jobs passed.
+summary:
+  ### Checks deferred to post-release verification
+
+  - Channel `preview` defers macOS smoke and Windows smoke. This is not a waiver.

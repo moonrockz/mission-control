@@ -5570,314 +5570,487 @@ async fn verify_dist(version_text : String) -> Unit {
 }
 
 ///|
-async fn run_plan() -> Unit {
-  let version = match parse_version(current_version()) {
-    Ok(v) => v
-    Err(message) => {
-      fail_with(message)
-      return
-    }
+/// Why `plan` or `gate` refuses a run. Each case keeps the typed error of the rule that refused it.
+suberror ReleaseRefusal {
+  RefusedVersion(String)
+  RefusedInput(InputError)
+  RefusedSmoke(SmokeOverrideError)
+  RefusedOverride(ReleaseOverrideError)
+  RefusedPlan(PlanError)
+  RefusedGate(GateError)
+  /// A lookup has no usable answer, or a signed record is not valid.
+  RefusedLookup(String)
+}
+
+///|
+/// The message of a refusal, or `None` for a different error.
+fn refusal_message(error : Error) -> String? {
+  match error {
+    RefusedVersion(message) | RefusedLookup(message) => Some(message)
+    RefusedInput(e) => Some(e.message())
+    RefusedSmoke(e) => Some(e.message())
+    RefusedOverride(e) => Some(e.message())
+    RefusedPlan(e) => Some(e.message())
+    RefusedGate(e) => Some(e.message())
+    _ => None
   }
-  let event = @env.get_env_var("GITHUB_EVENT_NAME").unwrap_or("")
-  let ref_type = @env.get_env_var("GITHUB_REF_TYPE").unwrap_or("")
-  let ref_name = @env.get_env_var("GITHUB_REF_NAME").unwrap_or("")
-  let dry_run = @env.get_env_var("DRY_RUN").unwrap_or("")
-  let skip_macos = @env.get_env_var("SKIP_MACOS_SMOKE").unwrap_or("")
-  let skip_windows = @env.get_env_var("SKIP_WINDOWS_SMOKE").unwrap_or("")
-  let skip_linux = @env.get_env_var("SKIP_LINUX_SMOKE").unwrap_or("")
-  let skip_validate = @env.get_env_var("SKIP_VALIDATE").unwrap_or("")
-  let skip_browser = @env.get_env_var("SKIP_BROWSER").unwrap_or("")
-  let attestation_reason = @env.get_env_var("ATTESTATION_REASON").unwrap_or("")
-  let reuse_run_id = @env.get_env_var("REUSE_RUN_ID").unwrap_or("")
-  let channel_input = @env.get_env_var("CHANNEL").unwrap_or("")
-  let promote_version = @env.get_env_var("PROMOTE_VERSION").unwrap_or("")
-  let attestation_id = @env.get_env_var("ATTESTATION_ID")
-    .unwrap_or("")
-    .trim()
-    .to_owned()
-  let (trigger, git_ref) = (
-    RunTrigger::parse(event, dry_run),
-    GitRef::parse(ref_type, ref_name),
+}
+
+///|
+/// The lookups of `plan` and `gate`. The decisions get each fact through them, so a test can give the
+/// answers. `ReleaseLookups::live` asks `git`, `gh` and `ssh-keygen`.
+struct ReleaseLookups {
+  /// The commit that is checked out.
+  head : async () -> String
+  /// The exit code, stdout and stderr of the permission lookup for a login. `None` when `gh` cannot start.
+  permission : async (String) -> (Int32, String, String)?
+  /// The signer of a valid smoke waiver, from the platform and the attestation ID.
+  signed_waiver : async (String, String) -> String
+  /// The commit of a release that a valid attestation promotes, from the version and the attestation ID.
+  promotion : async (String, String) -> String
+  /// The exit code and the output of the fetch of `main`.
+  fetch_main : async () -> (Int32, String)
+  /// The exit code and the output of the test that the commit is on `main`.
+  on_main : async () -> (Int32, String)
+  /// The state of the GitHub release of a version.
+  release : async (Version) -> ReleaseState
+  reuse_run : async (ReuseRunId) -> Result[ReuseRunFacts, String]
+  /// The runs of `ci.yml` that passed for a commit.
+  ci : async (String) -> CiQualification
+}
+
+///|
+fn ReleaseLookups::live(repo : String) -> ReleaseLookups {
+  {
+    head: async fn() { stdout_of("git", ["rev-parse", "HEAD"]).1 },
+    permission: async fn(login) {
+      let (code, out, err) = @process.collect_output("gh", [
+        "api",
+        "repos/\{repo}/collaborators/\{login}/permission",
+        "--jq",
+        ".permission",
+      ]) catch {
+        _ => return None
+      }
+      Some((code, out.text(), err.text()))
+    },
+    signed_waiver: async fn(platform, id) { run_verify_waiver(platform, id) },
+    promotion: async fn(version, id) { run_verify_promotion(version, id) },
+    fetch_main: async fn() {
+      output_of("git", ["fetch", "--quiet", "origin", "main"])
+    },
+    on_main: async fn() {
+      output_of("git", ["merge-base", "--is-ancestor", "HEAD", "origin/main"])
+    },
+    release: async fn(version) {
+      let (exists, assets, draft, _prerelease) = inspect_release("v\{version}")
+      ReleaseState::of(version, exists~, draft~, assets~)
+    },
+    reuse_run: async fn(run_id) { inspect_reuse_run(repo, run_id) },
+    ci: async fn(head_sha) { detect_ci_qualification(repo, head_sha) },
+  }
+}
+
+///|
+/// What GitHub says about the run, as text.
+struct RunContext {
+  event : String
+  ref_type : String
+  ref_name : String
+  repo : String
+  sha : String
+  run_id : String
+  /// The person who started this attempt, and the person who started the run.
+  triggering_actor : String
+  actor : String
+}
+
+///|
+fn RunContext::from_env() -> RunContext {
+  let text = (name : String) => @env.get_env_var(name).unwrap_or("")
+  {
+    event: text("GITHUB_EVENT_NAME"),
+    ref_type: text("GITHUB_REF_TYPE"),
+    ref_name: text("GITHUB_REF_NAME"),
+    repo: @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name),
+    sha: text("GITHUB_SHA"),
+    run_id: text("GITHUB_RUN_ID"),
+    triggering_actor: text("GITHUB_TRIGGERING_ACTOR"),
+    actor: text("GITHUB_ACTOR"),
+  }
+}
+
+///|
+/// The skip flags and the run to reuse, as text. The dispatch inputs and the outputs of `plan` have them.
+struct OverrideTexts {
+  skip_macos : String
+  skip_windows : String
+  skip_linux : String
+  skip_validate : String
+  skip_browser : String
+  reuse_run_id : String
+}
+
+///|
+/// Reads the texts from the environment. The names of the dispatch inputs in the gate start with `INPUT_`.
+fn OverrideTexts::from_env(prefix : String) -> OverrideTexts {
+  let text = (name : String) => {
+    @env.get_env_var("\{prefix}\{name}").unwrap_or("")
+  }
+  {
+    skip_macos: text("SKIP_MACOS_SMOKE"),
+    skip_windows: text("SKIP_WINDOWS_SMOKE"),
+    skip_linux: text("SKIP_LINUX_SMOKE"),
+    skip_validate: text("SKIP_VALIDATE"),
+    skip_browser: text("SKIP_BROWSER"),
+    reuse_run_id: text("REUSE_RUN_ID"),
+  }
+}
+
+///|
+fn OverrideTexts::parse(
+  self : OverrideTexts,
+  attestation_reason : String,
+) -> ReleaseOverrides raise ReleaseRefusal {
+  ReleaseOverrides::parse(
+    skip_macos=self.skip_macos,
+    skip_windows=self.skip_windows,
+    skip_linux=self.skip_linux,
+    skip_validate=self.skip_validate,
+    skip_browser=self.skip_browser,
+    attestation_reason~,
+    reuse_run_id=self.reuse_run_id,
   ) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
+    e => raise RefusedOverride(e)
   }
-  let toml_text = if @fs.exists("mission-control.toml") {
-    @fs.read_file("mission-control.toml").text()
+}
+
+///|
+/// Whether a signed waiver is the only authority of the skip flags. A different flag needs an administrator.
+fn ReleaseOverrides::only_signed_waiver(
+  self : ReleaseOverrides,
+  attestation_id : String,
+) -> Bool {
+  attestation_id != "" &&
+  self.smoke.has_skip() &&
+  !self.skip_linux_smoke &&
+  !self.skip_validate &&
+  !self.skip_browser
+}
+
+///|
+/// Verifies that the person who started this attempt can waive the checks, and returns the login.
+async fn verify_admin_waiver(
+  run : RunContext,
+  overrides : ReleaseOverrides,
+  attestation_id : String,
+  version : Version,
+  trigger : RunTrigger,
+  lookups : ReleaseLookups,
+) -> String raise ReleaseRefusal {
+  if version.major >= 1 && attestation_id == "" && overrides.smoke.has_skip() {
+    raise RefusedInput(ProductionUnsignedOverride(version))
+  }
+  guard run.event == "workflow_dispatch" else {
+    raise RefusedSmoke(OverrideNotDispatch(run.event))
+  }
+  let actor = resolve_triggering_actor(run.triggering_actor, run.actor) catch {
+    e => raise RefusedSmoke(e)
+  }
+  let command = "`gh api repos/\{run.repo}/collaborators/\{actor}/permission`"
+  let answer = (lookups.permission)(actor) catch { _ => None }
+  guard answer is Some((code, out, err)) else {
+    raise RefusedSmoke(
+      OverrideLookupFailed("\{command} failed: cannot start gh"),
+    )
+  }
+  if code != 0 {
+    let detail = err.trim()
+    let detail = if detail.is_empty() { out.trim() } else { detail }
+    raise RefusedSmoke(OverrideLookupFailed("\{command} failed: \{detail}"))
+  }
+  check_release_overrides(
+    run.event,
+    overrides,
+    version,
+    trigger,
+    Some(actor),
+    Some(ActorRole::parse_permission(out)),
+  ) catch {
+    e => raise RefusedOverride(e)
+  }
+  actor
+}
+
+///|
+/// Verifies that this run can use the files of an earlier run.
+async fn verify_reuse(
+  run : RunContext,
+  run_id : ReuseRunId,
+  lookups : ReleaseLookups,
+  need_extension_smoke~ : Bool,
+) -> Unit {
+  let facts = match (lookups.reuse_run)(run_id) {
+    Ok(facts) => facts
+    Err(detail) => raise RefusedOverride(ReuseRunRejected(detail))
+  }
+  verify_reuse_run(
+    facts,
+    expected_repo=run.repo,
+    expected_sha=run.sha,
+    current_run_id=run.run_id,
+    need_extension_smoke~,
+  ) catch {
+    e => raise RefusedOverride(e)
+  }
+}
+
+///|
+/// What `plan` reads before its lookups.
+struct PlanInputs {
+  run : RunContext
+  dry_run : String
+  overrides : OverrideTexts
+  attestation_reason : String
+  channel : String
+  promote_version : String
+  attestation_id : String
+  /// The version in `moon.mod`.
+  version : String
+  /// The texts of `mission-control.toml` and `CHANGELOG.md`, empty without the file.
+  config : String
+  changelog : String
+}
+
+///|
+/// The text of a file, or empty text when it does not exist.
+async fn text_or_empty(path : String) -> String {
+  if @fs.exists(path) {
+    @fs.read_file(path).text()
   } else {
     ""
   }
-  let channel = resolve_release_channel(channel_input, toml_text) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
+}
+
+///|
+async fn PlanInputs::from_env() -> PlanInputs {
+  let text = (name : String) => @env.get_env_var(name).unwrap_or("")
+  {
+    run: RunContext::from_env(),
+    dry_run: text("DRY_RUN"),
+    overrides: OverrideTexts::from_env(""),
+    attestation_reason: text("ATTESTATION_REASON"),
+    channel: text("CHANNEL"),
+    promote_version: text("PROMOTE_VERSION"),
+    attestation_id: text("ATTESTATION_ID").trim().to_owned(),
+    version: current_version(),
+    config: text_or_empty("mission-control.toml"),
+    changelog: text_or_empty(changelog_path),
   }
-  let promo_req = PromotionRequest::parse(
-    event,
+}
+
+///|
+/// What a run does: a message for the log, the lines for `GITHUB_OUTPUT`, and the audit record.
+#derive(Eq, Debug)
+struct PlanDecision {
+  message : String
+  outputs : String
+  summary : String?
+}
+
+///|
+/// Decides what a Release run does. It asks for a fact only when the decision needs it.
+async fn decide_plan(
+  inputs : PlanInputs,
+  lookups : ReleaseLookups,
+) -> PlanDecision {
+  let version = match parse_version(inputs.version) {
+    Ok(v) => v
+    Err(message) => raise RefusedVersion(message)
+  }
+  let run = inputs.run
+  let attestation_id = inputs.attestation_id
+  let (trigger, git_ref) = (
+    RunTrigger::parse(run.event, inputs.dry_run),
+    GitRef::parse(run.ref_type, run.ref_name),
+  ) catch {
+    e => raise RefusedInput(e)
+  }
+  let channel = resolve_release_channel(inputs.channel, inputs.config) catch {
+    e => raise RefusedInput(e)
+  }
+  let promotion = PromotionRequest::parse(
+    run.event,
     trigger is DryRun,
-    promote_version,
+    inputs.promote_version,
     attestation_id,
   ) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
+    e => raise RefusedInput(e)
   }
-  let (_, head_out) = stdout_of("git", ["rev-parse", "HEAD"])
-  let head_sha = head_out.trim().to_owned()
-  // Promotion path: verify Release-targeted SSH-signed attestation & every downloaded asset,
-  // skip build/smoke jobs, and emit promote=true + exact commit-sha for publish/promote!
-  if promo_req is Promote(version=pv, attestation_id=att_id) {
-    let commit_sha = run_verify_promotion("\{pv}", att_id)
-    let promo_ov : ReleaseOverrides = {
-      smoke: { skip_macos: true, skip_windows: true, },
-      skip_linux_smoke: true,
-      skip_validate: true,
-      skip_browser: true,
-      attestation: None,
-      reuse_run: None,
-    }
-    let out_text = "release=false\ndry_run=false\nversion=\{pv}\ntag=v\{pv}\n" +
-      release_override_outputs(promo_ov, CiQualification::none(), pv) +
-      channel_outputs(
-        Stable,
-        publish_mooncakes=true,
-        promote=true,
-        commit_sha~,
-        attestation_id=att_id,
-        attestation_actor="",
-      )
-    match @env.get_env_var("GITHUB_OUTPUT") {
-      Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
-      _ => println(out_text.trim_end())
-    }
-    println(
-      "Promote v\{pv} (commit \{commit_sha}) to Production/stable using attestation `\{att_id}`.",
-    )
-    return
+  let head_sha = (lookups.head)().trim().to_owned()
+  if promotion is Promote(version~, attestation_id~) {
+    return decide_promotion(version, attestation_id, lookups)
   }
-  let overrides = ReleaseOverrides::parse(
-    skip_macos~,
-    skip_windows~,
-    skip_linux~,
-    skip_validate~,
-    skip_browser~,
-    attestation_reason~,
-    reuse_run_id~,
-  ) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
-  }
-  let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
-  let mut skip_authority : SkipAuthority? = None
+  let overrides = inputs.overrides.parse(inputs.attestation_reason)
+  let mut authority : SkipAuthority? = None
   let mut attestation_actor = ""
-  let mut actor_opt : String? = None
-  let mut role_opt : ActorRole? = None
-  let signed_waiver_only = attestation_id != "" &&
-    overrides.smoke.has_skip() &&
-    !overrides.skip_linux_smoke &&
-    !overrides.skip_validate &&
-    !overrides.skip_browser
-  if overrides.has_any_skip() {
-    if signed_waiver_only {
-      if overrides.smoke.skip_macos {
-        attestation_actor = run_verify_waiver("macos", attestation_id)
-      }
-      if overrides.smoke.skip_windows {
-        attestation_actor = run_verify_waiver("windows", attestation_id)
-      }
-      skip_authority = Some(
-        SignedWaiver(attestation_id~, signer=Some(attestation_actor)),
-      )
-      if overrides.reuse_run is Some(_) {
-        guard event == "workflow_dispatch" else {
-          fail_with(ReleaseOverrideError::ReuseNotDispatch(event).message())
-          return
-        }
-      }
-    } else {
-      if version.major >= 1 &&
-        attestation_id == "" &&
-        overrides.smoke.has_skip() {
-        fail_with(InputError::ProductionUnsignedOverride(version).message())
-        return
-      }
-      guard event == "workflow_dispatch" else {
-        fail_with(SmokeOverrideError::OverrideNotDispatch(event).message())
-        return
-      }
-      let actor = resolve_triggering_actor(
-        @env.get_env_var("GITHUB_TRIGGERING_ACTOR").unwrap_or(""),
-        @env.get_env_var("GITHUB_ACTOR").unwrap_or(""),
-      ) catch {
-        e => {
-          fail_with(e.message())
-          return
-        }
-      }
-      actor_opt = Some(actor)
-      let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
-      let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
-        "api", endpoint, "--jq", ".permission",
-      ]) catch {
-        _ => {
-          fail_with(
-            SmokeOverrideError::OverrideLookupFailed(
-              "`gh api \{endpoint}` failed: cannot start gh",
-            ).message(),
-          )
-          return
-        }
-      }
-      role_opt = if perm_code == 0 {
-        Some(ActorRole::parse_permission(perm_out.text()))
-      } else {
-        let detail = perm_err.text().trim()
-        let detail = if detail.is_empty() {
-          perm_out.text().trim()
-        } else {
-          detail
-        }
-        fail_with(
-          SmokeOverrideError::OverrideLookupFailed(
-            "`gh api \{endpoint}` failed: \{detail}",
-          ).message(),
-        )
-        return
-      }
-      check_release_overrides(
-        event, overrides, version, trigger, actor_opt, role_opt,
-      ) catch {
-        e => {
-          fail_with(e.message())
-          return
-        }
-      }
-      skip_authority = Some(AdminOverride(actor~))
+  if overrides.only_signed_waiver(attestation_id) {
+    if overrides.smoke.skip_macos {
+      attestation_actor = (lookups.signed_waiver)("macos", attestation_id)
     }
+    if overrides.smoke.skip_windows {
+      attestation_actor = (lookups.signed_waiver)("windows", attestation_id)
+    }
+    authority = Some(
+      SignedWaiver(attestation_id~, signer=Some(attestation_actor)),
+    )
+    if overrides.reuse_run is Some(_) && run.event != "workflow_dispatch" {
+      raise RefusedOverride(ReuseNotDispatch(run.event))
+    }
+  } else if overrides.has_any_skip() {
+    let actor = verify_admin_waiver(
+      run, overrides, attestation_id, version, trigger, lookups,
+    )
+    authority = Some(AdminOverride(actor~))
   } else {
-    check_release_overrides(
-      event, overrides, version, trigger, actor_opt, role_opt,
-    ) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
+    check_release_overrides(run.event, overrides, version, trigger, None, None) catch {
+      e => raise RefusedOverride(e)
     }
   }
   // NonProduction channels defer cross-OS smoke to async `post-release-verify.yml`
   // and defer mooncakes.io publication by default (CHAN-2, CHAN-3).
-  let effective_overrides : ReleaseOverrides = if channel.is_production() {
+  let effective : ReleaseOverrides = if channel.is_production() {
     overrides
   } else {
     { ..overrides, smoke: { skip_macos: true, skip_windows: true, }, }
   }
-  let publish_mooncakes = channel.is_production()
-  let changelog = if @fs.exists(changelog_path) {
-    @fs.read_file(changelog_path).text()
-  } else {
-    ""
-  }
   let changelog = ChangelogState::of_section(
-    changelog_section(changelog, version),
+    changelog_section(inputs.changelog, version),
   )
   // A run that only checks needs no facts from the remote.
-  let checks_only = !(trigger is Push)
   let mut main = OffMain
   let mut release = Missing
-  if !checks_only {
-    let (fetch_code, fetch_out) = output_of("git", [
-      "fetch", "--quiet", "origin", "main",
-    ])
+  if trigger is Push {
+    let (fetch_code, fetch_out) = (lookups.fetch_main)()
     if fetch_code != 0 {
-      fail_with(
-        "cannot tell whether \{ref_name} is on main: `git fetch origin main` failed: \{fetch_out.trim()}",
+      raise RefusedLookup(
+        "cannot tell whether \{run.ref_name} is on main: `git fetch origin main` failed: \{fetch_out.trim()}",
       )
     }
-    let (code, out) = output_of("git", [
-      "merge-base", "--is-ancestor", "HEAD", "origin/main",
-    ])
-    main = match ancestor_answer(code, out, ref_name) {
+    let (code, out) = (lookups.on_main)()
+    main = match ancestor_answer(code, out, run.ref_name) {
       Ok(answer) => answer
-      Err(message) => {
-        fail_with(message)
-        OffMain
-      }
+      Err(message) => raise RefusedLookup(message)
     }
-    let (exists, assets, draft, _prerelease) = inspect_release("v\{version}")
-    release = ReleaseState::of(version, exists~, draft~, assets~)
+    release = (lookups.release)(version)
   }
-  let p = plan(trigger, git_ref, version, { main, release, changelog, }) catch {
-    error => {
-      fail_with(error.message())
-      return
-    }
+  let plan = plan(trigger, git_ref, version, { main, release, changelog, }) catch {
+    e => raise RefusedPlan(e)
   }
   let mut ci = CiQualification::none()
-  if !(p is Skip(_)) {
-    let head_sha = @env.get_env_var("GITHUB_SHA").unwrap_or("")
-    let current_run_id = @env.get_env_var("GITHUB_RUN_ID").unwrap_or("")
+  if !(plan is Skip(_)) {
     if overrides.reuse_run is Some(run_id) {
-      let facts = match inspect_reuse_run(repo, run_id) {
-        Ok(f) => f
-        Err(detail) => {
-          fail_with(ReleaseOverrideError::ReuseRunRejected(detail).message())
-          return
-        }
-      }
-      verify_reuse_run(
-        facts,
-        expected_repo=repo,
-        expected_sha=head_sha,
-        current_run_id~,
-        need_extension_smoke=effective_overrides.needs_extension_smoke(),
-      ) catch {
-        e => {
-          fail_with(e.message())
-          return
-        }
-      }
+      verify_reuse(
+        run,
+        run_id,
+        lookups,
+        need_extension_smoke=effective.needs_extension_smoke(),
+      )
     }
     if !(overrides.skip_validate && overrides.skip_browser) {
-      ci = detect_ci_qualification(repo, head_sha)
+      ci = (lookups.ci)(run.sha)
     }
   }
-  match p {
-    Release(v) =>
-      println(
-        "Release \{v} on channel \{channel.name()} (\{channel.grade_name()})",
-      )
-    DryRun(v) => println("Dry run of \{v}: nothing is published")
-    Skip(reason) => println(reason)
-  }
-  let out_text = plan_outputs(p) +
-    release_override_outputs(effective_overrides, ci, version) +
+  {
+    message: match plan {
+      Release(v) =>
+        "Release \{v} on channel \{channel.name()} (\{channel.grade_name()})"
+      DryRun(v) => "Dry run of \{v}: nothing is published"
+      Skip(reason) => reason
+    },
+    outputs: plan_outputs(plan) +
+    release_override_outputs(effective, ci, version) +
     channel_outputs(
       channel,
-      publish_mooncakes~,
+      publish_mooncakes=channel.is_production(),
       promote=false,
       commit_sha=head_sha,
       attestation_id~,
       attestation_actor~,
-    )
-  match @env.get_env_var("GITHUB_OUTPUT") {
-    Some(path) if path != "" => @fs.write_file(path, out_text, append=true)
-    _ => println(out_text.trim_end())
+    ),
+    summary: release_audit_summary(plan, overrides, authority, channel, ci),
   }
-  match release_audit_summary(p, overrides, skip_authority, channel, ci) {
-    Some(summary) => {
-      println("⚠️ \{summary.trim_end()}")
-      match @env.get_env_var("GITHUB_STEP_SUMMARY") {
-        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
-        _ => ()
-      }
+}
+
+///|
+/// A promotion publishes a release that exists. Its signed attestation binds the version, the commit and
+/// each file, so the run builds and tests nothing.
+async fn decide_promotion(
+  version : Version,
+  attestation_id : String,
+  lookups : ReleaseLookups,
+) -> PlanDecision {
+  let commit_sha = (lookups.promotion)("\{version}", attestation_id)
+  let no_checks : ReleaseOverrides = {
+    smoke: { skip_macos: true, skip_windows: true, },
+    skip_linux_smoke: true,
+    skip_validate: true,
+    skip_browser: true,
+    attestation: None,
+    reuse_run: None,
+  }
+  {
+    message: "Promote v\{version} (commit \{commit_sha}) to Production/stable using attestation `\{attestation_id}`.",
+    outputs: "release=false\ndry_run=false\nversion=\{version}\ntag=v\{version}\n" +
+    release_override_outputs(no_checks, CiQualification::none(), version) +
+    channel_outputs(
+      Stable,
+      publish_mooncakes=true,
+      promote=true,
+      commit_sha~,
+      attestation_id~,
+      attestation_actor="",
+    ),
+    summary: None,
+  }
+}
+
+///|
+/// Stops the script with the message of a refusal, and raises each other error again.
+fn stop_with_refusal(error : Error) -> Unit raise {
+  match refusal_message(error) {
+    Some(message) => fail_with(message)
+    None => raise error
+  }
+}
+
+///|
+/// Adds an audit record to the summary of the job.
+async fn append_step_summary(summary : String) -> Unit {
+  match @env.get_env_var("GITHUB_STEP_SUMMARY") {
+    Some(path) if path != "" => @fs.write_file(path, summary, append=true)
+    _ => ()
+  }
+}
+
+///|
+async fn run_plan() -> Unit {
+  let inputs = PlanInputs::from_env()
+  let decision = decide_plan(inputs, ReleaseLookups::live(inputs.run.repo)) catch {
+    e => {
+      stop_with_refusal(e)
+      return
     }
-    None => ()
+  }
+  println(decision.message)
+  match @env.get_env_var("GITHUB_OUTPUT") {
+    Some(path) if path != "" =>
+      @fs.write_file(path, decision.outputs, append=true)
+    _ => println(decision.outputs.trim_end())
+  }
+  if decision.summary is Some(summary) {
+    println("⚠️ \{summary.trim_end()}")
+    append_step_summary(summary)
   }
 }
 
@@ -6257,6 +6430,8 @@ suberror GateError {
     plan_value~ : String,
     input_value~ : String,
   )
+  /// The output `channel-grade` is not the grade of the resolved channel.
+  ChannelGradeMismatch(String, resolved~ : String)
   InvalidVersion(String)
   JobsFailed(Array[String])
 }
@@ -6268,6 +6443,8 @@ fn GateError::message(self : GateError) -> String {
     PlanFailed(outcome) => "plan job did not succeed (\{outcome.label()})"
     InputOutputMismatch(field~, plan_value~, input_value~) =>
       "plan output `\{field}` (`\{plan_value}`) disagrees with workflow_dispatch input (`\{input_value}`)"
+    ChannelGradeMismatch(output, resolved~) =>
+      "plan output `channel-grade` (`\{output}`) disagrees with resolved channel grade (`\{resolved}`)"
     InvalidVersion(detail) => "invalid release version: \{detail}"
     JobsFailed(failures) =>
       "Release verification gate failed:\n" + failures.join("\n")
@@ -6412,269 +6589,175 @@ fn check_gate_outcomes(
 }
 
 ///|
-/// Execute the `release-ok` verification gate (invoked via `mise run release:gate`).
-async fn run_gate() -> Unit {
-  let needs_text = @env.get_env_var("NEEDS").unwrap_or("")
-  let outcomes = parse_needs_outcomes(needs_text) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
+/// What `gate` reads before its lookups. `planned` and the other outputs of `plan` are the values that the
+/// jobs got, and `requested` has the dispatch inputs.
+struct GateInputs {
+  run : RunContext
+  needs : String
+  is_release : String
+  is_dry_run : String
+  is_promote : String
+  version : String
+  channel_grade : String
+  attestation_id : String
+  planned : OverrideTexts
+  ci_ok_passed : String
+  ci_ok_run_id : String
+  ci_browser_passed : String
+  ci_browser_run_id : String
+  requested : OverrideTexts
+  channel : String
+  attestation_reason : String
+  config : String
+}
+
+///|
+async fn GateInputs::from_env() -> GateInputs {
+  let text = (name : String) => @env.get_env_var(name).unwrap_or("")
+  let trimmed = (name : String) => text(name).trim().to_owned()
+  {
+    run: RunContext::from_env(),
+    needs: text("NEEDS"),
+    is_release: text("IS_RELEASE"),
+    is_dry_run: text("IS_DRY_RUN"),
+    is_promote: text("IS_PROMOTE"),
+    version: text("VERSION"),
+    channel_grade: text("CHANNEL_GRADE"),
+    attestation_id: trimmed("ATTESTATION_ID"),
+    planned: OverrideTexts::from_env(""),
+    ci_ok_passed: text("CI_OK_PASSED"),
+    ci_ok_run_id: trimmed("CI_OK_RUN_ID"),
+    ci_browser_passed: text("CI_BROWSER_PASSED"),
+    ci_browser_run_id: trimmed("CI_BROWSER_RUN_ID"),
+    requested: OverrideTexts::from_env("INPUT_"),
+    channel: text("INPUT_CHANNEL"),
+    attestation_reason: text("ATTESTATION_REASON"),
+    config: text_or_empty("mission-control.toml"),
+  }
+}
+
+///|
+/// A gate that passes: a message for the log, and the audit record.
+#derive(Eq, Debug)
+struct GateDecision {
+  message : String
+  summary : String?
+}
+
+///|
+/// Decides if a Release run can publish. A refusal stops `publish` and `release`. A signed waiver is
+/// verified by the step before `mise run release:gate`, and not here.
+async fn decide_gate(
+  inputs : GateInputs,
+  lookups : ReleaseLookups,
+) -> GateDecision {
+  let run = inputs.run
+  let outcomes = parse_needs_outcomes(inputs.needs) catch {
+    e => raise RefusedGate(e)
   }
   match outcomes.get("plan") {
     Some(Success) => ()
-    Some(other) => {
-      fail_with(GateError::PlanFailed(other).message())
-      return
-    }
-    None => {
-      fail_with(GateError::InvalidNeedsJson("missing `plan` job").message())
-      return
-    }
+    Some(other) => raise RefusedGate(PlanFailed(other))
+    None => raise RefusedGate(InvalidNeedsJson("missing `plan` job"))
   }
-  let is_promote = @env.get_env_var("IS_PROMOTE").unwrap_or("") == "true"
-  if is_promote {
+  if inputs.is_promote == "true" {
     check_gate_outcomes(outcomes, expected_promotion_outcome) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
+      e => raise RefusedGate(e)
     }
-    println(
-      "Promotion mode: build and smoke jobs skipped without rebuilding artifacts.",
-    )
-    return
+    return {
+      message: "Promotion mode: build and smoke jobs skipped without rebuilding artifacts.",
+      summary: None,
+    }
   }
-  let is_release = @env.get_env_var("IS_RELEASE").unwrap_or("") == "true"
-  let is_dry_run = @env.get_env_var("IS_DRY_RUN").unwrap_or("") == "true"
-  if !is_release && !is_dry_run {
-    println("Plan skipped release and dry run.")
-    return
+  let is_release = inputs.is_release == "true"
+  if !is_release && inputs.is_dry_run != "true" {
+    return { message: "Plan skipped release and dry run.", summary: None, }
   }
-  let version = match parse_version(@env.get_env_var("VERSION").unwrap_or("")) {
+  let version = match parse_version(inputs.version) {
     Ok(v) => v
-    Err(msg) => {
-      fail_with(GateError::InvalidVersion(msg).message())
-      return
-    }
+    Err(message) => raise RefusedGate(InvalidVersion(message))
   }
-  let channel_grade = @env.get_env_var("CHANNEL_GRADE").unwrap_or("")
-  let input_channel = @env.get_env_var("INPUT_CHANNEL").unwrap_or("")
-  let attestation_id = @env.get_env_var("ATTESTATION_ID")
-    .unwrap_or("")
-    .trim()
-    .to_owned()
-  let toml_text = if @fs.exists("mission-control.toml") {
-    @fs.read_file("mission-control.toml").text()
-  } else {
-    ""
+  let channel = resolve_release_channel(inputs.channel, inputs.config) catch {
+    e => raise RefusedInput(e)
   }
-  let resolved_channel = resolve_release_channel(input_channel, toml_text) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
-  }
-  if channel_grade != "" && channel_grade != resolved_channel.grade_name() {
-    fail_with(
-      "plan output `channel-grade` (`\{channel_grade}`) disagrees with resolved channel grade (`\{resolved_channel.grade_name()}`)",
+  let grade = channel.grade_name()
+  if inputs.channel_grade != "" && inputs.channel_grade != grade {
+    raise RefusedGate(
+      ChannelGradeMismatch(inputs.channel_grade, resolved=grade),
     )
-    return
   }
-  let attestation_reason = @env.get_env_var("ATTESTATION_REASON").unwrap_or("")
-  let plan_ov = ReleaseOverrides::parse(
-    skip_macos=@env.get_env_var("SKIP_MACOS_SMOKE").unwrap_or(""),
-    skip_windows=@env.get_env_var("SKIP_WINDOWS_SMOKE").unwrap_or(""),
-    skip_linux=@env.get_env_var("SKIP_LINUX_SMOKE").unwrap_or(""),
-    skip_validate=@env.get_env_var("SKIP_VALIDATE").unwrap_or(""),
-    skip_browser=@env.get_env_var("SKIP_BROWSER").unwrap_or(""),
-    attestation_reason~,
-    reuse_run_id=@env.get_env_var("REUSE_RUN_ID").unwrap_or(""),
-  ) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
-  }
-  let input_ov = ReleaseOverrides::parse(
-    skip_macos=@env.get_env_var("INPUT_SKIP_MACOS_SMOKE").unwrap_or(""),
-    skip_windows=@env.get_env_var("INPUT_SKIP_WINDOWS_SMOKE").unwrap_or(""),
-    skip_linux=@env.get_env_var("INPUT_SKIP_LINUX_SMOKE").unwrap_or(""),
-    skip_validate=@env.get_env_var("INPUT_SKIP_VALIDATE").unwrap_or(""),
-    skip_browser=@env.get_env_var("INPUT_SKIP_BROWSER").unwrap_or(""),
-    attestation_reason~,
-    reuse_run_id=@env.get_env_var("INPUT_REUSE_RUN_ID").unwrap_or(""),
-  ) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
-  }
-  let expected_input_ov : ReleaseOverrides = if resolved_channel.is_production() {
-    input_ov
+  let planned = inputs.planned.parse(inputs.attestation_reason)
+  let requested = inputs.requested.parse(inputs.attestation_reason)
+  let expected : ReleaseOverrides = if channel.is_production() {
+    requested
   } else {
-    { ..input_ov, smoke: { skip_macos: true, skip_windows: true, }, }
+    { ..requested, smoke: { skip_macos: true, skip_windows: true, }, }
   }
-  check_gate_inputs_match(plan_ov, expected_input_ov) catch {
-    e => {
-      fail_with(e.message())
-      return
-    }
+  check_gate_inputs_match(planned, expected) catch {
+    e => raise RefusedGate(e)
   }
-  let event = @env.get_env_var("GITHUB_EVENT_NAME").unwrap_or("")
-  let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or(module_name)
   let trigger : RunTrigger = if is_release { Push } else { DryRun }
-  let mut actor_opt : String? = None
-  let mut role_opt : ActorRole? = None
-  let signed_waiver_only = attestation_id != "" &&
-    input_ov.smoke.has_skip() &&
-    !input_ov.skip_linux_smoke &&
-    !input_ov.skip_validate &&
-    !input_ov.skip_browser
-  let mut skip_authority : SkipAuthority? = if signed_waiver_only {
-    Some(SignedWaiver(attestation_id~, signer=None))
-  } else {
-    None
+  let attestation_id = inputs.attestation_id
+  let mut authority : SkipAuthority? = None
+  if requested.only_signed_waiver(attestation_id) {
+    authority = Some(SignedWaiver(attestation_id~, signer=None))
+  } else if requested.has_any_skip() {
+    let actor = verify_admin_waiver(
+      run, requested, attestation_id, version, trigger, lookups,
+    )
+    authority = Some(AdminOverride(actor~))
   }
-  if input_ov.has_any_skip() && !signed_waiver_only {
-    if version.major >= 1 && attestation_id == "" && input_ov.smoke.has_skip() {
-      fail_with(InputError::ProductionUnsignedOverride(version).message())
-      return
-    }
-    guard event == "workflow_dispatch" else {
-      fail_with(SmokeOverrideError::OverrideNotDispatch(event).message())
-      return
-    }
-    let actor = resolve_triggering_actor(
-      @env.get_env_var("GITHUB_TRIGGERING_ACTOR").unwrap_or(""),
-      @env.get_env_var("GITHUB_ACTOR").unwrap_or(""),
-    ) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
-    }
-    actor_opt = Some(actor)
-    let endpoint = "repos/\{repo}/collaborators/\{actor}/permission"
-    let (perm_code, perm_out, perm_err) = @process.collect_output("gh", [
-      "api", endpoint, "--jq", ".permission",
-    ]) catch {
-      _ => {
-        fail_with(
-          SmokeOverrideError::OverrideLookupFailed(
-            "`gh api \{endpoint}` failed: cannot start gh",
-          ).message(),
-        )
-        return
-      }
-    }
-    role_opt = if perm_code == 0 {
-      Some(ActorRole::parse_permission(perm_out.text()))
+  if requested.reuse_run is Some(_) && run.event != "workflow_dispatch" {
+    raise RefusedOverride(ReuseNotDispatch(run.event))
+  }
+  if planned.reuse_run is Some(run_id) {
+    verify_reuse(
+      run,
+      run_id,
+      lookups,
+      need_extension_smoke=planned.needs_extension_smoke(),
+    )
+  }
+  let qualified = (passed : String, run_id : String) => {
+    if passed == "true" && !run_id.is_empty() {
+      Some(run_id)
     } else {
-      let detail = perm_err.text().trim()
-      let detail = if detail.is_empty() {
-        perm_out.text().trim()
-      } else {
-        detail
-      }
-      fail_with(
-        SmokeOverrideError::OverrideLookupFailed(
-          "`gh api \{endpoint}` failed: \{detail}",
-        ).message(),
-      )
-      return
-    }
-    check_release_overrides(
-      event, input_ov, version, trigger, actor_opt, role_opt,
-    ) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
-    }
-    skip_authority = Some(AdminOverride(actor~))
-  } else if input_ov.reuse_run is Some(_) {
-    let reuse_only : ReleaseOverrides = {
-      smoke: { skip_macos: false, skip_windows: false, },
-      skip_linux_smoke: false,
-      skip_validate: false,
-      skip_browser: false,
-      attestation: None,
-      reuse_run: input_ov.reuse_run,
-    }
-    check_release_overrides(event, reuse_only, version, trigger, None, None) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
+      None
     }
   }
-  if plan_ov.reuse_run is Some(run_id) {
-    let head_sha = @env.get_env_var("GITHUB_SHA").unwrap_or("")
-    let current_run_id = @env.get_env_var("GITHUB_RUN_ID").unwrap_or("")
-    let facts = match inspect_reuse_run(repo, run_id) {
-      Ok(f) => f
-      Err(detail) => {
-        fail_with(ReleaseOverrideError::ReuseRunRejected(detail).message())
-        return
-      }
-    }
-    verify_reuse_run(
-      facts,
-      expected_repo=repo,
-      expected_sha=head_sha,
-      current_run_id~,
-      need_extension_smoke=plan_ov.needs_extension_smoke(),
-    ) catch {
-      e => {
-        fail_with(e.message())
-        return
-      }
-    }
-  }
-  let ci_ok_passed = @env.get_env_var("CI_OK_PASSED").unwrap_or("") == "true"
-  let ci_ok_id = @env.get_env_var("CI_OK_RUN_ID")
-    .unwrap_or("")
-    .trim()
-    .to_owned()
-  let ci_browser_passed = @env.get_env_var("CI_BROWSER_PASSED").unwrap_or("") ==
-    "true"
-  let ci_browser_id = @env.get_env_var("CI_BROWSER_RUN_ID")
-    .unwrap_or("")
-    .trim()
-    .to_owned()
-  let ci_browser_qualified = ci_browser_passed && !ci_browser_id.is_empty()
   let ci : CiQualification = {
-    ci_ok_run_id: if ci_ok_passed && !ci_ok_id.is_empty() {
-      Some(ci_ok_id)
-    } else {
-      None
-    },
-    browser_run_id: if ci_browser_qualified {
-      Some(ci_browser_id)
-    } else {
-      None
-    },
+    ci_ok_run_id: qualified(inputs.ci_ok_passed, inputs.ci_ok_run_id),
+    browser_run_id: qualified(
+      inputs.ci_browser_passed,
+      inputs.ci_browser_run_id,
+    ),
   }
   check_gate_outcomes(outcomes, job => {
-    expected_gate_outcome(job, plan_ov, ci_browser_qualified)
+    expected_gate_outcome(job, planned, ci.browser_run_id is Some(_))
   }) catch {
+    e => raise RefusedGate(e)
+  }
+  let plan : Plan = if is_release { Release(version) } else { DryRun(version) }
+  {
+    message: "All required release verification jobs passed.",
+    summary: release_audit_summary(plan, requested, authority, channel, ci),
+  }
+}
+
+///|
+/// Execute the `release-ok` verification gate (invoked via `mise run release:gate`).
+async fn run_gate() -> Unit {
+  let inputs = GateInputs::from_env()
+  let decision = decide_gate(inputs, ReleaseLookups::live(inputs.run.repo)) catch {
     e => {
-      fail_with(e.message())
+      stop_with_refusal(e)
       return
     }
   }
-  let run : Plan = if is_release { Release(version) } else { DryRun(version) }
-  match
-    release_audit_summary(run, input_ov, skip_authority, resolved_channel, ci) {
-    Some(summary) =>
-      match @env.get_env_var("GITHUB_STEP_SUMMARY") {
-        Some(path) if path != "" => @fs.write_file(path, summary, append=true)
-        _ => ()
-      }
-    None => ()
+  if decision.summary is Some(summary) {
+    append_step_summary(summary)
   }
-  println("All required release verification jobs passed.")
+  println(decision.message)
 }
 
 ///|

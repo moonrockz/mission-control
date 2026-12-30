@@ -384,7 +384,8 @@ let complete_assets : Array[String] = [
 ///|
 /// What the gate gets after `plan`.
 struct Gate {
-  /// The jobs that did not have the result `success`. Each other job of `needs` has it.
+  /// The jobs that did not have the result `success`. Each other job of `needs` has it. A job with the
+  /// result `absent` is not in `needs`.
   results : Array[(String, String)]
   /// The outputs of `plan` that are different for the gate.
   outputs : Array[(String, String)]
@@ -417,7 +418,9 @@ struct Case {
   /// The dispatch inputs, with the names in `release.yml`.
   inputs : Array[(String, String)]
   actor : String
+  /// The files `CHANGELOG.md`, when it is not the normal one, and `mission-control.toml`.
   changelog : String?
+  config : String?
   answers : Array[Answer]
   gate : Gate?
 }
@@ -431,10 +434,22 @@ fn case(
   version~ : String = "0.21.0",
   actor~ : String = "ada",
   changelog? : String,
+  config? : String,
   answers~ : Array[Answer] = [],
   gate? : Gate,
 ) -> Case {
-  { name, event, git_ref, version, inputs, actor, changelog, answers, gate, }
+  {
+    name,
+    event,
+    git_ref,
+    version,
+    inputs,
+    actor,
+    changelog,
+    config,
+    answers,
+    gate,
+  }
 }
 
 ///|
@@ -732,6 +747,11 @@ fn cases() -> Array[Case] {
       inputs=[preview],
       gate=gate(skipped=deferred, outputs=[("channel-grade", "Production")]),
     ),
+    case(
+      "output without the run to reuse",
+      inputs=[reuse],
+      gate=gate(skipped=["site"], outputs=[("reuse-run-id", "")]),
+    ),
     // The state of the repository.
     case("commit that is not on main", answers=[
       answer("git merge-base --is-ancestor HEAD origin/main", code=1),
@@ -760,6 +780,37 @@ fn cases() -> Array[Case] {
     ]),
     case("channel that is not valid", inputs=[("channel", "beta")]),
     case("event that is not valid", event="schedule"),
+    case("dry run flag that is not valid", inputs=[("dry_run", "yes")]),
+    case("ref type that is not valid", git_ref=("pull", "main")),
+    case("tag that is not a version", event="push", git_ref=("tag", "vnext")),
+    case("version that is not valid", version="next"),
+    case("promotion of a version that is not valid", inputs=[
+      ("promote_version", "next"),
+      id("promote-stable"),
+    ]),
+    case("promotion of an insiders build", inputs=[
+      ("promote_version", "insiders-0.21.0"),
+      id("promote-stable"),
+    ]),
+    case("promotion on a push", event="push", inputs=promotion),
+    case("the test for main fails", answers=[
+      answer(
+        "git merge-base --is-ancestor HEAD origin/main",
+        code=128,
+        err="fatal: bad object\n",
+      ),
+    ]),
+    case("release without a plan", gate=gate(results=[("plan", "absent")])),
+    case(
+      "output with a version that is not valid",
+      gate=gate(outputs=[("version", "next")]),
+    ),
+    // The channel of the configuration.
+    case(
+      "channel of the configuration",
+      config="[release]\ndefault_channel = \"preview\"\n",
+      gate=gate(skipped=deferred),
+    ),
   ]
 }
 
@@ -938,10 +989,13 @@ fn gate_env(
     }
   }
   let results = Map(g.results)
-  let needs = ["plan", ..gate_jobs].map(job => {
+  let needs = []
+  for job in ["plan", ..gate_jobs] {
     let result = results.get(job).unwrap_or("success")
-    "\"\{job}\":{\"result\":\"\{result}\"}"
-  })
+    if result != "absent" {
+      needs.push("\"\{job}\":{\"result\":\"\{result}\"}")
+    }
+  }
   env["NEEDS"] = "{\{needs.join(",")}}"
   for
     name, from in {
@@ -987,6 +1041,13 @@ async fn World::run(self : World, index : Int32, c : Case) -> String {
   )
   let changelog = c.changelog.unwrap_or("## [\{c.version}]\n\nWhat is new.\n")
   @fs.write_file("\{dir}/work/CHANGELOG.md", changelog, create_mode=CreateNew)
+  if c.config is Some(text) {
+    @fs.write_file(
+      "\{dir}/work/mission-control.toml",
+      text,
+      create_mode=CreateNew,
+    )
+  }
   write_answers("\{dir}/answers", c.answers)
   let out = StringBuilder()
   out.write_string("== \{c.name}\n")
