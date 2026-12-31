@@ -33,7 +33,7 @@ Mission Control is an app for your projects, in the browser or in a desktop wind
 
 `kits/contract` has the conformance fixtures of the extension contract of `moonrockz/resource/extension`. `kits/typescript` and `kits/scala` are the guest kits: the source files with which a team writes an extension in that language. `kits/examples/release-notes` is one example extension in each of these languages, with shared cases. No folder of `kits` is a MoonBit module. `mise run test:extension-kits` tests the kits and runs the example modules through the extension host. The guide [Extensions](docs/guides/extensions.md) has the declaration of an extension, the permit for the extensions of a project, the limits and the programs that have a host.
 
-The workspace members are listed in `moon.work`. `apps/desktop-host` is not a member and has its own `moon.work`, because a member with Proton makes each build need the CEF SDK.
+`moon.work` lists the workspace members. The desktop host uses its own `apps/desktop-host/moon.work` so only Proton builds need the CEF SDK.
 
 ## Install
 
@@ -184,9 +184,31 @@ mise run hooks:install         # git hooks (lefthook)
 
 Without mise: `moonx scripts/<name>.mbtx [args]`.
 
+### Try auto-mate locally
+
+You can use [auto-mate](https://github.com/moonrockz/auto-mate) to run YAML
+lint or rebuild the web UI. Keep mise installed for the project tools.
+The Git hooks and CI still use the usual mise commands.
+
+On macOS or Linux, [stage the CLI](https://moonrockz.github.io/auto-mate/)
+with JDK 25 and sbt 2.1.2. We tested [revision 51ba2e9](https://github.com/moonrockz/auto-mate/commit/51ba2e922aa492b0c5353c8d62430ef751d610c5).
+With the staged launcher on your `PATH`, return to the Mission Control root.
+
+| Goal | Command | What to expect |
+| --- | --- | --- |
+| Check YAML only | `auto-mate run lint:yaml` | The project's pinned yamllint checks the workspace. |
+| Run all lint checks | `mise run lint -- --auto-mate` | Look for `Running lint:yaml`. If it passes, mise checks MoonBit. |
+| Preview the web build | `auto-mate plan web:bundle` | Two tasks appear in order. Neither runs. |
+| Rebuild the web UI | `auto-mate run web:bundle` | The runner embeds the SVG and CSS assets once, then writes the bundle and icon. |
+
+Start the combined lint command with mise. Starting it inside auto-mate
+would nest two runs, which the runner refuses. If a command fails, check
+its output and any changes in `git diff` before trying again. To switch
+back, use `mise run lint` or `mise run web:bundle`.
+
 ## Layout
 
-```
+```text
 mission-control/
 ├── .config/mise/config.toml   # tools and tasks
 ├── .github/workflows/ci.yml   # lint, build and test
@@ -218,10 +240,10 @@ The tools release includes `moonrockz-design.zip` for other repositories. The
 `mise run openspec:setup` checks the schema and regenerates the core agent skills.
 
 [OpenSpec extensions](apps/openspec-ext/README.md) owns the portable `html-design` bundle for repositories
-that use HTML designs.
+that use HTML designs. Both tasks below run the tools CLI from source.
 
-An installed copy of the bundle is in `tests/openspec-ext-fixtures/`. Run `mise run openspec:check` to
-check it and `mise run openspec:install` to update it. These two tasks run the tools CLI from source.
+- **Check** the installed copy in `tests/openspec-ext-fixtures/` with `mise run openspec:check`.
+- **Update** the copy with `mise run openspec:install`.
 
 Other repositories pin the released `mission-control-tools` binary with mise. The install entry, the
 commands and the migration from `scripts/openspec-ext.mbtx` are in

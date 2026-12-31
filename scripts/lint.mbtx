@@ -4,13 +4,15 @@ import {
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
   "moonbitlang/core/env",
+  "moonrockz/expect@0.7.0",
 }
 ----
 
 ///|
 /// Run every lint task: YAML, then MoonBit formatting and type checking.
 ///
-/// Usage: `mise run lint`, or `moonx scripts/lint.mbtx`.
+/// Usage: `mise run lint`, or `mise run lint -- --auto-mate` for local YAML lint
+/// through auto-mate. Both routes use mise for the MoonBit checks.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -35,25 +37,101 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: mise run lint"
+let usage : String = "Usage: mise run lint [-- --auto-mate]"
+
+///|
+enum LintRunner {
+  Mise
+  AutoMate
+}
+
+///|
+fn LintRunner::command(self : LintRunner) -> String {
+  match self {
+    Mise => "mise"
+    AutoMate => "auto-mate"
+  }
+}
+
+///|
+fn lint_plan(args : ArrayView[String]) -> Array[(LintRunner, String)]? {
+  let yaml = match args {
+    [] => LintRunner::Mise
+    ["--auto-mate"] => AutoMate
+    _ => return None
+  }
+  Some([(yaml, "lint:yaml"), (Mise, "lint:moonbit")])
+}
 
 ///|
 async fn main {
-  guard @env.args().length() <= 1 else {
+  guard lint_plan(@env.args()[1:]) is Some(steps) else {
     eprintln(usage)
     ExitCode::Usage.exit()
     return
   }
-  for task in ["lint:yaml", "lint:moonbit"] {
+  for step in steps {
+    let (runner, task) = step
     let code = @process.run(
-      "mise",
+      runner.command(),
       ["run", task],
       stdout=@stdio.stdout,
       stderr=@stdio.stderr,
-    )
+    ) catch {
+      error => {
+        eprintln("Cannot start \{runner.command()} for \{task}: \{error}")
+        ExitCode::Failure.exit()
+        return
+      }
+    }
     if code != 0 {
       ExitCode::Failure.exit()
     }
   }
   println("✅ All lint tasks complete")
+}
+
+///|
+test "plain lint keeps both mise tasks in order" {
+  @expect.expect(
+    lint_plan([]) is Some([(Mise, "lint:yaml"), (Mise, "lint:moonbit")]),
+  ).to_be_true()
+}
+
+///|
+test "only the YAML step moves to auto-mate" {
+  @expect.expect_all(s => {
+    s
+    .expect(
+      lint_plan(["--auto-mate"])
+      is Some([(AutoMate, "lint:yaml"), (Mise, "lint:moonbit")]),
+      label="ordered steps",
+    )
+    .to_be_true()
+    s
+    .expect(LintRunner::AutoMate.command(), label="opt-in runner")
+    .to_equal("auto-mate")
+    s
+    .expect(LintRunner::Mise.command(), label="default runner")
+    .to_equal("mise")
+  })
+}
+
+///|
+test "lint rejects unknown or repeated flags before either step" {
+  @expect.expect_all(s => {
+    s.expect(lint_plan(["--other"]) is None, label="unknown flag").to_be_true()
+    s
+    .expect(
+      lint_plan(["--auto-mate", "--auto-mate"]) is None,
+      label="repeated flag",
+    )
+    .to_be_true()
+    s
+    .expect(
+      lint_plan(["--auto-mate", "lint:moonbit"]) is None,
+      label="extra task",
+    )
+    .to_be_true()
+  })
 }
