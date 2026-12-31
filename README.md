@@ -186,25 +186,37 @@ Without mise: `moonx scripts/<name>.mbtx [args]`.
 
 ### Try auto-mate locally
 
-You can use [auto-mate](https://github.com/moonrockz/auto-mate) to run YAML
-lint or rebuild the web UI. Keep mise installed for the project tools.
-The Git hooks and CI still use the usual mise commands.
+Run lint and validation together before you push. Keep mise installed
+for the pinned tools. Git hooks and CI still use their usual mise commands.
 
-On macOS or Linux, [stage the CLI](https://moonrockz.github.io/auto-mate/)
-with JDK 25 and sbt 2.1.2. We tested [revision 51ba2e9](https://github.com/moonrockz/auto-mate/commit/51ba2e922aa492b0c5353c8d62430ef751d610c5).
-With the staged launcher on your `PATH`, return to the Mission Control root.
+On macOS or Linux, [stage auto-mate](https://moonrockz.github.io/auto-mate/)
+with JDK 25 and sbt 2.1.2. Use a revision that includes
+[Scala task composition](https://github.com/moonrockz/auto-mate/pull/5).
+Add the staged launcher to your `PATH`, then return to the Mission Control root.
 
-| Goal | Command | What to expect |
-| --- | --- | --- |
-| Check YAML only | `auto-mate run lint:yaml` | The project's pinned yamllint checks the workspace. |
-| Run all lint checks | `mise run lint -- --auto-mate` | Look for `Running lint:yaml`. If it passes, mise checks MoonBit. |
-| Preview the web build | `auto-mate plan web:bundle` | Two tasks appear in order. Neither runs. |
-| Rebuild the web UI | `auto-mate run web:bundle` | The runner embeds the SVG and CSS assets once, then writes the bundle and icon. |
+```sh
+auto-mate plan verify
+auto-mate run verify
+```
 
-Start the combined lint command with mise. Starting it inside auto-mate
-would nest two runs, which the runner refuses. If a command fails, check
-its output and any changes in `git diff` before trying again. To switch
-back, use `mise run lint` or `mise run web:bundle`.
+The plan should name both `.config/mise/config.toml` and
+[automate.scala](automate.scala). Look for `lint:yaml`, `lint:moonbit`
+and the tasks in `validate`. If the launcher cannot find `verify`, update
+your auto-mate checkout and run `sbt stage` there again.
+
+| Goal | Command |
+| --- | --- |
+| Check YAML only | `auto-mate run lint:yaml` |
+| Check YAML, MoonBit formatting and types | `auto-mate run lint` |
+| Run just the validation group | `auto-mate run validate` |
+| Preview the web build without running it | `auto-mate plan web:bundle` |
+| Embed the SVG and CSS assets and write the bundle and icon | `auto-mate run web:bundle` |
+
+**If a check fails**, fix the first error and rerun that task. To use
+the original runners, run `mise run lint` and `mise run validate`, or
+`mise run web:bundle` for regeneration. The older `mise run lint -- --auto-mate`
+route still delegates only YAML lint. Start it directly with mise to
+avoid nesting two auto-mate runs.
 
 ## Layout
 

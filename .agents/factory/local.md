@@ -94,10 +94,10 @@ Helper packages (not standalone test suites): `tests/launch-program` (`native+wa
 ### Conditional `Strict` checks
 
 For [local work with auto-mate](../../README.md#try-auto-mate-locally), use
-`mise run lint -- --auto-mate` for the full lint sequence and
-`auto-mate run web:bundle` for regeneration. Both bundle routes include
-`web:assets`. Run only one route and keep the existing validation and push
-checks. A standalone `auto-mate run lint:yaml` covers only YAML.
+`auto-mate run verify` for lint and validation together. Use `auto-mate run lint`
+for lint alone or `auto-mate run web:bundle` for regeneration. Both bundle
+routes include `web:assets`. Run one local route and keep the push hook and
+CI unchanged. A standalone `auto-mate run lint:yaml` covers only YAML.
 
 - **Generated web assets and bundle:** Run `mise run web:bundle` or the local auto-mate equivalent whenever `apps/web/`, a package it uses, or the MoonBit/Bun version changes.
 - **CLI launch acceptance (`mise run test:launch`):** Builds `apps/cli/native` (`native`) and `apps/cli` (`wasm`) in release mode and executes all launch scenarios against both builds. Included in `mise run check`.
