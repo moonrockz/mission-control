@@ -141,7 +141,7 @@ description = "Check formatting of staged MoonBit sources without editing the wo
 run = "moonx scripts/format.mbtx --staged"
 
 [tasks.lint]
-description = "Run all lint tasks (YAML, MoonBit format and check)"
+description = "Check YAML and MoonBit (pass -- --auto-mate to run YAML lint through auto-mate)"
 run = "moonx scripts/lint.mbtx"
 
 [tasks."lint:moonbit"]

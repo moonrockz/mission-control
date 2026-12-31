@@ -93,7 +93,13 @@ Helper packages (not standalone test suites): `tests/launch-program` (`native+wa
 
 ### Conditional `Strict` checks
 
-- **Generated web assets and bundle:** Run `mise run web:bundle` (which also runs `mise run web:assets`) whenever `apps/web/`, a package it uses, or the MoonBit/Bun version changes.
+For [local work with auto-mate](../../README.md#try-auto-mate-locally), use
+`mise run lint -- --auto-mate` for the full lint sequence and
+`auto-mate run web:bundle` for regeneration. Both bundle routes include
+`web:assets`. Run only one route and keep the existing validation and push
+checks. A standalone `auto-mate run lint:yaml` covers only YAML.
+
+- **Generated web assets and bundle:** Run `mise run web:bundle` or the local auto-mate equivalent whenever `apps/web/`, a package it uses, or the MoonBit/Bun version changes.
 - **CLI launch acceptance (`mise run test:launch`):** Builds `apps/cli/native` (`native`) and `apps/cli` (`wasm`) in release mode and executes all launch scenarios against both builds. Included in `mise run check`.
 - **Browser scope and WebKit.** Follow [Browser checks](../../SOFTWARE_FACTORY.md#browser-checks) before asking another agent to run the suite. Use `mise run verify:browser` for the combined diff. For independent work, omit product browser tests. For relevant work with incompatible Linux libraries and a selected `test-browser` job, `mise run test:browser -- --defer-webkit` runs Chromium and Firefox locally. State which engines passed and which job still owes coverage. Full local verification uses `mise run test:browser` on a compatible host or the opt-in Docker image. Preserve all three engines at release.
 - **Rego WASM SDK and OPA oracle (`mise run test:rego-wasm`):** Required whenever Rego compilation, VM evaluation, WASM engine/bundler output, or policy modules change. Included in `mise run check`. Use `mise run rego:oracle` (pinned OPA `v1.23.0`) when adding or auditing Rego v1 syntax, negative syntax fixtures, or compliance corpus cases.
@@ -142,8 +148,7 @@ mise exec -- playwright test -c tests/launch-browser/playwright.config.cjs --pro
 ### Strict mode, CI parity, and git hooks
 
 ```shell
-mise run web:assets
-mise run web:bundle
+mise run web:bundle        # includes web:assets
 mise run format
 mise run lint              # YAML + MoonBit (format check + moon check --deny-warn across workspace and apps/desktop-host)
 mise run validate          # workspace packages, versions, web assets, web bundle, OpenSpec, factory checks, and openspec-ext fixture
