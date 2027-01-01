@@ -225,10 +225,10 @@ Each merge also starts one Linux-only run for the push to `main` (or the applica
 
 #### Compiler store
 
-MoonBit writes the release `mission-control` command as one C file of about 600 MB, and `clang` needs about 17 minutes for it. The Linux jobs `build`, `test-browser` and `smoke-tests-linux` keep the results of the C compiler in a store (`ccache`), in the cache of GitHub. Each job still makes the C from the sources, links its own program and runs all its tests.
+MoonBit writes the release `mission-control` command as one C file of about 600 MB, and `clang` needs 10 to 18 minutes for it on a GitHub machine. The Linux jobs `build`, `test-browser` and `smoke-tests-linux` keep the results of the C compiler in a store (`ccache`), in the cache of GitHub. Each job still makes the C from the sources, links its own program and runs all its tests.
 
 - **Inputs of a result.** The C source, the content of each included header, the options and the text of `clang --version`. A job compiles the file again when one of them is different. The C has the line numbers of the sources, so an edit that moves the lines of a program file also compiles again. An edit of only a test file does not.
-- **One writer.** Only `build` saves the store, and only with a new result. A pull request reads its own stores and the stores of `main`. A run on `main` reads only the stores of `main`.
+- **One writer.** Only `build` saves the store, and only with a new result. A store has about 30 MB. A pull request reads its own stores and the stores of `main`. A run on `main` reads only the stores of `main`.
 - **Maximum age.** Each calendar week (UTC) starts with an empty store.
 - **Problems.** When the setup of the store fails, the job writes a warning and compiles without it.
 - **Release files.** The workflows that build or verify release files never use the store. `scripts/compiler-store.mbtx` tests this, also for the actions that they call.
