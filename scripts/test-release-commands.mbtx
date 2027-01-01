@@ -14,7 +14,7 @@ import {
 
 ///|
 /// Runs the commands `plan` and `gate` of `scripts/release.mbtx` as processes, in the order and with the
-/// values that `.github/workflows/release.yml` uses. `git`, `gh`, `date` and `ssh-keygen` are one small
+/// values that `.github/workflows/release.yml` uses. `git`, `gh`, `date`, `ssh-keygen` and `moonx` are one small
 /// program with prepared answers. The test compares the exit code, the output, the audit record and each
 /// call with `scripts/fixtures/release-commands.txt`.
 ///
@@ -70,7 +70,7 @@ let other_sha : String = "c".repeat(40)
 let now_s : String = "1800000000"
 
 ///|
-/// The program that is `git`, `gh`, `date` and `ssh-keygen`. It writes each call to `calls`, and prints
+/// The program that is `git`, `gh`, `date`, `ssh-keygen` and `moonx`. It writes each call to `calls`, and prints
 /// the prepared answer of the case, or else the common one. A path in the temporary folder has a random
 /// name, so the call has a fixed name for it. `ssh-keygen` accepts a signature with the line `GOOD`, and
 /// its call has the signed text.
@@ -279,6 +279,10 @@ let release_view : String = "gh release view v0.21.0 --json isDraft,isPrerelease
 let ci_runs : String = "\{api}/actions/workflows/ci.yml/runs?head_sha=\{head_sha}&status=completed&per_page=20"
 
 ///|
+/// `ci-scope.mbtx` owns the proof of a pull request pass, and its tests have the cases without a proof.
+let pull_request_pass : String = "moonx scripts/ci-scope.mbtx --pull-request-pass \{head_sha}"
+
+///|
 /// The answers for a run of `release.yml` whose files a later run can use.
 fn reusable_run(
   id : String,
@@ -303,7 +307,7 @@ fn reusable_run(
 
 ///|
 /// The answers for a complete run of `ci.yml` on the commit, with or without its browser job.
-fn ci_passed(browser~ : Bool) -> Array[Answer] {
+fn ci_passed(browser~ : Bool, event~ : String = "push") -> Array[Answer] {
   let jobs = [
     "ci-ok", "Lint and validate", "Build (native)", "Build (portable)", "Test (native)",
     "Test (portable)", "Test task scripts", "Test Rego policy modules", "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
@@ -317,11 +321,22 @@ fn ci_passed(browser~ : Bool) -> Array[Answer] {
   [
     answer(
       ci_runs,
-      out="{\"workflow_runs\":[{\"id\":600,\"event\":\"push\",\"conclusion\":\"success\",\"head_sha\":\"\{head_sha}\",\"head_repository\":{\"full_name\":\"\{repo}\"},\"repository\":{\"full_name\":\"\{repo}\"}}]}",
+      out="{\"workflow_runs\":[{\"id\":600,\"event\":\"\{event}\",\"conclusion\":\"success\",\"head_sha\":\"\{head_sha}\",\"head_repository\":{\"full_name\":\"\{repo}\"},\"repository\":{\"full_name\":\"\{repo}\"}}]}",
     ),
     answer(
       "\{api}/actions/runs/600/jobs?per_page=100",
       out="{\"jobs\":[\{jobs.join(",")}]}",
+    ),
+  ]
+}
+
+///|
+/// The answer for a nightly run of `ci.yml` that failed for the commit.
+fn ci_failed_at_night() -> Array[Answer] {
+  [
+    answer(
+      ci_runs,
+      out="{\"workflow_runs\":[{\"id\":601,\"event\":\"schedule\",\"conclusion\":\"failure\",\"head_sha\":\"\{head_sha}\",\"head_repository\":{\"full_name\":\"\{repo}\"},\"repository\":{\"full_name\":\"\{repo}\"}}]}",
     ),
   ]
 }
@@ -357,6 +372,10 @@ fn common_answers() -> Array[Answer] {
     answer(release_view, code=1, err="release not found\n"),
     answer("gh release download v0.20.0 --dir <tmp>/download"),
     answer(ci_runs, out="{\"workflow_runs\":[]}"),
+    answer(
+      pull_request_pass,
+      err="No merged pull request of this repository made the commit.\n",
+    ),
     ..reusable_run("700"),
     answer(
       "\{api}/actions/runs/900",
@@ -554,6 +573,35 @@ fn cases() -> Array[Case] {
       "release after CI with browsers",
       answers=ci_passed(browser=true),
       gate=gate(skipped=["test-browser"]),
+    ),
+    case(
+      "release after a nightly run of CI with browsers",
+      answers=ci_passed(browser=true, event="schedule"),
+      gate=gate(skipped=["test-browser"]),
+    ),
+    case(
+      "release after a pull request pass",
+      answers=[
+        answer(
+          pull_request_pass,
+          out="650\n",
+          err="Run 650 of pull request #7 tested the same files.\n",
+        ),
+      ],
+      gate=gate(skipped=["test-browser"]),
+    ),
+    case(
+      "release after a pull request pass and a failed nightly run",
+      answers=[
+        ..ci_failed_at_night(),
+        answer(pull_request_pass, err="Run 601 failed for this same commit.\n"),
+      ],
+      gate=gate(),
+    ),
+    case(
+      "release with a wrong answer for a pull request pass",
+      answers=[answer(pull_request_pass, out="run 650\n")],
+      gate=gate(),
     ),
     case(
       "release after CI with browsers and a browser waiver",
@@ -1172,7 +1220,7 @@ async fn run_cases(scripts : String) -> (Array[String], Array[String]) {
   for folder in ["bin", "tmp", "download"] {
     @fs.mkdir("\{root}/\{folder}")
   }
-  for name in ["git", "gh", "date", "ssh-keygen"] {
+  for name in ["git", "gh", "date", "ssh-keygen", "moonx"] {
     let program = "\{root}/bin/\{name}"
     @fs.write_file(program, stand_in, create_mode=CreateNew)
     @fs.chmod(program, 0o755)

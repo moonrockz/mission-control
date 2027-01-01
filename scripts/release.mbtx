@@ -5105,11 +5105,13 @@ async fn inspect_reuse_run(
 }
 
 ///|
-/// True when a `ci.yml` trigger checks out `head_sha` directly (never `pull_request`, which
-/// checks out `refs/pull/<N>/merge` and may differ from `head_sha`).
-fn is_direct_checkout_event(event : String) -> Bool {
-  event == "push" || event == "merge_group" || event == "workflow_dispatch"
-}
+/// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
+/// commit. Each script that reads these runs keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies
+/// are equal.
+let direct_events : Array[String] = [
+  "push", "merge_group", "workflow_dispatch", "schedule",
+]
+// End of the direct events.
 
 ///|
 /// Detect completed successful full-Linux `ci.yml` runs that directly checked out `head_sha`
@@ -5144,7 +5146,7 @@ async fn detect_ci_qualification(
       } else {
       continue
     }
-    guard is_direct_checkout_event(run_event) &&
+    guard direct_events.contains(run_event) &&
       run_sha == head_sha &&
       run_repo == repo &&
       head_repo == repo else {
@@ -5175,6 +5177,26 @@ async fn detect_ci_qualification(
     }
   }
   { ci_ok_run_id, browser_run_id, }
+}
+
+///|
+/// The run that `ci-scope.mbtx` proves for the commit. That script owns the proof and its mode: it gives nothing in
+/// the mode `report`, and after a failed direct run of the commit. Without an answer the release runs its own checks.
+async fn find_pull_request_pass(head_sha : String) -> String? {
+  let (code, out, err) = @process.collect_output("moonx", [
+    "scripts/ci-scope.mbtx", "--pull-request-pass", head_sha,
+  ]) catch {
+    _ => return None
+  }
+  let message = err.text().trim()
+  if message != "" {
+    eprintln(message)
+  }
+  let run = out.text().trim().to_owned()
+  guard code == 0 && run != "" && run.iter().all(c => c is ('0'..<='9')) else {
+    return None
+  }
+  Some(run)
 }
 
 ///|
@@ -5266,6 +5288,8 @@ struct ReleaseLookups {
   reuse_run : async (ReuseRunId) -> Result[ReuseRunFacts, String]
   /// The runs of `ci.yml` that passed for a commit.
   ci : async (String) -> CiQualification
+  /// The pull request run with a complete Linux pass that tested the files of a commit of `main`.
+  pull_request_pass : async (String) -> String?
 }
 
 ///|
@@ -5297,6 +5321,7 @@ fn ReleaseLookups::live(repo : String) -> ReleaseLookups {
     },
     reuse_run: async fn(run_id) { inspect_reuse_run(repo, run_id) },
     ci: async fn(head_sha) { detect_ci_qualification(repo, head_sha) },
+    pull_request_pass: async fn(head_sha) { find_pull_request_pass(head_sha) },
   }
 }
 
@@ -5986,7 +6011,14 @@ async fn authorize(
     request.skips.contains(Browser) {
     CiQualification::none()
   } else {
-    (lookups.ci)(run.sha)
+    let direct = (lookups.ci)(run.sha)
+    // A complete Linux pass of a pull request has the browser job too.
+    if direct.ci_ok_run_id is None &&
+      (lookups.pull_request_pass)(run.sha) is Some(id) {
+      { ci_ok_run_id: Some(id), browser_run_id: Some(id), }
+    } else {
+      direct
+    }
   }
   let covered = ci.browser_run_id.map(id => CiRunId(id))
   let (checks, unused_waivers) = request.decide(waivers, covered)
@@ -8275,10 +8307,11 @@ test "an attestation reason and a run to reuse have their exact form" {
         "reuse_run_id `123456789012345678901` must be a positive integer GitHub Actions run ID",
       ),
     )
-    s.expect(is_direct_checkout_event("push")).to_equal(true)
-    s.expect(is_direct_checkout_event("merge_group")).to_equal(true)
-    s.expect(is_direct_checkout_event("workflow_dispatch")).to_equal(true)
-    s.expect(is_direct_checkout_event("pull_request")).to_equal(false)
+    s.expect(direct_events.contains("push")).to_equal(true)
+    s.expect(direct_events.contains("merge_group")).to_equal(true)
+    s.expect(direct_events.contains("workflow_dispatch")).to_equal(true)
+    s.expect(direct_events.contains("schedule")).to_equal(true)
+    s.expect(direct_events.contains("pull_request")).to_equal(false)
   })
 }
 
@@ -10851,6 +10884,7 @@ struct GivenFacts {
   release : ReleaseState
   reuse_run : Result[ReuseRunFacts, String]
   ci : CiQualification
+  pull_request_pass : String?
 }
 
 ///|
@@ -10883,6 +10917,7 @@ fn GivenFacts::passing() -> GivenFacts {
       has_extension_smoke_artifact: true,
     }),
     ci: CiQualification::none(),
+    pull_request_pass: None,
   }
 }
 
@@ -10932,6 +10967,10 @@ fn GivenFacts::lookups(
     ci: sha => {
       asked.push("ci of \{sha}")
       self.ci
+    },
+    pull_request_pass: sha => {
+      asked.push("pull request pass of \{sha}")
+      self.pull_request_pass
     },
   }
 }
@@ -11197,7 +11236,7 @@ async test "each change of a request has its own answer and its own questions" {
   guard facts.reuse_run is Ok(reusable) else { fail("no run to reuse") }
   let accepted = "Release 0.20.0 on channel stable (Production)"
   let release = "fetch main, on main, release 0.20.0"
-  let ci = "ci of \{given_commit}"
+  let ci = "ci of \{given_commit}, pull request pass of \{given_commit}"
   let all = "\{release}, \{ci}"
   // The last two texts are the answer and the questions to `git`, `gh` and the attestation record.
   let cases : Array[(String, PlanInputs, GivenFacts, String, String)] = [

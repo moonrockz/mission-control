@@ -165,7 +165,7 @@ At **Verify**, run `mise run verify:browser` against the intended base (default 
 - **Incompatible local WebKit.** On Arch the pinned browser can require Ubuntu libraries. For ordinary development with `test-browser` selected, prefer `mise run test:browser -- --defer-webkit` on the host. It runs Chromium and Firefox with the debug CLI. Report WebKit and the release CLI as pending until that job passes on the candidate. A failing browser assertion needs investigation. Deferral applies to an unavailable runtime.
 - **Full local coverage.** Use `mise run test:browser` on a compatible host or the [optional Ubuntu image](tests/README.md#webkit-cannot-load-a-shared-library-on-linux) for WebKit-specific work, an explicit full run, or when no selected CI job will supply the missing evidence. The container rebuilds in temporary storage and can take tens of minutes.
 
-CI decides independently from the validated merge diff or push to main. Only an explicit independent result can omit `test-browser` from an ordinary Linux run. `ci:full` keeps it selected for ordinary code. A skipped browser job earns no complete Linux cache record. Forks with code, missing comparisons, manual runs and merge groups retain full selected coverage. Before publishing the application, Release and release dry runs require all three engines on the exact candidate, unless `ci.yml` already passed full Linux CI including all three browser engines on the exact commit (`push`/`merge_group`/`workflow_dispatch`) or a repository administrator explicitly attested `skip_browser=true` pre-1.0 with an `attestation_reason`.
+CI decides independently from the validated merge diff or push to main. Only an explicit independent result can omit `test-browser` from an ordinary Linux run. `ci:full` keeps it selected for ordinary code. A skipped browser job earns no complete Linux cache record. Forks with code, missing comparisons, manual runs and merge groups retain full selected coverage. Before publishing the application, Release and release dry runs require all three engines on the exact candidate, unless `ci.yml` already passed full Linux CI including all three browser engines on the exact commit (`push`/`merge_group`/`workflow_dispatch`/`schedule`), there is a [proven pull request pass](#pull-request-pass-on-main) in the mode `reuse`, or a repository administrator explicitly attested `skip_browser=true` pre-1.0 with an `attestation_reason`.
 
 ### Standard flow
 
@@ -221,9 +221,24 @@ flowchart LR
 
 CI keeps a separate cache record for the site and each slice (`ci-linux`, `ci-windows`, `ci-macos`, `ci-binaries`), saved by `ci-ok` when that slice runs and passes. Adding `ci:macos` after the Linux slice passed and clicking **Re-run all jobs** reuses matching Linux and site passes and selects `smoke-tests-macos`. The site key includes the actual guide text so a reverted edit needs a matching site pass too.
 
-Each merge also starts one Linux-only run for the push to `main` (or the applicable [lighter checks](#verification-for-the-intended-outcome) for eligible changes), so `ci.yml` never competes with `release.yml` for macOS or Windows runners on release commits. CI keeps slice cache records only for a pull request, so the run for `main` does not reuse them.
+Each merge also starts one Linux-only run for the push to `main` (or the applicable [lighter checks](#verification-for-the-intended-outcome) for eligible changes), so `ci.yml` never competes with `release.yml` for macOS or Windows runners on release commits. CI keeps slice cache records only for a pull request, so the run for `main` does not read them.
 
-A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two Linux-only CI runs: one for the pull request and one for the push to `main`. A fix that is not related to the campaign uses the standard flow.
+#### Pull request pass on main
+
+The run for a push to `main` looks for a proven pull request pass: a run of the merged pull request that passed every Linux job, the browser job, the site and `ci-ok`, on a tree that is equal to the tree of the merge. When other code merged first, the trees are different and there is no proof. The run writes the result and the source run to its log and its summary. A lookup error or a missing fact gives no proof, and then CI runs every selected job.
+
+One constant, `reuse_mode` in `scripts/ci-scope.mbtx`, sets what CI does with a proof:
+
+| Mode | Effect of a proven pull request pass |
+| --- | --- |
+| `report` (now) | The run for `main` only reports the proof, and runs each selected job |
+| `reuse` | The run for `main` runs only the lint job. The release plan and the fast-track workflow count the pull request run as the CI result of the commit |
+
+In the mode `reuse`, an up-to-date pull request with one push thus has one Linux code run, and its merge has a run of only the lint job. To change the mode, or to go back, change the constant in a pull request of its own. The owner decides after at least 10 merges with the mode `report`. For each proof, the log of the lint job in the two runs must name the same tree.
+
+`ci.yml` also runs each night at 05:00 UTC on the head of `main`. It runs every Linux job, unless a direct run (`push`, `merge_group`, `workflow_dispatch` or `schedule`) of the same commit already passed all of them. It finds unstable tests that a short run on `main` cannot find. A failed job in a direct run removes the proof of that commit for the release plan and the fast-track workflow.
+
+A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two Linux-only CI runs: one for the pull request and one for the push to `main` (in the mode `reuse`, [only the lint job](#pull-request-pass-on-main) after a proven pass). A fix that is not related to the campaign uses the standard flow.
 
 A file of the factory is code for CI. A requirements pull request that also changes `SOFTWARE_FACTORY.md`, `AGENTS.md`, a skill, or another program input gets a full run, and its merge gets a full run for `main`. Estimate the cost of a campaign from the files that its pull requests change.
 

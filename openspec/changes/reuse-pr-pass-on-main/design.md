@@ -98,7 +98,9 @@ The script therefore gives no proof when a different direct run of the commit ha
 
 `scripts/release.mbtx` makes this call through its lookups when it finds no direct run, so its tests can give the answer. The job `plan` of `fast-track.yml` already starts task scripts. It makes the call and gives the run ID to the job `check-ci` as an output.
 
-An alternative is a copy of the proof in each program. The fast-track workflow has its lookup in JavaScript, so a test that compares copies is not possible there.
+An alternative is a copy of the proof in each program. Three copies of the same lookups can become different.
+
+The two jobs of `fast-track.yml` read the runs of `ci.yml` in JavaScript in the workflow. The standards tell us to move the logic that a change touches into a tested script. The commands `ci-checks` and `check-ci` of `scripts/fast-track.mbtx` thus replace those two parts. The job `check-ci` now needs a checkout and the setup action. The list of the direct events is one shared block in the three scripts, with a test that compares the copies.
 
 ### MODE-1. Put the mode in the script
 

@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
   merge_group:
+  # Each Linux job on the head of main, unless a direct run of that commit already passed them all.
+  # `scripts/ci-scope.mbtx` decides. It starts two hours before the nightly platform smoke tests.
+  schedule:
+    - cron: '0 5 * * *'
   workflow_dispatch:
     inputs:
       slices:
@@ -18,7 +22,7 @@ permissions:
   contents: read
 
 # A new push to a pull request cancels the run of the old commit. Each other run has its own group, so
-# a run on main, in the merge queue or by hand always finishes.
+# a run on main, in the merge queue, at night or by hand always finishes.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -32,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      # The scope script reads the runs that tested the same files.
+      actions: read
       contents: read
       pull-requests: read
     outputs:

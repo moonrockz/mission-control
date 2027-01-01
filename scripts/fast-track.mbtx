@@ -310,6 +310,16 @@ fn CheckState::parse_json(json : Json) -> CheckState raise PlanError {
 }
 
 ///|
+fn CheckState::json(self : CheckState) -> Json {
+  match self {
+    Passed(url~) => { "kind": "passed", "url": url }
+    Failed(url~) => { "kind": "failed", "url": url }
+    Unavailable(reason~) => { "kind": "unavailable", "reason": reason }
+    NotRun => { "kind": "not_run" }
+  }
+}
+
+///|
 /// Overall verification outcome of a fast-track build.
 #derive(Eq, Debug)
 enum BuildOutcome {
@@ -1092,18 +1102,8 @@ fn Build::workflow_report(
     record_check(results, name, CheckState::parse_json(item))
   }
   let selected = report_list(get("SELECTED"))
-  merge_checks(
-    results,
-    get,
-    "LINUX_CI",
-    [
-      "Lint and validate", "Test task scripts", "Build (native)", "Build (portable)",
-      "Test (native)", "Test (portable)", "Test Rego policy modules", "Smoke tests (Linux)",
-      "Site",
-    ],
-    url,
-  )
-  merge_checks(results, get, "BROWSER", ["Chromium", "WebKit", "Firefox"], url)
+  merge_checks(results, get, "LINUX_CI", linux_ci_checks, url)
+  merge_checks(results, get, "BROWSER", browser_checks, url)
   merge_checks(
     results,
     get,
@@ -1147,6 +1147,340 @@ fn Build::workflow_report(
     results,
     evidence,
   )
+}
+
+///|
+/// The checks of the job `check-linux-ci`.
+let linux_ci_checks : Array[String] = [
+  "Lint and validate", "Test task scripts", "Build (native)", "Build (portable)",
+  "Test (native)", "Test (portable)", "Test Rego policy modules", "Smoke tests (Linux)",
+  "Site",
+]
+
+///|
+/// The checks of the job `check-browser`. One job of `ci.yml` has all of them.
+let browser_checks : Array[String] = ["Chromium", "WebKit", "Firefox"]
+
+///|
+/// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
+/// commit. Each script that reads these runs keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies
+/// are equal.
+let direct_events : Array[String] = [
+  "push", "merge_group", "workflow_dispatch", "schedule",
+]
+// End of the direct events.
+
+///|
+/// A run of `ci.yml` for the source of this repository.
+struct CiRun {
+  id : Int64
+  event : String
+  commit : String
+  status : String
+  /// There is none while the run is in progress.
+  conclusion : String?
+  url : String
+}
+
+///|
+/// There is no run when the source of the run is in a different repository.
+fn CiRun::parse(json : Json, repo : String) -> CiRun? {
+  guard json
+    is {
+      "id": Number(id, ..),
+      "event": String(event),
+      "head_sha": String(commit),
+      "status": String(status),
+      "html_url": String(url),
+      "repository": { "full_name": String(own), .. },
+      "head_repository": { "full_name": String(head), .. },
+      ..
+    } &&
+    own == repo &&
+    head == repo else {
+    return None
+  }
+  let conclusion = if json is { "conclusion": String(text), .. } {
+    Some(text)
+  } else {
+    None
+  }
+  Some({ id: id.to_int64(), event, commit, status, conclusion, url, })
+}
+
+///|
+fn CiRun::is_active(self : CiRun) -> Bool {
+  self.status is ("queued" | "in_progress")
+}
+
+///|
+/// The results of the checks that `ci.yml` ran for the files of a build.
+struct CiChecks {
+  results : Map[String, CheckState]
+  evidence : Array[String]
+}
+
+///|
+fn CiChecks::CiChecks() -> CiChecks {
+  { results: Map([]), evidence: [], }
+}
+
+///|
+/// A pass stays when a different run of the same files failed the check.
+fn CiChecks::record(self : CiChecks, name : String, state : CheckState) -> Unit {
+  let keep = match self.results.get(name) {
+    Some(Passed(..)) => true
+    Some(Failed(..)) => !(state is Passed(..))
+    _ => false
+  }
+  if !keep {
+    self.results[name] = state
+  }
+}
+
+///|
+/// The names of the checks with one kind of result, in the order of the alphabet.
+fn CiChecks::names(
+  self : CiChecks,
+  is_kind : (CheckState) -> Bool,
+) -> Array[String] {
+  let names = []
+  for name, state in self.results {
+    if is_kind(state) {
+      names.push(name)
+    }
+  }
+  names.sort_by((a, b) => a.lexical_compare(b))
+  names
+}
+
+///|
+/// The name of each check of a job. A job of a called workflow has the name `<caller> / <job>`.
+fn checks_of_job(name : String) -> Array[String] {
+  if name == "Test browser (chromium, webkit, firefox)" {
+    return browser_checks
+  }
+  match name.find(" / ") {
+    Some(end) => [name[:end].to_owned()]
+    None => [name]
+  }
+}
+
+///|
+/// The lookups of the runs, in one repository. A test gives its own answers.
+struct CiLookups {
+  repo : String
+  /// The JSON answer of the GitHub API for a path.
+  get : async (String) -> Json
+}
+
+///|
+fn CiLookups::live(repo : String) -> CiLookups {
+  { repo, get: async fn(path) { report_api(Read(path)) }, }
+}
+
+///|
+/// The direct runs of `ci.yml` for the commit.
+async fn CiLookups::direct_runs(
+  self : CiLookups,
+  commit : String,
+) -> Array[CiRun] {
+  guard (self.get)(
+      "repos/\{self.repo}/actions/workflows/ci.yml/runs?head_sha=\{commit}&per_page=100",
+    )
+    is { "workflow_runs": Array(items), .. } else {
+    raise Invalid("GitHub gave no list of CI runs.")
+  }
+  items
+  .filter_map(item => CiRun::parse(item, self.repo))
+  .filter(run => run.commit == commit && direct_events.contains(run.event))
+}
+
+///|
+/// Adds the jobs of a run to the results. True when a job failed.
+async fn CiLookups::add_run(
+  self : CiLookups,
+  checks : CiChecks,
+  run : CiRun,
+  label : String,
+) -> Bool {
+  guard (self.get)(
+      "repos/\{self.repo}/actions/runs/\{run.id}/jobs?filter=latest&per_page=100",
+    )
+    is { "jobs": Array(jobs), "total_count": Number(total, ..), .. } &&
+    total == jobs.length().to_double() else {
+    raise Invalid("GitHub gave no complete list of CI jobs.")
+  }
+  let passed = []
+  let failed = []
+  for job in jobs {
+    guard job is { "name": String(name), "conclusion": String(conclusion), .. } &&
+      name != "ci-ok" else {
+      continue
+    }
+    for check in checks_of_job(name) {
+      match conclusion {
+        "success" => {
+          checks.record(check, Passed(url=run.url))
+          passed.push(check)
+        }
+        "failure" | "timed_out" => {
+          checks.record(check, Failed(url=run.url))
+          failed.push(check)
+        }
+        "cancelled" =>
+          checks.record(check, Unavailable(reason="cancelled in CI"))
+        _ => ()
+      }
+    }
+  }
+  let list = (names : Array[String]) => {
+    if names is [] {
+      "none"
+    } else {
+      names.join(", ")
+    }
+  }
+  let failures = if failed is [] { "" } else { ". Failed: \{list(failed)}" }
+  checks.evidence.push(
+    "[\{label}](\{run.url}) \{run.conclusion.unwrap_or(run.status)}. Passed: \{list(passed)}\{failures}",
+  )
+  !(failed is [])
+}
+
+///|
+/// The run of a pull request that `scripts/ci-scope.mbtx` proved for the commit of the build.
+async fn CiLookups::pull_request_run(self : CiLookups, id : Int64) -> CiRun {
+  guard CiRun::parse(
+      (self.get)("repos/\{self.repo}/actions/runs/\{id}"),
+      self.repo,
+    )
+    is Some(run) &&
+    run.event == "pull_request" &&
+    run.conclusion == Some("success") else {
+    raise Invalid("Run \{id} is no passed pull request run.")
+  }
+  run
+}
+
+///|
+/// Adds the direct runs, and then the proven pull request run. A failed job of a direct run removes the proof,
+/// because it ran later on the same files.
+async fn CiLookups::add_runs(
+  self : CiLookups,
+  checks : CiChecks,
+  direct : Array[CiRun],
+  pull_request_run : Int64?,
+) -> Unit {
+  let mut failed = false
+  for run in direct {
+    if self.add_run(checks, run, "CI") {
+      failed = true
+    }
+  }
+  if !failed && pull_request_run is Some(id) {
+    let run = self.pull_request_run(id)
+    ignore(self.add_run(checks, run, "CI of the pull request"))
+  }
+}
+
+///|
+/// The checks that CI has at the start of the build. The build starts also when GitHub gives no answer.
+async fn CiLookups::checks_at_start(
+  self : CiLookups,
+  commit : String,
+  pull_request_run : Int64?,
+) -> CiChecks {
+  let checks = CiChecks()
+  self.add_runs(checks, self.direct_runs(commit), pull_request_run) catch {
+    _ =>
+      checks.evidence.push(
+        "Could not read all CI results. Treat missing results as unchecked.",
+      )
+  }
+  checks
+}
+
+///|
+/// The number of times that the job `check-ci` waits for the active runs of CI.
+let max_ci_waits : Int32 = 90
+
+///|
+/// The checks of CI after its active runs end. `wait` is the time between two lookups.
+async fn CiLookups::checks_at_end(
+  self : CiLookups,
+  commit : String,
+  pull_request_run : Int64?,
+  wait : async () -> Unit,
+) -> CiChecks {
+  let mut runs = self.direct_runs(commit)
+  for _ in 0..<max_ci_waits {
+    if !runs.iter().any(CiRun::is_active) {
+      break
+    }
+    wait()
+    runs = self.direct_runs(commit)
+  }
+  let checks = CiChecks()
+  self.add_runs(checks, runs, pull_request_run)
+  checks
+}
+
+///|
+/// True while a stable release uses the macOS machines. An unknown answer does not stop the checks.
+async fn CiLookups::stable_release_runs(self : CiLookups) -> Bool {
+  ((self.get)(
+    "repos/\{self.repo}/actions/workflows/release.yml/runs?per_page=20",
+  )
+  is { "workflow_runs": Array(runs), .. } &&
+  runs
+  .iter()
+  .any(run => run is { "status": String("queued" | "in_progress"), .. })) catch {
+    _ => false
+  }
+}
+
+///|
+/// The outputs of the job `check-ci`: the results of CI, and the checks that the next jobs run.
+fn CiChecks::outputs(
+  self : CiChecks,
+  selected : Array[String],
+  stable_release_runs~ : Bool,
+) -> Array[(String, String)] {
+  let needed = (names : Array[String]) => {
+    names
+    .iter()
+    .any(name => !(self.results.get(name) is Some(Passed(..) | Failed(..))))
+  }
+  let has = (target : Target) => {
+    selected.iter().any(item => item.has_suffix(" " + target.name()))
+  }
+  let results : Map[String, Json] = Map([])
+  for name, state in self.results {
+    results[name] = state.json()
+  }
+  [
+    ("ci_results", Json::object(results).stringify()),
+    ("ci_evidence", ToJson::to_json(self.evidence).stringify()),
+    ("stable_release_running", stable_release_runs.to_string()),
+    ("run_linux_ci", needed(linux_ci_checks).to_string()),
+    ("run_browser", needed(browser_checks).to_string()),
+    ("run_linux_verify", "true"),
+    ("run_windows", has(Windows).to_string()),
+    ("run_windows_arm64", has(WinArm).to_string()),
+    ("run_macos", (has(Mac) && !stable_release_runs).to_string()),
+    ("run_macos_x64", (has(IntelMac) && !stable_release_runs).to_string()),
+  ]
+}
+
+///|
+/// The number of the proven pull request run, from a job output that is empty without a proof.
+fn proven_run(text : String) -> Int64? raise PlanError {
+  if text == "" {
+    None
+  } else {
+    Some(parse_positive_int64(text))
+  }
 }
 
 ///|
@@ -1678,6 +2012,42 @@ async fn main {
         let verified : Array[String] = @json.from_json(@json.parse(passed))
         println(build.plan(branch, permission, selected, verified).stringify())
       }
+      ["ci-checks", commit] => {
+        guard is_full_commit(commit) else { raise Invalid("Invalid commit.") }
+        let get = name => @env.get_env_var(name).unwrap_or("")
+        let checks = CiLookups::live(get("GITHUB_REPOSITORY")).checks_at_start(
+          commit,
+          proven_run(get("PULL_REQUEST_RUN")),
+        )
+        let json : Json = {
+          "passed": ToJson::to_json(checks.names(state => state is Passed(..))),
+          "failed": ToJson::to_json(checks.names(state => state is Failed(..))),
+          "evidence": ToJson::to_json(checks.evidence),
+        }
+        println(json.stringify())
+      }
+      ["check-ci"] => {
+        let get = name => @env.get_env_var(name).unwrap_or("")
+        let commit = get("REVISION")
+        guard is_full_commit(commit) else { raise Invalid("Invalid commit.") }
+        let selected = report_list(get("SELECTED"))
+        let lookups = CiLookups::live(get("GITHUB_REPOSITORY"))
+        let checks = lookups.checks_at_end(
+          commit,
+          proven_run(get("PULL_REQUEST_RUN")),
+          async fn() { @async.sleep(30000) },
+        )
+        let outputs = checks.outputs(
+          selected,
+          stable_release_runs=lookups.stable_release_runs(),
+        )
+        @fs.write_file(
+          get("GITHUB_OUTPUT"),
+          outputs.map(output => "\{output.0}=\{output.1}\n").join(""),
+          create_mode=OpenOrCreate,
+          append=true,
+        )
+      }
       ["pack", kind, target, binary] => {
         let artifact = Package::parse(Product::parse(kind), target, binary)
         guard @env.get_env_var("RUNNER_TEMP") is Some(temp) &&
@@ -1748,7 +2118,7 @@ async fn main {
       }
       _ => {
         println(
-          "Expected plan, stamp, pack, verify-build, parse-releases, report, workflow-report, index, or cleanup.",
+          "Expected plan, ci-checks, check-ci, stamp, pack, verify-build, parse-releases, report, workflow-report, index, or cleanup.",
         )
         ExitCode::Usage.exit()
       }
@@ -2157,7 +2527,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  return source.split('script: |\n').slice(1).map(block =>
     #|    new AsyncFunction('github','context','core','require', block.split(/\n(?= {0,8}\S)/)[0]))
     #|}
-    #|const [plan, checkCi] = scripts('fast-track')
+    #|const [plan] = scripts('fast-track')
     #|const [publish] = scripts('fast-track-target')
     #|const [refreshIndex] = scripts('index')
     #|const hash = data => crypto.createHash('sha256').update(data).digest('hex')
@@ -2167,11 +2537,21 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|Object.assign(env, {CHANNEL:'insiders', SOURCE:'main', PLATFORMS:'linux-x64',
     #|  GITHUB_TRIGGERING_ACTOR:'retry', RUNNER_TEMP:temp, KIND:'cli', TARGET:'linux-x64',
     #|  INSIDERS_REVISION:sha, INSIDERS_VERSION:'0.19.0',
-    #|  BINARY:'linux-x64', REVISION:sha, START:'true', FAST_TRACK_POLL_MS:'1', FAST_TRACK_MAX_POLLS:'3'})
+    #|  BINARY:'linux-x64', REVISION:sha, START:'true'})
     #|const context = {repo:{owner:'example',repo:'mission-control'}, actor:'owner', ref:'refs/heads/main'}
     #|env.GITHUB_REPOSITORY='example/mission-control'
-    #|const origin={full_name:env.GITHUB_REPOSITORY}
-    #|const direct={head_sha:sha,event:'workflow_dispatch',repository:origin,head_repository:origin}
+    #|// The command `ci-checks` has its own tests. Here it gives a fixed answer.
+    #|const ciChecks = {passed:['Test (native)'], failed:['Test (portable)'], evidence:[
+    #|  '[CI](run-1) failure. Passed: Test (native). Failed: Test (portable)', '[CI](run-2) in_progress. Passed: none']}
+    #|const load = name => {
+    #|  const real = require(name)
+    #|  if (name !== 'node:child_process') return real
+    #|  return {...real, execFileSync:(command, args, options) => {
+    #|    if (args[1] !== 'ci-checks') return real.execFileSync(command, args, options)
+    #|    assert.deepEqual([command, ...args], ['moonx','scripts/fast-track.mbtx','ci-checks',sha])
+    #|    return JSON.stringify(ciChecks)
+    #|  }}
+    #|}
     #|const outputs = {}
     #|const core = {setOutput:(k,v)=>outputs[k]=v, summary:{addRaw:()=>({write:async()=>{}})}}
     #|const tags = ['refs/tags/insiders-8','refs/tags/insiders-41']
@@ -2180,8 +2560,6 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|const assetBytes = new Map()
     #|const deletedAssets = []
     #|const deletedRefs = []
-    #|let ciPollCount = 0
-    #|let stableRunning = false
     #|const findRel = id => releases.find(r => r.id === id)
     #|const addAsset = (rel, name, buf) => {
     #|  const id = ++nextAssetId
@@ -2226,14 +2604,10 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|// Also seed a draft release insiders-99 that must be ignored by fast-track-index.
     #|releases.push({id:++nextRelId, tag_name:'insiders-99', draft:true, prerelease:true, target_commitish:shaOld, body:'', assets:[]})
     #|const uploads = []
-    #|let ciFailPortable = true
     #|const github = {
     #|  paginate: async (fn, params) => {
     #|    if (fn === github.rest.repos.listReleases) return releases
-    #|    if (params && params.run_id === 2 && !ciFailPortable) {
-    #|      return [{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'success'}]
-    #|    }
-    #|    return [{name:'Test (native)',conclusion:'success'},{name:'Test (portable)',conclusion:'failure'}]
+    #|    throw Error('Unexpected list')
     #|  },
     #|  request: async (route, params) => {
     #|    assert(route.includes('/releases/assets/'))
@@ -2268,19 +2642,6 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|        for (const r of releases) r.assets = r.assets.filter(a => a.id !== asset_id)
     #|      }
     #|    },
-    #|    actions:{listWorkflowRuns:async({workflow_id})=>{
-    #|      if (workflow_id === 'release.yml') {
-    #|        return {data:{workflow_runs: stableRunning ? [{status:'in_progress'}] : []}}
-    #|      }
-    #|      ciPollCount++
-    #|      const secondStatus = ciPollCount < 2 ? 'in_progress' : 'completed'
-    #|      return {data:{workflow_runs:[
-    #|        {...direct,id:1,status:'completed',conclusion:'failure',html_url:'run-1'},
-    #|        {...direct,id:2,status:secondStatus,conclusion:secondStatus==='completed'?'success':null,html_url:'run-2'},
-    #|        {...direct,id:3,event:'pull_request',status:'completed',conclusion:'success',html_url:'merge-ref'},
-    #|        {...direct,id:4,head_repository:{full_name:'fork'},status:'completed',conclusion:'success',html_url:'fork-run'}
-    #|      ]}}
-    #|    }},
     #|    git:{
     #|      getRef:async({ref})=>({data:{ref:'refs/'+ref,object:{sha}}}),
     #|      listMatchingRefs:async()=>({data:tags.map(ref=>({ref}))}),
@@ -2290,7 +2651,7 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  }
     #|}
     #|async function test() {
-    #|  const args = [github,context,core,require]
+    #|  const args = [github,context,core,load]
     #|  await assert.rejects(plan(...args), /Administrator/)
     #|  assert.equal(tags.length,2)
     #|  allow=true
@@ -2300,7 +2661,6 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  await assert.rejects(plan(...args))
     #|  assert.equal(tags.length,2)
     #|  env.INSIDERS_REVISION = sha
-    #|  ciPollCount = 0
     #|  await plan(...args)
     #|  assert.equal(outputs.tag,'insiders-43')
     #|  const release = findRel(Number(outputs.release))
@@ -2313,7 +2673,6 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|  assert.equal(JSON.parse(outputs.matrix).include.length,2)
     #|  assert(release.body.includes('(run-1) failure'))
     #|  assert(release.body.includes('(run-2) in_progress'))
-    #|  assert(!release.body.includes('merge-ref') && !release.body.includes('fork-run'))
     #|
     #|  // Build & publish linux-x64 CLI + Desktop into release insiders-43.
     #|  process.chdir(temp)
@@ -2398,35 +2757,17 @@ async test "Each target checks its own files, reports checks, updates channel in
     #|    assert.equal(idxJson.platforms['darwin-arm64'].tag, 'insiders-3')
     #|  }
     #|
-    #|  // Post-publication check-ci: pass outputs.selected verbatim from plan (`["cli linux-x64","desktop linux-x64"]`)
-    #|  // -> schedules ZERO Windows/macOS runners!
-    #|  env.SELECTED = outputs.selected
-    #|  ciFailPortable = false
-    #|  stableRunning = false
-    #|  ciPollCount = 0
-    #|  await checkCi(...args)
-    #|  assert(ciPollCount >= 2, 'should poll active CI run until completion')
-    #|  assert.equal(outputs.run_windows, 'false', 'linux-only must not schedule windows checks')
-    #|  assert.equal(outputs.run_windows_arm64, 'false', 'linux-only must not schedule windows arm64 checks')
-    #|  assert.equal(outputs.run_macos, 'false', 'linux-only must not schedule macos checks')
-    #|  assert.equal(outputs.run_macos_x64, 'false', 'linux-only must not schedule macos x64 checks')
+    #|  // The command `check-ci` has its own tests. Here both tests passed when CI ended.
+    #|  outputs.ci_results = JSON.stringify({
+    #|    'Test (native)':{kind:'passed',url:'https://example.test/ci/2'},
+    #|    'Test (portable)':{kind:'passed',url:'https://example.test/ci/2'}})
+    #|  outputs.ci_evidence = JSON.stringify(['[CI](https://example.test/ci/2) success. Passed: Test (native), Test (portable)'])
     #|
     #|  // Full platform selection using real plan format ("cli windows-x64", "desktop darwin-arm64", ...)
-    #|  // with stableRunning=false -> schedules BOTH Windows and macOS checks!
     #|  const allSelected = [
     #|    'cli linux-x64', 'desktop linux-x64', 'cli windows-x64', 'desktop windows-x64',
     #|    'cli windows-arm64', 'cli darwin-arm64', 'desktop darwin-arm64', 'cli darwin-x64'
     #|  ]
-    #|  env.SELECTED = JSON.stringify(allSelected)
-    #|  stableRunning = false
-    #|  ciPollCount = 0
-    #|  await checkCi(...args)
-    #|  assert.equal(outputs.run_windows, 'true', 'windows checks must run when cli/desktop windows-x64 selected')
-    #|  assert.equal(outputs.run_macos, 'true', 'macos checks must run when cli/desktop darwin-arm64 selected and no stable release')
-    #|  stableRunning = true
-    #|  await checkCi(...args)
-    #|  assert.equal(outputs.stable_release_running, 'true')
-    #|  assert.equal(outputs.run_macos, 'false', 'macos checks defer while stable release runs')
     #|
     #|  // DAG & concurrency guarantees:
     #|  // - check-ci, check-linux-ci, check-browser, check-linux-verify, check-windows, report-early, and
@@ -3053,4 +3394,383 @@ test "malformed job output cannot erase an earlier failure in either report" {
       )
     }
   }
+}
+
+///|
+/// One run of `ci.yml` and the results of its jobs, as the GitHub API gives them.
+struct GivenRun {
+  id : Int32
+  event : String
+  status : String
+  conclusion : Json
+  commit : String
+  head : String
+  jobs : Array[(String, String)]
+}
+
+///|
+fn GivenRun::GivenRun(
+  id : Int32,
+  event : String,
+  jobs : Array[(String, String)],
+  conclusion~ : Json = "success",
+  status~ : String = "completed",
+  commit~ : String = "a".repeat(40),
+  head~ : String = "example/project",
+) -> GivenRun {
+  { id, event, status, conclusion, commit, head, jobs, }
+}
+
+///|
+fn GivenRun::json(self : GivenRun) -> Json {
+  {
+    "id": self.id.to_double(),
+    "event": self.event,
+    "status": self.status,
+    "conclusion": self.conclusion,
+    "head_sha": self.commit,
+    "html_url": "https://example.test/ci/\{self.id}",
+    "repository": { "full_name": "example/project" },
+    "head_repository": { "full_name": self.head },
+  }
+}
+
+///|
+/// Lookups that know these runs. The list of a commit never has the run of a different commit.
+fn given_lookups(
+  runs : Array[GivenRun],
+  releases~ : Array[Json] = [],
+) -> CiLookups {
+  let base = "repos/example/project/actions"
+  {
+    repo: "example/project",
+    get: async fn(path) {
+      @async.pause()
+      if path ==
+        "\{base}/workflows/ci.yml/runs?head_sha=\{"a".repeat(40)}&per_page=100" {
+        return { "workflow_runs": Json::array(runs.map(GivenRun::json)) }
+      }
+      if path == "\{base}/workflows/release.yml/runs?per_page=20" {
+        return { "workflow_runs": Json::array(releases) }
+      }
+      for run in runs {
+        if path == "\{base}/runs/\{run.id}" {
+          return run.json()
+        }
+        if path == "\{base}/runs/\{run.id}/jobs?filter=latest&per_page=100" {
+          let jobs : Array[Json] = run.jobs.map(job => {
+            "name": job.0,
+            "conclusion": job.1,
+          })
+          return {
+            "total_count": jobs.length().to_double(),
+            "jobs": Json::array(jobs),
+          }
+        }
+      }
+      raise Invalid("No answer for \{path}.")
+    },
+  }
+}
+
+///|
+/// The jobs of a complete Linux pass.
+fn complete_linux_jobs() -> Array[(String, String)] {
+  let jobs = linux_ci_checks.map(name => {
+    (
+      if name == "Smoke tests (Linux)" {
+        name + " / Smoke"
+      } else {
+        name
+      },
+      "success",
+    )
+  })
+  jobs.push(("Test browser (chromium, webkit, firefox)", "success"))
+  jobs.push(("Binaries", "skipped"))
+  jobs.push(("ci-ok", "success"))
+  jobs
+}
+
+///|
+/// The answers of CI as one text: the failed checks, the first missing checks and the evidence.
+fn CiChecks::summary(self : CiChecks) -> String {
+  let passed = self.names(state => state is Passed(..))
+  let missing = linux_ci_checks.filter(name => !passed.contains(name)).length()
+  let browsers = browser_checks.filter(name => !passed.contains(name)).length()
+  let failed = self.names(state => state is Failed(..)).join(",")
+  let evidence = self.evidence
+    .map(line => line.split(". Passed").to_array()[0].to_owned())
+    .join(" | ")
+  "missing \{missing}+\{browsers}; failed [\{failed}]; \{evidence}"
+}
+
+///|
+async test "a build counts the direct runs, and a proven pull request run when no direct run failed" {
+  let commit = "a".repeat(40)
+  let pull = GivenRun(
+    650,
+    "pull_request",
+    complete_linux_jobs(),
+    commit="b".repeat(40),
+  )
+  let short = GivenRun(1, "push", [
+    ("Lint and validate", "success"),
+    ("Test (native)", "skipped"),
+  ])
+  let pass = "[CI of the pull request](https://example.test/ci/650) success"
+  for
+    (name, runs, proof, expected) in [
+      ("no run", [], None, "missing 9+3; failed []; "),
+      (
+        "no proof",
+        [short, pull],
+        None,
+        "missing 8+3; failed []; [CI](https://example.test/ci/1) success",
+      ),
+      (
+        "proof",
+        [short, pull],
+        Some(650L),
+        "missing 0+0; failed []; [CI](https://example.test/ci/1) success | \{pass}",
+      ),
+      (
+        "nightly pass",
+        [GivenRun(2, "schedule", complete_linux_jobs())],
+        None,
+        "missing 0+0; failed []; [CI](https://example.test/ci/2) success",
+      ),
+      (
+        "nightly failure",
+        [
+          short,
+          GivenRun(
+            2,
+            "schedule",
+            [("Test (native)", "failure")],
+            conclusion="failure",
+          ),
+          pull,
+        ],
+        Some(650L),
+        "missing 8+3; failed [Test (native)]; [CI](https://example.test/ci/1) success | [CI](https://example.test/ci/2) failure",
+      ),
+      (
+        "failure in a run that did not end",
+        [
+          GivenRun(
+            3,
+            "push",
+            [("Site", "timed_out")],
+            conclusion=null,
+            status="in_progress",
+          ),
+          pull,
+        ],
+        Some(650L),
+        "missing 9+3; failed [Site]; [CI](https://example.test/ci/3) in_progress",
+      ),
+      (
+        "a pass in a different direct run",
+        [
+          GivenRun(4, "push", [("Site", "failure")], conclusion="failure"),
+          GivenRun(5, "workflow_dispatch", [("Site", "success")]),
+        ],
+        None,
+        "missing 8+3; failed []; [CI](https://example.test/ci/4) failure | [CI](https://example.test/ci/5) success",
+      ),
+      (
+        "runs that do not count",
+        [
+          GivenRun(6, "pull_request", complete_linux_jobs()),
+          GivenRun(7, "push", complete_linux_jobs(), head="other/fork"),
+          GivenRun(8, "push", complete_linux_jobs(), commit="c".repeat(40)),
+        ],
+        None,
+        "missing 9+3; failed []; ",
+      ),
+    ] {
+    let lookups = given_lookups(runs)
+    let start = lookups.checks_at_start(commit, proof)
+    assert_eq((name, start.summary()), (name, expected))
+    let end = lookups.checks_at_end(commit, proof, async fn() { @async.pause() })
+    assert_eq((name, end.summary()), (name, expected))
+  }
+}
+
+///|
+async test "a run that is no passed pull request run of this repository is no proof" {
+  let commit = "a".repeat(40)
+  for
+    run in [
+      GivenRun(650, "push", complete_linux_jobs(), commit="b".repeat(40)),
+      GivenRun(650, "pull_request", complete_linux_jobs(), conclusion="failure"),
+      GivenRun(650, "pull_request", complete_linux_jobs(), head="other/fork"),
+      GivenRun(651, "pull_request", complete_linux_jobs()),
+    ] {
+    let lookups = given_lookups([run])
+    assert_eq(
+      lookups.checks_at_start(commit, Some(650L)).summary(),
+      "missing 9+3; failed []; Could not read all CI results. Treat missing results as unchecked.",
+    )
+    let accepted = try {
+      ignore(
+        lookups.checks_at_end(commit, Some(650L), async fn() { @async.pause() }),
+      )
+      true
+    } catch {
+      Invalid(_) => false
+      e => raise e
+    }
+    assert_false(accepted)
+  }
+  assert_eq(proven_run(""), None)
+  assert_eq(proven_run("650"), Some(650L))
+  for text in ["run", "-1", "6 50"] {
+    let parsed = Some(proven_run(text)) catch { _ => None }
+    assert_true(parsed is None, msg=text)
+  }
+}
+
+///|
+async test "a failed lookup keeps the failures that the build knows" {
+  let failed = GivenRun(1, "push", [("Site", "failure")], conclusion="failure")
+  let lookups = given_lookups([failed, GivenRun(2, "push", [])])
+  let cut : CiLookups = {
+    repo: lookups.repo,
+    get: async fn(path) {
+      if path.contains("/runs/2/jobs") {
+        return { "total_count": 101, "jobs": [] }
+      }
+      (lookups.get)(path)
+    },
+  }
+  let checks = cut.checks_at_start("a".repeat(40), None)
+  assert_eq(checks.names(state => state is Failed(..)), ["Site"])
+  assert_true(checks.evidence.last().unwrap().has_prefix("Could not read all"))
+}
+
+///|
+async test "the job check-ci waits for the active runs, but not without end" {
+  let commit = "a".repeat(40)
+  let active = [GivenRun(1, "push", [], conclusion=null, status="in_progress")]
+  let mut waits = 0
+  let checks = given_lookups(active).checks_at_end(commit, None, async fn() {
+    @async.pause()
+    waits += 1
+    if waits == 2 {
+      active[0] = GivenRun(1, "push", complete_linux_jobs())
+    }
+  })
+  assert_eq(waits, 2)
+  assert_eq(
+    checks.summary(),
+    "missing 0+0; failed []; [CI](https://example.test/ci/1) success",
+  )
+  active[0] = GivenRun(1, "push", [], conclusion=null, status="queued")
+  waits = 10
+  ignore(
+    given_lookups(active).checks_at_end(commit, None, async fn() {
+      @async.pause()
+      waits += 1
+    }),
+  )
+  assert_eq(waits, 10 + max_ci_waits)
+}
+
+///|
+async test "the outputs of check-ci select the checks that have no result and the published platforms" {
+  let read = (checks : CiChecks, selected : Array[String], stable : Bool) => {
+    let runs = []
+    for output in checks.outputs(selected, stable_release_runs=stable) {
+      assert_false(output.1.contains("\n"))
+      if output.0.has_prefix("run_") && output.1 == "true" {
+        runs.push(output.0)
+      }
+    }
+    runs.join(" ")
+  }
+  let commit = "a".repeat(40)
+  let complete = given_lookups([GivenRun(1, "schedule", complete_linux_jobs())]).checks_at_start(
+    commit,
+    None,
+  )
+  let all = [
+    "cli linux-x64", "desktop windows-x64", "cli windows-arm64", "desktop darwin-arm64",
+    "cli darwin-x64",
+  ]
+  assert_eq(read(complete, ["cli linux-x64"], false), "run_linux_verify")
+  assert_eq(
+    read(complete, all, false),
+    "run_linux_verify run_windows run_windows_arm64 run_macos run_macos_x64",
+  )
+  assert_eq(
+    read(complete, all, true),
+    "run_linux_verify run_windows run_windows_arm64",
+  )
+  assert_eq(
+    read(CiChecks(), [], false),
+    "run_linux_ci run_browser run_linux_verify",
+  )
+  // A failed check has a result. A cancelled check has none.
+  complete.results["Site"] = Failed(url="https://example.test/ci/1")
+  assert_eq(read(complete, [], false), "run_linux_verify")
+  complete.results["Chromium"] = Unavailable(reason="cancelled in CI")
+  assert_eq(read(complete, [], false), "run_browser run_linux_verify")
+  // The report reads the results again.
+  guard complete.outputs([], stable_release_runs=false)[0]
+    is ("ci_results", text) &&
+    job_results(text) is Some(results) else {
+    fail("no results")
+  }
+  for name, state in complete.results {
+    assert_eq(CheckState::parse_json(results[name]), state)
+  }
+  let releases : Array[(Array[Json], Bool)] = [
+    ([{ "status": "completed" }], false),
+    ([{ "status": "completed" }, { "status": "queued" }], true),
+  ]
+  for (releases, expected) in releases {
+    assert_eq(given_lookups([], releases~).stable_release_runs(), expected)
+  }
+  let broken : CiLookups = {
+    repo: "example/project",
+    get: async fn(_) {
+      @async.pause()
+      raise Invalid("no answer")
+    },
+  }
+  assert_false(broken.stable_release_runs())
+}
+
+///|
+async test "the build asks for the proof with a token, and gives it to check-ci" {
+  let workflow = @fs.read_file("../.github/workflows/fast-track.yml")
+    .text()
+    .replace_all(old="\r\n", new="\n")
+  guard workflow.split_once("\n  target:\n") is Some((plan, rest)) &&
+    rest.split_once("\n  check-ci:\n") is Some((_, rest)) &&
+    rest.split_once("\n  check-linux-ci:\n") is Some((check_ci, _)) else {
+    fail("The jobs of the workflow moved")
+  }
+  let token = "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+  for
+    text in [
+      "    permissions:\n      actions: read\n      contents: write\n      pull-requests: read\n",
+      "      pull_request_run: ${{ steps.pull-request-pass.outputs.run }}\n",
+      "        if: inputs.channel == 'insiders'\n        id: pull-request-pass\n        env:\n          \{token}        run: echo \"run=$(moonx scripts/ci-scope.mbtx --pull-request-pass \"$GITHUB_SHA\")\" >> \"$GITHUB_OUTPUT\"\n      - name: Reserve a build number",
+      "          PULL_REQUEST_RUN: ${{ steps.pull-request-pass.outputs.run }}\n          \{token}",
+      "['scripts/fast-track.mbtx', 'ci-checks', sha]",
+    ] {
+    assert_true(plan.contains(text), msg=text)
+  }
+  for
+    text in [
+      "    permissions:\n      actions: read\n      contents: read\n", token, "PULL_REQUEST_RUN: ${{ needs.plan.outputs.pull_request_run }}\n",
+      "persist-credentials: false\n", "run: moonx scripts/fast-track.mbtx check-ci",
+    ] {
+    assert_true(check_ci.contains(text), msg=text)
+  }
+  assert_false(check_ci.contains("ref:"))
+  assert_false(check_ci.contains("github-script"))
 }
