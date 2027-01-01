@@ -142,6 +142,10 @@ The guide SHALL state the CI runs that each pull request of the campaign flow ca
 - **WHEN** an integration pull request has code, carries no `ci:*` label, gets one push, and merges
 - **THEN** the guide gives two Linux-only CI runs for it (one for the pull request and one for the push to `main`) and zero macOS or Windows runner acquisitions
 
+#### Scenario: Merge of an up-to-date pull request in reuse mode
+- **WHEN** the reuse mode is `reuse` and the pull request pass is proven for the tree of the merge
+- **THEN** the guide gives one Linux code run for the pull request and a run of only the lint job for the push to `main`
+
 #### Scenario: Later push with the same code
 - **WHEN** an integration pull request comes from a branch of this repository, a run of the pull request passed and saved its slice records, and a later push changes only a tick in `tasks.md`, so the code of the merge with `main` is the same
 - **THEN** the guide gives a light run for that push
@@ -172,7 +176,7 @@ The guide SHALL state the CI runs that each pull request of the campaign flow ca
 
 #### Scenario: Requirements pull request with a guide
 - **WHEN** a requirements pull request changes `openspec/changes/` and `SOFTWARE_FACTORY.md`
-- **THEN** the guide gives a Linux code run for the pull request and a Linux code run for the push to `main`
+- **THEN** the guide gives a Linux code run for the pull request, and for the push to `main` a Linux code run or a proven pull request pass
 
 #### Scenario: Requirements only
 - **WHEN** a requirements pull request changes only `openspec/changes/`, `openspec/specs/` and `openspec/ears.yaml`
