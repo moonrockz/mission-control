@@ -7,6 +7,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/moonspec@0.12.0/format",
   "moonrockz/expect@0.7.0",
 }
 ----
@@ -3997,7 +3998,10 @@ async test "factory metrics feature" {
     () => MetricsWorld(),
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/factory_metrics.feature"),
-    ]),
+    ])..add_formatter(
+      @format.JUnitFormatter::new(),
+      File("_build/factory_metrics.feature.xml"),
+    ),
   )
   |> ignore
 }
