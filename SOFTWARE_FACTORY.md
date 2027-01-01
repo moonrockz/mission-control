@@ -223,6 +223,18 @@ CI keeps a separate cache record for the site and each slice (`ci-linux`, `ci-wi
 
 Each merge also starts one Linux-only run for the push to `main` (or the applicable [lighter checks](#verification-for-the-intended-outcome) for eligible changes), so `ci.yml` never competes with `release.yml` for macOS or Windows runners on release commits. CI keeps slice cache records only for a pull request, so the run for `main` does not read them.
 
+#### Compiler store
+
+MoonBit writes the release `mission-control` command as one C file of about 600 MB, and `clang` needs about 17 minutes for it. The Linux jobs `build`, `test-browser` and `smoke-tests-linux` keep the results of the C compiler in a store (`ccache`), in the cache of GitHub. Each job still makes the C from the sources, links its own program and runs all its tests.
+
+- **Inputs of a result.** The C source, the content of each included header, the options and the text of `clang --version`. A job compiles the file again when one of them is different. The C has the line numbers of the sources, so an edit that moves the lines of a program file also compiles again. An edit of only a test file does not.
+- **One writer.** Only `build` saves the store, and only with a new result. A pull request reads its own stores and the stores of `main`. A run on `main` reads only the stores of `main`.
+- **Maximum age.** Each calendar week (UTC) starts with an empty store.
+- **Problems.** When the setup of the store fails, the job writes a warning and compiles without it.
+- **Release files.** The workflows that build or verify release files never use the store. `scripts/compiler-store.mbtx` tests this, also for the actions that they call.
+
+The run summary shows for each of the three jobs if it compiled the release command. In the mode `reuse` of the [pull request pass](#pull-request-pass-on-main), most runs on `main` skip `build`, so mostly the nightly run saves the store of `main`. Until then, each pull request can compile the command one time after a merge that changed it.
+
 #### Pull request pass on main
 
 The run for a push to `main` looks for a proven pull request pass: a run of the merged pull request that passed every Linux job, the browser job, the site and `ci-ok`, on a tree that is equal to the tree of the merge. When other code merged first, the trees are different and there is no proof. The run writes the result and the source run to its log and its summary. A lookup error or a missing fact gives no proof, and then CI runs every selected job.

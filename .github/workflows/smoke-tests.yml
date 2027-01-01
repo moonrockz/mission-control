@@ -9,6 +9,10 @@ on:
         description: The machines, as a JSON list of runner labels
         type: string
         required: true
+      compiler-store:
+        description: Reuse the results of the C compiler. Only the Linux job of ci.yml sets it.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,3 +37,4 @@ jobs:
         uses: ./.github/actions/smoke-tests
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          compiler-store: ${{ inputs.compiler-store }}

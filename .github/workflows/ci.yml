@@ -105,8 +105,28 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Use the compiler store
+        id: store
+        continue-on-error: true
+        uses: ./.github/actions/compiler-store
+
       - name: Build native
         run: mise run build -- native --release
+
+      - name: Report the compiler store
+        id: store-report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: mise run ci:compiler-store -- report
+
+      # Only this job saves the store. It compiles each release file that the browser and smoke jobs need.
+      - name: Save the compiler store
+        if: ${{ !cancelled() && steps.store-report.outputs.new-results == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: _build/compiler-store/results
+          key: ${{ steps.store.outputs.key }}
 
   # Each of these builds takes about 20 seconds, so one machine builds the three targets. Each target has its own step,
   # and a failure does not stop the next target.
@@ -245,6 +265,9 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run the task script tests
+        env:
+          # The tests of the compiler store install its tool with mise.
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: mise run test:scripts
 
   test-browser:
@@ -274,8 +297,17 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-3-engines-${{ runner.os }}-${{ hashFiles('.config/mise/config.toml') }}
 
+      - name: Use the compiler store
+        continue-on-error: true
+        uses: ./.github/actions/compiler-store
+
       - name: Run the browser store checks, the UI checks and the policy modules in Chromium, WebKit and Firefox
         run: mise run test:browser -- --install
+
+      - name: Report the compiler store
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: mise run ci:compiler-store -- report
 
   # The policy modules in the released OPA SDKs for npm and Java, compared with `opa build`. The task
   # tools are Binaryen and the JDK.
@@ -314,6 +346,7 @@ jobs:
     uses: ./.github/workflows/smoke-tests.yml
     with:
       runners: '["ubuntu-latest"]'
+      compiler-store: true
 
   smoke-tests-windows:
     name: Smoke tests (Windows)

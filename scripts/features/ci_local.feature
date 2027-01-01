@@ -106,8 +106,10 @@ Feature: Local CI proxy
     Then the full level does not run steps of these jobs:
       | job                         |
       | ci.yml lint                 |
+      | ci.yml build                |
       | binaries.yml binary         |
       | ci.yml cross-build          |
+      | ci.yml test-browser         |
       | smoke-tests.yml smoke-tests |
       | site-build.yml build        |
 
