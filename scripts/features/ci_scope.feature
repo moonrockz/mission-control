@@ -63,7 +63,8 @@ Feature: Scope of a CI run
     Examples:
       | event             | payload                                                  | reason                                                   |
       | workflow_dispatch | {}                                                       | a run by hand tests everything                           |
-      | schedule          | {}                                                       | the script does not know the event `schedule`            |
+      | schedule          | {}                                                       | a nightly run tests everything                           |
+      | issue_comment     | {}                                                       | the script does not know the event `issue_comment`       |
       | push              | {"before": "0000000000000000000000000000000000000000"}   | `0000000000000000000000000000000000000000` is no commit  |
       | push              | {"before": "--output=x"}                                 | `--output=x` is no commit                                |
       | push              | {"before": "333333333333333333333333333333333333333"}    | `333333333333333333333333333333333333333` is no commit   |

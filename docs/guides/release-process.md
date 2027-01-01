@@ -85,7 +85,7 @@ The merge changes `moon.mod` on `main`, so the Release workflow
 - `validate` checks that every module, sibling import, and contract version matches
   the release version (`moonx scripts/versions.mbtx check`). When `plan` verifies
   that a full Linux `ci.yml` (`ci-ok`) run on a direct commit checkout (`push`,
-  `merge_group`, or `workflow_dispatch`) already passed for the exact candidate
+  `merge_group`, `workflow_dispatch` or `schedule`) already passed for the exact candidate
   commit SHA (including native/portable builds and tests, task scripts, Rego
   policy modules, and Linux smoke tests — never preparation or guide-only runs),
   `validate` skips the redundant serial `mise run check` and
@@ -139,6 +139,23 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   checks this boundary in `mise run validate:factory`. `publish` checks out the
   exact attested `commit-sha` and publishes idempotently to `mooncakes.io`; a
   `mooncakes.io` version is permanent.
+
+### Pull request pass
+
+When no direct run of `ci.yml` passed for the candidate, `plan` asks
+`moonx scripts/ci-scope.mbtx --pull-request-pass <commit>` for a pull request run
+that tested the same files. With a proof, `validate` and `test-browser` use that
+run, and the audit record names it. There is no proof when:
+
+- The trees are different, for example because other code merged first.
+- The pull request run was light, or a job or a browser engine did not pass.
+- A direct run of the commit failed, for example the nightly run of `ci.yml`.
+- The mode in `scripts/ci-scope.mbtx` is `report`. This is the mode now.
+
+A release preparation pull request has a light run, so it never gives a proof.
+Without a proof, the release runs its own checks. See
+[Pull request pass on main](https://github.com/moonrockz/mission-control/blob/main/SOFTWARE_FACTORY.md#pull-request-pass-on-main)
+for the modes.
 
 ## Channel grades, attestations, and no-rebuild promotion
 
@@ -306,7 +323,10 @@ its branch's application version. Each channel has its own build counter.
    `GITHUB_TRIGGERING_ACTOR`, pins the source branch to a single commit SHA,
    inspects existing `ci.yml` runs on that commit, reserves the next monotonic
    `<channel>-<number>` tag, and creates a GitHub prerelease (`make_latest: false`)
-   listing every unpassed check under `## Not checked`.
+   listing every unpassed check under `## Not checked`. For an Insiders build it
+   also counts a [proven pull request pass](#pull-request-pass), and links that
+   run. A failed job in a direct run of the commit, such as the nightly run,
+   removes this proof, and the page shows the failure.
 2. **`target`** builds each CLI and desktop target independently with
    `contents: read` (keeping branch code away from release credentials). A
    wrong checksum or failed startup check stops only that target; every passing

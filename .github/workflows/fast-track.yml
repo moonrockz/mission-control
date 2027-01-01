@@ -30,6 +30,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       matrix: ${{ steps.reserve.outputs.matrix }}
@@ -41,6 +42,7 @@ jobs:
       absent: ${{ steps.reserve.outputs.absent }}
       skipped_start: ${{ steps.reserve.outputs.skipped_start }}
       failed_checks: ${{ steps.reserve.outputs.failed_checks }}
+      pull_request_run: ${{ steps.pull-request-pass.outputs.run }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -67,6 +69,13 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           overwrite: true
+      # The answer is empty without a proof, and while the mode of `scripts/ci-scope.mbtx` is `report`.
+      - name: Find the pull request run that tested these files
+        if: inputs.channel == 'insiders'
+        id: pull-request-pass
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "run=$(moonx scripts/ci-scope.mbtx --pull-request-pass "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
       - name: Reserve a build number and show the gaps
         id: reserve
         uses: actions/github-script@v8
@@ -76,6 +85,8 @@ jobs:
           INSIDERS_REVISION: ${{ github.sha }}
           INSIDERS_VERSION: ${{ steps.version.outputs.version }}
           PLATFORMS: ${{ inputs.platforms }}
+          PULL_REQUEST_RUN: ${{ steps.pull-request-pass.outputs.run }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           script: |
             const {execFileSync} = require('node:child_process')
@@ -91,43 +102,8 @@ jobs:
             const {data: ref} = await github.rest.git.getRef({...repo, ref: 'heads/' + branch})
             if (ref.ref !== 'refs/heads/' + branch) throw Error('Unknown source branch')
             const sha = ref.object.sha
-            const passed = []
-            const failedSet = new Set()
-            const passedSet = new Set()
-            const evidence = []
-            try {
-              const {data: runs} = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: 'ci.yml', head_sha: sha, per_page: 100
-              })
-              for (const run of runs.workflow_runs) {
-                if (!['push','workflow_dispatch','merge_group'].includes(run.event)) continue
-                if (run.head_sha !== sha || run.repository?.full_name !== process.env.GITHUB_REPOSITORY ||
-                    run.head_repository?.full_name !== process.env.GITHUB_REPOSITORY) continue
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                  ...repo, run_id: run.id, filter: 'latest', per_page: 100
-                })
-                const ok = []
-                const bad = []
-                for (const job of jobs) {
-                  if (job.name === 'ci-ok' || job.conclusion === 'skipped') continue
-                  const names = job.name === 'Test browser (chromium, webkit, firefox)'
-                    ? ['Chromium','WebKit','Firefox']
-                    : [job.name.split(' / ')[0]]
-                  if (job.conclusion === 'success') {
-                    for (const n of names) { ok.push(n); passedSet.add(n) }
-                  } else if (job.conclusion === 'failure' || job.conclusion === 'timed_out') {
-                    for (const n of names) { bad.push(n); failedSet.add(n) }
-                  }
-                }
-                passed.push(...ok)
-                evidence.push('[CI](' + run.html_url + ') ' + (run.conclusion || run.status) +
-                  '. Passed: ' + (ok.join(', ') || 'none') +
-                  (bad.length ? '. Failed: ' + bad.join(', ') : ''))
-              }
-            } catch {
-              evidence.push('Could not read all CI results. Treat missing results as unchecked.')
-            }
-            const failedChecks = [...failedSet].filter(n => !passedSet.has(n)).sort()
+            const {passed, failed: failedChecks, evidence} = JSON.parse(execFileSync('moonx',
+              ['scripts/fast-track.mbtx', 'ci-checks', sha], {encoding: 'utf8'}))
             const prefix = 'refs/tags/' + channel + '-'
             const {data: refs} = await github.rest.git.listMatchingRefs({...repo, ref: 'tags/' + channel + '-'})
             let number = 1n
@@ -234,114 +210,18 @@ jobs:
       run_macos: ${{ steps.inspect.outputs.run_macos }}
       run_macos_x64: ${{ steps.inspect.outputs.run_macos_x64 }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - name: Wait for active CI and plan remaining checks
         id: inspect
-        uses: actions/github-script@v8
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REVISION: ${{ needs.plan.outputs.sha }}
           SELECTED: ${{ needs.plan.outputs.selected }}
-        with:
-          script: |
-            const repo = context.repo
-            const sha = process.env.REVISION
-            const pollMs = Number(process.env.FAST_TRACK_POLL_MS || '30000')
-            const maxPolls = Number(process.env.FAST_TRACK_MAX_POLLS || '90')
-            const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-            const isTrustedRun = run =>
-              ['push', 'workflow_dispatch', 'merge_group'].includes(run.event) &&
-              run.head_sha === sha &&
-              run.repository?.full_name === process.env.GITHUB_REPOSITORY &&
-              run.head_repository?.full_name === process.env.GITHUB_REPOSITORY
-            let ciRuns = []
-            for (let attempt = 0; attempt <= maxPolls; attempt++) {
-              const {data} = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: 'ci.yml', head_sha: sha, per_page: 100
-              })
-              ciRuns = (data.workflow_runs || []).filter(isTrustedRun)
-              const active = ciRuns.some(r => r.status === 'queued' || r.status === 'in_progress')
-              if (!active || attempt === maxPolls) break
-              await sleep(pollMs)
-            }
-            const states = {}
-            const evidence = []
-            const recordCheck = (name, state) => {
-              const prev = states[name]
-              if (prev && prev.kind === 'passed') return
-              if (state.kind === 'passed' || !prev || (prev.kind === 'unavailable' && state.kind === 'failed')) {
-                states[name] = state
-              }
-            }
-            for (const run of ciRuns) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...repo, run_id: run.id, filter: 'latest', per_page: 100
-              })
-              const ok = []
-              const failed = []
-              for (const job of jobs) {
-                if (job.name === 'ci-ok' || job.conclusion === 'skipped') continue
-                const names = job.name === 'Test browser (chromium, webkit, firefox)'
-                  ? ['Chromium', 'WebKit', 'Firefox']
-                  : [job.name.split(' / ')[0]]
-                if (job.conclusion === 'success') {
-                  for (const n of names) {
-                    recordCheck(n, {kind: 'passed', url: run.html_url})
-                    ok.push(n)
-                  }
-                } else if (job.conclusion === 'failure' || job.conclusion === 'timed_out') {
-                  for (const n of names) {
-                    recordCheck(n, {kind: 'failed', url: run.html_url})
-                    failed.push(n)
-                  }
-                } else if (job.conclusion === 'cancelled') {
-                  for (const n of names) {
-                    recordCheck(n, {kind: 'unavailable', reason: 'cancelled in CI'})
-                  }
-                }
-              }
-              evidence.push('[CI](' + run.html_url + ') ' + (run.conclusion || run.status) +
-                '. Passed: ' + (ok.join(', ') || 'none') +
-                (failed.length ? '. Failed: ' + failed.join(', ') : ''))
-            }
-            let stableRunning = false
-            try {
-              const {data: relRuns} = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: 'release.yml', per_page: 20
-              })
-              stableRunning = (relRuns.workflow_runs || []).some(
-                r => r.status === 'queued' || r.status === 'in_progress'
-              )
-            } catch {
-              stableRunning = false
-            }
-            const needsCheck = name => !states[name] || states[name].kind === 'unavailable'
-            const linuxCiNames = [
-              'Lint and validate', 'Test task scripts', 'Build (native)', 'Build (portable)',
-              'Test (native)', 'Test (portable)', 'Test Rego policy modules', 'Smoke tests (Linux)', 'Site'
-            ]
-            const browserNames = ['Chromium', 'WebKit', 'Firefox']
-            const selected = JSON.parse(process.env.SELECTED || '[]')
-            const targets = new Set(selected.map(s => String(s).split(' ').pop()))
-            const hasWinX64 = targets.has('windows-x64')
-            const hasWinArm64 = targets.has('windows-arm64')
-            const hasMacArm64 = targets.has('darwin-arm64')
-            const hasMacX64 = targets.has('darwin-x64')
-            const runLinuxCi = linuxCiNames.some(needsCheck)
-            const runBrowser = browserNames.some(needsCheck)
-            const runLinuxVerify = true
-            const runWindows = hasWinX64
-            const runWindowsArm64 = hasWinArm64
-            const runMacos = hasMacArm64 && !stableRunning
-            const runMacosX64 = hasMacX64 && !stableRunning
-            core.setOutput('ci_results', JSON.stringify(states))
-            core.setOutput('ci_evidence', JSON.stringify(evidence))
-            core.setOutput('stable_release_running', String(stableRunning))
-            core.setOutput('run_linux_ci', String(runLinuxCi))
-            core.setOutput('run_browser', String(runBrowser))
-            core.setOutput('run_linux_verify', String(runLinuxVerify))
-            core.setOutput('run_windows', String(runWindows))
-            core.setOutput('run_windows_arm64', String(runWindowsArm64))
-            core.setOutput('run_macos', String(runMacos))
-            core.setOutput('run_macos_x64', String(runMacosX64))
+          PULL_REQUEST_RUN: ${{ needs.plan.outputs.pull_request_run }}
+        run: moonx scripts/fast-track.mbtx check-ci
 
   check-linux-ci:
     name: Post-check Linux CI

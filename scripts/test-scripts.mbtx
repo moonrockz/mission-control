@@ -114,6 +114,18 @@ async test "every script keeps the same copy of the exit codes" {
 }
 
 ///|
+async test "the scripts that read the runs of CI accept the same direct events" {
+  let start = "/// The events whose run of `ci.yml` checks out"
+  let end = "// End of the direct events."
+  let first = shared_block(@fs.read_file("ci-scope.mbtx").text(), start, end)
+  assert_true(first is Some(_))
+  for file in ["release.mbtx", "fast-track.mbtx"] {
+    let source = @fs.read_file(file).text()
+    assert_eq(shared_block(source, start, end), first, msg=file)
+  }
+}
+
+///|
 /// A script that looks for a program in the folders of a `PATH` has a copy of
 /// the rule for these folders. One copy that changes alone finds a different
 /// program on one system.

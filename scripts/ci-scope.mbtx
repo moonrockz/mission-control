@@ -7,6 +7,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
   "moonbitlang/x@0.5.8/crypto",
   "moonrockz/moonspec@0.12.0/async" @moonspec,
   "moonrockz/expect@0.7.0",
@@ -33,6 +34,12 @@ import {
 ///
 /// Usage: `moonx scripts/ci-scope.mbtx` in the root of the repository. It reads GITHUB_EVENT_NAME,
 /// GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GH_TOKEN / GITHUB_TOKEN, and CI_SLICES.
+///
+/// A push to `main` that selects the Linux jobs looks for the pull request run that tested the same tree. A nightly
+/// run looks for a direct run of the same commit. `reuse_mode` says if a pull request pass skips the jobs. The
+/// decision is in the run summary.
+///
+/// `moonx scripts/ci-scope.mbtx --pull-request-pass COMMIT` writes the ID of that pull request run, or nothing.
 
 ///|
 /// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
@@ -57,7 +64,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: moonx scripts/ci-scope.mbtx [--browser [target] | --landing [target] | --ready PR | --draft]"
+let usage : String = "Usage: moonx scripts/ci-scope.mbtx [--browser [target] | --landing [target] | --ready PR | --draft | --pull-request-pass COMMIT]"
 
 ///|
 /// `git` or `gh` did not do what the script needs.
@@ -124,6 +131,18 @@ fn CommitId::CommitId(text : String) -> CommitId raise CommitError {
 }
 
 ///|
+/// The full name of a tree: all the files of a commit. Two commits with the same files have the same tree.
+#derive(Eq, Debug)
+struct TreeId {
+  text : String
+}
+
+///|
+fn TreeId::TreeId(text : String) -> TreeId raise CommitError {
+  { text: CommitId(text).text, }
+}
+
+///|
 /// The commit that a run compares its files with.
 #derive(Eq, Debug)
 enum Base {
@@ -145,6 +164,7 @@ fn Base::of_event(name : String, payload : Json) -> Base {
     ("workflow_dispatch", _) => return Missing("a run by hand tests everything")
     // GitHub can merge a group when only its last entry passed, so a light run could hide an entry with code.
     ("merge_group", _) => return Missing("a merge group tests everything")
+    ("schedule", _) => return Missing("a nightly run tests everything")
     ("push", { "before": String(text), .. }) => text
     ("push", _) => return Missing("the event `push` names no base commit")
     _ => return Missing("the script does not know the event `\{name}`")
@@ -453,11 +473,12 @@ fn outputs(
   code : CodeId,
   slices : SliceSelection,
   coverage~ : Coverage = Ordinary,
+  covered~ : Bool = false,
 ) -> String {
   let lines = [
     "changes=\{changes.name()}",
     "code=\{code.text}",
-    "linux-selected=\{bool_text(coverage == Ordinary && slices.includes(changes, Linux))}",
+    "linux-selected=\{bool_text(!covered && coverage == Ordinary && slices.includes(changes, Linux))}",
     "windows-selected=\{bool_text(slices.includes(changes, Windows))}",
     "macos-selected=\{bool_text(slices.includes(changes, MacOS))}",
     "binaries-selected=\{bool_text(slices.includes(changes, Binaries))}",
@@ -921,14 +942,17 @@ fn decisions(
   code : CodeId,
   slices : SliceSelection,
   force_browser~ : Bool = false,
+  covered~ : Bool = false,
 ) -> String {
-  let extra_site = !comparison.originals.is_empty() ||
-    comparison.coverage == Preparation
+  // The pass that covers the Linux jobs has the site job too.
+  let extra_site = !covered &&
+    (!comparison.originals.is_empty() || comparison.coverage == Preparation)
   let standard = outputs(
     comparison.changes,
     code,
     slices,
     coverage=comparison.coverage,
+    covered~,
   )
   standard +
   "browser-required=\{bool_text(force_browser || comparison.browser != Independent)}\n" +
@@ -1025,6 +1049,595 @@ async fn ready_intent(pr : String) -> Intent {
 }
 
 ///|
+/// What CI does with a proven pull request pass. `Report` writes the decision and runs every job. `Reuse` skips
+/// the jobs that the pass covers.
+#derive(Eq, Debug)
+enum ReuseMode {
+  Report
+  Reuse
+}
+
+///|
+fn ReuseMode::name(self : ReuseMode) -> String {
+  match self {
+    Report => "report"
+    Reuse => "reuse"
+  }
+}
+
+///|
+/// The mode of each run on `main`, of the release plan and of the fast-track workflow. Change it in a pull request
+/// of its own, after the owner read the reports of at least 10 merges.
+let reuse_mode : ReuseMode = Report
+
+///|
+/// The names of the jobs of `ci.yml` that a complete Linux pass needs. A test compares them with the workflow.
+let linux_pass_jobs : Array[String] = [
+  "Lint and validate", "Build (native)", "Build (portable)", "Test (native)", "Test (portable)",
+  "Test task scripts", "Test browser (chromium, webkit, firefox)", "Test Rego policy modules",
+  "Smoke tests (Linux)", "Site", "ci-ok",
+]
+
+///|
+/// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
+/// commit. Each script that reads these runs keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies
+/// are equal.
+let direct_events : Array[String] = [
+  "push", "merge_group", "workflow_dispatch", "schedule",
+]
+// End of the direct events.
+
+///|
+/// The number of a run of GitHub Actions.
+#derive(Eq, Debug)
+struct RunId {
+  number : Int64
+}
+
+///|
+fn RunId::text(self : RunId) -> String {
+  self.number.to_string()
+}
+
+///|
+/// A workflow that a run called, with the commit that the run took it from.
+#derive(Eq, Debug)
+struct CalledWorkflow {
+  path : String
+  git_ref : String
+  sha : String
+}
+
+///|
+/// A run of `ci.yml`, as the GitHub API lists it.
+#derive(Eq, Debug)
+struct CiRun {
+  id : RunId
+  event : String
+  /// There is none while the run is in progress.
+  conclusion : String?
+  /// The repository of the head. A deleted fork has none.
+  head_repository : String?
+  called : Array[CalledWorkflow]
+}
+
+///|
+fn text_field(fields : Map[String, Json], name : String) -> String? {
+  if fields.get(name) is Some(String(text)) {
+    Some(text)
+  } else {
+    None
+  }
+}
+
+///|
+/// The items of a list of the GitHub API. A list with more items than the answer has is not complete, and a missing
+/// item could be a failed job.
+fn listed(answer : Json, name : String) -> Array[Json] raise ScopeError {
+  guard answer is Object(fields) &&
+    fields.get(name) is Some(Array(items)) &&
+    fields.get("total_count") is Some(Number(total, ..)) else {
+    raise GitHubError("an answer has no list `\{name}`")
+  }
+  guard total == items.length().to_double() else {
+    raise GitHubError("the list `\{name}` is not complete")
+  }
+  items
+}
+
+///|
+fn CiRun::parse(json : Json) -> CiRun raise ScopeError {
+  guard json is Object(run) &&
+    run.get("id") is Some(Number(number, ..)) &&
+    number > 0 &&
+    text_field(run, "event") is Some(event) else {
+    raise GitHubError("a run has no ID or no event")
+  }
+  let called = match run.get("referenced_workflows") {
+    Some(Array(items)) =>
+      items.map(item => {
+        let fields = if item is Object(fields) { fields } else { Map([]) }
+        let field = name => text_field(fields, name).unwrap_or("")
+        { path: field("path"), git_ref: field("ref"), sha: field("sha"), }
+      })
+    _ => []
+  }
+  {
+    id: { number: number.to_int64(), },
+    event,
+    conclusion: text_field(run, "conclusion"),
+    head_repository: if run.get("head_repository") is Some(Object(head)) {
+      text_field(head, "full_name")
+    } else {
+      None
+    },
+    called,
+  }
+}
+
+///|
+/// The commit that a run of the pull request checked out. GitHub names it only for each workflow that the run
+/// called. Each of them must be of this repository, from the merge of this pull request and from one commit.
+fn CiRun::tested_commit(
+  self : CiRun,
+  repo : String,
+  pull_request : Int32,
+) -> CommitId? {
+  guard self.called is [first, ..] &&
+    self.called
+    .iter()
+    .all(workflow => {
+      workflow.path.has_prefix("\{repo}/.github/workflows/") &&
+      workflow.git_ref == "refs/pull/\{pull_request}/merge" &&
+      workflow.sha == first.sha
+    }) else {
+    return None
+  }
+  Some(CommitId(first.sha)) catch {
+    _ => None
+  }
+}
+
+///|
+/// A job of a run. A job of a called workflow has the name `<caller> / <job>`.
+#derive(Eq, Debug)
+struct CiJob {
+  name : String
+  conclusion : String?
+}
+
+///|
+fn CiJob::parse(json : Json) -> CiJob raise ScopeError {
+  guard json is Object(job) && text_field(job, "name") is Some(name) else {
+    raise GitHubError("a job has no name")
+  }
+  { name, conclusion: text_field(job, "conclusion"), }
+}
+
+///|
+/// The name of the job in `ci.yml`.
+fn CiJob::caller(self : CiJob) -> String {
+  match self.name.find(" / ") {
+    Some(end) => self.name[:end].to_owned()
+    None => self.name
+  }
+}
+
+///|
+/// True when each job of the complete Linux pass succeeded.
+fn is_linux_pass(jobs : Array[CiJob]) -> Bool {
+  linux_pass_jobs
+  .iter()
+  .all(name => {
+    let parts = jobs.filter(job => job.caller() == name)
+    !parts.is_empty() &&
+    parts.iter().all(job => job.conclusion == Some("success"))
+  })
+}
+
+///|
+fn is_failure(conclusion : String?) -> Bool {
+  conclusion is Some("failure" | "timed_out" | "startup_failure")
+}
+
+///|
+/// The merged pull request that made a commit of `main`.
+#derive(Eq, Debug)
+struct MergedPullRequest {
+  number : Int32
+  head : CommitId
+}
+
+///|
+/// Why a commit of `main` has no proven pull request pass.
+#derive(Eq, Debug)
+enum NoProof {
+  NoPullRequest
+  Fork(Int32)
+  NoCompletePass(Int32)
+  UnknownTestedCommit(RunId)
+  DifferentTree(RunId)
+  DirectFailure(RunId)
+  Unreadable(String)
+}
+
+///|
+fn NoProof::message(self : NoProof) -> String {
+  match self {
+    NoPullRequest =>
+      "No merged pull request of this repository made the commit."
+    Fork(number) => "The head of pull request #\{number} is in a fork."
+    NoCompletePass(number) =>
+      "Pull request #\{number} has no run with a complete Linux pass for its last commit."
+    UnknownTestedCommit(run) =>
+      "GitHub does not name the commit that run \{run.text()} tested."
+    DifferentTree(run) =>
+      "Run \{run.text()} of the pull request tested different files."
+    DirectFailure(run) => "Run \{run.text()} failed for this same commit."
+    Unreadable(reason) => "A lookup failed: \{reason}"
+  }
+}
+
+///|
+/// The result of the search for a pull request run that tested the files of a commit.
+#derive(Eq, Debug)
+enum PullRequestPass {
+  Proven(run~ : RunId, pull_request~ : Int32)
+  NotProven(NoProof)
+}
+
+///|
+/// The pull request that made the commit, from the list of the pull requests that have the commit.
+fn MergedPullRequest::of_commit(
+  answer : Json,
+  commit : CommitId,
+  repo : String,
+) -> Result[MergedPullRequest, NoProof] raise ScopeError {
+  guard answer is Array(items) else {
+    raise GitHubError("the pull requests of the commit are not a list")
+  }
+  for item in items {
+    guard item
+      is {
+        "number": Number(number, ..),
+        "merged_at": String(_),
+        "merge_commit_sha": String(merged),
+        "base": {
+          "ref": String("main"),
+          "repo": { "full_name": String(base), .. },
+          ..
+        },
+        "head": { "sha": String(head), "repo": head_repo, .. },
+        ..
+      } &&
+      merged == commit.text &&
+      base == repo else {
+      continue
+    }
+    let number = number.to_int()
+    guard head_repo is { "full_name": String(name), .. } && name == repo else {
+      return Err(Fork(number))
+    }
+    let head = CommitId(head) catch {
+      CommitError(text) =>
+        raise GitHubError("the head `\{text}` of #\{number} is no commit")
+    }
+    return Ok({ number, head, })
+  }
+  Err(NoPullRequest)
+}
+
+///|
+/// The lookups of a proof, in one repository. A test gives its own answers.
+struct Actions {
+  repo : String
+  /// The JSON answer of the GitHub API for a path after `repos/<owner>/<name>/`.
+  get : async (String) -> Json
+}
+
+///|
+/// The time limit of one call of the GitHub API. The lint job has 15 minutes for all its steps.
+let api_limit_ms : Int32 = 30000
+
+///|
+/// One answer of the GitHub API. `command` starts `gh`, or the stand-in of a test.
+async fn api_json(
+  endpoint : String,
+  command~ : ReadOnlyArray[String] = ["gh"],
+  limit_ms~ : Int32 = api_limit_ms,
+) -> Json {
+  guard @async.with_timeout_opt(limit_ms, async fn() {
+      @process.collect_output(command[0], [..command[1:], "api", endpoint])
+    })
+    is Some((code, out, err)) else {
+    raise GitHubError("`gh api \{endpoint}` gave no answer in time")
+  }
+  guard code == 0 else {
+    raise GitHubError(
+      "`gh api \{endpoint}` failed with exit code \{code}: \{err.text().trim()}",
+    )
+  }
+  @json.parse(out.text()) catch {
+    _ => raise GitHubError("`gh api \{endpoint}` gave no JSON")
+  }
+}
+
+///|
+fn Actions::live(repo : String) -> Actions {
+  { repo, get: async fn(path) { api_json("repos/\{repo}/\{path}") }, }
+}
+
+///|
+async fn Actions::jobs(self : Actions, run : RunId) -> Array[CiJob] {
+  listed((self.get)("actions/runs/\{run.text()}/jobs?per_page=100"), "jobs").map(
+    CiJob::parse,
+  )
+}
+
+///|
+/// The runs of `ci.yml` in this repository that checked out this commit directly.
+async fn Actions::direct_runs(
+  self : Actions,
+  commit : CommitId,
+) -> Array[CiRun] {
+  listed(
+    (self.get)(
+      "actions/workflows/ci.yml/runs?head_sha=\{commit.text}&per_page=100",
+    ),
+    "workflow_runs",
+  )
+  .map(CiRun::parse)
+  .filter(run => {
+    direct_events.contains(run.event) && run.head_repository == Some(self.repo)
+  })
+}
+
+///|
+/// A direct run of the commit with a failed job in one of its attempts. A new attempt does not remove the failure,
+/// because it can find the proof and then skip the job that failed.
+async fn Actions::direct_failure(self : Actions, commit : CommitId) -> RunId? {
+  for run in self.direct_runs(commit) {
+    if is_failure(run.conclusion) {
+      return Some(run.id)
+    }
+    let attempts = listed(
+      (self.get)("actions/runs/\{run.id.text()}/jobs?filter=all&per_page=100"),
+      "jobs",
+    ).map(CiJob::parse)
+    if attempts.iter().any(job => is_failure(job.conclusion)) {
+      return Some(run.id)
+    }
+  }
+  None
+}
+
+///|
+/// A direct run of the commit with a complete Linux pass.
+async fn Actions::direct_pass(self : Actions, commit : CommitId) -> RunId? {
+  for run in self.direct_runs(commit) {
+    if run.conclusion == Some("success") && is_linux_pass(self.jobs(run.id)) {
+      return Some(run.id)
+    }
+  }
+  None
+}
+
+///|
+async fn Actions::find_pull_request_pass(
+  self : Actions,
+  commit : CommitId,
+  tree : TreeId,
+) -> PullRequestPass {
+  let pull = match
+    MergedPullRequest::of_commit(
+      (self.get)("commits/\{commit.text}/pulls?per_page=100"),
+      commit,
+      self.repo,
+    ) {
+    Ok(pull) => pull
+    Err(reason) => return NotProven(reason)
+  }
+  let runs = listed(
+    (self.get)(
+      "actions/workflows/ci.yml/runs?head_sha=\{pull.head.text}&event=pull_request&per_page=100",
+    ),
+    "workflow_runs",
+  ).map(CiRun::parse)
+  let mut reason = NoCompletePass(pull.number)
+  for run in runs {
+    guard run.event == "pull_request" &&
+      run.conclusion == Some("success") &&
+      run.head_repository == Some(self.repo) &&
+      is_linux_pass(self.jobs(run.id)) else {
+      continue
+    }
+    guard run.tested_commit(self.repo, pull.number) is Some(tested) else {
+      reason = UnknownTestedCommit(run.id)
+      continue
+    }
+    guard (self.get)("git/commits/\{tested.text}")
+      is { "tree": { "sha": String(tested_tree), .. }, .. } else {
+      raise GitHubError("the commit \{tested.text} has no tree")
+    }
+    guard tested_tree == tree.text else {
+      reason = DifferentTree(run.id)
+      continue
+    }
+    return match self.direct_failure(commit) {
+      Some(failed) => NotProven(DirectFailure(failed))
+      None => Proven(run=run.id, pull_request=pull.number)
+    }
+  }
+  NotProven(reason)
+}
+
+///|
+/// Looks for the pull request run that tested the files of a commit of `main`. A failed lookup is a missing proof,
+/// and never an error, so the run then tests everything.
+async fn Actions::pull_request_pass(
+  self : Actions,
+  commit : CommitId,
+  tree : TreeId,
+) -> PullRequestPass {
+  self.find_pull_request_pass(commit, tree) catch {
+    GitHubError(reason) => NotProven(Unreadable(reason))
+    error => NotProven(Unreadable("\{error}"))
+  }
+}
+
+///|
+/// What a run does about the Linux jobs that the changed files select.
+#derive(Eq, Debug)
+enum LinuxDecision {
+  RunAll(String)
+  Skip(String)
+}
+
+///|
+fn LinuxDecision::of_push(
+  mode : ReuseMode,
+  pass : PullRequestPass,
+  repo_url : String,
+) -> LinuxDecision {
+  match pass {
+    NotProven(reason) => RunAll(reason.message())
+    Proven(run~, pull_request~) => {
+      let evidence = "[Run \{run.text()}](\{repo_url}/actions/runs/\{run.text()}) of pull request #\{pull_request} tested the same files."
+      match mode {
+        Report =>
+          RunAll("\{evidence} The mode `reuse` would skip the Linux jobs.")
+        Reuse => Skip(evidence)
+      }
+    }
+  }
+}
+
+///|
+/// A nightly run looks for unstable tests, so a pull request pass does not count for it.
+fn LinuxDecision::of_night(
+  pass : Result[RunId?, String],
+  repo_url : String,
+) -> LinuxDecision {
+  match pass {
+    Ok(Some(run)) =>
+      Skip(
+        "[Run \{run.text()}](\{repo_url}/actions/runs/\{run.text()}) already tested this commit.",
+      )
+    Ok(None) =>
+      RunAll("No direct run of this commit has a complete Linux pass.")
+    Err(reason) => RunAll("A lookup failed: \{reason}")
+  }
+}
+
+///|
+/// The part of the run summary about the Linux jobs.
+fn LinuxDecision::summary(
+  self : LinuxDecision,
+  mode : ReuseMode,
+  tree : TreeId,
+) -> String {
+  let (decision, reason) = match self {
+    RunAll(reason) => ("run every selected job", reason)
+    Skip(reason) => ("skip the Linux jobs", reason)
+  }
+  (
+    $|### Linux jobs
+    $|
+    $|- Decision: \{decision}
+    $|- Reason: \{reason}
+    $|- Tree: `\{tree.text}`
+    $|- Mode for a pull request pass: `\{mode.name()}`
+    $|
+  )
+}
+
+///|
+/// The standard output and the message of `--pull-request-pass`. A reader of the output gets a run only in the mode
+/// `reuse`.
+fn pass_answer(mode : ReuseMode, pass : PullRequestPass) -> (String, String) {
+  match (pass, mode) {
+    (NotProven(reason), _) => ("", reason.message())
+    (Proven(run~, pull_request~), Report) =>
+      (
+        "",
+        "Run \{run.text()} of pull request #\{pull_request} tested the same files. The mode is `report`, so it is no evidence.",
+      )
+    (Proven(run~, pull_request~), Reuse) =>
+      (
+        run.text(),
+        "Run \{run.text()} of pull request #\{pull_request} tested the same files.",
+      )
+  }
+}
+
+///|
+async fn tree_of(dir : String, commit : CommitId) -> TreeId {
+  TreeId(
+    git(dir, ["rev-parse", "--verify", "\{commit.text}^{tree}"])
+    .trim()
+    .to_owned(),
+  )
+}
+
+///|
+/// Adds text to the file that GitHub names in an environment variable. A run by hand has no such file.
+async fn append_to_file_of(variable : String, text : String) -> Unit {
+  match @env.get_env_var(variable) {
+    Some(path) if path != "" => @fs.write_file(path, text, append=true)
+    _ => ()
+  }
+}
+
+///|
+/// Decides about the Linux jobs of a push to `main` or of a nightly run. Each other event has no decision here.
+async fn decide_linux(event : String) -> LinuxDecision? {
+  guard event is ("push" | "schedule") else { return None }
+  let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or("")
+  let server = @env.get_env_var("GITHUB_SERVER_URL").unwrap_or(
+    "https://github.com",
+  )
+  let url = "\{server}/\{repo}"
+  let head = CommitId(git(".", ["rev-parse", "HEAD"]).trim().to_owned())
+  let actions = Actions::live(repo)
+  let decision = if event == "push" {
+    let pass = actions.pull_request_pass(head, tree_of(".", head))
+    LinuxDecision::of_push(reuse_mode, pass, url)
+  } else {
+    let pass : Result[RunId?, String] = Ok(actions.direct_pass(head)) catch {
+      GitHubError(reason) => Err(reason)
+      error => Err("\{error}")
+    }
+    LinuxDecision::of_night(pass, url)
+  }
+  Some(decision)
+}
+
+///|
+/// Answers the release plan and the fast-track workflow. A missing proof is not a failure.
+async fn answer_pull_request_pass(text : String) -> Unit {
+  let commit = CommitId(text) catch {
+    _ => {
+      eprintln("❌ `\{text}` is no commit.\n\{usage}")
+      ExitCode::Usage.exit()
+      return
+    }
+  }
+  let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or("")
+  let pass = try {
+    let tree = tree_of(".", commit)
+    Actions::live(repo).pull_request_pass(commit, tree)
+  } catch {
+    GitError(reason) => NotProven(Unreadable(reason))
+    error => NotProven(Unreadable("\{error}"))
+  }
+  let (output, message) = pass_answer(reuse_mode, pass)
+  eprintln(message)
+  if output != "" {
+    println(output)
+  }
+}
+
+///|
 async fn main {
   match @env.args()[1:] {
     ["--browser"] | ["--browser", _] => {
@@ -1036,6 +1649,10 @@ async fn main {
           )
       }
       println(scope.advice())
+      return
+    }
+    ["--pull-request-pass", commit] => {
+      answer_pull_request_pass(commit)
       return
     }
     _ => ()
@@ -1130,7 +1747,22 @@ async fn main {
     let force_browser = labels
       .iter()
       .any(label => CiLabel::parse(label) is Some(CiFull))
-    decisions(comparison, code, slices, force_browser~) + "site=\{site.text}\n"
+    let tree_id = tree_of(
+      ".",
+      CommitId(git(".", ["rev-parse", "HEAD"]).trim().to_owned()),
+    )
+    println("The tree of this checkout is \{tree_id.text}.")
+    let linux_selected = comparison.coverage == Ordinary &&
+      slices.includes(changes, Linux)
+    let decision = if linux_selected { decide_linux(event) } else { None }
+    if decision is Some(decision) {
+      let summary = decision.summary(reuse_mode, tree_id)
+      println(summary)
+      append_to_file_of("GITHUB_STEP_SUMMARY", summary)
+    }
+    let covered = decision is Some(Skip(_))
+    decisions(comparison, code, slices, force_browser~, covered~) +
+    "site=\{site.text}\n"
   } catch {
     error => {
       let msg = match error {
@@ -1145,10 +1777,7 @@ async fn main {
     }
   }
   println(text.trim_end())
-  match @env.get_env_var("GITHUB_OUTPUT") {
-    Some(path) if path != "" => @fs.write_file(path, text, append=true)
-    _ => ()
-  }
+  append_to_file_of("GITHUB_OUTPUT", text)
 }
 
 ///|
@@ -2440,4 +3069,510 @@ async test "the name of the code changes with the code only" {
     let texts = Set::from_iter(names.iter().map(name => name.text))
     @expect.expect(texts.length()).to_equal(6)
   })
+}
+
+///|
+let proof_repo : String = "owner/repo"
+
+///|
+/// The commit on `main`, the head of the pull request and the merge commit that its run tested.
+let on_main : String = "a".repeat(40)
+
+///|
+let proof_head : String = "b".repeat(40)
+
+///|
+let proof_merge : String = "c".repeat(40)
+
+///|
+let proof_tree : String = "d".repeat(40)
+
+///|
+/// The facts of one merge, as a test can change them. `mine` is the run of the pull request.
+struct ProofCase {
+  pulls : String
+  runs : String
+  jobs : String
+  tree : String
+  direct : String
+  direct_jobs : String
+  direct_attempts : String
+}
+
+///|
+fn pull_json(
+  merged~ : String = on_main,
+  base~ : String = "main",
+  head_repo~ : String = "{\"full_name\":\"owner/repo\"}",
+  merged_at~ : String = "\"2026-12-31T00:00:00Z\"",
+) -> String {
+  "[{\"number\":7,\"merged_at\":\{merged_at},\"merge_commit_sha\":\"\{merged}\",\"base\":{\"ref\":\"\{base}\",\"repo\":{\"full_name\":\"owner/repo\"}},\"head\":{\"sha\":\"\{proof_head}\",\"repo\":\{head_repo}}}]"
+}
+
+///|
+fn run_json(
+  id~ : Int32 = 11,
+  event~ : String = "pull_request",
+  conclusion~ : String = "\"success\"",
+  called~ : String = "[\{called_json()},\{called_json(file="site-build.yml")}]",
+  repo~ : String = "owner/repo",
+) -> String {
+  "{\"id\":\{id},\"event\":\"\{event}\",\"conclusion\":\{conclusion},\"head_repository\":{\"full_name\":\"\{repo}\"},\"referenced_workflows\":\{called}}"
+}
+
+///|
+fn called_json(
+  file~ : String = "smoke-tests.yml",
+  repo~ : String = "owner/repo",
+  number~ : Int32 = 7,
+  sha~ : String = proof_merge,
+) -> String {
+  "{\"path\":\"\{repo}/.github/workflows/\{file}@\{sha}\",\"ref\":\"refs/pull/\{number}/merge\",\"sha\":\"\{sha}\"}"
+}
+
+///|
+fn list_json(name : String, items : Array[String]) -> String {
+  "{\"total_count\":\{items.length()},\"\{name}\":[\{items.join(",")}]}"
+}
+
+///|
+/// The jobs of a complete Linux pass, with other conclusions for some of them. `absent` removes a job.
+fn jobs_json(changes~ : Map[String, String] = {}) -> String {
+  let jobs = linux_pass_jobs.filter_map(name => {
+    let conclusion = changes.get(name).unwrap_or("success")
+    guard conclusion != "absent" else { return None }
+    let full = match name {
+      "Site" => "Site / Build site"
+      "Smoke tests (Linux)" =>
+        "Smoke tests (Linux) / Smoke tests (ubuntu-latest)"
+      _ => name
+    }
+    Some("{\"name\":\"\{full}\",\"conclusion\":\"\{conclusion}\"}")
+  })
+  jobs.push("{\"name\":\"Binaries\",\"conclusion\":\"skipped\"}")
+  list_json("jobs", jobs)
+}
+
+///|
+fn proof_case(
+  pulls~ : String = pull_json(),
+  runs~ : String = list_json("workflow_runs", [run_json()]),
+  jobs~ : String = jobs_json(),
+  tree~ : String = proof_tree,
+  direct~ : String = list_json("workflow_runs", []),
+  direct_jobs~ : String = jobs_json(),
+  direct_attempts~ : String = direct_jobs,
+) -> ProofCase {
+  { pulls, runs, jobs, tree, direct, direct_jobs, direct_attempts, }
+}
+
+///|
+/// A text that is not JSON is an answer that `gh` cannot give. Each other path is a lookup that the proof must not make.
+fn ProofCase::actions(self : ProofCase) -> Actions {
+  let runs = "actions/workflows/ci.yml/runs?head_sha="
+  let answers = Map([
+    ("commits/\{on_main}/pulls?per_page=100", self.pulls),
+    ("\{runs}\{proof_head}&event=pull_request&per_page=100", self.runs),
+    ("actions/runs/11/jobs?per_page=100", self.jobs),
+    ("git/commits/\{proof_merge}", "{\"tree\":{\"sha\":\"\{self.tree}\"}}"),
+    ("\{runs}\{on_main}&per_page=100", self.direct),
+    ("actions/runs/21/jobs?per_page=100", self.direct_jobs),
+    ("actions/runs/21/jobs?filter=all&per_page=100", self.direct_attempts),
+  ])
+  {
+    repo: proof_repo,
+    get: path => {
+      guard answers.get(path) is Some(text) else {
+        raise GitHubError("no answer for \{path}")
+      }
+      @json.parse(text) catch {
+        _ => raise GitHubError("no JSON for \{path}")
+      }
+    },
+  }
+}
+
+///|
+async fn ProofCase::pass(self : ProofCase) -> PullRequestPass {
+  self.actions().pull_request_pass(CommitId(on_main), TreeId(proof_tree))
+}
+
+///|
+async test "a pull request pass is proven only by a complete run of the merged pull request on the same tree" {
+  let runs = items => list_json("workflow_runs", items)
+  let run = { number: 11L, }
+  let proven = Proven(run~, pull_request=7)
+  let cases = [
+    (
+      "the same tree, also for a rebase merge of one commit",
+      proof_case(),
+      proven,
+    ),
+    (
+      "a concurrent merge, or a file that main removed later",
+      proof_case(tree="e".repeat(40)),
+      NotProven(DifferentTree(run)),
+    ),
+    (
+      "a second pull request with the same head",
+      proof_case(runs=runs([run_json(called="[\{called_json(number=8)}]")])),
+      NotProven(UnknownTestedCommit(run)),
+    ),
+    (
+      "a called workflow of a different repository",
+      proof_case(
+        runs=runs([run_json(called="[\{called_json(repo="other/repo")}]")]),
+      ),
+      NotProven(UnknownTestedCommit(run)),
+    ),
+    (
+      "called workflows from two commits",
+      proof_case(
+        runs=runs([
+          run_json(
+            called="[\{called_json()},\{called_json(sha="e".repeat(40))}]",
+          ),
+        ]),
+      ),
+      NotProven(UnknownTestedCommit(run)),
+    ),
+    (
+      "no called workflow",
+      proof_case(runs=runs([run_json(called="[]")])),
+      NotProven(UnknownTestedCommit(run)),
+    ),
+    (
+      "no field for the called workflows",
+      proof_case(runs=runs([run_json(called="null")])),
+      NotProven(UnknownTestedCommit(run)),
+    ),
+    (
+      "a fork",
+      proof_case(pulls=pull_json(head_repo="{\"full_name\":\"fork/repo\"}")),
+      NotProven(Fork(7)),
+    ),
+    (
+      "a deleted fork",
+      proof_case(pulls=pull_json(head_repo="null")),
+      NotProven(Fork(7)),
+    ),
+    ("a direct push", proof_case(pulls="[]"), NotProven(NoPullRequest)),
+    (
+      "a pull request that has the commit but did not make it",
+      proof_case(pulls=pull_json(merged="e".repeat(40))),
+      NotProven(NoPullRequest),
+    ),
+    (
+      "a pull request that is not merged",
+      proof_case(pulls=pull_json(merged_at="null")),
+      NotProven(NoPullRequest),
+    ),
+    (
+      "a pull request into a different branch",
+      proof_case(pulls=pull_json(base="next")),
+      NotProven(NoPullRequest),
+    ),
+    (
+      "a merge by an administrator after a failed run",
+      proof_case(runs=runs([run_json(conclusion="\"failure\"")])),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "a run that started again and is in progress",
+      proof_case(runs=runs([run_json(conclusion="null")])),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "a run of a fork with the same head",
+      proof_case(runs=runs([run_json(repo="fork/repo")])),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "no browser job",
+      proof_case(
+        jobs=jobs_json(changes={
+          "Test browser (chromium, webkit, firefox)": "skipped",
+        }),
+      ),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "a light last run",
+      proof_case(
+        jobs=jobs_json(changes={
+          "Test (native)": "skipped",
+          "Build (native)": "skipped",
+        }),
+      ),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "a missing job",
+      proof_case(jobs=jobs_json(changes={ "Site": "absent" })),
+      NotProven(NoCompletePass(7)),
+    ),
+    (
+      "a failed nightly run of the commit",
+      proof_case(
+        direct=runs([
+          run_json(id=21, event="schedule", conclusion="\"failure\""),
+        ]),
+      ),
+      NotProven(DirectFailure({ number: 21L, })),
+    ),
+    (
+      "a failed job in a direct run that is in progress",
+      proof_case(
+        direct=runs([run_json(id=21, event="push", conclusion="null")]),
+        direct_jobs=jobs_json(changes={ "Test (native)": "timed_out" }),
+      ),
+      NotProven(DirectFailure({ number: 21L, })),
+    ),
+    (
+      "a direct run in progress without a failure",
+      proof_case(
+        direct=runs([run_json(id=21, event="push", conclusion="null")]),
+      ),
+      proven,
+    ),
+    (
+      "a failed pull request run that has the commit as its head",
+      proof_case(direct=runs([run_json(id=21, conclusion="\"failure\"")])),
+      proven,
+    ),
+  ]
+  let results = []
+  for row in cases {
+    results.push(row.1.pass())
+  }
+  @expect.expect_all(s => {
+    for i, row in cases {
+      s.expect((row.0, results[i])).to_equal((row.0, row.2))
+    }
+  })
+}
+
+///|
+async test "a new attempt of a run does not hide the failed attempt" {
+  let attempts = list_json("jobs", [
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"failure\"}",
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"skipped\"}",
+  ])
+  // The run on `main` asks while it is in progress, and a consumer asks after it passed.
+  for conclusion in ["null", "\"success\""] {
+    let direct = list_json("workflow_runs", [
+      run_json(id=21, event="push", conclusion~),
+    ])
+    let short = jobs_json(changes={ "Test (native)": "skipped" })
+    @expect.expect(
+      proof_case(direct~, direct_jobs=short, direct_attempts=attempts).pass(),
+    ).to_equal(NotProven(DirectFailure({ number: 21L, })))
+    @expect.expect(proof_case(direct~, direct_jobs=short).pass()).to_equal(
+      Proven(run={ number: 11L, }, pull_request=7),
+    )
+  }
+}
+
+///|
+async test "a lookup that fails or has an incomplete answer is a missing proof" {
+  let short = "{\"total_count\":2,\"workflow_runs\":[\{run_json()}]}"
+  let cases = [
+    proof_case(pulls="no JSON"),
+    proof_case(pulls="{}"),
+    proof_case(runs="no JSON"),
+    proof_case(runs=short),
+    proof_case(runs=list_json("workflow_runs", ["{\"id\":11}"])),
+    proof_case(jobs="{\"total_count\":101,\"jobs\":[]}"),
+    proof_case(jobs=list_json("jobs", ["{}"])),
+    proof_case(direct="no JSON"),
+    proof_case(direct=short),
+  ]
+  for i, item in cases {
+    let result = item.pass()
+    assert_true(result is NotProven(Unreadable(_)), msg="\{i}")
+    assert_true(LinuxDecision::of_push(Reuse, result, "url") is RunAll(_))
+  }
+}
+
+///|
+/// The shell gets the text of the stand-in directly. Linux can refuse to start a program file that a test has just
+/// written. There is no case on Windows, because CI runs the script only on Linux.
+async test "a call of gh that fails, gives no JSON or gives no answer has a reason" {
+  guard !(@async.platform is Windows) else { return }
+  let cases = [
+    ("echo '{\"a\":1}'", "a", ""),
+    ("echo 'HTTP 502' >&2; exit 1", "b", "failed with exit code 1: HTTP 502"),
+    ("echo '<html>'", "c", "gave no JSON"),
+    ("exec sleep 60", "d", "gave no answer in time"),
+  ]
+  for item in cases {
+    let (shell, name, expected) = item
+    let limit_ms = if name == "d" { 200 } else { api_limit_ms }
+    let message = try {
+      ignore(api_json("repos/a", command=["sh", "-c", shell], limit_ms~))
+      ""
+    } catch {
+      GitHubError(text) => text
+      error => "\{error}"
+    }
+    assert_eq(message.has_suffix(expected), true, msg="\{name}: \{message}")
+    assert_eq(message == "", expected == "", msg="\{name}: \{message}")
+  }
+}
+
+///|
+async test "the jobs of a complete pass are the Linux jobs of the CI workflow" {
+  let linux_jobs = (jobs : Map[String, @yaml.Yaml]) => {
+    let names = ["ci-ok"]
+    for id, job in jobs {
+      guard job is Map(fields) &&
+        (
+          id == "lint" ||
+          condition_of(fields).contains(
+            "needs.lint.outputs.linux-scope == 'run'",
+          )
+        ) &&
+        fields.get("name") is Some(String(name)) else {
+        continue
+      }
+      names.push(name)
+    }
+    names.sort()
+    names
+  }
+  let expected = linux_pass_jobs.copy()
+  expected.sort()
+  let jobs = jobs_of("ci.yml")
+  assert_eq(linux_jobs(jobs), expected)
+  guard @yaml.Yaml::load_from_string(
+      "name: Test docs\nif: needs.lint.outputs.linux-scope == 'run'",
+    )
+    is [one_more] else {
+    fail("no job")
+  }
+  jobs["test-docs"] = one_more
+  assert_true(linux_jobs(jobs) != expected)
+}
+
+///|
+test "a proven pass skips the Linux jobs only in the mode reuse" {
+  let pass = Proven(run={ number: 11L, }, pull_request=7)
+  let link = "[Run 11](https://github.com/owner/repo/actions/runs/11) of pull request #7 tested the same files."
+  let url = "https://github.com/owner/repo"
+  let none = NotProven(NoPullRequest)
+  let message = "No merged pull request of this repository made the commit."
+  @expect.expect_all(s => {
+    s
+    .expect(LinuxDecision::of_push(Report, pass, url))
+    .to_equal(RunAll("\{link} The mode `reuse` would skip the Linux jobs."))
+    s.expect(LinuxDecision::of_push(Reuse, pass, url)).to_equal(Skip(link))
+    s
+    .expect(LinuxDecision::of_push(Report, none, url))
+    .to_equal(RunAll(message))
+    s.expect(LinuxDecision::of_push(Reuse, none, url)).to_equal(RunAll(message))
+    s.expect(pass_answer(Report, pass).0).to_equal("")
+    s.expect(pass_answer(Reuse, pass).0).to_equal("11")
+    s.expect(pass_answer(Reuse, none)).to_equal(("", message))
+  })
+}
+
+///|
+/// The change to `Reuse` needs the decision of the owner. Change this test in the same pull request.
+test "the mode is report" {
+  @expect.expect(reuse_mode).to_equal(Report)
+}
+
+///|
+test "a covered run selects no Linux job and no site job, and keeps the other outputs" {
+  let comparison = {
+    ..ordinary(Code("1 code file changed, for example a.mbt"), cacheable=true),
+    originals: { "docs/guides/product-layout.md": TreeOverride::OmitAdded },
+  }
+  let code : CodeId = { text: "ab12", }
+  let lines = covered => {
+    decisions(comparison, code, SliceSelection::linux_only(), covered~)
+    .split("\n")
+    .map(line => line.to_owned())
+    .to_array()
+  }
+  let full = lines(false)
+  let short = lines(true)
+  let changed = []
+  for i, line in full {
+    if line != short[i] {
+      changed.push((line, short[i]))
+    }
+  }
+  @expect.expect(changed).to_equal([
+    ("linux-selected=true", "linux-selected=false"),
+    ("site-required=true", "site-required=false"),
+  ])
+}
+
+///|
+test "the summary names the decision, the evidence, the tree and the mode" {
+  let text = LinuxDecision::Skip("[Run 11](url) tested it.").summary(
+    Reuse,
+    TreeId(proof_tree),
+  )
+  @expect.expect(text).to_equal(
+    "### Linux jobs\n\n- Decision: skip the Linux jobs\n- Reason: [Run 11](url) tested it.\n- Tree: `\{proof_tree}`\n- Mode for a pull request pass: `reuse`\n",
+  )
+}
+
+///|
+async test "a nightly run repeats the Linux jobs until a direct run of the commit has a complete pass" {
+  let runs = items => list_json("workflow_runs", items)
+  let direct = async fn(item : ProofCase) {
+    item.actions().direct_pass(CommitId(on_main))
+  }
+  let passed = run_json(id=21, event="schedule")
+  // A new head, and a head whose run on main was short because of a pull request pass.
+  assert_eq(direct(proof_case()), None)
+  assert_eq(
+    direct(
+      proof_case(
+        direct=runs([run_json(id=21, event="push")]),
+        direct_jobs=jobs_json(changes={ "Test (native)": "skipped" }),
+      ),
+    ),
+    None,
+  )
+  // A failed night, and a pull request run with the commit as its head.
+  assert_eq(
+    direct(
+      proof_case(
+        direct=runs([
+          run_json(id=21, event="schedule", conclusion="\"failure\""),
+        ]),
+      ),
+    ),
+    None,
+  )
+  assert_eq(direct(proof_case(direct=runs([run_json(id=21)]))), None)
+  assert_eq(direct(proof_case(direct=runs([passed]))), Some({ number: 21L, }))
+  @expect.expect_all(s => {
+    s
+    .expect(LinuxDecision::of_night(Ok(None), "url"))
+    .to_equal(RunAll("No direct run of this commit has a complete Linux pass."))
+    s
+    .expect(LinuxDecision::of_night(Ok(Some({ number: 21L, })), "url"))
+    .to_equal(Skip("[Run 21](url/actions/runs/21) already tested this commit."))
+    s
+    .expect(LinuxDecision::of_night(Err("HTTP 502"), "url"))
+    .to_equal(RunAll("A lookup failed: HTTP 502"))
+  })
+}
+
+///|
+async test "the CI workflow has a nightly run and can read the runs" {
+  let text = @fs.read_file("../.github/workflows/ci.yml").text()
+  assert_true(text.contains("  schedule:\n    - cron: "))
+  guard jobs_of("ci.yml").get("lint")
+    is Some(Map({ "permissions": Map(permissions), .. })) else {
+    fail("The lint job has no permissions")
+  }
+  assert_eq(permissions.get("actions"), Some(String("read")))
+  assert_eq(permissions.get("pull-requests"), Some(String("read")))
+  assert_eq(permissions.get("contents"), Some(String("read")))
 }
