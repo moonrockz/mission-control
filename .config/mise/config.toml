@@ -326,6 +326,11 @@ run = "moonx scripts/ci-local.mbtx"
 description = "Add a swap file to a Linux machine of GitHub Actions before the build of a native binary"
 run = "moonx scripts/ci-swap.mbtx"
 
+# The task has no `tools`: the setup action installs the tools of all tasks, also for jobs without the store.
+[tasks."ci:compiler-store"]
+description = "Reuse the results of the C compiler in the Linux jobs of GitHub Actions (args: name, prepare or report)"
+run = "moonx scripts/compiler-store.mbtx"
+
 [tasks.clean]
 description = "Remove build artifacts"
 run = "moonx scripts/clean.mbtx"

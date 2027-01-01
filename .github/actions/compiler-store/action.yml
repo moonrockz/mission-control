@@ -1,0 +1,37 @@
+name: Compiler store
+description: >-
+  Reuse the results of the C compiler in a Linux job of ci.yml (see scripts/compiler-store.mbtx). Run it after the
+  setup action and before the build. No step can fail the job: without the store, the job compiles each file.
+  A workflow that builds or verifies release files must not use it.
+
+outputs:
+  key:
+    description: The name for the store that the job saves
+    value: ${{ steps.name.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Name the compiler store
+      id: name
+      continue-on-error: true
+      shell: bash
+      run: mise run ci:compiler-store -- name
+
+    # The prefix has the calendar week, so a job never reads a result of an earlier week.
+    - name: Restore the compiler store
+      if: steps.name.outputs.key != ''
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: _build/compiler-store/results
+        key: ${{ steps.name.outputs.key }}
+        restore-keys: ${{ steps.name.outputs.prefix }}
+
+    - name: Prepare the compiler store
+      continue-on-error: true
+      shell: bash
+      env:
+        # mise reads the release of the tool from GitHub, which limits requests without a token.
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+      run: mise run ci:compiler-store -- prepare

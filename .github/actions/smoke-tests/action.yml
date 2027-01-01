@@ -7,6 +7,11 @@ inputs:
   github-token:
     description: Token for mise tool installs on Linux and macOS and extension-kit setup.
     required: true
+  compiler-store:
+    description: >-
+      Reuse the results of the C compiler. Only the Linux job of ci.yml sets it. A check of release files never does.
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -92,6 +97,11 @@ runs:
       env:
         PROTON_CEF_SETUP_BOOTSTRAP: '1'
       run: moon check --deny-warn --target native
+
+    - name: Use the compiler store
+      if: ${{ !cancelled() && inputs.compiler-store == 'true' }}
+      continue-on-error: true
+      uses: ./.github/actions/compiler-store
 
     # Build the native release CLI once and share it across the Scala consumer trial,
     # tutorials, and native launch scenarios so Windows does not recompile the release
@@ -260,3 +270,9 @@ runs:
       if: ${{ !cancelled() }}
       shell: bash
       run: moon test pkgs/server/products_trash_wbtest.mbt --deny-warn --target native
+
+    - name: Report the compiler store
+      if: ${{ !cancelled() && inputs.compiler-store == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: mise run ci:compiler-store -- report

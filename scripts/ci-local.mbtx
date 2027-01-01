@@ -230,6 +230,9 @@ let desktop_reason : String = "apps/desktop-host has its own moon.work, and no m
 let smoke_cli_reason : String = "CI builds `apps/cli/native` once and shares `MISSION_CONTROL_PREBUILT_NATIVE_CLI` across `test:extension-kits`, `test:tutorials`, and `test:launch`; locally each task builds the release CLI when the variable is unset."
 
 ///|
+let store_reason : String = "Only GitHub Actions needs the store for the results of the C compiler. A local machine keeps `_build`."
+
+///|
 let pages_reason : String = "The step runs only with `pages: true`, and ci.yml calls site-build.yml with `pages: false`."
 
 ///|
@@ -270,12 +273,15 @@ fn coverage_table() -> Array[Entry] {
   )
   // build
   add_setup(ci, "build")
+  add(ci, "build", "Use the compiler store", NotRun(store_reason))
   add(
     ci,
     "build",
     "Build native",
     Check([Step("build", args=["native", "--release"])]),
   )
+  add(ci, "build", "Report the compiler store", NotRun(store_reason))
+  add(ci, "build", "Save the compiler store", NotRun(store_reason))
   // build-portable
   add_setup(ci, "build-portable")
   for target in ["wasm", "wasm-gc", "js"] {
@@ -333,12 +339,14 @@ fn coverage_table() -> Array[Entry] {
   // test-browser
   add_setup(ci, "test-browser")
   add(ci, "test-browser", "Cache Playwright browsers", Setup)
+  add(ci, "test-browser", "Use the compiler store", NotRun(store_reason))
   add(
     ci,
     "test-browser",
     "Run the browser store checks, the UI checks and the policy modules in Chromium, WebKit and Firefox",
     Check([Step("test:browser", args=["--install"])]),
   )
+  add(ci, "test-browser", "Report the compiler store", NotRun(store_reason))
   // test-rego-wasm
   add_setup(ci, "test-rego-wasm")
   add(ci, "test-rego-wasm", "Cache Rego Java SDK JARs", Setup)
@@ -377,6 +385,8 @@ fn coverage_table() -> Array[Entry] {
     "Check the types of the desktop app",
     NotRun(desktop_reason),
   )
+  add(smoke, smoke_job, "Use the compiler store", NotRun(store_reason))
+  add(smoke, smoke_job, "Report the compiler store", NotRun(store_reason))
   add(
     smoke,
     smoke_job,

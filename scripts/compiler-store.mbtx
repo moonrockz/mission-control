@@ -1,0 +1,984 @@
+----
+import {
+  "moonbit-community/yaml@0.0.10",
+  "moonbitlang/async@0.22.10",
+  "moonbitlang/async@0.22.10/fs",
+  "moonbitlang/async@0.22.10/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "moonbitlang/x@0.5.8/time",
+  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/moonspec@0.12.0/format",
+  "moonrockz/expect@0.7.0",
+}
+----
+
+///|
+/// Keep the results of the C compiler between CI jobs and runs.
+///
+/// MoonBit writes the release `mission-control` command as one C file of about 600 MB, and `clang` needs about 17
+/// minutes for it. `ccache` keeps the result, and gives it back when the C source, each included header, the
+/// options and the version of the compiler are equal. The script sets up that store for one job.
+///
+/// - `name` writes the outputs `key` and `prefix`, the names of the saved store in the cache of GitHub.
+/// - `prepare` installs `ccache`, compiles a small file through it, and then writes the variables to GITHUB_ENV.
+///   `MOON_CC` is the last one. When a step fails, the script writes a warning and no variable, and the job
+///   compiles without the store.
+/// - `report` writes what the job reused to the run summary, and the output `new-results`.
+///
+/// Only the Linux jobs of `ci.yml` use the store. A workflow for release files must not use it.
+///
+/// Usage: `mise run ci:compiler-store -- name|prepare|report`
+
+///|
+/// The exit codes of the task scripts: 0 for success, 1 for a failure and 2
+/// for a usage error. A script that succeeds ends `main` normally. Each script
+/// keeps this copy, and `scripts/test-scripts.mbtx` checks that the copies are
+/// equal.
+enum ExitCode {
+  Failure
+  Usage
+}
+
+///|
+/// Ends the script with this exit code.
+fn ExitCode::exit(self : ExitCode) -> Unit {
+  @env.exit(
+    match self {
+      Failure => 1
+      Usage => 2
+    },
+  )
+}
+// End of the exit codes.
+
+///|
+let usage : String = "Usage: mise run ci:compiler-store -- name|prepare|report"
+
+///|
+/// The tool of the store. It is not in the `tools` of a mise task, because the setup action installs the tools of
+/// all tasks, and a failed download would then fail jobs that do not use the store.
+let ccache_tool : String = "github:ccache/ccache@4.14.4"
+
+///|
+/// The folder of the store in the repository. The workflows save and restore its folder `results`.
+let store_dir : String = "_build/compiler-store"
+
+///|
+/// What the script does.
+#derive(Eq, Debug)
+enum Command {
+  Name
+  Prepare
+  Report
+}
+
+///|
+fn Command::parse(args : ArrayView[String]) -> Command? {
+  match args {
+    ["name"] => Some(Name)
+    ["prepare"] => Some(Prepare)
+    ["report"] => Some(Report)
+    _ => None
+  }
+}
+
+///|
+/// Why a job compiles without the store.
+#derive(Eq, Debug)
+enum StoreProblem {
+  /// `MOON_CC` has no value.
+  NoCompiler
+  /// `MOON_CC` is a path. `ccache` finds the compiler in `PATH` by its name.
+  CompilerPath(String)
+  /// `mise` did not install the tool.
+  NotInstalled(String)
+  /// The small file did not compile through the store.
+  CheckFailed(String)
+  /// The second compile of the small file did not use the result of the first one.
+  NotReused
+}
+
+///|
+/// The error of a problem with the store.
+suberror StoreError {
+  StoreError(StoreProblem)
+}
+
+///|
+fn StoreProblem::message(self : StoreProblem) -> String {
+  match self {
+    NoCompiler => "MOON_CC has no value, so the store has no compiler."
+    CompilerPath(path) =>
+      "MOON_CC is the path \{path}, and the store needs the name of a compiler in PATH."
+    NotInstalled(cause) => "mise did not install \{ccache_tool}: \{cause}"
+    CheckFailed(cause) =>
+      "A small C file did not compile through the store: \{cause}"
+    NotReused =>
+      "The store did not give back the result of a small C file that it compiled before."
+  }
+}
+
+///|
+/// The name of a C compiler in `PATH`.
+#derive(Eq, Debug)
+struct Compiler {
+  name : String
+}
+
+///|
+/// The compiler that `MOON_CC` names.
+fn Compiler::parse(value : String?) -> Compiler raise StoreError {
+  let name = value.unwrap_or("").trim().to_owned()
+  guard name != "" else { raise StoreError(NoCompiler) }
+  guard !name.contains("/") && !name.contains("\\") else {
+    raise StoreError(CompilerPath(name))
+  }
+  { name, }
+}
+
+///|
+/// The number of the week of a time in milliseconds: the Mondays (UTC) since 1970-01-01. A week number has no
+/// problem at the change of a year.
+fn week_of(time : UInt64) -> UInt64 {
+  // 1970-01-01 was a Thursday.
+  (time / 86_400_000UL + 3UL) / 7UL
+}
+
+///|
+/// The names of a saved store.
+#derive(Eq, Debug)
+struct StoreName {
+  /// The start of the name of each store that the job can read.
+  prefix : String
+  /// The name of the store that this attempt of the run saves.
+  key : String
+}
+
+///|
+/// The names for a time and an attempt of a run. The week in the prefix limits the life of a result: a job does not
+/// read a store of a different week.
+fn StoreName::of_run(
+  time~ : UInt64,
+  os~ : String,
+  arch~ : String,
+  run~ : String,
+  attempt~ : String,
+) -> StoreName {
+  let prefix = "compiler-store-v1-\{os}-\{arch}-week\{week_of(time)}-"
+  { prefix, key: "\{prefix}\{run}-\{attempt}", }
+}
+
+///|
+/// The files of the store. `root` is an absolute path, because the compiler runs in different folders.
+struct Store {
+  root : String
+}
+
+///|
+/// The file that starts `ccache` in the place of the compiler. `ccache` reads the compiler from the file name.
+fn Store::link(self : Store, compiler : Compiler) -> String {
+  "\{self.root}/bin/\{compiler.name}"
+}
+
+///|
+/// The variables that `ccache` reads. `log` gets one entry for each call.
+fn Store::variables(self : Store, log~ : String) -> Map[String, String] {
+  {
+    "CCACHE_DIR": "\{self.root}/results",
+    // The only configuration file that `ccache` reads, and it does not exist. The machine has no effect.
+    "CCACHE_CONFIGPATH": "\{self.root}/no-configuration",
+    "CCACHE_STATSLOG": log,
+    // `clang` of Ubuntu is a small file that loads its libraries, so its content does not show an update.
+    "CCACHE_COMPILERCHECK": "%compiler% --version",
+    "CCACHE_MAXSIZE": "500M",
+  }
+}
+
+///|
+/// Compiles a new small file two times through the store. The first compile writes a result, so it also finds a
+/// folder without write access. The second one must use that result.
+async fn Store::check(
+  self : Store,
+  compiler : Compiler,
+  time~ : UInt64,
+) -> Unit {
+  let source = "\{self.root}/check.c"
+  let log = "\{self.root}/check.log"
+  @fs.write_file(
+    source,
+    "int mission_control_store_check_\{time}(void) { return 0; }\n",
+    create_mode=CreateOrTruncate,
+  )
+  for _ in 0..<2 {
+    @fs.write_file(log, "", create_mode=CreateOrTruncate)
+    let (code, output) = @process.collect_output_merged(
+      self.link(compiler),
+      ["-c", source, "-o", "\{self.root}/check.o"],
+      extra_env=self.variables(log~),
+    )
+    guard code == 0 else {
+      raise StoreError(CheckFailed(output.text().trim().to_owned()))
+    }
+  }
+  guard StoreUse::parse(@fs.read_file(log).text())
+    is Some({ reused: 1, added: 0, .. }) else {
+    raise StoreError(NotReused)
+  }
+}
+
+///|
+/// Installs `ccache` and gives its file.
+async fn install_ccache() -> String {
+  let (code, output) = @process.collect_output_merged("mise", [
+    "install", ccache_tool,
+  ])
+  guard code == 0 else {
+    raise StoreError(NotInstalled(output.text().trim().to_owned()))
+  }
+  // A warning of mise goes to the error output, and is not a part of the path.
+  let (code, path) = @process.collect_stdout("mise", [
+    "which",
+    "ccache",
+    "--tool=\{ccache_tool}",
+  ])
+  guard code == 0 else {
+    raise StoreError(NotInstalled("mise does not find the program."))
+  }
+  path.text().trim().to_owned()
+}
+
+///|
+/// Sets up the store in the folder `dir` and gives the lines for GITHUB_ENV.
+async fn prepare(
+  moon_cc : String?,
+  dir : String,
+  install : async () -> String,
+  time~ : UInt64,
+) -> String {
+  let compiler = Compiler::parse(moon_cc)
+  let ccache = install()
+  @fs.mkdir("\{dir}/bin", recursive=true, allow_exist=true)
+  let store = Store::{ root: @fs.realpath(dir), }
+  let link = store.link(compiler)
+  @fs.remove(link) catch {
+    _ => ()
+  }
+  @fs.symlink(link, target=ccache)
+  store.check(compiler, time~)
+  let log = "\{store.root}/results.log"
+  @fs.write_file(log, "", create_mode=CreateOrTruncate)
+  let lines = store
+    .variables(log~)
+    .to_array()
+    .map(pair => "\{pair.0}=\{pair.1}\n")
+    .join("")
+  "\{lines}MOON_CC=\{link}\n"
+}
+
+///|
+/// What happened to the C of the release command.
+#derive(Eq, Debug)
+enum CommandUse {
+  NotBuilt
+  Reused
+  Compiled
+}
+
+///|
+/// How a job used the store.
+#derive(Eq, Debug)
+struct StoreUse {
+  /// The C files whose result came from the store.
+  reused : Int32
+  /// The C files that the job compiled, and whose result is new in the store.
+  added : Int32
+  /// The C files that `ccache` could not keep.
+  not_kept : Int32
+  command : CommandUse
+}
+
+///|
+/// The end of the path of the C file of the release command.
+let command_source : String = "/native/release/build/moonrockz/mission-control-cli/native/native.c"
+
+///|
+/// Reads the log of the results: for each call one line `# <source file>`, and then one line for each counter. It
+/// gives `None` for a text without a call, because each job compiles at least one file.
+fn StoreUse::parse(log : String) -> StoreUse? {
+  let mut reused = 0
+  let mut added = 0
+  let mut not_kept = 0
+  let mut command = NotBuilt
+  let calls : Array[StringView] = "\n\{log}".split("\n# ").collect()[1:].to_owned()
+  guard !calls.is_empty() else { return None }
+  for call in calls {
+    let lines = call.split("\n").map(line => line.trim().to_owned()).collect()
+    let source = lines[0]
+    let has = (counter : String) => lines[1:].contains(counter)
+    // The link of a program and a question for the version have no C file.
+    if source == "" {
+      continue
+    }
+    let result = if has("cache_miss") {
+      added += 1
+      Compiled
+    } else if has("direct_cache_hit") || has("preprocessed_cache_hit") {
+      reused += 1
+      Reused
+    } else {
+      not_kept += 1
+      Compiled
+    }
+    if source.has_suffix(command_source) && !(command is Compiled) {
+      command = result
+    }
+  }
+  Some({ reused, added, not_kept, command, })
+}
+
+///|
+/// The text for the run summary.
+fn StoreUse::summary(self : StoreUse, job : String) -> String {
+  let command = match self.command {
+    NotBuilt => "This job did not build the release command."
+    Reused => "The result for the C of the release command came from the store."
+    Compiled => "This job compiled the C of the release command."
+  }
+  (
+    $|### Compiler store: \{job}
+    $|
+    $|\{command}
+    $|
+    $|| C files | Number |
+    $|| --- | --- |
+    $|| Result from the store | \{self.reused} |
+    $|| Compiled, and new in the store | \{self.added} |
+    $|| Compiled, and not kept | \{self.not_kept} |
+    $|
+  )
+}
+
+///|
+/// What `report` writes.
+#derive(Eq, Debug)
+struct Report {
+  summary : String
+  new_results : Bool
+  warning : String?
+}
+
+///|
+/// The report of a job. `log` is `None` when the job has no store, and else the text of the log.
+fn Report::of_log(log : String?, job : String) -> Report {
+  let without = "### Compiler store: \{job}\n\nThis job compiled without the store.\n"
+  guard log is Some(text) else {
+    return { summary: without, new_results: false, warning: None, }
+  }
+  match StoreUse::parse(text) {
+    Some(use_) =>
+      {
+        summary: use_.summary(job),
+        new_results: use_.added > 0,
+        warning: None,
+      }
+    None =>
+      {
+        summary: "### Compiler store: \{job}\n\nThe log of the store has no result.\n",
+        new_results: false,
+        warning: Some("The log of the store has no result."),
+      }
+  }
+}
+
+///|
+/// Writes a warning that GitHub shows on the page of the run. A line break ends a workflow command, so the text has
+/// the escape of GitHub for it.
+fn warn(message : String) -> Unit {
+  println("::warning title=Compiler store::\{warning_text(message)}")
+}
+
+///|
+fn warning_text(message : String) -> String {
+  message
+  .replace_all(old="%", new="%25")
+  .replace_all(old="\r", new="%0D")
+  .replace_all(old="\n", new="%0A")
+}
+
+///|
+/// The value of an environment variable, or the empty text.
+fn variable(name : String) -> String {
+  @env.get_env_var(name).unwrap_or("")
+}
+
+///|
+/// Adds the text to the file that the variable names. On a local machine the variable has no value.
+async fn append_to_file_of(name : String, text : String) -> Unit {
+  let path = variable(name)
+  if path != "" {
+    @fs.write_file(path, text, append=true, create_mode=OpenOrCreate)
+  }
+}
+
+///|
+async fn main {
+  guard Command::parse(@env.args()[1:]) is Some(command) else {
+    eprintln(usage)
+    ExitCode::Usage.exit()
+    return
+  }
+  match command {
+    Name => {
+      let values = [
+        "RUNNER_OS", "RUNNER_ARCH", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
+      ].map(variable)
+      guard values is [os, arch, run, attempt] && !values.contains("") else {
+        eprintln(
+          "❌ The command `name` needs the variables of a GitHub runner.",
+        )
+        ExitCode::Failure.exit()
+        return
+      }
+      let name = StoreName::of_run(time=@env.now(), os~, arch~, run~, attempt~)
+      let text = "prefix=\{name.prefix}\nkey=\{name.key}\n"
+      println(text.trim_end())
+      append_to_file_of("GITHUB_OUTPUT", text)
+    }
+    Prepare => {
+      let text = prepare(
+        @env.get_env_var("MOON_CC"),
+        store_dir,
+        install_ccache,
+        time=@env.now(),
+      ) catch {
+        error => {
+          let cause = match error {
+            StoreError(problem) => problem.message()
+            other => "\{other}"
+          }
+          warn("The job compiles without the store. \{cause}")
+          return
+        }
+      }
+      println(text.trim_end())
+      append_to_file_of("GITHUB_ENV", text)
+    }
+    Report => {
+      let log = match variable("CCACHE_STATSLOG") {
+        "" => None
+        path => Some(@fs.read_file(path).text() catch { _ => "" })
+      }
+      let report = Report::of_log(log, variable("GITHUB_JOB"))
+      if report.warning is Some(warning) {
+        warn(warning)
+      }
+      println(report.summary)
+      append_to_file_of("GITHUB_STEP_SUMMARY", report.summary)
+      append_to_file_of("GITHUB_OUTPUT", "new-results=\{report.new_results}\n")
+    }
+  }
+}
+
+///|
+/// Scenario state for `features/compiler_store.feature`.
+struct StoreWorld {
+  mut log : String?
+  mut report : Report?
+  /// The text of each workflow and action of this repository, by its path.
+  files : Map[String, String]
+}
+
+///|
+/// The milliseconds of a text such as `2027-01-04T00:00:00.000Z`.
+fn time_of(text : String) -> UInt64 raise {
+  let date : @time.PlainDateTime = @string.FromStr::from_str(
+    text[:text.length() - 1],
+  )
+  (date.to_unix_second() * 1000L + date.nanosecond().to_int64() / 1000000L).reinterpret_as_uint64()
+}
+
+///|
+fn name_of(time : String, run : String) -> StoreName raise {
+  StoreName::of_run(
+    time=time_of(time),
+    os="Linux",
+    arch="X64",
+    run~,
+    attempt="1",
+  )
+}
+
+///|
+/// A compiler with the name `cc` whose file does not change when its version text changes.
+let compiler_script : String =
+  #|#!/bin/sh
+  #|here=$(dirname "$0")
+  #|if [ "$1" = --version ]; then cat "$here/version"; exit 0; fi
+  #|PATH=${PATH#"$here:"} exec cc "$@"
+  #|
+
+///|
+async fn write(path : String, text : String) -> Unit {
+  @fs.write_file(path, text, create_mode=CreateOrTruncate)
+}
+
+///|
+/// Runs a test with a new folder and the real `ccache`.
+async fn with_ccache(check : async (String, String) -> Unit) -> Unit {
+  @async.with_task_group(group => {
+    let dir = @fs.tmpdir(prefix="mc-compiler-store-")
+    group.add_defer(() => @fs.rmdir(dir, recursive=true))
+    check(@fs.realpath(dir), install_ccache())
+  })
+}
+
+///|
+/// The result of `prepare` in the folder `dir`, with the problem as a value.
+async fn prepared(
+  compiler : String?,
+  dir : String,
+  install : async () -> String,
+) -> Result[String, StoreProblem] {
+  Ok(prepare(compiler, dir, install, time=@env.now())) catch {
+    StoreError(problem) => Err(problem)
+    error => raise error
+  }
+}
+
+///|
+/// Compiles `input.c` of the folder through its store, and gives the use of the store in this compile.
+async fn compile(dir : String, options : Array[String]) -> StoreUse {
+  let store = Store::{ root: "\{dir}/store", }
+  let log = "\{dir}/compile.log"
+  write(log, "")
+  let env = store.variables(log~)
+  env["PATH"] = "\{dir}/compiler:\{variable("PATH")}"
+  let (code, output) = @process.collect_output_merged(
+    store.link({ name: "cc", }),
+    [..options, "-I", dir, "-c", "\{dir}/input.c", "-o", "\{dir}/input.o"],
+    extra_env=env,
+  )
+  guard code == 0 else { fail(output.text()) }
+  StoreUse::parse(@fs.read_file(log).text()).unwrap()
+}
+
+///|
+async test "prepare gives the variables after a compile through the store" {
+  with_ccache((dir, ccache) => {
+    let store = "\{dir}/store"
+    let expected =
+      $|CCACHE_DIR=\{store}/results
+      $|CCACHE_CONFIGPATH=\{store}/no-configuration
+      $|CCACHE_STATSLOG=\{store}/results.log
+      $|CCACHE_COMPILERCHECK=%compiler% --version
+      $|CCACHE_MAXSIZE=500M
+      $|MOON_CC=\{store}/bin/cc
+      $|
+    // The second setup finds the files of the first one.
+    for _ in 0..<2 {
+      assert_eq(prepared(Some("cc"), store, () => ccache), Ok(expected))
+    }
+  })
+}
+
+///|
+async test "prepare gives no variable when the store has a problem" {
+  with_ccache((dir, ccache) => {
+    let store = "\{dir}/store"
+    let no_tool = NotInstalled("error 503")
+    assert_eq(prepared(None, store, () => ccache), Err(NoCompiler))
+    assert_eq(
+      prepared(Some("/usr/bin/cc"), store, () => ccache),
+      Err(CompilerPath("/usr/bin/cc")),
+    )
+    assert_eq(
+      prepared(Some("cc"), store, () => raise StoreError(no_tool)),
+      Err(no_tool),
+    )
+    assert_true(
+      prepared(Some("no-such-compiler"), store, () => ccache)
+      is Err(CheckFailed(_)),
+    )
+    // A file in the place of the folder also stops a user with all permissions.
+    @fs.mkdir("\{dir}/closed")
+    write("\{dir}/closed/results", "")
+    assert_true(
+      prepared(Some("cc"), "\{dir}/closed", () => ccache) is Err(CheckFailed(_)),
+    )
+  })
+}
+
+///|
+async test "the store gives a result only for equal inputs" {
+  with_ccache((dir, ccache) => {
+    @fs.mkdir("\{dir}/compiler")
+    @fs.write_file(
+      "\{dir}/compiler/cc",
+      compiler_script,
+      create_mode=CreateOrTruncate,
+      permission=0o755,
+    )
+    let source = "#include \"input.h\"\nint value(void) { return VALUE; }\n"
+    write("\{dir}/compiler/version", "cc 1.0 (1ubuntu1)\n")
+    write("\{dir}/input.h", "#define VALUE 1\n")
+    write("\{dir}/input.c", source)
+    assert_true(prepared(Some("cc"), "\{dir}/store", () => ccache) is Ok(_))
+    let reused = (1, 0)
+    let compiled = (0, 1)
+    async fn result(options : Array[String]) -> (Int32, Int32) {
+      let use_ = compile(dir, options)
+      (use_.reused, use_.added)
+    }
+
+    assert_eq(result(["-O2"]), compiled)
+    assert_eq(result(["-O2"]), reused)
+    assert_eq(result(["-O0"]), compiled, msg="option")
+    write("\{dir}/input.c", "\n\{source}")
+    assert_eq(result(["-O2"]), compiled, msg="source")
+    write("\{dir}/input.h", "#define VALUE 2\n")
+    assert_eq(result(["-O2"]), compiled, msg="header")
+    write("\{dir}/compiler/version", "cc 1.0 (1ubuntu2)\n")
+    assert_eq(result(["-O2"]), compiled, msg="version")
+    assert_eq(result(["-O2"]), reused)
+  })
+}
+
+///|
+/// The steps of a composite action, or of the job after `#` in a workflow.
+fn steps_of(
+  files : Map[String, String],
+  place : String,
+) -> Array[Map[String, @yaml.Yaml]] raise {
+  let (file, job) = match place.split_once("#") {
+    Some((file, job)) => (file.to_owned(), Some(job.to_owned()))
+    None => (place, None)
+  }
+  let root = @yaml.Yaml::load_from_string(files.get(file).unwrap_or(""))
+  let owner = match (root, job) {
+    ([Map({ "jobs": Map(jobs), .. })], Some(job)) => jobs.get(job)
+    ([Map({ "runs": runs, .. })], None) => Some(runs)
+    _ => None
+  }
+  match owner {
+    Some(Map({ "steps": Array(steps), .. })) =>
+      steps.filter_map(step => if step is Map(step) { Some(step) } else { None })
+    _ => []
+  }
+}
+
+///|
+/// The jobs of a workflow.
+fn jobs_of(
+  files : Map[String, String],
+  file : String,
+) -> Map[String, @yaml.Yaml] raise {
+  match @yaml.Yaml::load_from_string(files.get(file).unwrap_or("")) {
+    [Map({ "jobs": Map(jobs), .. })] => jobs
+    _ => Map([])
+  }
+}
+
+///|
+/// A text field of a step, and the empty text for a field that is not there.
+fn field(step : Map[String, @yaml.Yaml], name : String) -> String {
+  match step.get(name) {
+    Some(String(text)) => text
+    Some(Boolean(value)) => "\{value}"
+    _ => ""
+  }
+}
+
+///|
+/// The workflows that build or verify release files.
+let release_workflows : Array[String] = [
+  "binaries.yml", "release.yml", "release-tools.yml", "fast-track.yml", "post-release-verify.yml",
+]
+
+///|
+/// The smoke tests have the steps of the store behind this input.
+let smoke_action : String = ".github/actions/smoke-tests/action.yml"
+
+///|
+/// The workflows and actions that a file calls.
+fn called_files(text : String) -> Array[String] {
+  let out = []
+  for line in text.split("\n") {
+    guard line.split_once("uses: ./") is Some((_, called)) else { continue }
+    let called = called.trim().to_owned()
+    out.push(
+      if called.has_suffix(".yml") {
+        called
+      } else {
+        "\{called}/action.yml"
+      },
+    )
+  }
+  out
+}
+
+///|
+/// The files that let a release workflow use the store. It follows each call of a workflow and of an action.
+fn release_faults(files : Map[String, String]) -> Array[String] {
+  let pending = release_workflows.map(name => ".github/workflows/\{name}")
+  let seen = []
+  let faults = []
+  while pending.pop() is Some(file) {
+    if seen.contains(file) {
+      continue
+    }
+    seen.push(file)
+    guard files.get(file) is Some(text) else {
+      faults.push(file)
+      continue
+    }
+    if file == smoke_action {
+      // Each step of the store needs the input, and no other file of a release can name it.
+      let off_by_default = (try! @yaml.Yaml::load_from_string(text))
+        is [
+          Map(
+            {
+              "inputs": Map(
+                {
+                  "compiler-store": Map({ "default": String("false"), .. }),
+                  ..
+                },
+              ),
+              ..
+            },
+          ),
+        ]
+      if !off_by_default {
+        faults.push(file)
+      }
+      let steps = steps_of(files, file) catch { _ => [] }
+      if steps.any(step => {
+          is_store_step(step) &&
+          !field(step, "if").contains("inputs.compiler-store == 'true'")
+        }) {
+        faults.push(file)
+      }
+      continue
+    }
+    if text.contains("compiler-store") {
+      faults.push(file)
+      continue
+    }
+    pending.append(called_files(text))
+  }
+  faults
+}
+
+///|
+fn is_store_step(step : Map[String, @yaml.Yaml]) -> Bool {
+  field(step, "name").has_suffix("the compiler store")
+}
+
+///|
+/// The places that use the store.
+let store_places : Array[String] = [
+  ".github/workflows/ci.yml#build", ".github/workflows/ci.yml#test-browser", smoke_action,
+  ".github/actions/compiler-store/action.yml",
+]
+
+///|
+impl @moonspec.World for StoreWorld with fn configure(self, setup) {
+  // Names.
+  setup.then2("the store at {string} is in the week {int}", fn(
+    time : String,
+    week : Int32,
+  ) raise {
+    @expect.expect(week_of(time_of(time))).to_equal(week.to_uint64())
+  })
+  setup.then4(
+    "a run {string} and a run {string} on {string} and {string} read the same stores and save different ones",
+    fn(run1 : String, run2 : String, time1 : String, time2 : String) raise {
+      let (one, two) = (name_of(time1, run1), name_of(time2, run2))
+      @expect.expect(one.prefix).to_equal(two.prefix)
+      @expect.expect(one.key == two.key).to_equal(false)
+      @expect.expect(one.key.has_prefix(two.prefix)).to_equal(true)
+    },
+  )
+  setup.then2(
+    "a run on {string} does not read the store that a run on {string} saved",
+    fn(later : String, earlier : String) raise {
+      let saved = name_of(earlier, "1").key
+      @expect.expect(saved.has_prefix(name_of(later, "2").prefix)).to_equal(
+        false,
+      )
+    },
+  )
+  setup.then0("the warning for a cause with a line break has one line", fn() raise {
+    @expect.expect(warning_text("50%\r\nno compiler")).to_equal(
+      "50%25%0D%0Ano compiler",
+    )
+  })
+  // Report.
+  setup.given1("the log of the store is:", fn(doc : @moonspec.DocString) {
+    self.log = Some(doc.content + "\n")
+  })
+  setup.given0("the job has no log of the store", fn() { self.log = None })
+  setup.when0("the script reports the use of the store", fn() {
+    self.report = Some(Report::of_log(self.log, "build"))
+  })
+  setup.then1("the summary has {string}", fn(text : String) raise {
+    @expect.expect(self.report.unwrap().summary).to_contain(text)
+  })
+  setup.then0("the store has a new result", fn() raise {
+    @expect.expect(self.report.unwrap().new_results).to_equal(true)
+  })
+  setup.then0("the store has no new result", fn() raise {
+    @expect.expect(self.report.unwrap().new_results).to_equal(false)
+  })
+  setup.then0("the report has a warning", fn() raise {
+    @expect.expect(self.report.unwrap().warning is Some(_)).to_equal(true)
+  })
+  setup.then0("the report has no warning", fn() raise {
+    @expect.expect(self.report.unwrap().warning).to_equal(None)
+  })
+  // Linux jobs.
+  setup.then2("the steps of {string} have this order:", fn(
+    place : String,
+    table : @moonspec.DataTable,
+  ) raise {
+    let expected = table.as_maps().map(row => row["step"])
+    let found = steps_of(self.files, place)
+      .map(step => field(step, "name"))
+      .filter(name => expected.contains(name))
+    @expect.expect(found).to_equal(expected)
+  })
+  setup.then0("each step of the store has continue-on-error", fn() raise {
+    for place in store_places {
+      let steps = steps_of(self.files, place).filter(is_store_step)
+      @expect.expect(steps.is_empty()).to_equal(false)
+      for step in steps {
+        @expect.expect(
+          (place, field(step, "name"), field(step, "continue-on-error")),
+        ).to_equal((place, field(step, "name"), "true"))
+      }
+    }
+  })
+  setup.then0(
+    "each step of the store after a build also runs after a failure",
+    fn() raise {
+      for place in store_places {
+        for step in steps_of(self.files, place) {
+          let name = field(step, "name")
+          if name is ("Report the compiler store" | "Save the compiler store") {
+            @expect.expect(field(step, "if")).to_contain("!cancelled()")
+          }
+        }
+      }
+    },
+  )
+  setup.then2("only the job {string} of {string} saves the store", fn(
+    job : String,
+    file : String,
+  ) raise {
+    let savers = []
+    for path, _ in self.files {
+      let places = if path.has_suffix("/action.yml") {
+        [path]
+      } else {
+        jobs_of(self.files, path)
+        .keys()
+        .map(name => "\{path}#\{name}")
+        .to_array()
+      }
+      for place in places {
+        for step in steps_of(self.files, place) {
+          // `actions/cache` also saves, at the end of its job.
+          let uses = field(step, "uses")
+          let saves = uses.has_prefix("actions/cache@") ||
+            uses.has_prefix("actions/cache/save@")
+          if saves &&
+            step.get("with") is Some(Map({ "path": String(saved), .. })) &&
+            saved.contains(store_dir) {
+            savers.push(place)
+          }
+        }
+      }
+    }
+    @expect.expect(savers).to_equal(["\{file}#\{job}"])
+  })
+  setup.then0("it saves the store only with a new result", fn() raise {
+    let conditions = steps_of(self.files, store_places[0])
+      .filter(step => field(step, "name") == "Save the compiler store")
+      .map(step => field(step, "if"))
+    @expect.expect(conditions).to_equal([
+      "${{ !cancelled() && steps.store-report.outputs.new-results == 'true' }}",
+    ])
+  })
+  setup.then2("only the job {string} of {string} sets the input of the store", fn(
+    job : String,
+    file : String,
+  ) raise {
+    let callers = []
+    for path, _ in self.files {
+      for name, value in jobs_of(self.files, path) {
+        if value is Map({ "with": Map(inputs), .. }) &&
+          inputs.contains("compiler-store") {
+          callers.push("\{path}#\{name}")
+        }
+      }
+    }
+    @expect.expect(callers).to_equal(["\{file}#\{job}"])
+  })
+  // Release files.
+  setup.then0("no release workflow uses the store", fn() raise {
+    @expect.expect(release_faults(self.files)).to_equal([])
+  })
+  setup.when2("a contributor adds {string} to {string}", fn(
+    text : String,
+    file : String,
+  ) raise {
+    guard self.files.get(file) is Some(old) else { fail("no \{file}") }
+    self.files[file] = "\{old}\n\{text}\n"
+  })
+  setup.when1("a contributor turns the store on by default in {string}", fn(
+    file : String,
+  ) raise {
+    let old = self.files.get(file).unwrap_or("")
+    let new = old.replace(old="default: 'false'", new="default: 'true'")
+    @expect.expect(new == old).to_equal(false)
+    self.files[file] = new
+  })
+  setup.then1("the check of the release workflows names {string}", fn(
+    file : String,
+  ) raise {
+    @expect.expect(release_faults(self.files)).to_equal([file])
+  })
+}
+
+///|
+/// The text of each workflow and action of this repository.
+async fn github_files() -> Map[String, String] {
+  let files : Map[String, String] = Map([])
+  let paths = []
+  for name in @fs.readdir("../.github/workflows", sort=true) {
+    paths.push(".github/workflows/\{name}")
+  }
+  for name in @fs.readdir("../.github/actions", sort=true) {
+    paths.push(".github/actions/\{name}/action.yml")
+  }
+  for path in paths {
+    if path.has_suffix(".yml") && @fs.exists("../\{path}") {
+      files[path] = @fs.read_file("../\{path}").text()
+    }
+  }
+  files
+}
+
+///|
+async test "compiler store feature" {
+  let files = github_files()
+  @moonspec.run_or_fail(
+    () => StoreWorld::{ log: None, report: None, files: files.copy(), },
+    @moonspec.RunOptions::RunOptions([
+      @moonspec.FeatureSource::File("features/compiler_store.feature"),
+    ])..add_formatter(
+      @format.JUnitFormatter::new(),
+      File("_build/compiler_store.feature.xml"),
+    ),
+  )
+}
