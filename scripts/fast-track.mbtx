@@ -1512,8 +1512,12 @@ enum ReportRequest {
 }
 
 ///|
-async fn report_api(request : ReportRequest, program~ : String = "gh") -> Json {
-  let args = ["api", "--hostname", "github.com"]
+async fn report_api(
+  request : ReportRequest,
+  command~ : ReadOnlyArray[String] = ["gh"],
+) -> Json {
+  let program = command[0]
+  let args = [..command[1:], "api", "--hostname", "github.com"]
   let (code, out, err) = match request {
     Read(path) => @process.collect_output(program, args + [path])
     Patch(path, data) => {
@@ -3806,20 +3810,15 @@ async test "the build asks for the proof with a token, and gives it to check-ci"
 }
 
 ///|
-/// The stand-in is a shell program, so this test has no case on Windows. CI runs the script only on Linux.
+/// The shell gets the text of the stand-in directly. Linux can refuse to start a program file that a test has just
+/// written. There is no case on Windows, because CI runs the script only on Linux.
 async test "a failed request names its path and the reason of gh" {
   guard !(@async.platform is Windows) else { return }
-  let dir = @fs.tmpdir(prefix="mc-fast-track-")
-  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
-  let gh = "\{dir}/gh"
-  @fs.write_file(
-    gh,
-    "#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n",
-    create_mode=CreateNew,
-  )
-  @fs.chmod(gh, 0o755)
   let message = try {
-    ignore(report_api(Read("repos/a/b"), program=gh))
+    let command : ReadOnlyArray[String] = [
+      "sh", "-c", "echo 'HTTP 403' >&2; exit 1",
+    ]
+    ignore(report_api(Read("repos/a/b"), command~))
     ""
   } catch {
     Invalid(message) => message

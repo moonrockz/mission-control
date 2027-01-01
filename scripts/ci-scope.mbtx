@@ -1340,14 +1340,14 @@ struct Actions {
 let api_limit_ms : Int32 = 30000
 
 ///|
-/// One answer of the GitHub API. `program` is `gh`, or the stand-in of a test.
+/// One answer of the GitHub API. `command` starts `gh`, or the stand-in of a test.
 async fn api_json(
-  program : String,
   endpoint : String,
+  command~ : ReadOnlyArray[String] = ["gh"],
   limit_ms~ : Int32 = api_limit_ms,
 ) -> Json {
   guard @async.with_timeout_opt(limit_ms, async fn() {
-      @process.collect_output(program, ["api", endpoint])
+      @process.collect_output(command[0], [..command[1:], "api", endpoint])
     })
     is Some((code, out, err)) else {
     raise GitHubError("`gh api \{endpoint}` gave no answer in time")
@@ -1364,7 +1364,7 @@ async fn api_json(
 
 ///|
 fn Actions::live(repo : String) -> Actions {
-  { repo, get: async fn(path) { api_json("gh", "repos/\{repo}/\{path}") }, }
+  { repo, get: async fn(path) { api_json("repos/\{repo}/\{path}") }, }
 }
 
 ///|
@@ -3395,11 +3395,10 @@ async test "a lookup that fails or has an incomplete answer is a missing proof" 
 }
 
 ///|
-/// The stand-in is a shell program, so this test has no case on Windows. CI runs the script only on Linux.
+/// The shell gets the text of the stand-in directly. Linux can refuse to start a program file that a test has just
+/// written. There is no case on Windows, because CI runs the script only on Linux.
 async test "a call of gh that fails, gives no JSON or gives no answer has a reason" {
   guard !(@async.platform is Windows) else { return }
-  let dir = @fs.tmpdir(prefix="mc-ci-scope-")
-  defer @async.protect_from_cancel(() => remove_tree(dir))
   let cases = [
     ("echo '{\"a\":1}'", "a", ""),
     ("echo 'HTTP 502' >&2; exit 1", "b", "failed with exit code 1: HTTP 502"),
@@ -3407,20 +3406,17 @@ async test "a call of gh that fails, gives no JSON or gives no answer has a reas
     ("exec sleep 60", "d", "gave no answer in time"),
   ]
   for item in cases {
-    let (body, name, expected) = item
-    let program = "\{dir}/\{name}"
-    @fs.write_file(program, "#!/bin/sh\n\{body}\n", create_mode=CreateNew)
-    @fs.chmod(program, 0o755)
+    let (shell, name, expected) = item
     let limit_ms = if name == "d" { 200 } else { api_limit_ms }
     let message = try {
-      ignore(api_json(program, "repos/a", limit_ms~))
+      ignore(api_json("repos/a", command=["sh", "-c", shell], limit_ms~))
       ""
     } catch {
       GitHubError(text) => text
       error => "\{error}"
     }
     assert_eq(message.has_suffix(expected), true, msg="\{name}: \{message}")
-    assert_eq(message == "", expected == "", msg=name)
+    assert_eq(message == "", expected == "", msg="\{name}: \{message}")
   }
 }
 
