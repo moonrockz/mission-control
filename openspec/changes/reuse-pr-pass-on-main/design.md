@@ -51,7 +51,7 @@ Example: pull request #322 has the head `H`, and its squash merge made the commi
 
 Fact 4 compares what the run tested with what is on `main`. It needs no assumption about the history of `main` or the type of the merge. Fact 3 refuses the run of a different pull request with the same head. A missing or empty field is a missing proof. A retry of a run uses the same commit, so the field stays correct.
 
-On the 30 pushes, this rule proves the same 19, and it finds a different tree for each of the 7 other merges.
+On the 30 pushes, this rule proves the same 19, and the 7 other merges have a different tree. For #306 the missing browser job refuses the proof first. These 19 are the decisions of the first attempt. The run on `main` then failed for 5 of them (#301, #305, #307, #308 and #316), so a later lookup gives no proof for these 5 (PROOF-3).
 
 Alternatives:
 
@@ -69,7 +69,7 @@ flowchart TD
   C -- no or error --> F
   C -- yes --> D{That run tested the tree of the commit?}
   D -- no or error --> F
-  D -- yes --> R{Other direct run of the commit failed?}
+  D -- yes --> R{An attempt of a direct run of the commit failed?}
   R -- yes or error --> F
   R -- no --> E{Mode}
   E -- report --> G[Write the decision and run every selected job]
@@ -90,7 +90,7 @@ The script reads the newest attempt of a run. A run that passed after a retry of
 
 Example: the run on `main` was short, and the nightly run then failed for the same commit because the runner image changed. The release plan reads only successful direct runs, so it would see no direct run and accept the pull request pass. Today the release runs its own checks in this case, and it must continue to do so.
 
-The script therefore gives no proof when a different direct run of the commit has a failed or timed-out job. It ignores the run that it is a part of. The fast-track workflow then sees only the direct results, and its current rules show the failure and run the checks that are missing.
+The script therefore gives no proof when a direct run of the commit has a failed or timed-out job in one of its attempts. This rule includes the run that the script is a part of: without it, "Re-run all jobs" after a failure could find the proof, skip the job that failed, and give a green `main` without a new test. The fast-track workflow then sees only the direct results, and its current rules show the failure and run the checks that are missing.
 
 ### PROOF-4. Keep the proof in the scope script
 

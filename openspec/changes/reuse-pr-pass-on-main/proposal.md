@@ -43,9 +43,10 @@ Beads issue `moonbase-mjo`.
 ## Impact
 
 - `.github/workflows/ci.yml`: the trigger `schedule`, and the permission `actions: read` for the lint job.
-- `.github/workflows/fast-track.yml`: the permission `pull-requests: read` and the token for the job `plan`, with its tests.
+- `.github/workflows/fast-track.yml`: the permission `pull-requests: read` and the token for the job `plan`, and a checkout for the job `check-ci`.
+- `scripts/fast-track.mbtx`: the commands `ci-checks` and `check-ci`, which replace two inline scripts of that workflow.
 - `scripts/ci-scope.mbtx` with its feature file and tests.
-- `scripts/release.mbtx` with the release command fixtures.
+- `scripts/release.mbtx` with the release command fixtures, and `scripts/test-scripts.mbtx` for the shared list of direct events.
 - `SOFTWARE_FACTORY.md`, `AGENTS.md` and `docs/guides/release-process.md`.
 
-No published module changes. The change adds no domain concept to the product.
+No published module changes. The change adds no domain concept to the product. It adds the factory terms "Pull request pass" and "Direct run" to the dictionary.

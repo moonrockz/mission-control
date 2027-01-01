@@ -5182,7 +5182,7 @@ async fn detect_ci_qualification(
 ///|
 /// The run that `ci-scope.mbtx` proves for the commit. That script owns the proof and its mode: it gives nothing in
 /// the mode `report`, and after a failed direct run of the commit. Without an answer the release runs its own checks.
-async fn find_pull_request_pass(head_sha : String) -> String? {
+async fn find_pull_request_pass(head_sha : String) -> CiRunId? {
   let (code, out, err) = @process.collect_output("moonx", [
     "scripts/ci-scope.mbtx", "--pull-request-pass", head_sha,
   ]) catch {
@@ -5192,11 +5192,10 @@ async fn find_pull_request_pass(head_sha : String) -> String? {
   if message != "" {
     eprintln(message)
   }
-  let run = out.text().trim().to_owned()
-  guard code == 0 && run != "" && run.iter().all(c => c is ('0'..<='9')) else {
-    return None
+  guard code == 0 else { return None }
+  Some(CiRunId(out.text().trim().to_owned())) catch {
+    _ => None
   }
-  Some(run)
 }
 
 ///|
@@ -5289,7 +5288,7 @@ struct ReleaseLookups {
   /// The runs of `ci.yml` that passed for a commit.
   ci : async (String) -> CiQualification
   /// The pull request run with a complete Linux pass that tested the files of a commit of `main`.
-  pull_request_pass : async (String) -> String?
+  pull_request_pass : async (String) -> CiRunId?
 }
 
 ///|
@@ -6015,7 +6014,7 @@ async fn authorize(
     // A complete Linux pass of a pull request has the browser job too.
     if direct.ci_ok_run_id is None &&
       (lookups.pull_request_pass)(run.sha) is Some(id) {
-      { ci_ok_run_id: Some(id), browser_run_id: Some(id), }
+      { ci_ok_run_id: Some(id.digits), browser_run_id: Some(id.digits), }
     } else {
       direct
     }
@@ -10884,7 +10883,7 @@ struct GivenFacts {
   release : ReleaseState
   reuse_run : Result[ReuseRunFacts, String]
   ci : CiQualification
-  pull_request_pass : String?
+  pull_request_pass : CiRunId?
 }
 
 ///|

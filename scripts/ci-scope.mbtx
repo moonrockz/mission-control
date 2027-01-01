@@ -131,6 +131,18 @@ fn CommitId::CommitId(text : String) -> CommitId raise CommitError {
 }
 
 ///|
+/// The full name of a tree: all the files of a commit. Two commits with the same files have the same tree.
+#derive(Eq, Debug)
+struct TreeId {
+  text : String
+}
+
+///|
+fn TreeId::TreeId(text : String) -> TreeId raise CommitError {
+  { text: CommitId(text).text, }
+}
+
+///|
 /// The commit that a run compares its files with.
 #derive(Eq, Debug)
 enum Base {
@@ -1083,13 +1095,6 @@ struct RunId {
 }
 
 ///|
-fn RunId::parse(text : StringView) -> RunId? {
-  let number = @string.parse_int64(text) catch { _ => return None }
-  guard number > 0L else { return None }
-  Some({ number, })
-}
-
-///|
 fn RunId::text(self : RunId) -> String {
   self.number.to_string()
 }
@@ -1388,18 +1393,18 @@ async fn Actions::direct_runs(
 }
 
 ///|
-/// A direct run of the commit that failed, or that has a failed job while it is in progress.
-async fn Actions::direct_failure(
-  self : Actions,
-  commit : CommitId,
-  current : RunId?,
-) -> RunId? {
+/// A direct run of the commit with a failed job in one of its attempts. A new attempt does not remove the failure,
+/// because it can find the proof and then skip the job that failed.
+async fn Actions::direct_failure(self : Actions, commit : CommitId) -> RunId? {
   for run in self.direct_runs(commit) {
-    if Some(run.id) == current || run.conclusion == Some("success") {
-      continue
+    if is_failure(run.conclusion) {
+      return Some(run.id)
     }
-    if is_failure(run.conclusion) ||
-      self.jobs(run.id).iter().any(job => is_failure(job.conclusion)) {
+    let attempts = listed(
+      (self.get)("actions/runs/\{run.id.text()}/jobs?filter=all&per_page=100"),
+      "jobs",
+    ).map(CiJob::parse)
+    if attempts.iter().any(job => is_failure(job.conclusion)) {
       return Some(run.id)
     }
   }
@@ -1421,8 +1426,7 @@ async fn Actions::direct_pass(self : Actions, commit : CommitId) -> RunId? {
 async fn Actions::find_pull_request_pass(
   self : Actions,
   commit : CommitId,
-  tree : CommitId,
-  current : RunId?,
+  tree : TreeId,
 ) -> PullRequestPass {
   let pull = match
     MergedPullRequest::of_commit(
@@ -1459,7 +1463,7 @@ async fn Actions::find_pull_request_pass(
       reason = DifferentTree(run.id)
       continue
     }
-    return match self.direct_failure(commit, current) {
+    return match self.direct_failure(commit) {
       Some(failed) => NotProven(DirectFailure(failed))
       None => Proven(run=run.id, pull_request=pull.number)
     }
@@ -1469,14 +1473,13 @@ async fn Actions::find_pull_request_pass(
 
 ///|
 /// Looks for the pull request run that tested the files of a commit of `main`. A failed lookup is a missing proof,
-/// and never an error, so the run then tests everything. `current` is the run that asks.
+/// and never an error, so the run then tests everything.
 async fn Actions::pull_request_pass(
   self : Actions,
   commit : CommitId,
-  tree : CommitId,
-  current? : RunId,
+  tree : TreeId,
 ) -> PullRequestPass {
-  self.find_pull_request_pass(commit, tree, current) catch {
+  self.find_pull_request_pass(commit, tree) catch {
     GitHubError(reason) => NotProven(Unreadable(reason))
     error => NotProven(Unreadable("\{error}"))
   }
@@ -1531,7 +1534,7 @@ fn LinuxDecision::of_night(
 fn LinuxDecision::summary(
   self : LinuxDecision,
   mode : ReuseMode,
-  tree : CommitId,
+  tree : TreeId,
 ) -> String {
   let (decision, reason) = match self {
     RunAll(reason) => ("run every selected job", reason)
@@ -1568,17 +1571,12 @@ fn pass_answer(mode : ReuseMode, pass : PullRequestPass) -> (String, String) {
 }
 
 ///|
-async fn tree_of(dir : String, commit : CommitId) -> CommitId {
-  CommitId(
+async fn tree_of(dir : String, commit : CommitId) -> TreeId {
+  TreeId(
     git(dir, ["rev-parse", "--verify", "\{commit.text}^{tree}"])
     .trim()
     .to_owned(),
   )
-}
-
-///|
-fn current_run() -> RunId? {
-  @env.get_env_var("GITHUB_RUN_ID").bind(text => RunId::parse(text))
 }
 
 ///|
@@ -1602,11 +1600,7 @@ async fn decide_linux(event : String) -> LinuxDecision? {
   let head = CommitId(git(".", ["rev-parse", "HEAD"]).trim().to_owned())
   let actions = Actions::live(repo)
   let decision = if event == "push" {
-    let pass = actions.pull_request_pass(
-      head,
-      tree_of(".", head),
-      current?=current_run(),
-    )
+    let pass = actions.pull_request_pass(head, tree_of(".", head))
     LinuxDecision::of_push(reuse_mode, pass, url)
   } else {
     let pass : Result[RunId?, String] = Ok(actions.direct_pass(head)) catch {
@@ -1631,7 +1625,7 @@ async fn answer_pull_request_pass(text : String) -> Unit {
   let repo = @env.get_env_var("GITHUB_REPOSITORY").unwrap_or("")
   let pass = try {
     let tree = tree_of(".", commit)
-    Actions::live(repo).pull_request_pass(commit, tree, current?=current_run())
+    Actions::live(repo).pull_request_pass(commit, tree)
   } catch {
     GitError(reason) => NotProven(Unreadable(reason))
     error => NotProven(Unreadable("\{error}"))
@@ -3102,6 +3096,7 @@ struct ProofCase {
   tree : String
   direct : String
   direct_jobs : String
+  direct_attempts : String
 }
 
 ///|
@@ -3166,8 +3161,9 @@ fn proof_case(
   tree~ : String = proof_tree,
   direct~ : String = list_json("workflow_runs", []),
   direct_jobs~ : String = jobs_json(),
+  direct_attempts~ : String = direct_jobs,
 ) -> ProofCase {
-  { pulls, runs, jobs, tree, direct, direct_jobs, }
+  { pulls, runs, jobs, tree, direct, direct_jobs, direct_attempts, }
 }
 
 ///|
@@ -3181,6 +3177,7 @@ fn ProofCase::actions(self : ProofCase) -> Actions {
     ("git/commits/\{proof_merge}", "{\"tree\":{\"sha\":\"\{self.tree}\"}}"),
     ("\{runs}\{on_main}&per_page=100", self.direct),
     ("actions/runs/21/jobs?per_page=100", self.direct_jobs),
+    ("actions/runs/21/jobs?filter=all&per_page=100", self.direct_attempts),
   ])
   {
     repo: proof_repo,
@@ -3196,10 +3193,8 @@ fn ProofCase::actions(self : ProofCase) -> Actions {
 }
 
 ///|
-async fn ProofCase::pass(self : ProofCase, current? : RunId) -> PullRequestPass {
-  self
-  .actions()
-  .pull_request_pass(CommitId(on_main), CommitId(proof_tree), current?)
+async fn ProofCase::pass(self : ProofCase) -> PullRequestPass {
+  self.actions().pull_request_pass(CommitId(on_main), TreeId(proof_tree))
 }
 
 ///|
@@ -3358,18 +3353,24 @@ async test "a pull request pass is proven only by a complete run of the merged p
 }
 
 ///|
-async test "a run does not count its own failed attempt, and counts a different run" {
-  let failed = proof_case(
-    direct=list_json("workflow_runs", [
-      run_json(id=21, event="push", conclusion="\"failure\""),
-    ]),
-  )
-  @expect.expect(failed.pass(current={ number: 21L, })).to_equal(
-    Proven(run={ number: 11L, }, pull_request=7),
-  )
-  @expect.expect(failed.pass(current={ number: 22L, })).to_equal(
-    NotProven(DirectFailure({ number: 21L, })),
-  )
+async test "a new attempt of a run does not hide the failed attempt" {
+  let attempts = list_json("jobs", [
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"failure\"}",
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"skipped\"}",
+  ])
+  // The run on `main` asks while it is in progress, and a consumer asks after it passed.
+  for conclusion in ["null", "\"success\""] {
+    let direct = list_json("workflow_runs", [
+      run_json(id=21, event="push", conclusion~),
+    ])
+    let short = jobs_json(changes={ "Test (native)": "skipped" })
+    @expect.expect(
+      proof_case(direct~, direct_jobs=short, direct_attempts=attempts).pass(),
+    ).to_equal(NotProven(DirectFailure({ number: 21L, })))
+    @expect.expect(proof_case(direct~, direct_jobs=short).pass()).to_equal(
+      Proven(run={ number: 11L, }, pull_request=7),
+    )
+  }
 }
 
 ///|
@@ -3516,7 +3517,7 @@ test "a covered run selects no Linux job and no site job, and keeps the other ou
 test "the summary names the decision, the evidence, the tree and the mode" {
   let text = LinuxDecision::Skip("[Run 11](url) tested it.").summary(
     Reuse,
-    CommitId(proof_tree),
+    TreeId(proof_tree),
   )
   @expect.expect(text).to_equal(
     "### Linux jobs\n\n- Decision: skip the Linux jobs\n- Reason: [Run 11](url) tested it.\n- Tree: `\{proof_tree}`\n- Mode for a pull request pass: `reuse`\n",

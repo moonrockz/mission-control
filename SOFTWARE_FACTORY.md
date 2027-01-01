@@ -236,7 +236,7 @@ One constant, `reuse_mode` in `scripts/ci-scope.mbtx`, sets what CI does with a 
 
 In the mode `reuse`, an up-to-date pull request with one push thus has one Linux code run, and its merge has a run of only the lint job. To change the mode, or to go back, change the constant in a pull request of its own. The owner decides after at least 10 merges with the mode `report`. For each proof, the log of the lint job in the two runs must name the same tree.
 
-`ci.yml` also runs each night at 05:00 UTC on the head of `main`. It runs every Linux job, unless a direct run (`push`, `merge_group`, `workflow_dispatch` or `schedule`) of the same commit already passed all of them. It finds unstable tests that a short run on `main` cannot find. A failed job in a direct run removes the proof of that commit for the release plan and the fast-track workflow.
+`ci.yml` also runs each night at 05:00 UTC on the head of `main`. It runs every Linux job, unless a direct run (`push`, `merge_group`, `workflow_dispatch` or `schedule`) of the same commit already passed all of them. It finds unstable tests that a short run on `main` cannot find. A failed job in an attempt of a direct run removes the proof of that commit, also when a later attempt passed.
 
 A campaign with one wave has three pull requests. Each more wave adds one pull request, and thus a minimum of two Linux-only CI runs: one for the pull request and one for the push to `main` (in the mode `reuse`, [only the lint job](#pull-request-pass-on-main) after a proven pass). A fix that is not related to the campaign uses the standard flow.
 

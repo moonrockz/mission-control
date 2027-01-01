@@ -60,11 +60,15 @@ IF the CI workflow cannot read a fact of the proof, THEN the CI workflow SHALL r
 - **THEN** every selected Linux job runs
 
 ### Requirement: Direct failure and a pull request pass
-IF a different direct run of `ci.yml` for the commit has a failed or timed-out job, THEN the CI workflow SHALL treat the pull request pass as not proven.
+IF an attempt of a direct run of `ci.yml` for the commit has a failed or timed-out job, THEN the CI workflow SHALL treat the pull request pass as not proven.
 
 #### Scenario: Run again after a nightly failure
 - **WHEN** the nightly run failed for a commit, and a maintainer runs the short run of that commit on `main` again
 - **THEN** every selected Linux job runs
+
+#### Scenario: Run again after a failure on main
+- **WHEN** the first attempt of the run on `main` failed a Linux job, and a maintainer selects "Re-run all jobs"
+- **THEN** every selected Linux job runs, and a consumer gets no proof for the commit after the new attempt passes
 
 ### Requirement: Report mode
 WHILE the reuse mode is `report`, the CI workflow SHALL write the decision that the mode `reuse` would make, and SHALL run every job that it selects without a pull request pass.

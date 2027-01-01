@@ -44,6 +44,11 @@ factory:delivery-flow a skos:Concept ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Delivery flow"@en .
 
+factory:direct-run a skos:Concept ;
+    skos:definition "A CI run that checks out the commit that it names, and not the merge commit of a pull request."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Direct run"@en .
+
 factory:final-pull-request a skos:Concept ;
     skos:definition "The one pull request from the integration branch to the target branch in the CI-optimized campaign flow."@en ;
     skos:inScheme factory:scheme ;
@@ -78,6 +83,11 @@ factory:port-manifest a skos:Concept ;
     skos:definition "A committed YAML file at openspec/port.yaml that records the pinned source repository, capability map, and parity status of a port campaign."@en ;
     skos:inScheme factory:scheme ;
     skos:prefLabel "Port manifest"@en .
+
+factory:pull-request-pass a skos:Concept ;
+    skos:definition "A CI run of a merged pull request that passed every Linux job on the same files as the commit on main."@en ;
+    skos:inScheme factory:scheme ;
+    skos:prefLabel "Pull request pass"@en .
 
 factory:retry-cost a skos:Concept ;
     skos:definition "The elapsed seconds from initial workflow run creation to the start of the latest attempt on a multi-attempt run whose earlier attempt had a job failure or runner starvation."@en ;

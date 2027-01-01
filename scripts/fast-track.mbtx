@@ -1171,9 +1171,21 @@ let direct_events : Array[String] = [
 // End of the direct events.
 
 ///|
+/// The number of a run of GitHub Actions.
+#derive(Eq, Debug)
+struct RunId {
+  number : Int64
+}
+
+///|
+fn RunId::RunId(text : String) -> RunId raise PlanError {
+  { number: parse_positive_int64(text), }
+}
+
+///|
 /// A run of `ci.yml` for the source of this repository.
 struct CiRun {
-  id : Int64
+  id : RunId
   event : String
   commit : String
   status : String
@@ -1205,7 +1217,14 @@ fn CiRun::parse(json : Json, repo : String) -> CiRun? {
   } else {
     None
   }
-  Some({ id: id.to_int64(), event, commit, status, conclusion, url, })
+  Some({
+    id: { number: id.to_int64(), },
+    event,
+    commit,
+    status,
+    conclusion,
+    url,
+  })
 }
 
 ///|
@@ -1305,7 +1324,7 @@ async fn CiLookups::add_run(
   label : String,
 ) -> Bool {
   guard (self.get)(
-      "repos/\{self.repo}/actions/runs/\{run.id}/jobs?filter=latest&per_page=100",
+      "repos/\{self.repo}/actions/runs/\{run.id.number}/jobs?filter=latest&per_page=100",
     )
     is { "jobs": Array(jobs), "total_count": Number(total, ..), .. } &&
     total == jobs.length().to_double() else {
@@ -1350,15 +1369,15 @@ async fn CiLookups::add_run(
 
 ///|
 /// The run of a pull request that `scripts/ci-scope.mbtx` proved for the commit of the build.
-async fn CiLookups::pull_request_run(self : CiLookups, id : Int64) -> CiRun {
+async fn CiLookups::pull_request_run(self : CiLookups, id : RunId) -> CiRun {
   guard CiRun::parse(
-      (self.get)("repos/\{self.repo}/actions/runs/\{id}"),
+      (self.get)("repos/\{self.repo}/actions/runs/\{id.number}"),
       self.repo,
     )
     is Some(run) &&
     run.event == "pull_request" &&
     run.conclusion == Some("success") else {
-    raise Invalid("Run \{id} is no passed pull request run.")
+    raise Invalid("Run \{id.number} is no passed pull request run.")
   }
   run
 }
@@ -1370,7 +1389,7 @@ async fn CiLookups::add_runs(
   self : CiLookups,
   checks : CiChecks,
   direct : Array[CiRun],
-  pull_request_run : Int64?,
+  pull_request_run : RunId?,
 ) -> Unit {
   let mut failed = false
   for run in direct {
@@ -1389,14 +1408,17 @@ async fn CiLookups::add_runs(
 async fn CiLookups::checks_at_start(
   self : CiLookups,
   commit : String,
-  pull_request_run : Int64?,
+  pull_request_run : RunId?,
 ) -> CiChecks {
   let checks = CiChecks()
   self.add_runs(checks, self.direct_runs(commit), pull_request_run) catch {
-    _ =>
+    error => {
+      let reason = if error is Invalid(message) { message } else { "\{error}" }
+      eprintln("Could not read all CI results: \{reason}")
       checks.evidence.push(
         "Could not read all CI results. Treat missing results as unchecked.",
       )
+    }
   }
   checks
 }
@@ -1410,7 +1432,7 @@ let max_ci_waits : Int32 = 90
 async fn CiLookups::checks_at_end(
   self : CiLookups,
   commit : String,
-  pull_request_run : Int64?,
+  pull_request_run : RunId?,
   wait : async () -> Unit,
 ) -> CiChecks {
   let mut runs = self.direct_runs(commit)
@@ -1475,11 +1497,11 @@ fn CiChecks::outputs(
 
 ///|
 /// The number of the proven pull request run, from a job output that is empty without a proof.
-fn proven_run(text : String) -> Int64? raise PlanError {
+fn proven_run(text : String) -> RunId? raise PlanError {
   if text == "" {
     None
   } else {
-    Some(parse_positive_int64(text))
+    Some(RunId(text))
   }
 }
 
@@ -1490,22 +1512,27 @@ enum ReportRequest {
 }
 
 ///|
-async fn report_api(request : ReportRequest) -> Json {
+async fn report_api(request : ReportRequest, program~ : String = "gh") -> Json {
   let args = ["api", "--hostname", "github.com"]
-  let (code, out, _) = match request {
-    Read(path) => @process.collect_output("gh", args + [path])
+  let (code, out, err) = match request {
+    Read(path) => @process.collect_output(program, args + [path])
     Patch(path, data) => {
       let tmp = @fs.tmpdir(prefix="fast-track-report-")
       defer @async.protect_from_cancel(() => @fs.rmdir(tmp, recursive=true))
       let file = "\{tmp}/update.json"
       @fs.write_file(file, data.stringify())
       @process.collect_output(
-        "gh",
+        program,
         args + ["-X", "PATCH", "--input", file, path],
       )
     }
   }
-  guard code == 0 else { raise Invalid("GitHub report request failed.") }
+  guard code == 0 else {
+    let path = match request {
+      Read(path) | Patch(path, _) => path
+    }
+    raise Invalid("The GitHub request \{path} failed: \{err.text().trim()}")
+  }
   @json.parse(out.text())
 }
 
@@ -2100,7 +2127,8 @@ async fn main {
         let build = Build(get("CHANNEL"), get("BUILD_NUMBER"), get("REVISION"))
         match opts {
           [] => println(build.workflow_report(phase, get).stringify())
-          ["--apply"] => build.publish_report(phase, get, report_api)
+          ["--apply"] =>
+            build.publish_report(phase, get, request => report_api(request))
           _ => return ExitCode::Usage.exit()
         }
       }
@@ -3531,7 +3559,7 @@ async test "a build counts the direct runs, and a proven pull request run when n
       (
         "proof",
         [short, pull],
-        Some(650L),
+        Some(RunId("650")),
         "missing 0+0; failed []; [CI](https://example.test/ci/1) success | \{pass}",
       ),
       (
@@ -3552,7 +3580,7 @@ async test "a build counts the direct runs, and a proven pull request run when n
           ),
           pull,
         ],
-        Some(650L),
+        Some(RunId("650")),
         "missing 8+3; failed [Test (native)]; [CI](https://example.test/ci/1) success | [CI](https://example.test/ci/2) failure",
       ),
       (
@@ -3567,7 +3595,7 @@ async test "a build counts the direct runs, and a proven pull request run when n
           ),
           pull,
         ],
-        Some(650L),
+        Some(RunId("650")),
         "missing 9+3; failed [Site]; [CI](https://example.test/ci/3) in_progress",
       ),
       (
@@ -3610,12 +3638,14 @@ async test "a run that is no passed pull request run of this repository is no pr
     ] {
     let lookups = given_lookups([run])
     assert_eq(
-      lookups.checks_at_start(commit, Some(650L)).summary(),
+      lookups.checks_at_start(commit, Some(RunId("650"))).summary(),
       "missing 9+3; failed []; Could not read all CI results. Treat missing results as unchecked.",
     )
     let accepted = try {
       ignore(
-        lookups.checks_at_end(commit, Some(650L), async fn() { @async.pause() }),
+        lookups.checks_at_end(commit, Some(RunId("650")), async fn() {
+          @async.pause()
+        }),
       )
       true
     } catch {
@@ -3625,7 +3655,7 @@ async test "a run that is no passed pull request run of this repository is no pr
     assert_false(accepted)
   }
   assert_eq(proven_run(""), None)
-  assert_eq(proven_run("650"), Some(650L))
+  assert_eq(proven_run("650"), Some(RunId("650")))
   for text in ["run", "-1", "6 50"] {
     let parsed = Some(proven_run(text)) catch { _ => None }
     assert_true(parsed is None, msg=text)
@@ -3773,4 +3803,27 @@ async test "the build asks for the proof with a token, and gives it to check-ci"
   }
   assert_false(check_ci.contains("ref:"))
   assert_false(check_ci.contains("github-script"))
+}
+
+///|
+/// The stand-in is a shell program, so this test has no case on Windows. CI runs the script only on Linux.
+async test "a failed request names its path and the reason of gh" {
+  guard !(@async.platform is Windows) else { return }
+  let dir = @fs.tmpdir(prefix="mc-fast-track-")
+  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+  let gh = "\{dir}/gh"
+  @fs.write_file(
+    gh,
+    "#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n",
+    create_mode=CreateNew,
+  )
+  @fs.chmod(gh, 0o755)
+  let message = try {
+    ignore(report_api(Read("repos/a/b"), program=gh))
+    ""
+  } catch {
+    Invalid(message) => message
+    e => raise e
+  }
+  assert_eq(message, "The GitHub request repos/a/b failed: HTTP 403")
 }
