@@ -90,6 +90,7 @@ The same script conventions apply. The runner verifies each selected check's
 - `@env.args()` puts the script binary at index 0; task arguments start at index 1 (`mise run task -- arg`).
 - Parse arguments and inputs once into domain types and exit with a usage error for unknown arguments.
 - Exit with `1` for failure and `2` for usage error through the script's copy of `ExitCode` (never print and continue). `scripts/test-scripts.mbtx` verifies that every script's `ExitCode` matches.
+- A script `<name>.mbtx` with a feature file `scripts/features/<stem>.feature` (`-` becomes `_` in the stem) has a test that runs the feature and writes its JUnit report to `_build/<stem>.feature.xml` with `add_formatter`. `mise run test:scripts` fails when no scenario of the feature ran.
 
 ### GitHub Actions
 

@@ -14,6 +14,7 @@ import {
   "moonbitlang/x@0.5.8/crypto",
   "moonbit-community/zipc@0.2.2",
   "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/moonspec@0.12.0/format",
   "moonrockz/expect@0.7.0",
 }
 ----
@@ -1377,7 +1378,10 @@ async test "dist feature" {
     DistWorld::new,
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/dist.feature"),
-    ]),
+    ])..add_formatter(
+      @format.JUnitFormatter::new(),
+      File("_build/dist.feature.xml"),
+    ),
   )
   |> ignore
 }

@@ -7,6 +7,7 @@ import {
   "moonbitlang/async@0.22.10/types",
   "moonbitlang/core/env",
   "moonrockz/moonspec@0.12.0/async" @moonspec,
+  "moonrockz/moonspec@0.12.0/format",
   "moonrockz/expect@0.7.0",
 }
 ----
@@ -60,7 +61,7 @@ enum KitsFailure {
   /// The system cannot start the command.
   CannotStart(command~ : String, cause~ : String)
   /// The command ended with an exit code that is not 0.
-  StepFailed(command~ : String, args~ : Array[String], code~ : Int)
+  StepFailed(command~ : String, args~ : Array[String], code~ : Int32)
   /// A build ended, and the file of its module is not there.
   NoModule(String)
 }
@@ -197,11 +198,9 @@ fn Kit::build_steps(self : Kit, tool : String) -> Array[Step] {
   let work = "\{out_dir}/\{self.name()}"
   let source = "\{example_dir}/\{self.name()}"
   let compile = (script : String) => {
-    {
-      title: "the module \{self.module_path()}",
-      command: tool,
-      args: [script, "-i", "\{source}/index.d.ts", "-o", self.module_path()],
-    }
+    title: "the module \{self.module_path()}",
+    command: tool,
+    args: [script, "-i", "\{source}/index.d.ts", "-o", self.module_path()],
   }
   match self {
     TypeScript =>
@@ -210,7 +209,10 @@ fn Kit::build_steps(self : Kit, tool : String) -> Array[Step] {
           title: "the script of the TypeScript example",
           command: "bun",
           args: [
-            "build", "\{source}/src/index.ts", "--format=cjs", "--outfile=\{work}/index.js",
+            "build",
+            "\{source}/src/index.ts",
+            "--format=cjs",
+            "--outfile=\{work}/index.js",
           ],
         },
         compile("\{work}/index.js"),
@@ -221,15 +223,27 @@ fn Kit::build_steps(self : Kit, tool : String) -> Array[Step] {
           title: "the script of the Scala example",
           command: "scala-cli",
           args: [
-            "--power", "package", "\{source}/ReleaseNotes.scala", "--js", "--js-mode",
-            "release", "-o", "\{work}/index.js", "-f", "--server=false", "--js-cli-on-jvm",
+            "--power",
+            "package",
+            "\{source}/ReleaseNotes.scala",
+            "--js",
+            "--js-mode",
+            "release",
+            "-o",
+            "\{work}/index.js",
+            "-f",
+            "--server=false",
+            "--js-cli-on-jvm",
           ],
         },
         {
           title: "the CommonJS file of the Scala example",
           command: "bun",
           args: [
-            "build", "\{work}/index.js", "--format=cjs", "--outfile=\{work}/bundle.js",
+            "build",
+            "\{work}/index.js",
+            "--format=cjs",
+            "--outfile=\{work}/bundle.js",
           ],
         },
         compile("\{work}/bundle.js"),
@@ -267,14 +281,21 @@ fn guest_build_steps(tool : String) -> Array[Step] {
       title: "the script of the guest with one export",
       command: "bun",
       args: [
-        "build", "\{guest_dir}/index.ts", "--format=cjs", "--outfile=\{work}/index.js",
+        "build",
+        "\{guest_dir}/index.ts",
+        "--format=cjs",
+        "--outfile=\{work}/index.js",
       ],
     },
     {
       title: "the module \{guest_module}",
       command: tool,
       args: [
-        "\{work}/index.js", "-i", "\{guest_dir}/index.d.ts", "-o", guest_module,
+        "\{work}/index.js",
+        "-i",
+        "\{guest_dir}/index.d.ts",
+        "-o",
+        guest_module,
       ],
     },
   ]
@@ -293,12 +314,10 @@ struct Build {
 /// The builds of the script, in their order: the example in each language, and then the guest of the suite.
 fn builds(tool : String) -> Array[Build] {
   let all = kits.map(kit => {
-    {
-      title: "the \{kit.name()} example",
-      work: "\{out_dir}/\{kit.name()}",
-      module_path: kit.module_path(),
-      steps: kit.build_steps(tool),
-    }
+    title: "the \{kit.name()} example",
+    work: "\{out_dir}/\{kit.name()}",
+    module_path: kit.module_path(),
+    steps: kit.build_steps(tool),
   })
   all.push({
     title: "the guest with one export",
@@ -403,12 +422,9 @@ async fn run_step(
 
 ///|
 /// The file of the Extism JavaScript tool that the system can start.
-async fn startable_tool() -> String raise {
+async fn startable_tool() -> String {
   let platform = @async.platform
-  let folders = path_folders(
-    @env.get_env_var("PATH").unwrap_or(""),
-    platform,
-  )
+  let folders = path_folders(@env.get_env_var("PATH").unwrap_or(""), platform)
   let present : Array[String] = []
   if platform is Windows {
     for folder in folders {
@@ -439,7 +455,7 @@ async fn startable_tool() -> String raise {
 
 ///|
 /// Write the module of the example of each kit, and the module of the guest of the suite.
-async fn build() -> Unit raise {
+async fn build() -> Unit {
   let tool = startable_tool()
   for item in builds(tool) {
     println("📦 Building \{item.title}...")
@@ -459,7 +475,7 @@ async fn build() -> Unit raise {
 
 ///|
 /// Do the job of the arguments.
-async fn run(job : Job) -> Unit raise {
+async fn run(job : Job) -> Unit {
   match job {
     Build => {
       build()
@@ -481,7 +497,9 @@ async fn run(job : Job) -> Unit raise {
         {
           title: "tests/extension-kits-acceptance",
           command: "moon",
-          args: ["test", "tests/extension-kits-acceptance", "--target", "native"],
+          args: [
+            "test", "tests/extension-kits-acceptance", "--target", "native",
+          ],
         },
         env={ "MISSION_CONTROL_TEST_EXTENSION_KITS": @fs.realpath(out_dir) },
       )
@@ -521,7 +539,7 @@ struct KitsWorld {
 
 ///|
 fn KitsWorld::KitsWorld() -> KitsWorld {
-  { job: None, steps: [], builds: [], files: [], tool: Absent }
+  { job: None, steps: [], builds: [], files: [], tool: Absent, }
 }
 
 ///|
@@ -621,7 +639,10 @@ async test "extension kits feature" {
     () => KitsWorld(),
     @moonspec.RunOptions::RunOptions([
       @moonspec.FeatureSource::File("features/extension_kits.feature"),
-    ]),
+    ])..add_formatter(
+      @format.JUnitFormatter::new(),
+      File("_build/extension_kits.feature.xml"),
+    ),
   )
   |> ignore
 }

@@ -4,6 +4,7 @@ import {
   "moonbitlang/async@0.22.10/fs",
   "moonbitlang/async@0.22.10/process",
   "moonbitlang/async@0.22.10/stdio",
+  "moonbitlang/core/debug",
   "moonbitlang/core/env",
 }
 ----
@@ -15,6 +16,9 @@ import {
 /// without `.mbtx` and with `-` replaced by `_`. `moon test` of a package does not include `.mbtx` files,
 /// so this script is their only test runner. It uses the wasm backend, as `moonx` does for a standalone
 /// `.mbtx` file. It stops at the first failure.
+///
+/// `moon test` also passes when no test runs the feature. Thus the test of a feature writes a JUnit report to
+/// `scripts/_build/<stem>.feature.xml`, and a script fails when its feature has no scenario that ran.
 ///
 /// Usage: `mise run test:scripts`, or `moonx scripts/test-scripts.mbtx`.
 
@@ -55,40 +59,170 @@ fn feature_name(file : String) -> String? {
 }
 
 ///|
+/// The result of the tests of one script.
+#derive(Eq, Debug)
+enum ScriptResult {
+  /// The script has no tests and no feature file.
+  NoTests
+  /// The tests passed. A script without a feature file has no count.
+  Passed(scenarios~ : Int32?)
+  /// `moon test` did not pass.
+  TestsFailed
+  /// The tests passed, but no scenario of the feature file ran.
+  FeatureNotRun(feature~ : String)
+}
+
+///|
+/// The number of scenarios that ran in a JUnit report of MoonSpec. A scenario that was skipped did not run.
+fn scenarios_run(report : String) -> Int32 {
+  let count = (mark : String) => report.split(mark).count() - 1
+  count("<testcase ") - count("<skipped")
+}
+
+///|
+/// Runs the tests of the script `file` in the folder `dir`.
+async fn test_script(dir : String, file : String) -> ScriptResult {
+  guard feature_name(file) is Some(feature) else { return NoTests }
+  let has_feature = @fs.exists("\{dir}/features/\{feature}")
+  let declares_tests = @fs.read_file("\{dir}/\{file}")
+    .text()
+    .split("\n")
+    .any(line => {
+      let line = line.trim_start()
+      line.has_prefix("test \"") || line.has_prefix("async test \"")
+    })
+  guard declares_tests || has_feature else { return NoTests }
+  // A report of an earlier run is not a result of this run.
+  let report = "\{dir}/_build/\{feature}.xml"
+  if @fs.exists(report) {
+    @fs.remove(report)
+  }
+  println("🧪 Testing \{dir}/\{file}")
+  let code = @process.run(
+    "moon",
+    ["test", "--deny-warn", "--target", "wasm", "\{dir}/\{file}"],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  guard code == 0 else { return TestsFailed }
+  guard has_feature else { return Passed(scenarios=None) }
+  guard @fs.exists(report) else { return FeatureNotRun(feature~) }
+  match scenarios_run(@fs.read_file(report).text()) {
+    0 => FeatureNotRun(feature~)
+    scenarios => Passed(scenarios=Some(scenarios))
+  }
+}
+
+///|
 async fn main {
   guard @env.args().length() <= 1 else {
     eprintln(usage)
     ExitCode::Usage.exit()
     return
   }
-  let files = @fs.readdir(scripts_dir, sort=true)
   let mut tested = 0
-  for file in files {
-    guard feature_name(file) is Some(feature) else { continue }
-    let source = @fs.read_file("\{scripts_dir}/\{file}").text()
-    let declares_tests = source
-      .split("\n")
-      .any(line => {
-        let line = line.trim_start()
-        line.has_prefix("test \"") || line.has_prefix("async test \"")
-      })
-    guard declares_tests || @fs.exists("\{scripts_dir}/features/\{feature}") else {
-      continue
-    }
-    println("🧪 Testing \{scripts_dir}/\{file}")
-    let code = @process.run(
-      "moon",
-      ["test", "--deny-warn", "--target", "wasm", "\{scripts_dir}/\{file}"],
-      stdout=@stdio.stdout,
-      stderr=@stdio.stderr,
-    )
-    if code != 0 {
-      eprintln("❌ The tests of \{scripts_dir}/\{file} failed.")
-      ExitCode::Failure.exit()
+  for file in @fs.readdir(scripts_dir, sort=true) {
+    match test_script(scripts_dir, file) {
+      NoTests => continue
+      Passed(scenarios=None) => ()
+      Passed(scenarios=Some(scenarios)) =>
+        println("Scenarios of \{scripts_dir}/\{file}: \{scenarios}")
+      TestsFailed => {
+        eprintln("❌ The tests of \{scripts_dir}/\{file} failed.")
+        ExitCode::Failure.exit()
+      }
+      FeatureNotRun(feature~) => {
+        eprintln(
+          "❌ No scenario of \{scripts_dir}/features/\{feature} ran. Add a test to \{scripts_dir}/\{file} that runs the feature and writes its JUnit report to `_build/\{feature}.xml`.",
+        )
+        ExitCode::Failure.exit()
+      }
     }
     tested += 1
   }
   println("✅ Tested \{tested} scripts")
+}
+
+///|
+/// A script whose test runs its feature, as each script with a feature does.
+let fixture_with_feature_test : String =
+  #|----
+  #|import {
+  #|  "moonbitlang/async@0.22.10",
+  #|  "moonrockz/moonspec@0.12.0/async" @moonspec,
+  #|  "moonrockz/moonspec@0.12.0/format",
+  #|}
+  #|----
+  #|
+  #|struct SampleWorld {}
+  #|
+  #|impl @moonspec.World for SampleWorld with fn configure(_, setup) {
+  #|  setup.given0("a step", () => ())
+  #|}
+  #|
+  #|fn main {
+  #|  println("sample")
+  #|}
+  #|
+  #|async test "sample feature" {
+  #|  @moonspec.run_or_fail(
+  #|    () => SampleWorld::{  },
+  #|    @moonspec.RunOptions::RunOptions([
+  #|      @moonspec.FeatureSource::File("features/a_sample.feature"),
+  #|    ])..add_formatter(
+  #|      @format.JUnitFormatter::new(),
+  #|      File("_build/a_sample.feature.xml"),
+  #|    ),
+  #|  )
+  #|}
+  #|
+
+///|
+async test "a script passes only when a scenario of its feature ran" {
+  @async.with_task_group(group => {
+    let dir = @fs.tmpdir(prefix="mc-test-scripts-")
+    group.add_defer(() => @fs.rmdir(dir, recursive=true))
+    @fs.mkdir("\{dir}/features")
+    let script = "\{dir}/a-sample.mbtx"
+    let feature = "\{dir}/features/a_sample.feature"
+    let scenario = "Feature: Sample\n\n  Scenario: One\n    Given a step\n"
+    @fs.write_file(
+      script,
+      fixture_with_feature_test,
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(feature, scenario, create_mode=CreateOrTruncate)
+    assert_eq(test_script(dir, "a-sample.mbtx"), Passed(scenarios=Some(1)))
+    // Each scenario is skipped.
+    @fs.write_file(
+      feature,
+      scenario.replace(old="  Scenario", new="  @skip\n  Scenario"),
+      create_mode=CreateOrTruncate,
+    )
+    assert_eq(
+      test_script(dir, "a-sample.mbtx"),
+      FeatureNotRun(feature="a_sample.feature"),
+    )
+    // No test runs the feature, and a report of an earlier run is there.
+    @fs.write_file(feature, scenario, create_mode=CreateOrTruncate)
+    @fs.write_file(
+      "\{dir}/_build/a_sample.feature.xml",
+      "<testcase name=\"One\"/>",
+      create_mode=CreateOrTruncate,
+    )
+    @fs.write_file(
+      script,
+      "fn main {\n  println(\"sample\")\n}\n\ntest \"no feature\" {\n  assert_eq(1, 1)\n}\n",
+      create_mode=CreateOrTruncate,
+    )
+    assert_eq(
+      test_script(dir, "a-sample.mbtx"),
+      FeatureNotRun(feature="a_sample.feature"),
+    )
+    // Without the feature file, the test of the script is sufficient.
+    @fs.remove(feature)
+    assert_eq(test_script(dir, "a-sample.mbtx"), Passed(scenarios=None))
+  })
 }
 
 ///|
