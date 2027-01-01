@@ -204,8 +204,8 @@ mise exec -- moon test tests/cli-acceptance --target native
   (`apps/cli/schemas/`), and each schema field has `x-since`.
 
 ```shell
-mise exec -- moon test tests/cli-laws --target js
-mise exec -- moon test tests/cli-laws --target native
+mise exec -- moon test tests/cli-laws tests/cli-laws/paths --target js
+mise exec -- moon test tests/cli-laws tests/cli-laws/paths --target native
 ```
 
 ## Launch acceptance tests
