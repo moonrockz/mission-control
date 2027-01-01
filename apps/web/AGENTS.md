@@ -73,11 +73,12 @@ When a change under `apps/web/` adds or alters visible screens, navigation, labe
 Run from the repository root:
 
 ```shell
-# Type-check all web packages with warnings denied
-mise exec -- moon check apps/web --deny-warn --target js
+# Type-check all web packages and their tests with warnings denied.
+# Keep the /*: without it, moon uses only the top package.
+mise exec -- moon check apps/web/* --deny-warn --target js
 
 # Run unit tests across web packages and domain laws
-mise exec -- moon test apps/web --target js
+mise exec -- moon test apps/web/* --target js
 mise exec -- moon test tests/web-laws --target js
 
 # Embed static SVG and CSS files into generated MoonBit literals

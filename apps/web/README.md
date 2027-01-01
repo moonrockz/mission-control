@@ -3,7 +3,7 @@
 The Mission Control web UI, for a browser and for the window of the desktop app. It is a [Rabbita](https://github.com/moonbit-community/rabbita) page with the components of [rui](https://github.com/moonbit-community/rui). It shows projects and peer workspaces, opens `Plan`, `Build`, `Review`, and `Knowledge` perspectives, edits settings, and stops Mission Control. The [guide for users](../../docs/guides/web-ui.md) explains how to open it and add a project.
 
 ```shell
-moon test apps/web --target js
+moon test apps/web/* --target js
 moon build apps/web --target js --release
 ```
 

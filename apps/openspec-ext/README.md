@@ -106,7 +106,7 @@ applies to new work.
 ## Verify
 
 ```shell
-mise exec -- moon test apps/openspec-ext apps/tools tests/openspec-ext-acceptance --target native --deny-warn
+mise exec -- moon test apps/openspec-ext/* apps/tools/* apps/tools/*/git tests/openspec-ext-acceptance --target native --deny-warn
 mise run openspec:check
 (cd tests/openspec-ext-fixtures && mise exec -- openspec schema validate html-design)
 mise exec -- openspec validate --all --strict

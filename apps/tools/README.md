@@ -916,7 +916,7 @@ Mission Control checkout:
 ```shell
 mise run openspec:check                    # checks the installed copies in tests/openspec-ext-fixtures and tests/bundle-fixtures
 mise run factory:bundle:check              # checks the installed copy in tests/bundle-fixtures/factory
-moon test apps/tools apps/tools/commands apps/tools/factory_bundle apps/openspec-ext apps/openspec-ext/bundle apps/openspec-ext/host tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws --target native
+moon test apps/tools/* apps/tools/*/git apps/openspec-ext/* tests/openspec-ext-acceptance tests/tools-bundle-acceptance tests/tools-bundle-laws --target native
 ```
 
 The version is in `apps/tools/moon.mod`. It is not the workspace version. `mise run validate:versions`

@@ -42,8 +42,8 @@ Apply [Remove clutter before review](../frontend-design/SKILL.md#remove-clutter-
    - Every foreground/background token pair satisfies WCAG AA `>= 4.5:1` across all 36 resolved combinations of scheme, appearance and contrast.
    - Every dialog, overlay, splitter, and perspective tab supports full keyboard navigation and predictable focus restoration.
 5. **Verify builds, laws, bundle, and browsers.**
-   - Run `mise exec -- moon check apps/web --deny-warn --target js`.
-   - Run `mise exec -- moon test apps/web --target js` and `mise exec -- moon test tests/web-laws --target js`.
+   - Run `mise exec -- moon check apps/web/* --deny-warn --target js`.
+   - Run `mise exec -- moon test apps/web/* --target js` and `mise exec -- moon test tests/web-laws --target js`. Keep the `/*`: without it, `moon` uses only the top package and skips the tests of each sub-package.
    - Regenerate and verify the server bundle with `mise run web:bundle` and `mise run validate:web-bundle`.
    - Follow [Browser checks](../../../SOFTWARE_FACTORY.md#browser-checks) for interactive changes. Report the engines exercised locally and any remaining `test-browser` coverage to the caller. Verify the full result before merge.
    - Review the diff against `.agents/skills/code-review/SKILL.md`.

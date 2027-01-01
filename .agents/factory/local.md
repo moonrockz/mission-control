@@ -21,7 +21,7 @@ Additional local notes for `domain-language` and `delivery-manager`:
 
 ## Important `moon test` behavior in this workspace
 
-- `moon test <path>` runs tests only for the package at that exact path, **not** its sub-packages. Pass multiple paths to test multiple sub-packages (`mise exec -- moon test apps/web/state apps/web/chrome --target js`), or use `mise run test` to discover packages recursively from `moon.work`.
+- `moon test <path>` runs tests only for the package at that exact path, **not** its sub-packages. Pass multiple paths to test multiple sub-packages (`mise exec -- moon test apps/web/state apps/web/chrome --target js`), let the shell list them (`mise exec -- moon test apps/web/* --target js`; `/*` goes one folder deep, and `moon check` has the same rule), or use `mise run test` to discover packages recursively from `moon.work`.
 - Package-wide `moon test` excludes standalone `.mbtx` scripts. Test one script with `mise exec -- moon test scripts/<name>.mbtx`, or test all scripts with `mise run test:scripts`.
 - `mise run test` excludes `tests/launch-acceptance` because it requires built release CLI binaries; run it with `mise run test:launch`.
 - `mise run test` excludes `tests/extension-kits-acceptance` because it requires the example modules of the guest kits, which the tools of TypeScript and Scala build; run it with `mise run test:extension-kits`.
