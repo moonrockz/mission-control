@@ -154,7 +154,7 @@ run, and the audit record names it. There is no proof when:
 
 A release preparation pull request has a light run, so it never gives a proof.
 Without a proof, the release runs its own checks. See
-[Pull request pass on main](../../SOFTWARE_FACTORY.md#pull-request-pass-on-main)
+[Pull request pass on main](https://github.com/moonrockz/mission-control/blob/main/SOFTWARE_FACTORY.md#pull-request-pass-on-main)
 for the modes.
 
 ## Channel grades, attestations, and no-rebuild promotion
