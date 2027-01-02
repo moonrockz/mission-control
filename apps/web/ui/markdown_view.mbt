@@ -2367,6 +2367,7 @@ fn render_md_block(
   image_source~ : (String) -> String? = _ => None,
   marks~ : BlockMarks? = None,
   render~ : MarkRender? = None,
+  diagram_id? : String,
 ) -> @html.Html {
   fn unit_html(inlines : Array[MdInline], unit : Int32) -> @html.Html {
     render_inline_nodes(
@@ -2401,7 +2402,7 @@ fn render_md_block(
     CodeBlock(lang~, code~) =>
       match @diagrams.DiagramFenceKind::of_fence(lang) {
         Some(kind) => {
-          let diagram_id = "\{copy_prefix}-diag-\{idx}"
+          let diagram_id = diagram_id.unwrap_or("\{copy_prefix}-diag-\{idx}")
           let lang_label = kind.label()
           @diagrams.diagram_block_view(
             kind,
@@ -2519,9 +2520,14 @@ fn section_speak_button(
 ///|
 /// Renders parsed `MdSection` entries as structured section cards, showing one
 /// tag badge for each entry of `sec.tags`.
+///
+/// The zoom of a diagram is stored under its ID, which has `diagram_prefix` and the
+/// source line. Use the same prefix for each way to split one document into cards.
+/// A diagram then keeps its zoom when the page changes from one way to the other.
 pub fn render_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   copy_prefix : String,
+  diagram_prefix~ : String = copy_prefix,
   word_wrap~ : WordWrap = WordWrap::default(),
   on_toggle_wrap~ : @cmd.Cmd = @cmd.none,
   on_copy~ : (String, String) -> @cmd.Cmd = (_, _) => @cmd.none,
@@ -2599,6 +2605,7 @@ pub fn render_md_section_cards(
             image_source~,
             marks=block_marks,
             render~,
+            diagram_id="\{diagram_prefix}-diag-line-\{spanned.span.first}",
           ),
           block_marks,
           marks,

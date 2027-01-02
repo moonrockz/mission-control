@@ -144,6 +144,7 @@ fn review_md_preview(
 fn review_md_section_cards(
   sections : ReadOnlyArray[MdSection],
   id_prefix : String,
+  diagram_prefix~ : String = id_prefix,
   narration~ : @ui.SectionNarration,
   section_estimate_map~ : Map[Int32, @ui.SectionEstimate],
   speakable_section_set~ : Map[Int32, Unit],
@@ -156,6 +157,7 @@ fn review_md_section_cards(
   @ui.render_md_section_cards(
     sections,
     id_prefix,
+    diagram_prefix~,
     word_wrap=model.word_wrap,
     on_toggle_wrap=emit(WordWrapToggled),
     on_copy=copy_handler(emit),

@@ -85,10 +85,14 @@ fn Model::setup_place(self : Model, project : @app.ProjectId?) -> Route {
 }
 
 ///|
+/// Reads the setup of a place again. With `keep_report`, the last report of the same
+/// place stays until the reply, so that the page keeps its layout: a button that moves
+/// under the pointer gets no click.
 fn Model::read_setup(
   self : Model,
   place : Route,
   page~ : SetupStep? = None,
+  keep_report~ : Bool = false,
 ) -> (Model, Array[Effect]) {
   let setup = self.setup.change_place(place)
   let next = {
@@ -96,7 +100,11 @@ fn Model::read_setup(
     setup: {
       ..setup,
       screen: None,
-      report: None,
+      report: if keep_report {
+        setup.report
+      } else {
+        None
+      },
       account_view: false,
       draft: Setup::initial().draft,
     },

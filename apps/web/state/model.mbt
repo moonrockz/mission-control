@@ -6111,6 +6111,9 @@ pub fn step(
       } else {
         next.open_place
       },
+      keep_report=next.strip is Products &&
+        msg
+        is (ProductsRefreshRequested | ProductMutationReplied(_, Applied(..))),
     )
   } else if next.strip is Home &&
     next.connection is Connected &&

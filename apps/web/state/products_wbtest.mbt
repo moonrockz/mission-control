@@ -665,3 +665,48 @@ test "editing requirements in studio preserves cross-bundle requirement bundle_l
     _ => fail("expected Update save mode")
   }
 }
+
+///|
+test "a save of a product keeps the last setup on the page until the new one comes" {
+  let view = connected_view()
+  let workspace = test_ws(1, "/code/research", "main")
+  view.send(HashChanged(ProjectRoute(id(1))))
+  view.send(
+    WorkspacesListed(
+      id(1),
+      Populated(try! @app.WorkspaceSet([workspace], default_id=workspace.id)),
+    ),
+  )
+  view.send(ActionChosen(SelectStripItem(Products)))
+  let report = {
+    ..home_view().model.setup.report.unwrap(),
+    project: view.model.open_project(),
+    workspace: Some(workspace),
+  }
+  let loaded = (model : Model) => {
+    step(model, SetupChanged(Loaded(model.setup.epoch, Status, Ok(report)))).0
+  }
+  let shown = loaded(view.model)
+  assert_true(shown.setup.report is Some(_))
+  let products = empty_report(workspace.id)
+  let saved : Msg = ProductMutationReplied(
+    workspace.id,
+    Applied(
+      report=products,
+      written_files=[],
+      selected_bundle=None,
+      selected_path=None,
+    ),
+  )
+  for msg in [saved, ProductsRefreshRequested] {
+    let (next, effects) = step(shown, msg)
+    assert_true(next.setup.pending)
+    assert_eq(next.setup.report, Some(report))
+    assert_true(
+      effects.iter().any(e => e is Call(GuidedSetup(_, { action: Status, .. }))),
+    )
+  }
+  // A different place does not show this setup.
+  let (other, _) = step(shown, HashChanged(ProjectRoute(id(2))))
+  assert_eq(other.setup.report, None)
+}

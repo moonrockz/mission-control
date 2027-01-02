@@ -389,3 +389,56 @@ test "requirement card gets its change from the fact about its part, and not fro
   }
   assert_eq(changes, [("Score floor", Some(Removed)), ("Grade bands", None)])
 }
+
+///|
+test "a diagram keeps its zoom when the view of its document comes" {
+  let diagram = "```mermaid\nflowchart LR\n  A --> B\n```\n"
+  let text = "---\ntype: Guide\n---\nIntro.\n\n## Alpha\n\nBody.\n\n\{diagram}\n## Beta\n\n\{diagram}\nBody.\n\n\{diagram}"
+  let alpha = text.find("## Alpha").unwrap()
+  let beta = text.find("## Beta").unwrap()
+  let intro = text.find("Intro.").unwrap()
+  let (doc, view) = make_ui_view("docs/diagrams.md", text, [
+    @view.PartDraft(
+      kind=Paragraph,
+      selector=TextSpan(@text.TextRange(start=intro, end=intro + 6)),
+    ),
+    @view.PartDraft(
+      kind=Section(level=2),
+      title="Alpha",
+      selector=TextSpan(@text.TextRange(start=alpha, end=beta)),
+    ),
+    @view.PartDraft(
+      kind=Section(level=2),
+      title="Beta",
+      selector=TextSpan(@text.TextRange(start=beta, end=text.length())),
+    ),
+  ])
+  let asked : Ref[Array[String]] = Ref([])
+  let zoom = (id : String) => {
+    asked.val.push(id)
+    @diagrams.DiagramZoom::Fit
+  }
+  // Before the view comes, one call renders all sections of the document.
+  let reading = analyze_markdown(
+    doc_key="docs/diagrams.md",
+    lines=ReadOnlyArray::from_array(doc.lines()),
+    doc_title="Diagrams",
+    has_frontmatter=true,
+  )
+  ignore(render_md_section_cards(reading.sections(), "doc", diagram_zoom=zoom))
+  let before = asked.val
+  asked.val = []
+  // With the view, each section has a call of its own.
+  for index, card in section_cards_from_view(doc, view) {
+    ignore(
+      render_md_section_cards(
+        [card],
+        "doc-sec-\{index}",
+        diagram_prefix="doc",
+        diagram_zoom=zoom,
+      ),
+    )
+  }
+  assert_eq(asked.val, before)
+  assert_eq(before, ["doc-diag-line-9", "doc-diag-line-16", "doc-diag-line-23"])
+}
