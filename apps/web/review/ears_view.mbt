@@ -743,6 +743,7 @@ pub fn render_review_structured_from_pair(
         let rendered = review_md_section_cards(
           [aligned_sec],
           "\{id_prefix}-sec-\{sec_idx}",
+          diagram_prefix=id_prefix,
           narration~,
           section_estimate_map=est_by_idx,
           speakable_section_set=speakable_set,

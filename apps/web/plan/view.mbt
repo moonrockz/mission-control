@@ -1579,7 +1579,12 @@ pub fn live_view(
           }
         }
       }
-      // Keep unmatched work reachable during loading or after a pack change.
+      // Lanes that come in two steps move a card under the pointer, and the card then
+      // gets no click. So the board waits for the workflow. The summary bar has the
+      // links to the work during that time.
+      let lanes_load = model.connection is Connected &&
+        model.active_sdlc_load() is Loading
+      // Keep unmatched work reachable after a failed load or after a pack change.
       for key in by_stage.keys().collect() {
         cols.push(lane(key, key, None))
       }
@@ -1683,7 +1688,17 @@ pub fn live_view(
             summary_bar
           },
           empty_notice,
-          @html.div(class="mc-zen-board", cols),
+          if lanes_load {
+            @html.p(
+              attrs=@html.Attrs::build().role("status"),
+              style=[
+                "margin:0;font-size:0.8125rem;color:var(--rui-muted-foreground)",
+              ],
+              "Loading the workflow stages…",
+            )
+          } else {
+            @html.div(class="mc-zen-board", cols)
+          },
         ],
       )
     }

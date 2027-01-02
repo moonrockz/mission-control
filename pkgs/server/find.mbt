@@ -100,33 +100,65 @@ pub async fn find_all(
 async fn find_in(
   folder : @core.InstanceFolder,
   limit : Duration,
+  silent~ : Duration = silent_limit,
 ) -> FoundServer? noraise {
-  let end = limit.after(@async.now())
-  // When the first look ended that saw a silent server. A look can need a second, and
-  // the server can end in that time. So one silent look is never sufficient.
-  let mut silent_since : Int64? = None
   // Each look reads the record again. Another program can start a new server at once
   // after an end, and then no look sees a free lock.
-  for ;; {
+  for search = Search(folder.name(), end=limit.after(@async.now()), silent~) {
     let look = look_at(folder)
-    let now = @async.now()
-    let found = match look {
-      NoServer => return None
-      Found(Answers(_) as found) => return Some(found)
-      Found(found) => {
-        let since = silent_since.unwrap_or(now)
-        guard now < silent_limit.after(since) else { return Some(found) }
-        silent_since = Some(since)
-        found
-      }
-      Stops => {
-        silent_since = None
-        Silent(folder.name())
+    match search.after(look, @async.now()) {
+      Ends(found) => return found
+      Continues(search) => {
+        @async.sleep(look_delay.millis())
+        continue search
       }
     }
-    guard now < end else { return Some(found) }
-    @async.sleep(look_delay.millis())
   }
+}
+
+///|
+/// A search for a server between two looks.
+priv struct Search {
+  name : @app.InstanceName
+  end : Int64
+  silent : Duration
+  /// When the first look ended that saw a silent server. A look can need a second, and
+  /// the server can end in that time. So one silent look is never sufficient.
+  silent_since : Int64?
+}
+
+///|
+fn Search::Search(
+  name : @app.InstanceName,
+  end~ : Int64,
+  silent~ : Duration = silent_limit,
+) -> Search {
+  { name, end, silent, silent_since: None, }
+}
+
+///|
+/// What a search does after a look.
+priv enum SearchStep {
+  Ends(FoundServer?)
+  Continues(Search)
+}
+
+///|
+/// The step after a look that ended at the time `now`. The time of a stop is no silent
+/// time.
+fn Search::after(self : Search, look : Look, now : Int64) -> SearchStep {
+  let (found, silent_since) = match look {
+    NoServer => return Ends(None)
+    Found(Answers(_) as found) => return Ends(Some(found))
+    Found(found) => {
+      let since = self.silent_since.unwrap_or(now)
+      guard now < self.silent.after(since) else { return Ends(Some(found)) }
+      (found, Some(since))
+    }
+    Stops => (Silent(self.name), None)
+  }
+  guard now < self.end else { return Ends(Some(found)) }
+  Continues({ ..self, silent_since, })
 }
 
 ///|

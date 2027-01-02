@@ -363,8 +363,24 @@ test "plan Board truncates 89.99 to B · 89.9 and shows No score for unscored it
       model,
       HashChanged(@state.WorkspaceRoute(project.id, ws_id)),
     ).0
+  // While the workflow loads, the board has no lanes, because a card of a first lane
+  // moves when all lanes come. The links to the work are there.
+  let board = (model : @state.Model) => {
+    @plan.live_view(project, ws_mock, intent, model, Board, emit).render_to_string()
+  }
+  let connected = @state.step(model, ConnectionChanged(Connected)).0
+  let loading = @state.step(connected, IntentListed(ws_id, intent)).0
+  assert_eq(loading.active_sdlc_load(), Loading)
+  let loading_html = board(loading)
+  assert_true(loading_html.contains("Loading the workflow stages"))
+  assert_true(loading_html.contains("2 active change(s)"))
+  assert_false(loading_html.contains("mc-zen-card"))
+  // After a lost connection, the work is in lanes with the names of its stages.
+  let lost_html = board(@state.step(loading, ConnectionChanged(Reconnecting)).0)
+  assert_false(lost_html.contains("Loading the workflow stages"))
+  assert_true(lost_html.contains("mc-zen-card"))
   model = @state.step(model, SdlcEvaluated(ws_id, sdlc)).0
-  let board_html = @plan.live_view(project, ws_mock, intent, model, Board, emit).render_to_string()
+  let board_html = board(model)
   assert_true(board_html.contains("B · 89.9"))
   assert_false(board_html.contains("89.99"))
   assert_false(board_html.contains("90"))

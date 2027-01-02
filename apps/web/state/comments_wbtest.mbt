@@ -275,12 +275,28 @@ test "a refused read_document_text keeps the lines of the document, with no rang
 }
 
 ///|
+test "a selection from before the text of the document comes is read with the text" {
+  let (view, _) = comments_view()
+  view.send(ReadModeChosen(Source))
+  view.take_page() |> ignore
+  view.reply_text(proposal_text)
+  assert_eq(view.take_page(), [ReadSourceSelection(source_view_root_id)])
+  // Structured mode has no such selection.
+  let (view, _) = comments_view()
+  view.reply_text(proposal_text)
+  assert_false(
+    view.take_page().contains(ReadSourceSelection(source_view_root_id)),
+  )
+}
+
+///|
 test "a selection in Source mode adds a comment with a Range target in code points" {
   let (view, workspace) = comments_view(threads=[])
   view.send(ReadModeChosen(Source))
   // A non-BMP character before the range: UTF-16 columns and code points differ.
   let text = "# Add 🚀\n\nThe floor SHALL be at least 80 percent.\n"
   view.reply_text(text)
+  view.take_page() |> ignore
   view.send(CommentActionTaken(SourceSelectionChanged))
   assert_eq(view.take_page(), [ReadSourceSelection(source_view_root_id)])
   // The browser gives the line and the UTF-16 columns of "SHALL be at least 80".

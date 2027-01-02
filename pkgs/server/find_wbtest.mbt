@@ -225,26 +225,61 @@ async test "find gives the server that starts when another one ends" {
         with_fake(Some(reply_text(200, dev_status)), next => {
           ignore(write_record(options, old.port))
           @async.with_task_group(group => {
+            // The limits are longer than the test, so a busy machine changes nothing.
+            // The test of the steps has the limits.
             let finding = group.spawn(() => {
-              find_in(options.folder, Duration(6000))
+              find_in(options.folder, Duration(60_000), silent=Duration(60_000))
             })
             old.wait_for_request()
-            // The stop needs more time than a server that does not answer gets.
-            @async.sleep(1300)
             remove_made(options.folder.record())
             // The new server has the lock, and reads its files.
             @async.sleep(200)
+            assert_true(finding.try_wait() is None)
             let server = write_record(options, next.port)
-            let start = @async.now()
             guard finding.wait() is Some(Answers(found)) else {
               fail("not found")
             }
             assert_eq(found.secret, server.secret)
-            assert_true(@async.now() - start < 2000L)
           })
         })
       })
     })
+  })
+}
+
+///|
+test "a stop does not use the time of a silent server" {
+  let name = @app.InstanceName::InstanceName("dev")
+  let silent = Look::Found(Silent(name))
+  // The result of the looks at these times, or `None` when the search continues.
+  let ends_after = (looks : Array[(Look, Int64)]) => {
+    let mut search = Search(name, end=6000L, silent=Duration(1000))
+    for entry in looks {
+      match search.after(entry.0, entry.1) {
+        Ends(found) => return Some((found is Some(_), entry.1))
+        Continues(next) => search = next
+      }
+    }
+    None
+  }
+  @expect.expect_all(s => {
+    for
+      row in [
+        // The stop needs more time than a silent server gets, and the new server is
+        // silent for a moment.
+        (
+          [(Look::Stops, 0L), (Stops, 1300L), (silent, 1400L), (silent, 2399L)],
+          None,
+        ),
+        ([(silent, 0L), (silent, 999L)], None),
+        ([(silent, 0L), (silent, 1000L)], Some((true, 1000L))),
+        ([(silent, 0L), (Stops, 900L), (silent, 1100L), (silent, 2000L)], None),
+        ([(Stops, 5999L)], None),
+        ([(Stops, 6000L)], Some((true, 6000L))),
+        ([(silent, 0L), (NoServer, 500L)], Some((false, 500L))),
+      ] {
+      s.expect(ends_after(row.0)).to_equal(row.1)
+    }
   })
 }
 

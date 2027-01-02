@@ -6111,6 +6111,9 @@ pub fn step(
       } else {
         next.open_place
       },
+      keep_report=next.strip is Products &&
+        msg
+        is (ProductsRefreshRequested | ProductMutationReplied(_, Applied(..))),
     )
   } else if next.strip is Home &&
     next.connection is Connected &&
@@ -6853,6 +6856,13 @@ fn step_alone(
           (model.perspective is Knowledge && model.kb_read_mode is KbSource)
         ) {
         effects.push(ScrollToSourceLine(line_index))
+      }
+      if model.open_comment_document() == Some(WorkspaceDocument(key)) &&
+        model.shows_source() &&
+        model.open_document_text() is None {
+        // The view has no control for a selection before the text comes. The user can
+        // have a selection already.
+        effects.push(ReadSourceSelection(source_view_root_id))
       }
       (
         {
