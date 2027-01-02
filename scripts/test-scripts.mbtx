@@ -260,6 +260,19 @@ async test "the scripts that read the runs of CI accept the same direct events" 
 }
 
 ///|
+/// One copy that misses a part accepts a run in which that part failed.
+async test "the scripts that read the jobs of CI know the same split jobs" {
+  let start = "/// A job of `ci.yml` that runs in parts"
+  let end = "// End of the split jobs."
+  let first = shared_block(@fs.read_file("ci-scope.mbtx").text(), start, end)
+  assert_true(first is Some(_))
+  for file in ["release.mbtx", "fast-track.mbtx"] {
+    let source = @fs.read_file(file).text()
+    assert_eq(shared_block(source, start, end), first, msg=file)
+  }
+}
+
+///|
 /// A script that looks for a program in the folders of a `PATH` has a copy of
 /// the rule for these folders. One copy that changes alone finds a different
 /// program on one system.

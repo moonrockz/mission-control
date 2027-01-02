@@ -83,12 +83,15 @@ Feature: Local CI proxy
       mise run build -- wasm --release
       mise run build -- wasm-gc --release
       mise run build -- js --release
-      mise run test -- native
+      mise run test -- native --part suites
+      mise run test -- native --part modules
       mise run test -- wasm
       mise run test -- wasm-gc
       mise run test -- js
       mise run test:scripts
-      mise run test:browser -- --install
+      mise run test:browser -- --install --engine chromium
+      mise run test:browser -- --install --engine webkit
+      mise run test:browser -- --install --engine firefox
       mise run test:rego-wasm
       mise run test:extension-kits
       mise run test:tutorials

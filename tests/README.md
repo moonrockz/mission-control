@@ -64,6 +64,16 @@ mise exec -- moon test tests/mdc-laws --target native
 `supported_targets = "js+native"`; laws run on all four targets. The runner reads
 package restrictions instead of skipping the entire tests module on wasm.
 
+CI runs the native tests in two parts, each on its own machine. Use `--part` to
+run the same packages:
+
+```shell
+mise run test -- native --part suites    # the test packages under tests/
+mise run test -- native --part modules   # all other test packages
+```
+
+Without `--part`, the command runs both parts.
+
 ## EARS tests
 
 `ears-acceptance/features/ears.feature` covers all six EARS patterns, malformed
@@ -247,6 +257,18 @@ Run `mise run verify:browser` to check the current diff against `origin/main`.
 For another base, use `mise run verify:browser -- <target-ref>`. The command
 includes staged, unstaged and untracked files and only reports the decision.
 See [Browser checks](../SOFTWARE_FACTORY.md#browser-checks) for the merge rules.
+
+### One browser
+
+CI runs each browser on its own machine. Use `--engine` to run the same checks:
+
+```shell
+mise run test:browser -- --engine webkit   # or chromium, firefox
+```
+
+Add `--install` to install the browsers first. It installs all three. Without
+`--engine`, the command runs all three browsers. You cannot use `--engine` with
+`--defer-webkit`.
 
 ### WebKit cannot load a shared library on Linux
 

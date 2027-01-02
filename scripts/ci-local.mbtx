@@ -294,7 +294,15 @@ fn coverage_table() -> Array[Entry] {
   }
   // test
   add_setup(ci, "test")
-  add(ci, "test", "Test native", Check([Step("test", args=["native"])]))
+  add(
+    ci,
+    "test",
+    "Test native",
+    Check([
+      Step("test", args=["native", "--part", "suites"]),
+      Step("test", args=["native", "--part", "modules"]),
+    ]),
+  )
   // test-portable
   add_setup(ci, "test-portable")
   for target in ["wasm", "wasm-gc", "js"] {
@@ -343,8 +351,12 @@ fn coverage_table() -> Array[Entry] {
   add(
     ci,
     "test-browser",
-    "Run the browser store checks, the UI checks and the policy modules in Chromium, WebKit and Firefox",
-    Check([Step("test:browser", args=["--install"])]),
+    "Run the browser store checks, the UI checks and the policy modules",
+    Check(
+      ["chromium", "webkit", "firefox"].map(engine => {
+        Step("test:browser", args=["--install", "--engine", engine])
+      }),
+    ),
   )
   add(ci, "test-browser", "Report the compiler store", NotRun(store_reason))
   // test-rego-wasm
@@ -633,6 +645,30 @@ fn text_field(map : Map[String, @yaml.Yaml], key : String) -> String? {
 }
 
 ///|
+/// The commands of a step on all machines of its job: the text one time for each value of the matrix that it uses.
+fn matrix_run(job : Map[String, @yaml.Yaml], run : String) -> String {
+  guard job.get("strategy") is Some(Map({ "matrix": Map(matrix), .. })) else {
+    return run
+  }
+  let mut text = run
+  for key, values in matrix {
+    let place = "${{ matrix.\{key} }}"
+    guard values is Array(values) && text.contains(place) else { continue }
+    let one = text
+    text = values
+      .filter_map(value => {
+        if value is String(value) {
+          Some(one.replace_all(old=place, new=value))
+        } else {
+          None
+        }
+      })
+      .join("\n")
+  }
+  text
+}
+
+///|
 /// The faults of the coverage table against the workflows. `workflows` maps a file name, such as `ci.yml`, to
 /// its jobs. An empty result means that the table accounts for each step of each job that `ci-ok` needs.
 fn coverage_faults(
@@ -730,7 +766,7 @@ fn coverage_faults(
         }
         let item = table[index]
         used.push(item)
-        let run = text_field(step, "run")
+        let run = text_field(step, "run").map(run => matrix_run(map, run))
         match (item.use_, run) {
           (NotRun(_), _) => ()
           (Check(_), None) =>

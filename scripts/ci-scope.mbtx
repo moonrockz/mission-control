@@ -1072,12 +1072,42 @@ fn ReuseMode::name(self : ReuseMode) -> String {
 let reuse_mode : ReuseMode = Report
 
 ///|
-/// The names of the jobs of `ci.yml` that a complete Linux pass needs. A test compares them with the workflow.
+/// The jobs of `ci.yml` that a complete Linux pass needs, with each part of a split job. A test compares them with the workflow.
 let linux_pass_jobs : Array[String] = [
   "Lint and validate", "Build (native)", "Build (portable)", "Test (native)", "Test (portable)",
   "Test task scripts", "Test browser (chromium, webkit, firefox)", "Test Rego policy modules",
   "Smoke tests (Linux)", "Site", "ci-ok",
 ]
+
+///|
+/// A job of `ci.yml` that runs in parts, each on its own machine. Each script that reads the jobs of a run keeps
+/// this copy, and `scripts/test-scripts.mbtx` checks that the copies are equal. A test of `scripts/ci-scope.mbtx`
+/// compares it with the workflow, and the tests of `scripts/test.mbtx` and `scripts/browser.mbtx` compare the
+/// workflow with the parts of their commands.
+struct SplitJob {
+  name : String
+  parts : Array[String]
+}
+
+///|
+let split_jobs : Array[SplitJob] = [
+  { name: "Test (native)", parts: ["suites", "modules"], },
+  {
+    name: "Test browser (chromium, webkit, firefox)",
+    parts: ["chromium", "webkit", "firefox"],
+  },
+]
+
+///|
+/// The names that GitHub gives to the machines of a job. A reader of a split job needs each of them, because a
+/// missing part is not a pass.
+fn job_names(name : String) -> Array[String] {
+  match split_jobs.iter().find_first(job => job.name == name) {
+    Some(job) => job.parts.map(part => "\{name} / \{part}")
+    None => [name]
+  }
+}
+// End of the split jobs.
 
 ///|
 /// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
@@ -1225,14 +1255,20 @@ fn CiJob::caller(self : CiJob) -> String {
 }
 
 ///|
-/// True when each job of the complete Linux pass succeeded.
+/// True when each job of the complete Linux pass succeeded, with each part of a split job. GitHub lists a skipped
+/// split job one time, and that name has no part.
 fn is_linux_pass(jobs : Array[CiJob]) -> Bool {
   linux_pass_jobs
   .iter()
   .all(name => {
-    let parts = jobs.filter(job => job.caller() == name)
-    !parts.is_empty() &&
-    parts.iter().all(job => job.conclusion == Some("success"))
+    let found = jobs.filter(job => job.caller() == name)
+    let names = job_names(name)
+    !found.is_empty() &&
+    found.iter().all(job => job.conclusion == Some("success")) &&
+    (
+      names is [_] ||
+      names.iter().all(name => found.iter().any(job => job.name == name))
+    )
   })
 }
 
@@ -2447,19 +2483,170 @@ async test "browser scope covers committed, staged, untracked and moved paths an
 }
 
 ///|
-async test "CI and release invoke the full browser task without local deferral" {
-  for file in ["ci.yml", "release.yml"] {
-    let jobs = jobs_of(file)
-    guard jobs.get("test-browser") is Some(Map({ "steps": Array(steps), .. })) else {
-      fail("Missing browser steps in \{file}")
+async test "a release runs all browsers on one machine without local deferral" {
+  assert_eq(
+    runs_of(jobs_of("release.yml"), "test-browser").filter(run => {
+      run.contains("test:browser")
+    }),
+    ["mise run test:browser -- --install"],
+  )
+}
+
+///|
+/// The `run` texts of the steps of a job.
+fn runs_of(jobs : Map[String, @yaml.Yaml], id : String) -> Array[String] raise {
+  guard jobs.get(id) is Some(Map({ "steps": Array(steps), .. })) else {
+    fail("no steps in \{id}")
+  }
+  steps.filter_map(step => {
+    if step is Map({ "run": String(run), .. }) {
+      Some(run.trim().to_owned())
+    } else {
+      None
     }
-    assert_true(
-      steps
+  })
+}
+
+///|
+/// A text of a job for each of its machines: one time for each value of the matrix that the text uses.
+fn matrix_texts(job : Map[String, @yaml.Yaml], text : String) -> Array[String] {
+  guard job.get("strategy") is Some(Map({ "matrix": Map(matrix), .. })) else {
+    return [text]
+  }
+  for key, values in matrix {
+    let place = "${{ matrix.\{key} }}"
+    if text.contains(place) && values is Array(values) {
+      return values.filter_map(value => {
+        if value is String(value) {
+          Some(text.replace_all(old=place, new=value))
+        } else {
+          None
+        }
+      })
+    }
+  }
+  [text]
+}
+
+///|
+/// What is wrong in a split job of `ci.yml`: its names, its command for each part, and a part that stops the others.
+fn split_job_faults(
+  jobs : Map[String, @yaml.Yaml],
+  id : String,
+  name : String,
+  command : String,
+) -> Array[String] raise {
+  guard jobs.get(id) is Some(Map(job)) &&
+    job.get("name") is Some(String(raw)) &&
+    split_jobs.iter().find_first(job => job.name == name) is Some(split) else {
+    fail("no split job \{id}")
+  }
+  let faults = []
+  let names = matrix_texts(job, raw)
+  for part in split.parts {
+    if !names.contains("\{name} / \{part}") {
+      faults.push("\{id} does not run \{part}")
+    }
+  }
+  for name in names {
+    if !job_names(split.name).contains(name) {
+      faults.push("\{id} has the unknown name \{name}")
+    }
+  }
+  let commands = runs_of(jobs, id)
+    .filter(run => run.has_prefix("mise run test"))
+    .map(run => matrix_texts(job, run))
+  if commands != [split.parts.map(part => "\{command} \{part}")] {
+    faults.push("\{id} does not give each part to its command")
+  }
+  if !(job.get("strategy") is Some(Map({ "fail-fast": Boolean(false), .. }))) {
+    faults.push("\{id} stops its parts when one fails")
+  }
+  faults
+}
+
+///|
+async test "each machine of a split job runs its own part and does not stop the others" {
+  let text = @fs.read_file("../.github/workflows/ci.yml").text()
+  let faults = (text : String) => {
+    guard @yaml.Yaml::load_from_string(text) is [Map({ "jobs": Map(jobs), .. })] else {
+      fail("no jobs")
+    }
+    [
+      ..split_job_faults(
+        jobs, "test", "Test (native)", "mise run test -- native --part",
+      ),
+      ..split_job_faults(
+        jobs, "test-browser", "Test browser (chromium, webkit, firefox)", "mise run test:browser -- --install --engine",
+      ),
+    ]
+  }
+  assert_eq(faults(text), [])
+  for
+    row in [
+      (
+        "[chromium, webkit, firefox]",
+        "[chromium, webkit]",
+        [
+          "test-browser does not run firefox", "test-browser does not give each part to its command",
+        ],
+      ),
+      (
+        "[suites, modules]",
+        "[suites, modules, slow]",
+        [
+          "test has the unknown name Test (native) / slow", "test does not give each part to its command",
+        ],
+      ),
+      (
+        " --part ${{ matrix.part }}",
+        "",
+        ["test does not give each part to its command"],
+      ),
+      (
+        "--engine ${{ matrix.engine }}",
+        "--engine webkit",
+        ["test-browser does not give each part to its command"],
+      ),
+      (
+        "fail-fast: false\n      matrix:\n        part:",
+        "fail-fast: true\n      matrix:\n        part:",
+        ["test stops its parts when one fails"],
+      ),
+    ] {
+    let changed = text.replace(old=row.0, new=row.1)
+    assert_true(changed != text, msg=row.0)
+    assert_eq(faults(changed), row.2)
+  }
+}
+
+///|
+test "a complete Linux pass needs each part of a split job" {
+  let jobs = (part : String, conclusion : String?) => {
+    let jobs = linux_pass_jobs
       .iter()
-      .any(step => {
-        step is Map({ "run": String("mise run test:browser -- --install"), .. })
-      }),
-    )
+      .flat_map(name => job_names(name).iter())
+      .filter(name => name != part)
+      .map(name => CiJob::{ name, conclusion: Some("success"), })
+      .to_array()
+    if conclusion is Some(_) {
+      jobs.push({ name: part, conclusion, })
+    }
+    jobs
+  }
+  for split in split_jobs {
+    for part in job_names(split.name) {
+      assert_true(is_linux_pass(jobs(part, Some("success"))))
+      for
+        conclusion in [
+          None,
+          Some("failure"),
+          Some("cancelled"),
+          Some("skipped"),
+        ] {
+        assert_false(is_linux_pass(jobs(part, conclusion)), msg=part)
+      }
+    }
   }
 }
 
@@ -3140,19 +3327,30 @@ fn list_json(name : String, items : Array[String]) -> String {
 }
 
 ///|
-/// The jobs of a complete Linux pass, with other conclusions for some of them. `absent` removes a job.
-fn jobs_json(changes~ : Map[String, String] = {}) -> String {
-  let jobs = linux_pass_jobs.filter_map(name => {
-    let conclusion = changes.get(name).unwrap_or("success")
-    guard conclusion != "absent" else { return None }
-    let full = match name {
-      "Site" => "Site / Build site"
-      "Smoke tests (Linux)" =>
-        "Smoke tests (Linux) / Smoke tests (ubuntu-latest)"
-      _ => name
-    }
-    Some("{\"name\":\"\{full}\",\"conclusion\":\"\{conclusion}\"}")
-  })
+/// The jobs of a complete Linux pass, with other conclusions for some of them. `absent` removes a job, and
+/// `more` has jobs that are not in the pass.
+fn jobs_json(
+  changes~ : Map[String, String] = {},
+  more~ : Map[String, String] = {},
+) -> String {
+  let jobs = linux_pass_jobs
+    .iter()
+    .flat_map(name => job_names(name).iter())
+    .to_array()
+    .filter_map(name => {
+      let conclusion = changes.get(name).unwrap_or("success")
+      guard conclusion != "absent" else { return None }
+      let full = match name {
+        "Site" => "Site / Build site"
+        "Smoke tests (Linux)" =>
+          "Smoke tests (Linux) / Smoke tests (ubuntu-latest)"
+        _ => name
+      }
+      Some("{\"name\":\"\{full}\",\"conclusion\":\"\{conclusion}\"}")
+    })
+  for name, conclusion in more {
+    jobs.push("{\"name\":\"\{name}\",\"conclusion\":\"\{conclusion}\"}")
+  }
   jobs.push("{\"name\":\"Binaries\",\"conclusion\":\"skipped\"}")
   list_json("jobs", jobs)
 }
@@ -3294,9 +3492,16 @@ async test "a pull request pass is proven only by a complete run of the merged p
     (
       "no browser job",
       proof_case(
-        jobs=jobs_json(changes={
-          "Test browser (chromium, webkit, firefox)": "skipped",
-        }),
+        jobs=jobs_json(
+          changes={
+            "Test browser (chromium, webkit, firefox) / chromium": "absent",
+            "Test browser (chromium, webkit, firefox) / webkit": "absent",
+            "Test browser (chromium, webkit, firefox) / firefox": "absent",
+          },
+          more={
+            "Test browser (chromium, webkit, firefox) / ${{ matrix.engine }}": "skipped",
+          },
+        ),
       ),
       NotProven(NoCompletePass(7)),
     ),
@@ -3304,7 +3509,8 @@ async test "a pull request pass is proven only by a complete run of the merged p
       "a light last run",
       proof_case(
         jobs=jobs_json(changes={
-          "Test (native)": "skipped",
+          "Test (native) / suites": "skipped",
+          "Test (native) / modules": "skipped",
           "Build (native)": "skipped",
         }),
       ),
@@ -3328,7 +3534,7 @@ async test "a pull request pass is proven only by a complete run of the merged p
       "a failed job in a direct run that is in progress",
       proof_case(
         direct=runs([run_json(id=21, event="push", conclusion="null")]),
-        direct_jobs=jobs_json(changes={ "Test (native)": "timed_out" }),
+        direct_jobs=jobs_json(changes={ "Test (native) / suites": "timed_out" }),
       ),
       NotProven(DirectFailure({ number: 21L, })),
     ),
@@ -3359,15 +3565,15 @@ async test "a pull request pass is proven only by a complete run of the merged p
 ///|
 async test "a new attempt of a run does not hide the failed attempt" {
   let attempts = list_json("jobs", [
-    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"failure\"}",
-    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native)\",\"conclusion\":\"skipped\"}",
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native) / suites\",\"conclusion\":\"failure\"}",
+    "{\"name\":\"Lint and validate\",\"conclusion\":\"success\"}", "{\"name\":\"Test (native) / suites\",\"conclusion\":\"skipped\"}",
   ])
   // The run on `main` asks while it is in progress, and a consumer asks after it passed.
   for conclusion in ["null", "\"success\""] {
     let direct = list_json("workflow_runs", [
       run_json(id=21, event="push", conclusion~),
     ])
-    let short = jobs_json(changes={ "Test (native)": "skipped" })
+    let short = jobs_json(changes={ "Test (native) / suites": "skipped" })
     @expect.expect(
       proof_case(direct~, direct_jobs=short, direct_attempts=attempts).pass(),
     ).to_equal(NotProven(DirectFailure({ number: 21L, })))
@@ -3439,12 +3645,15 @@ async test "the jobs of a complete pass are the Linux jobs of the CI workflow" {
         fields.get("name") is Some(String(name)) else {
         continue
       }
-      names.push(name)
+      names.append(matrix_texts(fields, name))
     }
     names.sort()
     names
   }
-  let expected = linux_pass_jobs.copy()
+  let expected = linux_pass_jobs
+    .iter()
+    .flat_map(name => job_names(name).iter())
+    .to_array()
   expected.sort()
   let jobs = jobs_of("ci.yml")
   assert_eq(linux_jobs(jobs), expected)
@@ -3537,7 +3746,7 @@ async test "a nightly run repeats the Linux jobs until a direct run of the commi
     direct(
       proof_case(
         direct=runs([run_json(id=21, event="push")]),
-        direct_jobs=jobs_json(changes={ "Test (native)": "skipped" }),
+        direct_jobs=jobs_json(changes={ "Test (native) / suites": "skipped" }),
       ),
     ),
     None,

@@ -11,8 +11,9 @@ import {
 ///|
 /// Run the tests of every workspace member for one or more targets.
 ///
-/// Usage: `mise run test [-- <target>...]`, or `moonx scripts/test.mbtx <target>...`.
-/// With no target, it tests wasm, wasm-gc, js and native.
+/// Usage: `mise run test [-- <target>... [--part suites|modules]]`, or `moonx scripts/test.mbtx <target>...`.
+/// With no target, it tests wasm, wasm-gc, js and native. With no part, it tests each package.
+/// CI runs the two parts of the native tests on two machines.
 ///
 /// `moon test <path>` tests only the package at exactly that path, not its
 /// sub-packages, so packages are discovered from `moon.work` recursively.
@@ -47,7 +48,7 @@ fn ExitCode::exit(self : ExitCode) -> Unit {
 // End of the exit codes.
 
 ///|
-let usage : String = "Usage: mise run test [-- <target>...], where a target is wasm, wasm-gc, js or native"
+let usage : String = "Usage: mise run test [-- <target>... [--part <part>]], where a target is wasm, wasm-gc, js or native, and a part is suites or modules"
 
 ///|
 /// A MoonBit backend that the build and the tests target. `scripts/build.mbtx`
@@ -96,6 +97,91 @@ fn parse_backends(args : ArrayView[String]) -> Result[Array[Backend], String] {
   Ok(if out.is_empty() { all_backends } else { out })
 }
 // End of the backends.
+
+///|
+/// A part of the packages with tests. The suites link the full server, so they are slow to build. The modules
+/// have the tests that are slow to run.
+#derive(Eq, Debug)
+enum TestPart {
+  /// The packages under `tests/`.
+  Suites
+  /// Each other package.
+  Modules
+}
+
+///|
+let all_parts : ReadOnlyArray[TestPart] = [Suites, Modules]
+
+///|
+/// The name that `--part` takes, which is also the name of the part in `ci.yml`.
+fn TestPart::name(self : TestPart) -> String {
+  match self {
+    Suites => "suites"
+    Modules => "modules"
+  }
+}
+
+///|
+/// The part that `text` names, or `None` for any other text.
+fn TestPart::parse(text : String) -> TestPart? {
+  all_parts.iter().find_first(part => part.name() == text)
+}
+
+///|
+/// The part of a package. Each path has one, so no package can be in no part.
+fn TestPart::of_package(path : String) -> TestPart {
+  if path.has_prefix("tests/") {
+    Suites
+  } else {
+    Modules
+  }
+}
+
+///|
+/// The packages of `part`, or each package when there is no part.
+fn packages_of(part : TestPart?, paths : Array[String]) -> Array[String] {
+  match part {
+    Some(part) => paths.filter(path => TestPart::of_package(path) == part)
+    None => paths
+  }
+}
+
+///|
+/// What the arguments select.
+#derive(Eq, Debug)
+struct Selection {
+  targets : Array[Backend]
+  part : TestPart?
+}
+
+///|
+/// The selection of the arguments, or the reason why they are wrong.
+fn Selection::parse(args : ArrayView[String]) -> Result[Selection, String] {
+  let targets = []
+  let mut part = None
+  for rest = args {
+    match rest {
+      [] => break
+      ["--part", name, .. rest] => {
+        guard part is None else { return Err("--part is there two times.") }
+        guard TestPart::parse(name) is Some(named) else {
+          return Err("\{name} is not a part.")
+        }
+        part = Some(named)
+        continue rest
+      }
+      ["--part"] => return Err("--part has no name.")
+      [target, .. rest] => {
+        targets.push(target)
+        continue rest
+      }
+    }
+  }
+  match parse_backends(targets) {
+    Ok(targets) => Ok({ targets, part, })
+    Err(arg) => Err("\{arg} is not a target.")
+  }
+}
 
 ///|
 /// Git environment names are case-insensitive on Windows.
@@ -239,7 +325,7 @@ async fn packages(dir : String, target : Backend, out : Array[String]) -> Unit {
 ///|
 /// Parses a positive integer job cap from `MOON_TEST_JOBS`, returning `None`
 /// when unset, blank, non-numeric, or non-positive.
-fn parse_test_jobs(raw : String?) -> Int? {
+fn parse_test_jobs(raw : String?) -> Int32? {
   guard raw is Some(text) else { return None }
   let trimmed = text.trim().to_owned()
   guard !trimmed.is_empty() else { return None }
@@ -262,7 +348,7 @@ fn parse_test_jobs(raw : String?) -> Int? {
 fn moon_test_args(
   paths : Array[String],
   target : Backend,
-  jobs : Int?,
+  jobs : Int32?,
 ) -> Array[String] {
   let args = ["test"]
   args.append(paths)
@@ -295,10 +381,10 @@ async fn moon_test(
 
 ///|
 async fn main {
-  let targets = match parse_backends(@env.args()[1:]) {
-    Ok(targets) => targets
-    Err(arg) => {
-      eprintln("❌ \{arg} is not a target.\n\{usage}")
+  let { targets, part, } = match Selection::parse(@env.args()[1:]) {
+    Ok(selection) => selection
+    Err(reason) => {
+      eprintln("❌ \{reason}\n\{usage}")
       ExitCode::Usage.exit()
       return
     }
@@ -313,18 +399,23 @@ async fn main {
     }
   }
   for target in targets {
-    println("🧪 Testing for \{target.name()}...")
-    let paths = []
-    for module_path in members(@fs.read_file("moon.work").text()) {
-      packages(module_path, target, paths)
+    let selected = match part {
+      Some(part) => "\{target.name()}, part \{part.name()}"
+      None => target.name()
     }
+    println("🧪 Testing for \{selected}...")
+    let found = []
+    for module_path in members(@fs.read_file("moon.work").text()) {
+      packages(module_path, target, found)
+    }
+    let paths = packages_of(part, found)
     if paths.is_empty() {
-      println("No test packages for \{target.name()}")
+      println("No test packages for \{selected}")
       ExitCode::Failure.exit()
     }
     let code = moon_test(paths, target, environment)
     if code != 0 {
-      println("❌ Tests failed for \{target.name()}")
+      println("❌ Tests failed for \{selected}")
       ExitCode::Failure.exit()
     }
   }
@@ -362,6 +453,57 @@ test "a misspelled target is refused before any test runs" {
   assert_eq(parse_backends(["js", "jss"]), Err("jss"))
   assert_eq(parse_backends(["wasm-gc", "native"]), Ok([WasmGc, Native]))
   assert_eq(parse_backends([]), Ok(all_backends))
+}
+
+///|
+test "the arguments select the targets and at most one part" {
+  let select = (args : Array[String]) => Selection::parse(args)
+  assert_eq(select([]), Ok({ targets: all_backends, part: None, }))
+  for part in all_parts {
+    for
+      args in [
+        ["native", "--part", part.name()],
+        ["--part", part.name(), "native"],
+      ] {
+      assert_eq(select(args), Ok({ targets: [Native], part: Some(part), }))
+    }
+  }
+  assert_eq(select(["native", "--part", "suite"]), Err("suite is not a part."))
+  assert_eq(select(["native", "--part"]), Err("--part has no name."))
+  assert_eq(
+    select(["--part", "suites", "--part", "modules"]),
+    Err("--part is there two times."),
+  )
+  assert_eq(select(["jss", "--part", "suites"]), Err("jss is not a target."))
+}
+
+///|
+async test "each package with tests is in exactly one part" {
+  for target in all_backends {
+    let found = []
+    for path in members(@fs.read_file("../moon.work").text()) {
+      let inside = []
+      packages("../\{path}", target, inside)
+      found.append(inside.map(package_path => package_path[3:].to_owned()))
+    }
+    assert_eq(packages_of(None, found), found)
+    let parts = all_parts.map(part => packages_of(Some(part), found))
+    for path in found {
+      let count = parts.iter().filter(part => part.contains(path)).count()
+      assert_eq(count, 1, msg=path)
+    }
+    // A part with no package would pass without a test.
+    for part in parts {
+      assert_false(part.is_empty())
+    }
+  }
+}
+
+///|
+async test "CI runs each part of the native tests" {
+  let names = all_parts.iter().map(part => part.name()).join(", ")
+  let workflow = @fs.read_file("../.github/workflows/ci.yml").text()
+  assert_true(workflow.contains("\n        part: [\{names}]\n"))
 }
 
 ///|

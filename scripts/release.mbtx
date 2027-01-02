@@ -2107,53 +2107,24 @@ fn CiQualification::none() -> CiQualification {
 ///|
 /// Classify `(job_name, conclusion)` rows of a completed successful `ci.yml` run.
 /// Requires the complete Linux validation, build, test, script, Rego, and smoke suite
-/// alongside `ci-ok`; guide-only, requirements-only, and preparation shortcuts never qualify.
+/// alongside `ci-ok`, with each part of a split job; guide-only, requirements-only, and preparation shortcuts never qualify.
 fn classify_ci_run_jobs(jobs : Array[(String, String)]) -> (Bool, Bool) {
-  let mut ci_ok = false
-  let mut lint = false
-  let mut build_native = false
-  let mut build_portable = false
-  let mut test_native = false
-  let mut test_portable = false
-  let mut test_scripts = false
-  let mut test_rego = false
-  let mut smoke_linux = false
-  let mut browser = false
-  for entry in jobs {
-    let (name, conclusion) = entry
-    guard conclusion == "success" else { continue }
-    if name == "ci-ok" {
-      ci_ok = true
-    } else if name == "Lint and validate" {
-      lint = true
-    } else if name == "Build (native)" {
-      build_native = true
-    } else if name == "Build (portable)" {
-      build_portable = true
-    } else if name == "Test (native)" {
-      test_native = true
-    } else if name == "Test (portable)" {
-      test_portable = true
-    } else if name == "Test task scripts" {
-      test_scripts = true
-    } else if name == "Test Rego policy modules" {
-      test_rego = true
-    } else if name == "Smoke tests (Linux)" ||
-      name.has_prefix("Smoke tests (Linux) /") {
-      smoke_linux = true
-    } else if name == "Test browser (chromium, webkit, firefox)" {
-      browser = true
-    }
+  let passed = jobs.filter(job => job.1 == "success").map(job => job.0)
+  let has = (name : String) => {
+    job_names(name).iter().all(name => passed.contains(name))
   }
-  let validated = ci_ok &&
-    lint &&
-    build_native &&
-    build_portable &&
-    test_native &&
-    test_portable &&
-    test_scripts &&
-    test_rego &&
-    smoke_linux
+  let validated = [
+      "ci-ok", "Lint and validate", "Build (native)", "Build (portable)", "Test (native)",
+      "Test (portable)", "Test task scripts", "Test Rego policy modules",
+    ]
+    .iter()
+    .all(has) &&
+    passed
+    .iter()
+    .any(name => {
+      name == "Smoke tests (Linux)" || name.has_prefix("Smoke tests (Linux) /")
+    })
+  let browser = has("Test browser (chromium, webkit, firefox)")
   (validated, validated && browser)
 }
 
@@ -5104,6 +5075,36 @@ async fn inspect_reuse_run(
     has_extension_smoke_artifact,
   })
 }
+
+///|
+/// A job of `ci.yml` that runs in parts, each on its own machine. Each script that reads the jobs of a run keeps
+/// this copy, and `scripts/test-scripts.mbtx` checks that the copies are equal. A test of `scripts/ci-scope.mbtx`
+/// compares it with the workflow, and the tests of `scripts/test.mbtx` and `scripts/browser.mbtx` compare the
+/// workflow with the parts of their commands.
+struct SplitJob {
+  name : String
+  parts : Array[String]
+}
+
+///|
+let split_jobs : Array[SplitJob] = [
+  { name: "Test (native)", parts: ["suites", "modules"], },
+  {
+    name: "Test browser (chromium, webkit, firefox)",
+    parts: ["chromium", "webkit", "firefox"],
+  },
+]
+
+///|
+/// The names that GitHub gives to the machines of a job. A reader of a split job needs each of them, because a
+/// missing part is not a pass.
+fn job_names(name : String) -> Array[String] {
+  match split_jobs.iter().find_first(job => job.name == name) {
+    Some(job) => job.parts.map(part => "\{name} / \{part}")
+    None => [name]
+  }
+}
+// End of the split jobs.
 
 ///|
 /// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
@@ -8988,31 +8989,38 @@ test "classify_ci_run_jobs requires full Linux suite and rejects preparation or 
   let partial_linux = [
     ("Lint and validate", "success"),
     ("Build (native)", "success"),
-    ("Test (native)", "success"),
+    ("Test (native) / suites", "success"),
+    ("Test (native) / modules", "success"),
     ("ci-ok", "success"),
   ]
   let full_no_browser = [
     ("Lint and validate", "success"),
     ("Build (native)", "success"),
     ("Build (portable)", "success"),
-    ("Test (native)", "success"),
+    ("Test (native) / suites", "success"),
+    ("Test (native) / modules", "success"),
     ("Test (portable)", "success"),
     ("Test task scripts", "success"),
     ("Test Rego policy modules", "success"),
     ("Smoke tests (Linux) / Smoke tests (ubuntu-latest)", "success"),
-    ("Test browser (chromium, webkit, firefox)", "skipped"),
+    (
+      "Test browser (chromium, webkit, firefox) / ${{ matrix.engine }}", "skipped",
+    ),
     ("ci-ok", "success"),
   ]
   let full_with_browser = [
     ("Lint and validate", "success"),
     ("Build (native)", "success"),
     ("Build (portable)", "success"),
-    ("Test (native)", "success"),
+    ("Test (native) / suites", "success"),
+    ("Test (native) / modules", "success"),
     ("Test (portable)", "success"),
     ("Test task scripts", "success"),
     ("Test Rego policy modules", "success"),
     ("Smoke tests (Linux) / Smoke tests (ubuntu-latest)", "success"),
-    ("Test browser (chromium, webkit, firefox)", "success"),
+    ("Test browser (chromium, webkit, firefox) / chromium", "success"),
+    ("Test browser (chromium, webkit, firefox) / webkit", "success"),
+    ("Test browser (chromium, webkit, firefox) / firefox", "success"),
     ("ci-ok", "success"),
   ]
   @expect.expect_all(s => {
@@ -9021,6 +9029,21 @@ test "classify_ci_run_jobs requires full Linux suite and rejects preparation or 
     s.expect(classify_ci_run_jobs(partial_linux)).to_equal((false, false))
     s.expect(classify_ci_run_jobs(full_no_browser)).to_equal((true, false))
     s.expect(classify_ci_run_jobs(full_with_browser)).to_equal((true, true))
+    for
+      row in [
+        ("Test (native)", (false, false)),
+        ("Test browser (chromium, webkit, firefox)", (true, false)),
+      ] {
+      for part in job_names(row.0) {
+        let others = full_with_browser.filter(job => job.0 != part)
+        s.expect(classify_ci_run_jobs(others)).to_equal(row.1)
+        for conclusion in ["failure", "cancelled", "skipped"] {
+          s
+          .expect(classify_ci_run_jobs([..others, (part, conclusion)]))
+          .to_equal(row.1)
+        }
+      }
+    }
   })
 }
 

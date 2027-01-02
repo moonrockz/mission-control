@@ -114,7 +114,7 @@ Feature: Compiler store
     Examples:
       | place                                  | build                                 |
       | .github/workflows/ci.yml#build         | Build native                          |
-      | .github/workflows/ci.yml#test-browser  | Run the browser store checks, the UI checks and the policy modules in Chromium, WebKit and Firefox |
+      | .github/workflows/ci.yml#test-browser  | Run the browser store checks, the UI checks and the policy modules |
       | .github/actions/smoke-tests/action.yml | Build the native release command once |
 
   Scenario: No step of the store can fail a job
