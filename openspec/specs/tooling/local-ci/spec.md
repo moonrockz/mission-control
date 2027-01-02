@@ -249,3 +249,14 @@ The local CI proxy, its container files and its report SHALL NOT name a machine 
 #### Scenario: Programs of the proxy
 - **WHEN** the tests of the proxy list the programs that it can start
 - **THEN** the list has `mise`, `git`, `docker`, `uname` and `sysctl`, and not `dagger`
+
+### Requirement: Steps of a split job
+WHERE a job that `ci-ok` needs has parts, the local CI proxy SHALL run the step of each part at the level `full`.
+
+#### Scenario: Browser parts
+- **WHEN** a user runs `mise run ci:local -- --level full`
+- **THEN** the proxy runs the browser checks one time for each of Chromium, WebKit and Firefox
+
+#### Scenario: New part in the workflow
+- **WHEN** a change adds a part to the workflow and not to the coverage table
+- **THEN** the coverage test of the proxy fails and names the step
