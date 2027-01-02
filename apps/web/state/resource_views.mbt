@@ -413,6 +413,16 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
     },
   }
   let was_paired = rv.active_pair is Some(_)
+  let text_load = self.document_text_load(key)
+  // The composer of another view goes away with the cards below it. Source mode draws
+  // the text and not the pair, so its composer stays open under the user.
+  let close_composer = (next : Model) => {
+    if self.shows_source() && text_load is Some(TextReady(_)) {
+      next
+    } else {
+      next.with_composer_closed()
+    }
+  }
   let drop_pair_with_notice = (
     notice : StructuredNotice,
     source : (CommentDocKey, @text.DocumentText, @app.ResourceViewReply)?,
@@ -427,12 +437,11 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
       },
     }
     if was_paired {
-      next.with_composer_closed()
+      close_composer(next)
     } else {
       next
     }
   }
-  let text_load = self.document_text_load(key)
   let view_load = rv.load_of(key)
   // Refusals and decode failures drop any pair immediately.
   match text_load {
@@ -517,7 +526,7 @@ fn Model::reconcile_open_resource_view(self : Model) -> Model {
             },
           }
           if !was_paired {
-            next.with_composer_closed()
+            close_composer(next)
           } else {
             next
           }

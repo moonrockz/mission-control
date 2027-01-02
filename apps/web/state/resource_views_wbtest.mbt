@@ -209,3 +209,28 @@ test "mounted document sends no read_resource_view command and shows no notice" 
   assert_false(view.waiting().contains(@app.wire_name("read_document_text")))
   assert_eq(view.model.structured_view_state(), FallbackOnly)
 }
+
+///|
+test "the composer of Source mode stays open when the structured view comes or goes" {
+  let (view, ws) = comments_view()
+  view.send(ReadModeChosen(Source))
+  view.reply_text(proposal_text)
+  let range = @text.TextRange(start=19, end=39)
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  let open_text = () => view.model.range_composer().map(at => at.1.text)
+  // The view comes after the user opened the composer.
+  view.reply("read_resource_view", valid_proposal_reply(proposal_text))
+  assert_true(view.model.structured_view_state() is Paired(_))
+  assert_eq(open_text(), Some("Is this floor too strict?"))
+  // A view that the page asked for in Structured mode can end after the change to Source.
+  view.send(ReadModeChosen(Structured))
+  view.send(IntentListed(ws, comments_intent(ws)))
+  view.reply_text(proposal_text)
+  view.send(ReadModeChosen(Source))
+  view.send(CommentActionTaken(RangeCommentStarted(range)))
+  view.send(CommentActionTaken(RangeCommentTyped("Is this floor too strict?")))
+  view.refuse("read_resource_view", "The view is not available.")
+  assert_true(view.model.structured_view_state() is FallbackWithNotice(_))
+  assert_eq(open_text(), Some("Is this floor too strict?"))
+}

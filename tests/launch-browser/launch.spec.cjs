@@ -3765,6 +3765,78 @@ async function selectSource(page, from, to) {
   }, [from, to]);
 }
 
+// Holds the replies of the server to each of these commands until `release` of the command, so
+// that a test controls what the page has at a moment. Call it before the page opens.
+async function holdReplies(page, ...commands) {
+  const held = new Map(commands.map(command => [`app:${command}`, []]));
+  const calls = new Map();
+  // A message has one or more records of the JSON hub protocol, each with an end mark.
+  const records = message => String(message).split("\x1e").filter(Boolean);
+  await page.routeWebSocket(/.*/, view => {
+    const server = view.connectToServer();
+    view.onMessage(message => {
+      for (const call of records(message).map(record => JSON.parse(record))) {
+        if (held.has(call.target)) calls.set(call.invocationId, call.target);
+      }
+      server.send(message);
+    });
+    server.onMessage(message => {
+      for (const record of records(message)) {
+        const send = () => view.send(`${record}\x1e`);
+        const waiting = held.get(calls.get(JSON.parse(record).invocationId));
+        if (waiting) waiting.push(send);
+        else send();
+      }
+    });
+  });
+  return {
+    count: command => held.get(`app:${command}`).length,
+    release: command => {
+      const waiting = held.get(`app:${command}`);
+      held.delete(`app:${command}`);
+      for (const send of waiting) send();
+    },
+  };
+}
+
+test("a selection and a composer of Source mode stay when the text and the view of the document come", async ({ page, machine }) => {
+  const repo = machine.gitRepo("late-replies");
+  const change = path.join(repo, "openspec", "changes", "add-guide");
+  fs.mkdirSync(change, { recursive: true });
+  fs.writeFileSync(path.join(change, "proposal.md"), "# Add guide\n\n## Why\nalpha one\nbravo two\n");
+  machine.run("project", "add", repo);
+  const projId = machine.projectId("late-replies");
+  const link = machine.run("web", "--no-open");
+  const replies = await holdReplies(page, "read_document_text", "read_resource_view");
+  await open(page, link, `#/projects/${projId}`);
+  await title(page, "late-replies");
+  await showPerspective(page, "Review");
+  await page.getByRole("button", { name: /Resume: Add guide/i }).click();
+  await page.getByRole("complementary", { name: "Reading Packet" }).locator(".mc-out-item", { hasText: "Proposal" }).click();
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  const source = page.locator("#mc-source-view");
+  await expect(source.locator('[data-line="4"]')).toContainText("bravo two");
+  await expect.poll(() => replies.count("read_document_text")).toBe(1);
+  await expect.poll(() => replies.count("read_resource_view")).toBe(1);
+
+  // The user selects a word of the lines that came with the document.
+  await selectSource(page, { line: 4, text: "two" }, { line: 4, text: "two", after: true });
+  await expect(source.locator(".mc-source-add-comment")).toHaveCount(0);
+  replies.release("read_document_text");
+  await source.locator(".mc-source-add-comment").click();
+  const composer = source.locator(".mc-source-composer-row");
+  await expect(composer.locator(".mc-comment-quote")).toHaveText("two");
+
+  // The structured view comes while the user writes. Source mode does not draw it.
+  const comment = composer.getByRole("textbox", { name: "Text of the new comment" });
+  await comment.fill("Is this word");
+  replies.release("read_resource_view");
+  await comment.press("End");
+  await comment.pressSequentially(" needed?", { delay: 50 });
+  await expect(comment).toHaveValue("Is this word needed?");
+  await expect(comment).toBeFocused();
+});
+
 test("the inline composer row of Source mode does not change the offsets of a selection", async ({ page, machine }) => {
   const fs = require("node:fs");
   const path = require("node:path");
