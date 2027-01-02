@@ -2125,7 +2125,12 @@ fn fresh_outcomes_for_attempt(
       }
     }
     match cls {
-      CarriedOver | Skipped => continue
+      Skipped => continue
+      // An earlier attempt has the failure, so do not count it again. The part still did not pass.
+      CarriedOver =>
+        if job.conclusion != Some(Success) {
+          not_complete.push(job.job_label)
+        }
       WithoutMachine(_) => {
         starved.push(job.job_label)
         not_complete.push(job.job_label)

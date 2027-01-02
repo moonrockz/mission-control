@@ -3605,6 +3605,124 @@ Feature: Software factory metrics
     Then the exit code is 0
     And the failed job "Test (native)" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
 
+  Scenario: A failed part that did not run again is not recovered by a different part
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70014,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T16:30:00Z",
+            "updated_at": "2026-12-14T16:45:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70014 started at "2026-12-14T16:00:00Z"
+    And a jobs page JSON for run 70014 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700141,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700142,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 2,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70014 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700143,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 3,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700144,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 4,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the failed job "Test (native)" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
+
   Scenario: A failed part that passed later is recovered
     Given the script starts at "2026-12-14T19:00:00.000Z"
     And a runs page JSON:

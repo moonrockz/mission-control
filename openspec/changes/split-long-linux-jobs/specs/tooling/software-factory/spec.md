@@ -12,3 +12,7 @@ WHEN a part of a split CI job fails or gets no machine, the metrics script SHALL
 #### Scenario: Different part passed later
 - **WHEN** the part `suites` fails in attempt 1, and in attempt 2 the part `modules` passes and the part `suites` fails again
 - **THEN** the failure of attempt 1 does not count as recovered
+
+#### Scenario: Failed part that did not run again
+- **WHEN** both parts fail in attempt 1, and in attempt 2 only the part `modules` runs again and passes
+- **THEN** the failures of attempt 1 do not count as recovered
