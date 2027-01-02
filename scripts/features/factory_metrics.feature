@@ -3371,3 +3371,472 @@ Feature: Software factory metrics
     Then the exit code is 1
     And standard output is empty
     And standard error contains "503"
+
+  Scenario: The name of a job before the split and the name of its part give one entry
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 2,
+        "workflow_runs": [
+          {
+            "id": 70010,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T16:00:00Z",
+            "updated_at": "2026-12-14T16:15:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          },
+          {
+            "id": 70011,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1,
+            "created_at": "2026-12-14T17:00:00Z",
+            "run_started_at": "2026-12-14T17:00:00Z",
+            "updated_at": "2026-12-14T17:15:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70010:
+      """json
+      {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 700101,
+            "name": "Test (native)",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70011:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700111,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T17:00:01Z",
+            "started_at": "2026-12-14T17:00:05Z",
+            "completed_at": "2026-12-14T17:10:00Z",
+            "runner_id": 2,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700112,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T17:00:01Z",
+            "started_at": "2026-12-14T17:00:05Z",
+            "completed_at": "2026-12-14T17:10:00Z",
+            "runner_id": 3,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the failed job "Test (native)" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
+    And the failed jobs order is "Test (native)"
+
+  Scenario: A different part that passed later does not recover a failed part
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70012,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T16:30:00Z",
+            "updated_at": "2026-12-14T16:45:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70012 started at "2026-12-14T16:00:00Z"
+    And a jobs page JSON for run 70012 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700121,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700122,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 2,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70012 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700123,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 3,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700124,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 4,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the failed job "Test (native)" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
+
+  Scenario: A failed part that did not run again is not recovered by a different part
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70014,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T16:30:00Z",
+            "updated_at": "2026-12-14T16:45:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70014 started at "2026-12-14T16:00:00Z"
+    And a jobs page JSON for run 70014 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700141,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700142,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 2,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70014 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700143,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 3,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700144,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 4,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the failed job "Test (native)" has total 2, retry_recovered 0, terminal 2, unresolved 0 and starved 0
+
+  Scenario: A failed part that passed later is recovered
+    Given the script starts at "2026-12-14T19:00:00.000Z"
+    And a runs page JSON:
+      """json
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 70013,
+            "event": "pull_request",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 2,
+            "created_at": "2026-12-14T16:00:00Z",
+            "run_started_at": "2026-12-14T16:30:00Z",
+            "updated_at": "2026-12-14T16:45:00Z",
+            "head_branch": "feat/parts",
+            "head_repository": {
+              "full_name": "moonrockz/mission-control"
+            },
+            "pull_requests": []
+          }
+        ]
+      }
+      """
+    And attempt 1 of run 70013 started at "2026-12-14T16:00:00Z"
+    And a jobs page JSON for run 70013 attempt 1:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700131,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "failure",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 1,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700132,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:00:01Z",
+            "started_at": "2026-12-14T16:00:05Z",
+            "completed_at": "2026-12-14T16:10:00Z",
+            "runner_id": 2,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    And a jobs page JSON for run 70013 attempt 2:
+      """json
+      {
+        "total_count": 2,
+        "jobs": [
+          {
+            "id": 700133,
+            "name": "Test (native) / suites",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 3,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          },
+          {
+            "id": 700134,
+            "name": "Test (native) / modules",
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-14T16:30:01Z",
+            "started_at": "2026-12-14T16:30:05Z",
+            "completed_at": "2026-12-14T16:40:00Z",
+            "runner_id": 4,
+            "labels": [
+              "ubuntu-latest"
+            ],
+            "steps": [
+              {
+                "name": "Test"
+              }
+            ]
+          }
+        ]
+      }
+      """
+    When the script measures the data as JSON
+    Then the exit code is 0
+    And the failed job "Test (native)" has total 1, retry_recovered 1, terminal 0, unresolved 0 and starved 0

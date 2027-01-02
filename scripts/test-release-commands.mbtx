@@ -309,11 +309,14 @@ fn reusable_run(
 /// The answers for a complete run of `ci.yml` on the commit, with or without its browser job.
 fn ci_passed(browser~ : Bool, event~ : String = "push") -> Array[Answer] {
   let jobs = [
-    "ci-ok", "Lint and validate", "Build (native)", "Build (portable)", "Test (native)",
-    "Test (portable)", "Test task scripts", "Test Rego policy modules", "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
+    "ci-ok", "Lint and validate", "Build (native)", "Build (portable)", "Test (native) / suites",
+    "Test (native) / modules", "Test (portable)", "Test task scripts", "Test Rego policy modules",
+    "Smoke tests (Linux) / Smoke tests (ubuntu-latest)",
   ]
   if browser {
-    jobs.push("Test browser (chromium, webkit, firefox)")
+    for engine in ["chromium", "webkit", "firefox"] {
+      jobs.push("Test browser (chromium, webkit, firefox) / \{engine}")
+    }
   }
   let jobs = jobs.map(name => {
     "{\"name\":\"\{name}\",\"conclusion\":\"success\"}"

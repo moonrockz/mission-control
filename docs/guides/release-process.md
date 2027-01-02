@@ -87,13 +87,14 @@ The merge changes `moon.mod` on `main`, so the Release workflow
   that a full Linux `ci.yml` (`ci-ok`) run on a direct commit checkout (`push`,
   `merge_group`, `workflow_dispatch` or `schedule`) already passed for the exact candidate
   commit SHA (including native/portable builds and tests, task scripts, Rego
-  policy modules, and Linux smoke tests — never preparation or guide-only runs),
+  policy modules, and Linux smoke tests — never preparation or guide-only runs).
+  `Test (native)` runs in parts, and `plan` needs a pass of each part. Then
   `validate` skips the redundant serial `mise run check` and
   `mise run test:scripts` run. Otherwise it runs the full validation suite.
 - `test-browser` runs Chromium, WebKit and Firefox against the release
   candidate on Linux, including for dry runs, unless `plan` verified that
-  `ci.yml` already passed `Test browser (chromium, webkit, firefox)` on the
-  exact same commit/tree or a repository administrator explicitly skipped it
+  `ci.yml` already passed each part of `Test browser (chromium, webkit, firefox)`
+  on the exact same commit/tree or a repository administrator explicitly skipped it
   pre-1.0 with an `attestation_reason`. A skipped or failed engine blocks
   publication. Local deferrals and PR scope do not apply here.
 - `binaries` (`.github/workflows/binaries.yml`, which CI calls only when the

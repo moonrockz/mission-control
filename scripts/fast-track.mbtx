@@ -1158,8 +1158,38 @@ let linux_ci_checks : Array[String] = [
 ]
 
 ///|
-/// The checks of the job `check-browser`. One job of `ci.yml` has all of them.
+/// The checks of the job `check-browser`. Each one is a part of one job of `ci.yml`.
 let browser_checks : Array[String] = ["Chromium", "WebKit", "Firefox"]
+
+///|
+/// A job of `ci.yml` that runs in parts, each on its own machine. Each script that reads the jobs of a run keeps
+/// this copy, and `scripts/test-scripts.mbtx` checks that the copies are equal. A test of `scripts/ci-scope.mbtx`
+/// compares it with the workflow, and the tests of `scripts/test.mbtx` and `scripts/browser.mbtx` compare the
+/// workflow with the parts of their commands.
+struct SplitJob {
+  name : String
+  parts : Array[String]
+}
+
+///|
+let split_jobs : Array[SplitJob] = [
+  { name: "Test (native)", parts: ["suites", "modules"], },
+  {
+    name: "Test browser (chromium, webkit, firefox)",
+    parts: ["chromium", "webkit", "firefox"],
+  },
+]
+
+///|
+/// The names that GitHub gives to the machines of a job. A reader of a split job needs each of them, because a
+/// missing part is not a pass.
+fn job_names(name : String) -> Array[String] {
+  match split_jobs.iter().find_first(job => job.name == name) {
+    Some(job) => job.parts.map(part => "\{name} / \{part}")
+    None => [name]
+  }
+}
+// End of the split jobs.
 
 ///|
 /// The events whose run of `ci.yml` checks out the commit that it names. A `pull_request` run checks out a merge
@@ -1274,14 +1304,46 @@ fn CiChecks::names(
 }
 
 ///|
-/// The name of each check of a job. A job of a called workflow has the name `<caller> / <job>`.
-fn checks_of_job(name : String) -> Array[String] {
-  if name == "Test browser (chromium, webkit, firefox)" {
-    return browser_checks
+/// The check of a job of a run. A part of a split job has the name `<job> / <part>`, and a job of a called workflow
+/// has the name `<caller> / <job>`. Each part of the browser job is a check of its own.
+fn check_of_job(name : String) -> String? {
+  let (job, part) = match name.find(" / ") {
+    Some(end) => (name[:end].to_owned(), name[end + 3:].to_owned())
+    None => (name, "")
   }
-  match name.find(" / ") {
-    Some(end) => [name[:end].to_owned()]
-    None => [name]
+  if job == "Test browser (chromium, webkit, firefox)" {
+    browser_checks.iter().find_first(check => check.to_lower() == part)
+  } else {
+    Some(job)
+  }
+}
+
+///|
+/// The result of a check from all its jobs in one run, with the name and the conclusion of each job. There is none
+/// when the run does not have a complete result. The jobs are joined before `CiChecks::record` gets the result,
+/// because it keeps a pass when a different run failed.
+fn joined_result(
+  check : String,
+  jobs : Array[(String, String?)],
+  url : String,
+) -> CheckState? {
+  let has = (conclusion : String) => {
+    jobs.iter().any(job => job.1 == Some(conclusion))
+  }
+  let names = job_names(check)
+  if has("failure") || has("timed_out") {
+    Some(Failed(url~))
+  } else if has("cancelled") {
+    Some(Unavailable(reason="cancelled in CI"))
+  } else if has("success") &&
+    jobs.iter().all(job => job.1 is Some("success" | "skipped")) &&
+    (
+      names is [_] ||
+      names.iter().all(name => jobs.contains((name, Some("success"))))
+    ) {
+    Some(Passed(url~))
+  } else {
+    None
   }
 }
 
@@ -1330,27 +1392,29 @@ async fn CiLookups::add_run(
     total == jobs.length().to_double() else {
     raise Invalid("GitHub gave no complete list of CI jobs.")
   }
-  let passed = []
-  let failed = []
+  let by_check : Map[String, Array[(String, String?)]] = Map([])
   for job in jobs {
-    guard job is { "name": String(name), "conclusion": String(conclusion), .. } &&
-      name != "ci-ok" else {
+    guard job is { "name": String(name), .. } &&
+      name != "ci-ok" &&
+      check_of_job(name) is Some(check) else {
       continue
     }
-    for check in checks_of_job(name) {
-      match conclusion {
-        "success" => {
-          checks.record(check, Passed(url=run.url))
-          passed.push(check)
-        }
-        "failure" | "timed_out" => {
-          checks.record(check, Failed(url=run.url))
-          failed.push(check)
-        }
-        "cancelled" =>
-          checks.record(check, Unavailable(reason="cancelled in CI"))
-        _ => ()
-      }
+    let conclusion = if job is { "conclusion": String(text), .. } {
+      Some(text)
+    } else {
+      None
+    }
+    by_check.get_or_init(check, () => []).push((name, conclusion))
+  }
+  let passed = []
+  let failed = []
+  for check, jobs in by_check {
+    guard joined_result(check, jobs, run.url) is Some(state) else { continue }
+    checks.record(check, state)
+    match state {
+      Passed(..) => passed.push(check)
+      Failed(..) => failed.push(check)
+      _ => ()
     }
   }
   let list = (names : Array[String]) => {
@@ -3508,17 +3572,16 @@ fn given_lookups(
 ///|
 /// The jobs of a complete Linux pass.
 fn complete_linux_jobs() -> Array[(String, String)] {
-  let jobs = linux_ci_checks.map(name => {
-    (
-      if name == "Smoke tests (Linux)" {
-        name + " / Smoke"
-      } else {
-        name
-      },
-      "success",
-    )
-  })
-  jobs.push(("Test browser (chromium, webkit, firefox)", "success"))
+  let jobs = []
+  for name in [..linux_ci_checks, "Test browser (chromium, webkit, firefox)"] {
+    if name == "Smoke tests (Linux)" {
+      jobs.push((name + " / Smoke", "success"))
+    } else {
+      for name in job_names(name) {
+        jobs.push((name, "success"))
+      }
+    }
+  }
   jobs.push(("Binaries", "skipped"))
   jobs.push(("ci-ok", "success"))
   jobs
@@ -3548,7 +3611,7 @@ async test "a build counts the direct runs, and a proven pull request run when n
   )
   let short = GivenRun(1, "push", [
     ("Lint and validate", "success"),
-    ("Test (native)", "skipped"),
+    ("Test (native) / ${{ matrix.part }}", "skipped"),
   ])
   let pass = "[CI of the pull request](https://example.test/ci/650) success"
   for
@@ -3579,7 +3642,7 @@ async test "a build counts the direct runs, and a proven pull request run when n
           GivenRun(
             2,
             "schedule",
-            [("Test (native)", "failure")],
+            [("Test (native) / suites", "failure")],
             conclusion="failure",
           ),
           pull,
@@ -3627,6 +3690,52 @@ async test "a build counts the direct runs, and a proven pull request run when n
     assert_eq((name, start.summary()), (name, expected))
     let end = lookups.checks_at_end(commit, proof, async fn() { @async.pause() })
     assert_eq((name, end.summary()), (name, expected))
+  }
+}
+
+///|
+async test "a split job gives a result only from all its parts in one run" {
+  let suites = "Test (native) / suites"
+  let modules = "Test (native) / modules"
+  let browser = name => "Test browser (chromium, webkit, firefox) / \{name}"
+  for
+    (jobs, expected) in [
+      ([(suites, "success"), (modules, "success")], "+Test (native)"),
+      ([(suites, "failure"), (modules, "success")], "-Test (native)"),
+      ([(modules, "success"), (suites, "failure")], "-Test (native)"),
+      ([(suites, "success"), (modules, "timed_out")], "-Test (native)"),
+      ([(suites, "success"), (modules, "cancelled")], "?Test (native)"),
+      ([(modules, "cancelled"), (suites, "success")], "?Test (native)"),
+      ([(suites, "success"), (modules, "skipped")], ""),
+      ([(suites, "success")], ""),
+      ([("Test (native)", "success")], ""),
+      (
+        [
+          (browser("chromium"), "success"),
+          (browser("webkit"), "failure"),
+          (browser("firefox"), "success"),
+        ],
+        "+Chromium +Firefox -WebKit",
+      ),
+      ([(browser("${{ matrix.engine }}"), "skipped")], ""),
+      ([("Site / Build", "success"), ("Site / Deploy", "skipped")], "+Site"),
+      ([("Site / Build", "success"), ("Site / Check", "failure")], "-Site"),
+    ] {
+    let checks = given_lookups([GivenRun(1, "push", jobs)]).checks_at_start(
+      "a".repeat(40),
+      None,
+    )
+    let marked = (mark, is_kind) => {
+      checks.names(is_kind).map(name => mark + name)
+    }
+    assert_eq(
+      [
+        ..marked("+", state => state is Passed(..)),
+        ..marked("-", state => state is Failed(..)),
+        ..marked("?", state => state is Unavailable(..)),
+      ].join(" "),
+      expected,
+    )
   }
 }
 

@@ -736,7 +736,8 @@ fn CanonicalJobLabel::label(self : CanonicalJobLabel) -> String {
 /// Maps a raw GitHub job name to a canonical allowlisted label. Direct jobs
 /// require an exact name match; reusable-workflow caller jobs (`Binaries`,
 /// `Smoke tests (Linux|Windows|macOS)`, and `Site`) also match
-/// `<caller> / <callee>`. Any unknown name is redacted to `Other`.
+/// `<caller> / <callee>`, and the split jobs (`Test (native)` and
+/// `Test browser (chromium, webkit, firefox)`) also match `<job> / <part>`. Any unknown name is redacted to `Other`.
 fn CanonicalJobLabel::from_raw_name(name : String?) -> CanonicalJobLabel {
   guard name is Some(raw) else { return Other }
   let trimmed = raw.trim().to_owned()
@@ -765,6 +766,8 @@ fn CanonicalJobLabel::from_raw_name(name : String?) -> CanonicalJobLabel {
             "Smoke tests (Windows)" => SmokeTestsWindows
             "Smoke tests (macOS)" => SmokeTestsMacOS
             "Site" => Site
+            "Test (native)" => TestNative
+            "Test browser (chromium, webkit, firefox)" => TestBrowser
             _ => Other
           }
         None => Other
@@ -2106,6 +2109,8 @@ fn fresh_outcomes_for_attempt(
   let raw_failed : Array[CanonicalJobLabel] = []
   let starved : Array[CanonicalJobLabel] = []
   let succeeded : Map[CanonicalJobLabel, Unit] = Map([])
+  // The parts of a split job have one label, so a part that passed is not a pass of the job.
+  let not_complete : Array[CanonicalJobLabel] = []
   let mut has_non_gate_problem = false
   for job in jobs {
     let cls = classify_job(job, started_at)
@@ -2120,15 +2125,30 @@ fn fresh_outcomes_for_attempt(
       }
     }
     match cls {
-      CarriedOver | Skipped => continue
-      WithoutMachine(_) => starved.push(job.job_label)
+      Skipped => continue
+      // An earlier attempt has the failure, so do not count it again. The part still did not pass.
+      CarriedOver =>
+        if job.conclusion != Some(Success) {
+          not_complete.push(job.job_label)
+        }
+      WithoutMachine(_) => {
+        starved.push(job.job_label)
+        not_complete.push(job.job_label)
+      }
       _ =>
         match job.conclusion {
-          Some(Failure | TimedOut) => raw_failed.push(job.job_label)
           Some(Success) => succeeded[job.job_label] = ()
-          _ => ()
+          conclusion => {
+            if conclusion is Some(Failure | TimedOut) {
+              raw_failed.push(job.job_label)
+            }
+            not_complete.push(job.job_label)
+          }
         }
     }
+  }
+  for label in not_complete {
+    succeeded.remove(label)
   }
   let effective_failed = if has_non_gate_problem {
     raw_failed.filter(label => label != CiOk)
@@ -5022,6 +5042,16 @@ async test "CanonicalJobLabel allowlist covers every job in .github/workflows/ci
     s
     .expect(CanonicalJobLabel::from_raw_name(Some("Site / Build docs site")))
     .to_equal(Site)
+    s
+    .expect(CanonicalJobLabel::from_raw_name(Some("Test (native) / suites")))
+    .to_equal(TestNative)
+    s
+    .expect(
+      CanonicalJobLabel::from_raw_name(
+        Some("Test browser (chromium, webkit, firefox) / webkit"),
+      ),
+    )
+    .to_equal(TestBrowser)
     s
     .expect(CanonicalJobLabel::from_raw_name(Some("ci-ok / unexpected")))
     .to_equal(Other)
